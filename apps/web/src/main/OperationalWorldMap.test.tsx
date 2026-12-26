@@ -95,7 +95,7 @@ it('AC-INT-20 도로를 도트 층으로 깔고 거점을 규모 표식과 국�
   expect(svg.querySelector('mask[id^="operational-flag-"]')).toBeTruthy();
   // jsdom은 크기를 0으로 읽으므로 표식은 국가색 네모로 줄어든다.
   const city = screen.getByTestId('site-icon-city').querySelector('[data-marker-detail="square"]');
-  expect(city?.getAttribute('fill')).toBe('#202020');
+  expect(city?.getAttribute('fill')).toBe('#282828');
   expect(screen.getByTestId('site-icon-field').querySelector('rect')?.getAttribute('fill')).toBe('#d6d0c4');
 });
 

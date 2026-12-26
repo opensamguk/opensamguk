@@ -41,7 +41,8 @@ type Route =
   | 'operation.suggest'
   | 'operation.close'
   | 'inspection.members'
-  | 'inspection.memberRecords';
+  | 'inspection.memberRecords'
+  | 'nation.setFinanceRates';
 type Result = {
   'operation.create': Output['operation']['create'];
   'operation.list': Output['operation']['list'];
@@ -50,9 +51,10 @@ type Result = {
   'operation.close': Output['operation']['close'];
   'inspection.members': Output['inspection']['members'];
   'inspection.memberRecords': Output['inspection']['memberRecords'];
+  'nation.setFinanceRates': Output['nation']['setFinanceRates'];
 };
 async function rpc<R extends Route>(path: R, input: unknown, cookie?: string) {
-  const mutation = path === 'operation.create' || path === 'operation.close';
+  const mutation = ['operation.create', 'operation.close', 'nation.setFinanceRates'].includes(path);
   const encoded = JSON.stringify({ 0: input });
   const response = await fetch(
     `${base}/trpc/${path}?batch=1${mutation ? '' : `&input=${encodeURIComponent(encoded)}`}`,
@@ -184,7 +186,11 @@ function inputFor(route: Route, f: Fixture) {
     ? f.createInput
     : route === 'operation.list' || route === 'inspection.members'
       ? { worldId: f.worldId }
-      : { worldId: f.worldId, id: f.operationId };
+      : route === 'inspection.memberRecords'
+        ? { worldId: f.worldId, generalId: 2 }
+        : route === 'nation.setFinanceRates'
+          ? { worldId: f.worldId, nationId: 1, rates: { taxPercent: 20, salaryPercent: 100 } }
+          : { worldId: f.worldId, id: f.operationId };
 }
 async function gameSnapshot(worldId: string) {
   return {
@@ -217,6 +223,8 @@ const routes: Route[] = [
   'operation.suggest',
   'operation.close',
   'inspection.members',
+  'inspection.memberRecords',
+  'nation.setFinanceRates',
 ];
 describe.each(routes)('%s 실제 HTTP 권한', (route) => {
   for (const category of ['success', 'unauthenticated', 'otherUser', 'sanctioned', 'invalidInput'] as const) {
@@ -234,6 +242,10 @@ describe.each(routes)('%s 실제 HTTP 권한', (route) => {
                 ? f.sanctioned.cookie
                 : f.alice.cookie;
         const response = await rpc(route, category === 'invalidInput' ? { ...input, actorId: 1 } : input, cookie);
+        if (route === 'nation.setFinanceRates')
+          expect(await db.inputEvent.count({ where: { worldId: f.worldId, kind: route } })).toBe(
+            category === 'success' ? 1 : 0,
+          );
         if (category === 'success') {
           expect(response.status).toBe(200);
           expect(response.data).toBeDefined();

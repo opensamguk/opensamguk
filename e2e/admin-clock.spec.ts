@@ -217,7 +217,7 @@ test('T3-06 AC-M3-04 실제 접수 응답 유실은 같은 키 한 행으로 확
     });
     await confirm(controls);
     await controls.getByRole('button', { name: '일시정지 요청 확정', exact: true }).click();
-    await expect(controls.getByRole('alert')).toContainText('결과를 확인하지 못했습니다');
+    await expect(controls.getByRole('alert')).toContainText('결과를 알 수 없습니다');
     await controls.getByRole('button', { name: '같은 요청 다시 보내기', exact: true }).click();
     await expect(controls.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
     expect(requests).toHaveLength(2);
@@ -262,7 +262,7 @@ for (const rejected of [false, true])
           await stack.db.inputEvent.count({ where: { worldId: world.id, userId: admin.id, status: 'REJECTED' } }),
         ).toBe(1);
       } else {
-        await expect(controls.getByRole('alert')).toContainText('접수하지 못했습니다');
+        await expect(controls.getByRole('alert')).toContainText('보내지 못했습니다');
         expect(await stack.db.inputEvent.count({ where: { worldId: world.id, userId: admin.id } })).toBe(0);
       }
       await page.getByRole('link', { name: '감사 기록', exact: true }).click();

@@ -148,7 +148,7 @@
 }
 
 .table td {
-  height: 36px;
+  height: var(--row-height, 36px);
   padding: 2px var(--space-2);
   vertical-align: middle;
 }

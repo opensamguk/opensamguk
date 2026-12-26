@@ -20,7 +20,7 @@ for (const { title, side } of [
       await hand.getByRole('button', { name: /유리:/, disabled: false }).first().click();
       await page.getByRole('button', { name: '장면 넘기기' }).click();
     }
-    await expect(page.getByRole('heading', { name: /이겼습니다|졌습니다/ })).toBeFocused();
+    await expect(page.getByRole('heading', { name: /^(승리|패배)$/ })).toBeFocused();
     await again.click();
     await expect(page.getByRole('heading', { name: '이번 전법' })).toBeVisible();
     expect(errors).toEqual([]);

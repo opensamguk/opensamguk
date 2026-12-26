@@ -67,8 +67,17 @@ export async function readNpcDraft(
   );
   if (existing && kept.length === previous.length && previous.length > 0) return pack(existing);
 
+  // 이미 장수를 가진 사람의 추첨은 후보를 붙잡지 않는다. 원작은 장수를 맡는 순간 그 추첨을 지운다.
+  const settled = await tx.general.findMany({
+    where: { worldId, userId: { not: null }, removedAt: null },
+    select: { userId: true },
+  });
   const others = await tx.npcEntryDraft.findMany({
-    where: { worldId, userId: { not: userId }, validUntil: { gt: new Date(now) } },
+    where: {
+      worldId,
+      userId: { notIn: [userId, ...settled.map((row) => row.userId!)] },
+      validUntil: { gt: new Date(now) },
+    },
     select: { cards: true },
   });
   const unavailable = new Set(

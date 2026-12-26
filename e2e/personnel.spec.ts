@@ -201,7 +201,7 @@ test('권한: 일반 장수는 인사 칸이 잠기고 서버가 준 이유를 �
     ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
   expect(await withE2eDb((db) => db.inputEvent.count({ where: { worldId: world } }))).toBe(before);
   await page.goto(`/w/${world}/nation/turns`);
-  await expect(page.getByText('국가 예턴 권한이 없습니다')).toBeVisible();
+  await expect(page.getByText('국가 예턴을 다룰 권한이 없습니다.')).toBeVisible();
 });
 
 test('임명: 군주가 수뇌를 임명하면 수뇌가 국가 예턴 12칸을 편집한다', async () => {

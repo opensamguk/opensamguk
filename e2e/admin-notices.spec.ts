@@ -172,7 +172,7 @@ test('T3-06 AC-M3-04 실제 정식 두 월드·로비 공지 발행 수정 숨�
       );
       await page.evaluate(() => window.dispatchEvent(new Event('focus')));
       await failedCheck;
-      await expect(page.getByRole('alert')).toContainText('작성 내용은 이 탭에 보존했습니다.');
+      await expect(page.getByRole('alert')).toContainText('쓰던 내용은 이 탭에 남아 있습니다.');
       failGuard = false;
       const recoveredCheck = observe(
         page.waitForResponse((response) => calls(response.request(), 'admin.whoami'), { timeout: 10_000 }),

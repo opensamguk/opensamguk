@@ -323,7 +323,7 @@ function Body({ ctx, tab, setTab }: { ctx: Ctx; tab: LineageTab; setTab: (tab: L
   );
 }
 
-// 사용할 수 있으면 실제 단추, 막혀 있으면 점선 단추(누르면 이유)를 그린다.
+// 사용할 수 있으면 실제 단추, 막혀 있으면 못 쓰는 단추(누르면 이유)를 그린다.
 function Action({
   ctx,
   label,

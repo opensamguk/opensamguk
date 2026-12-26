@@ -12,8 +12,6 @@ import styles from './CreateGeneralPage.module.css';
 import { candidateStats, sortByStatTotal, statTotal } from './npcCandidates';
 
 type Reply = inferRouterOutputs<AppRouter>['entry']['possess'];
-const roles = { ruler: '군주', core: '중견', retainer: '부하', free: '재야' } as const;
-type Role = keyof typeof roles;
 type Receipt = { idempotencyKey: string; generalId: number };
 
 function readReceipt(key: string): Receipt | null {
@@ -76,9 +74,6 @@ function NpcEntry({
     return () => onPendingChange(false);
   }, [onPendingChange, pending]);
   const [open, setOpen] = useState(() => receipt !== null);
-  const [role, setRole] = useState<Role>('ruler');
-  const [search, setSearch] = useState('');
-  const [limit, setLimit] = useState(30);
   const [selected, setSelected] = useState<number | null>(null);
   const [message, setMessage] = useState('');
   const inFlight = useRef(false);
@@ -100,12 +95,11 @@ function NpcEntry({
   const draft = candidates.data?.draft;
   const [clock, setClock] = useState(Date.now);
   const [kept, setKept] = useState<number[]>([]);
-  const hasDraft = candidates.data && Object.hasOwn(candidates.data, 'draft');
   useEffect(() => {
-    if (!open || !hasDraft) return;
+    if (!open || !draft) return;
     const timer = window.setInterval(() => setClock(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, [open, hasDraft]);
+  }, [open, draft]);
 
   const expired = draft ? new Date(draft.validUntil).getTime() <= clock : false;
   const redrawSeconds = draft ? Math.max(0, Math.ceil((new Date(draft.redrawAt).getTime() - clock) / 1000)) : 0;
@@ -183,17 +177,8 @@ function NpcEntry({
     }
   }
 
-  const group = expired
-    ? []
-    : draft
-      ? Object.values(candidates.data?.roles ?? {}).flat()
-      : (candidates.data?.roles[role] ?? []);
-  // 서버는 국가 순으로 준다. 화면은 역할 묶음 안에서 능력치 합이 큰 순으로 다시 둔다 (원작 빙의 후보 순서).
-  const filtered = sortByStatTotal(
-    group.filter((general) =>
-      [general.name, general.nation?.name, general.city.name].some((value) => value?.includes(search.trim())),
-    ),
-  );
+  // 서버는 국가 순으로 준다. 화면은 능력치 합이 큰 순으로 다시 둔다 (원작 빙의 후보 순서).
+  const group = sortByStatTotal(draft && !expired ? Object.values(candidates.data?.roles ?? {}).flat() : []);
   const picked = group.find((general) => general.generalId === selected);
   if (!enabled && !receipt) return null;
   return (
@@ -246,7 +231,7 @@ function NpcEntry({
           </button>
           {open ? (
             <>
-              {hasDraft ? (
+              {candidates.data ? (
                 <div className={styles.actions}>
                   <button
                     type="button"
@@ -265,40 +250,7 @@ function NpcEntry({
                     </span>
                   ) : null}
                 </div>
-              ) : (
-                <div className={styles.field}>
-                  <label>
-                    역할{' '}
-                    <select
-                      className={styles.input}
-                      value={role}
-                      onChange={(event) => {
-                        setRole(event.currentTarget.value as Role);
-                        setSelected(null);
-                        setLimit(30);
-                      }}
-                    >
-                      {Object.entries(roles).map(([id, label]) => (
-                        <option key={id} value={id}>
-                          {label} ({candidates.data?.roles[id as Role].length ?? 0})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    이름, 국가, 도시 검색{' '}
-                    <input
-                      className={styles.input}
-                      value={search}
-                      onChange={(event) => {
-                        setSearch(event.currentTarget.value);
-                        setSelected(null);
-                        setLimit(30);
-                      }}
-                    />
-                  </label>
-                </div>
-              )}
+              ) : null}
               {candidates.isPending ? <p role="status">입장할 수 있는 무장을 불러오는 중입니다.</p> : null}
               {candidates.isError ? (
                 <button type="button" onClick={() => void candidates.refetch()}>
@@ -306,16 +258,16 @@ function NpcEntry({
                 </button>
               ) : null}
               {candidates.data?.blockedReason ? <p>{candidates.data.blockedReason}</p> : null}
-              {candidates.data?.canPossess && filtered.length === 0 && (!hasDraft || (draft && !expired)) ? (
+              {candidates.data?.canPossess && group.length === 0 && draft && !expired ? (
                 <p>조건에 맞는 무장이 없습니다.</p>
               ) : null}
-              {filtered.length > 0 ? (
+              {group.length > 0 ? (
                 <fieldset className={`${styles.portraits} ${styles.npcList}`} aria-describedby="npc-order">
-                  <legend>{draft ? '추첨 후보' : `${roles[role]} 무장`}</legend>
+                  <legend>추첨 후보</legend>
                   <p id="npc-order" className={styles.npcStats}>
                     능력치 합이 큰 순입니다.
                   </p>
-                  {filtered.slice(0, limit).map((general) => {
+                  {group.map((general) => {
                     const card = draft?.cards.find(({ generalId }) => generalId === general.generalId);
                     return (
                       <div key={general.generalId}>
@@ -400,11 +352,6 @@ function NpcEntry({
                     );
                   })}
                 </fieldset>
-              ) : null}
-              {filtered.length > limit ? (
-                <button type="button" onClick={() => setLimit((value) => value + 30)}>
-                  30명 더 보기
-                </button>
               ) : null}
               {picked ? (
                 <button

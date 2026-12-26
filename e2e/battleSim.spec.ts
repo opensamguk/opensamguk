@@ -232,7 +232,7 @@ test('메뉴로 들어가 진짜 Worker가 계산한 결과가 Node의 simulateB
   const workers: Worker[] = [];
   page.on('worker', (w) => workers.push(w));
   await openSimulatorFromMenu(page);
-  await expect(page.getByText(`이 월드의 병종표(${ctx.unitSetKey})로 교전 한 번을 계산합니다.`)).toBeVisible();
+  await expect(page.getByText(`이 월드의 병종표(${ctx.unitSetKey})로 한 번 맞붙은 결과를 계산합니다.`)).toBeVisible();
   // 시뮬레이터는 월드 병종표 조회 말고 tRPC를 부르지 않는다. 위쪽 띠가 원래 부르는 조회(1분 턴이 바뀌면
   // 다시 받는다)와 병종표 조회(메인의 명령 칸과 같은 캐시, 30초 뒤 다시 받을 수 있다)만 허용한다.
   const trpc: string[] = [];
@@ -294,7 +294,9 @@ test('T4-86 병종표 조회가 실패하면 폼 대신 오류와 다시 시도�
   await expect.poll(() => shown(page)).toEqual(summary(GENERAL_CASE));
 });
 
-test('병력에 1.5·-1·10001·빈칸을 넣으면 이유가 보이고 실행은 점선이며 Worker가 생기지 않는다', async ({ page }) => {
+test('병력에 1.5·-1·10001·빈칸을 넣으면 이유가 보이고 실행은 못 쓰는 단추이며 Worker가 생기지 않는다', async ({
+  page,
+}) => {
   const workers: Worker[] = [];
   page.on('worker', (w) => workers.push(w));
   await openSimulatorFromMenu(page);
@@ -310,12 +312,11 @@ test('병력에 1.5·-1·10001·빈칸을 넣으면 이유가 보이고 실행�
     await expect(field.locator('[data-problem="true"]')).toHaveText(reason);
     await expect(crew).toHaveAttribute('aria-invalid', 'true');
     await expect(page.getByRole('button', { name: '실행', exact: true })).toHaveCount(0);
-    const dashed = page.getByRole('button', { name: '실행 (사용 불가)' });
-    await expect(dashed).toHaveAttribute('data-unavailable', 'true');
-    expect(await dashed.evaluate((el) => getComputedStyle(el).borderStyle)).toBe('dashed');
-    await dashed.click();
+    const blocked = page.getByRole('button', { name: '실행 (사용 불가)' });
+    await expect(blocked).toHaveAttribute('data-unavailable', 'true');
+    await blocked.click();
     await expect(page.getByRole('note').filter({ hasText: '표시한 칸을 먼저 고치세요' })).toBeVisible();
-    await dashed.click();
+    await blocked.click();
   }
   await expect(result(page)).toHaveAttribute('data-state', 'idle');
   expect(workers.filter((w) => w.url().includes('battle.worker'))).toEqual([]);
@@ -448,7 +449,7 @@ test('T4-86 AC-P2-26 확장 병종표 월드에서 시뮬레이터와 개인 예
 
   // 장수가 없는 사용자도 병종표를 받아 시뮬레이터를 쓴다.
   await page.goto(`/w/${worldId}/simulator`);
-  await expect(page.getByText('이 월드의 병종표(expanded)로 교전 한 번을 계산합니다.')).toBeVisible({
+  await expect(page.getByText('이 월드의 병종표(expanded)로 한 번 맞붙은 결과를 계산합니다.')).toBeVisible({
     timeout: 30_000,
   });
   const attackerUnits = group(page, '공격').getByRole('combobox', { name: '병종' }).locator('option');

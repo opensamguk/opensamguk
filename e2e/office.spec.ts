@@ -187,6 +187,7 @@ test('AC-M3-12 군주의 지방 임명·교체·해임, 장수 이동과 375px �
     await member.reload();
     await expect(mayorSeat.getByText('없음', { exact: true })).toBeVisible();
 
+    // 인사부의 자리 이름은 나라 등급에 따라 참모, 장사, 승상처럼 달라진다.
     const advisor = ruler.locator('tr[data-level="11"]');
     if (await advisor.getByRole('button', { name: '해임', exact: true }).isVisible()) {
       await withEngine(async () => {
@@ -194,8 +195,11 @@ test('AC-M3-12 군주의 지방 임명·교체·해임, 장수 이동과 375px �
         await expect(advisor.getByText('빈 자리')).toBeVisible();
       });
     }
-    await advisor.getByRole('button', { name: '참모 임명할 장수 고르기' }).click();
-    await ruler.getByRole('group', { name: '참모 임명 후보' }).locator(`[data-general-id="${candidate.id}"]`).click();
+    await advisor.getByRole('button', { name: / 임명할 장수 고르기$/ }).click();
+    await ruler
+      .getByRole('group', { name: / 임명 후보$/ })
+      .locator(`[data-general-id="${candidate.id}"]`)
+      .click();
     await withEngine(async () => {
       await advisor.getByRole('button', { name: '임명', exact: true }).click();
       await expect(advisor.getByText(candidate.name, { exact: true })).toBeVisible();

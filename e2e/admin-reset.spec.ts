@@ -324,7 +324,7 @@ test('RESET03 AC-M3-04 신선 조회 변경은 확인을 풀고 실제 전송 �
       await route.fulfill({ response });
     });
     await resetSubmit(dialog).click();
-    await expect(dialog.getByRole('alert')).toContainText('접수하지 못했습니다');
+    await expect(dialog.getByRole('alert')).toContainText('이 내용으로는 보내지 못했습니다');
     expect(await stack.db.inputEvent.count({ where: { worldId: target.id, kind: 'admin.world.reset' } })).toBe(0);
     expect(await resetFootprint(stack, target.id)).toBe(before);
   }));
@@ -344,11 +344,11 @@ test('RESET04 AC-M3-04 실제 접수 응답 유실·실제404 뒤 POST0과 같�
     await actualRoute(absentPage, 'admin.world.requestReset', (route) => route.abort('failed'));
     await confirmReset(absent, absentName);
     await resetSubmit(absent).click();
-    await expect(absent).toContainText('접수 여부 미확정');
+    await expect(absent).toContainText('요청이 들어갔는지 알 수 없음');
     const missing = actualResponse(absentPage, 'admin.world.resetRequest');
     await resetQuery(absent).click();
     expect((await missing).status()).toBe(404);
-    await expect(absent.getByRole('alert')).toContainText('미접수를 뜻하지 않습니다');
+    await expect(absent.getByRole('alert')).toContainText('요청이 안 들어갔다는 뜻은 아닙니다');
     await expect(absent.getByRole('button', { name: '같은 초기화 요청 다시 보내기', exact: true })).toHaveCount(0);
     expect(absentWrites).toBe(1);
     expect(await stack.db.inputEvent.count({ where: { worldId: other.id, kind: 'admin.world.reset' } })).toBe(0);
@@ -366,7 +366,7 @@ test('RESET04 AC-M3-04 실제 접수 응답 유실·실제404 뒤 POST0과 같�
     });
     await confirmReset(dialog, stored.name);
     await resetSubmit(dialog).click();
-    await expect(dialog).toContainText('접수 여부 미확정');
+    await expect(dialog).toContainText('요청이 들어갔는지 알 수 없음');
     expect(writes).toBe(1);
     await expect(dialog.getByRole('button', { name: '같은 초기화 요청 다시 보내기', exact: true })).toHaveCount(0);
     await resetQuery(dialog).click();
@@ -401,12 +401,12 @@ test('RESET05 AC-M3-04 실제200 응답 보류·30초 기한·늦은 응답 뒤 
     const start = Date.now();
     await resetSubmit(dialog).click();
     await bounded(fetched.promise);
-    await expect(dialog.getByRole('alert')).toContainText('기한을 넘겼습니다', { timeout: 35_000 });
+    await expect(dialog.getByRole('alert')).toContainText('제시간에 답을 받지 못했습니다', { timeout: 35_000 });
     expect(Date.now() - start).toBeGreaterThanOrEqual(29_000);
     await expect(resetQuery(dialog)).toBeEnabled();
     held.release();
     while (routes.size) await Promise.allSettled([...routes]);
-    await expect(dialog).toContainText('접수 여부 미확정');
+    await expect(dialog).toContainText('요청이 들어갔는지 알 수 없음');
     expect(writes).toBe(1);
     await applyReset(target);
     await resetQuery(dialog).click();
@@ -655,7 +655,7 @@ test('RESET10 AC-M3-04 guard·늦은 응답·UUID 보존·상호잠금·history�
     await confirmReset(dialog, stored.name, '창 전환 전 초기화 사유');
     await pending(dialog);
     await page.evaluate(() => history.back());
-    await expect(dialog.getByRole('alert')).toContainText('초기화 요청 결과를 먼저 확인하세요');
+    await expect(dialog.getByRole('alert')).toContainText('앞서 보낸 초기화 요청의 결과부터 봐 주세요');
     await expect(page).toHaveURL(/\/admin\/worlds$/);
     const input = await ownInput(stack, target.id),
       held = gate(),

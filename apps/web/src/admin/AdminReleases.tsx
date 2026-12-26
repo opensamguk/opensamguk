@@ -161,8 +161,7 @@ function ReleaseConsole({ expectedUserId }: { expectedUserId: string }) {
       <ul>
         {data?.requests.map((request) => (
           <li key={request.id}>
-            {actions[request.operation]} <code>{request.targetRevision.slice(0, 12)}</code>, {statuses[request.status]}{' '}
-            ,{' '}
+            {actions[request.operation]} <code>{request.targetRevision.slice(0, 12)}</code>, {statuses[request.status]},{' '}
             <time dateTime={new Date(request.requestedAt).toISOString()}>
               {new Date(request.requestedAt).toLocaleString('ko-KR')}
             </time>

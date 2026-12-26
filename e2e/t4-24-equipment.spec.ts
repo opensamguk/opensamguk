@@ -72,6 +72,8 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     ...template,
     id: 'city:3',
     name: '장비도시',
+    // 가장 큰 성에는 상인이 늘 있다. 첫 달에 쌀을 팔아 장비 값을 마련한다.
+    level: 8,
     anchorKey: 3,
     legacyCityId: 3,
     position: { x: 700, y: 500 },
@@ -240,7 +242,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     await expect(equipment.getByTestId('equipment-effect')).toHaveText('(무력 +1)');
     const generalPanel = page.locator('[data-general-id]');
     await expect(generalPanel.getByText('101', { exact: true })).toBeVisible();
-    await expect(generalPanel.getByText('기본 100 + 장비 1', { exact: true })).toBeVisible();
+    await expect(generalPanel.getByText('장비 +1', { exact: true })).toBeVisible();
     const bought = await general();
     expect(bought.strength).toBe(100);
     expect(bought.gold).toBe(before.gold - 1000);
@@ -255,9 +257,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
         await showPanel('현황');
         await generalPanel.evaluate((node) => node.scrollIntoView({ block: 'center' }));
         await generalPanel.screenshot({ path: info.outputPath(`t4-24-stats-${colorScheme}-${width}.png`) });
-        expect(await textContrast(generalPanel.getByText('기본 100 + 장비 1', { exact: true }))).toBeGreaterThanOrEqual(
-          4.5,
-        );
+        expect(await textContrast(generalPanel.getByText('장비 +1', { exact: true }))).toBeGreaterThanOrEqual(4.5);
       }
     // 넣으면 인자 입력 화면이 닫힌다 (INT-25). 같은 칸을 다시 골라 화면을 연다.
     await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
@@ -268,7 +268,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     await item.selectOption('weapon_06');
     // 지금 상태의 경고는 30칸 표의 사전 검사와 같은 말이고, 경고가 있어도 넣을 수 있다고 바로 이어 적는다.
     const condition = picker.getByRole('note').filter({ hasText: '사전 검사 경고:' });
-    await expect(picker.getByText(/경고가 있어도 넣을 수 있고 실행할 때/)).toBeVisible();
+    await expect(picker.getByText(/경고가 있어도 넣을 수 있고/)).toBeVisible();
     const replacement = picker.getByRole('note').filter({ hasText: '교체하면 지금 낀 장비 값은 돌려받지 못합니다.' });
     await expect(condition).toBeVisible();
     await expect(replacement).toBeVisible();
@@ -303,7 +303,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     const saleGold = (await general()).gold;
     await advance(bought.nextTurnTick);
     await expect(equipment.getByText('단도', { exact: true })).toHaveCount(0);
-    await expect(generalPanel.getByText('기본 100 + 장비 1', { exact: true })).toHaveCount(0);
+    await expect(generalPanel.getByText('장비 +1', { exact: true })).toHaveCount(0);
     expect((await general()).gold).toBe(saleGold + 500);
 
     // AC-P2-34: 실제 연결 실패에서 장수 칸과 장비 카드가 공통 오류 칸을 보이고, 다시 시도가 375px에서도 44px이며 복구된다.
@@ -318,7 +318,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     const statusAlert = generalPanel.getByRole('alert').filter({ hasText: '장비 정보를 불러오지 못했습니다.' });
     await expect(statusAlert).toBeVisible({ timeout: 20_000 });
     await expect(generalPanel.getByText('무력', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText(
-      '100',
+      /^100(?: |$)/, // 뒤에 성장 경험치가 붙는다.
     );
     // 375px은 장수 칸(현황)과 명령 칸(예턴)이 다른 패널이라 장수 칸의 다시 시도를 먼저 잰다.
     for (const colorScheme of ['light', 'dark'] as const) {

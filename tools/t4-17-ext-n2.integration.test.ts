@@ -563,6 +563,7 @@ for (const commandKey of commandKeys) {
       endYear: null,
       replayFormat: 3,
       featureData: legacy.origin.featureData,
+      exactFeatureData: true,
     });
     await db.world.update({ where: { id: off.worldId }, data: { status: 'RUNNING', clockAnchorAt: new Date(now) } });
     const offLoop = await loopFor(off.worldId);

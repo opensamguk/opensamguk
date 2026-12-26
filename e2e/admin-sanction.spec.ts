@@ -99,7 +99,7 @@ test('T3-06 AC-M3-04 새 제재의 관리자·본인 거부와 만료·월드·�
       await expect(actions.getByRole('alert')).toHaveText('월드 UUID를 다시 입력하세요.');
       await confirm(actions, '   ');
       await actions.getByRole('button', { name: '제재 등록 확정', exact: true }).click();
-      await expect(actions.getByRole('alert')).toContainText('대상, 범위, 사유를 확인');
+      await expect(actions.getByRole('alert')).toContainText('대상, 범위, 사유를 보고 확인란에 표시하세요.');
       expect(writes).toBe(0);
       expect(await stack.db.adminSanctionRequest.count({ where: { actorUserId: admin.id } })).toBe(0);
     }, [() => context.close()]);
@@ -238,7 +238,7 @@ for (const event of ['blur', 'offline'] as const)
         clearTimeout(timer);
         await page.evaluate((value) => window.dispatchEvent(new Event(value)), event);
         release();
-        await expect(actions.getByRole('alert')).toContainText('처리 결과를 다시 확인');
+        await expect(actions.getByRole('alert')).toContainText('같은 요청 다시 확인을 누르세요.');
         await expect(page.getByRole('region', { name: '사용자 상세', exact: true })).not.toContainText(target.email);
         await expect(actions.getByRole('button', { name: '같은 요청 다시 확인', exact: true })).toBeEnabled();
         expect(inputs).toHaveLength(1);
@@ -378,7 +378,7 @@ test('T3-06 AC-M3-04 실제 확정 응답 유실 뒤 같은 키 수동 확인은
       const actions = await readSanctionTarget(page, stack, target.id);
       await confirm(actions, '응답 유실 확인');
       await actions.getByRole('button', { name: '제재 등록 확정', exact: true }).click();
-      await expect(actions.getByRole('alert')).toContainText('처리 결과를 확인하지 못했습니다.');
+      await expect(actions.getByRole('alert')).toContainText('결과를 알 수 없습니다.');
       expect(await stack.db.sanction.count({ where: { userId: target.id } })).toBe(1);
       await expect(page.getByRole('button', { name: '상세 조회', exact: true })).toBeDisabled();
       await expect(page.getByRole('button', { name: '찾기', exact: true })).toBeDisabled();

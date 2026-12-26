@@ -282,12 +282,14 @@ export function myGeneral(world: PolicyWorld) {
   });
 }
 
-// 명령이 성공하면 드물게 명품을 얻는 줄이 하나 더 붙는다. 운에 달린 줄이라 명령 기록만 볼 때는 뺀다.
-export const LUCKY_FIND = '습득했습니다';
+// 명품 발견, 대회 상금, 내기 안내처럼 명령과 상관없이 붙는 줄이다. 명령 기록만 볼 때는 뺀다.
+const SIDE_LINES = ['얻었습니다', '발견했습니다', '대회에서', '내기가 열렸습니다'];
+export const SIDE_LINE = new RegExp(SIDE_LINES.join('|'));
+export const notSideLine = SIDE_LINES.map((text) => ({ NOT: { text: { contains: text } } }));
 
 export function myLogs(world: PolicyWorld) {
   return world.hold.db.generalLog.findMany({
-    where: { worldId: world.id, generalId: world.generalId, NOT: { text: { contains: LUCKY_FIND } } },
+    where: { worldId: world.id, generalId: world.generalId, AND: notSideLine },
     orderBy: [{ tick: 'asc' }, { ordinal: 'asc' }],
     select: { tick: true, commandKey: true, kind: true, text: true },
   });

@@ -176,7 +176,7 @@ export function TimelapseView({
           aria-valuetext={`${date} (${index + 1}/${count})`}
           onChange={(event) => dispatch({ type: 'seek', index: Number(event.target.value), count })}
         />
-        {/* 기록 없는 달에는 숨기지 않고 점선으로 두며 누르면 이유를 보인다 (UI 지침 §1). */}
+        {/* 기록 없는 달에는 숨기지 않고 흐리게 두며 누르면 이유를 보인다 (UI 지침 §1). */}
         <button
           type="button"
           className={styles.button}

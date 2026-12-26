@@ -240,7 +240,7 @@ test('T3-06 AC-M3-04 월드 조회 전송 실패·재시도·실제 권한 회�
       const failures: unknown[] = [];
       try {
         await button.click();
-        await expect(page.getByRole('alert')).toContainText('조회하지 못했습니다.');
+        await expect(page.getByRole('alert')).toContainText('불러오지 못했습니다.');
         await expect(list).toHaveCount(0);
         await expect(page.locator('main')).not.toContainText(world.id);
       } catch (error) {

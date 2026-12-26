@@ -5,7 +5,7 @@ import {
   advance,
   expect,
   HUMAN_ID,
-  LUCKY_FIND,
+  SIDE_LINE,
   myGeneral,
   processInputs,
   test,
@@ -172,7 +172,7 @@ const commandCell = (page: Page, slot: number) => row(page, slot).getByRole('gri
 const policySelect = (page: Page) => page.getByTestId('policy-bar').getByLabel('기본 방침');
 const policyStatus = (page: Page) => page.getByTestId('policy-state');
 const records = (page: Page) =>
-  page.locator('[data-main-area="general-records"] [data-record-kind="general"] li').filter({ hasNotText: LUCKY_FIND });
+  page.locator('[data-main-area="general-records"] [data-record-kind="general"] li').filter({ hasNotText: SIDE_LINE });
 
 // httpBatchLink라 같은 때 보낸 요청이 한 주소로 묶여 올 수 있다. 주소의 경로 목록에서 순서를 찾는다.
 const pathsOf = (url: string) => new URL(url).pathname.split('/').pop()!.split(',');
@@ -421,7 +421,8 @@ for (const c of CASES) {
     await expect(commandCell(page, 3)).toHaveText('상업 투자');
     for (const slot of [4, 30]) {
       await expect(row(page, slot)).toHaveAttribute('data-empty', 'true');
-      await expect(row(page, slot)).toContainText(c.emptyLabel);
+      // 14일을 넘기면 가까운 빈 칸은 자율 행동이고, 자율 행동이 끝난 뒤의 칸은 다시 방침을 보인다.
+      await expect(row(page, slot)).toContainText(slot === 30 ? c.emptyLabel : '(자율 행동)');
     }
     const afterFirstTurns = await api<TurnList>(page, 'turns.get', world.id);
     evidence.turnsAfterFirst = afterFirstTurns;
@@ -470,7 +471,8 @@ for (const c of CASES) {
     await expect(commandCell(page, 1)).toHaveText('상업 투자');
     for (const slot of [2, 30]) {
       await expect(row(page, slot)).toHaveAttribute('data-empty', 'true');
-      await expect(row(page, slot)).toContainText(c.emptyLabel);
+      // 14일을 넘기면 가까운 빈 칸은 자율 행동이고, 자율 행동이 끝난 뒤의 칸은 다시 방침을 보인다.
+      await expect(row(page, slot)).toContainText(slot === 30 ? c.emptyLabel : '(자율 행동)');
     }
     const finalTurns = await api<TurnList>(page, 'turns.get', world.id);
     evidence.turnsFinal = finalTurns;

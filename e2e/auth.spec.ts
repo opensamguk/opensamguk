@@ -68,7 +68,7 @@ test('로그아웃 상태에서 게임 주소 → 로그인 → 원래 주소로
   await fill(page, email, TEST_PASSWORD);
   await page.getByRole('button', { name: '로그인' }).click();
   await expect(page).toHaveURL('/w/1/records?tab=world');
-  await expect(page.getByRole('heading', { level: 1, name: '기록, 월드 정세' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '기록: 월드 정세' })).toBeVisible();
 });
 
 test('다른 사이트 주소는 next로 받지 않는다', async ({ page }) => {

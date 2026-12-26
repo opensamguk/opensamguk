@@ -304,7 +304,7 @@ test('AC-P2-07 실제 첩보 기록을 자기 국가만 보고 세션이 바뀌�
     const targetResponse = page.waitForResponse(isIntelRecords);
     await loginByForm(page, target.email);
     await expect(page).toHaveURL(atRecords);
-    await expect(page.getByRole('heading', { name: '기록, 첩보 기록', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '기록: 첩보 기록', exact: true })).toBeVisible();
     await expect(page.getByRole('row', { name: /첩보 기록, / })).toHaveCount(0);
     await expect(page.getByText(nameOf(far), { exact: true })).toHaveCount(0);
     release();

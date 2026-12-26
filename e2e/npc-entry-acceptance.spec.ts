@@ -73,19 +73,15 @@ test('AC-M3-14 네 역할에서 NPC를 맡고 이미 맡긴 무장을 제외하�
     await loop.advanceTo(0);
     await controlClock(db, worldId, 'start');
 
-    for (const [role, label, generalId] of [
-      ['ruler', '군주', 1],
-      ['core', '중견', 3],
-      ['retainer', '부하', 5],
-      ['free', '재야', 4],
-    ] as const) {
+    // 군주, 중견, 부하, 재야를 차례로 맡는다. 후보가 적어 추첨에 남은 장수가 모두 나온다.
+    for (const generalId of [1, 3, 5, 4]) {
       const { id, page } = await actor();
       const name = `장수${generalId}`;
       await page.goto(`${worldUrl}/create`);
       const panel = page.getByRole('region', { name: 'NPC 무장 맡기', exact: true });
       await panel.getByRole('button', { name: 'NPC 무장 맡기', exact: true }).click();
-      await panel.getByRole('combobox', { name: '역할' }).selectOption(role);
-      const group = panel.getByRole('group', { name: `${label} 무장`, exact: true });
+      await panel.getByRole('button', { name: '장수 후보 뽑기', exact: true }).click();
+      const group = panel.getByRole('group', { name: '추첨 후보', exact: true });
       await group.getByRole('radio', { name: new RegExp(name) }).check();
       await panel.getByRole('button', { name: `${name}(으)로 시작`, exact: true }).click();
       await processEntry(id, 'general.possess');
@@ -104,7 +100,7 @@ test('AC-M3-14 네 역할에서 NPC를 맡고 이미 맡긴 무장을 제외하�
     const panel = page.getByRole('region', { name: 'NPC 무장 맡기', exact: true });
     const toggle = panel.getByRole('button', { name: 'NPC 무장 맡기', exact: true });
     await toggle.click();
-    await expect(panel.getByRole('option')).toHaveText(['군주 (1)', '중견 (0)', '부하 (0)', '재야 (0)']);
+    await panel.getByRole('button', { name: '장수 후보 뽑기', exact: true }).click();
     await expect(panel.getByRole('radio', { name: /장수2/ })).toBeVisible();
     await expect(panel.getByRole('radio', { name: /장수[1345]/ })).toHaveCount(0);
     await toggle.click();

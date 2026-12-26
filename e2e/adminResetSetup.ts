@@ -79,6 +79,8 @@ export function resetWorldInvariant(value: object) {
   const preserved = { ...value } as Record<string, unknown>;
   // 이 네 열만 명시 초기화가 쓴다. 나머지 World JSON·RNG·설정도 비교에 남긴다.
   for (const key of ['status', 'endedAt', 'clockRevision', 'actionSequence']) delete preserved[key];
+  // 월드가 끝나면 대회와 경매를 닫는다. 그 표시만 빼고 비교한다.
+  if (preserved.contestState) preserved.contestState = { ...(preserved.contestState as object), closed: null };
   return createHash('sha256').update(JSON.stringify(preserved)).digest('hex');
 }
 // 게임 행은 한 DB문에서 읽고 heartbeat/lease는 명시적으로 분리한다.

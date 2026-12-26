@@ -21,10 +21,10 @@ test.describe.configure({ mode: 'serial' });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NAP12: Clause[] = [{ kind: 'nonAggression', months: 12 }];
-const READ_ONLY = '이 직책은 외교 문서를 읽기만 합니다.';
+const READ_ONLY = '이 직책은 외교 문서를 읽을 수만 있습니다.';
 // 받은 제안 카드(TreatyCard)의 읽기 전용 안내. 조약서 쓰기 탭의 READ_ONLY와 문장이 다르다.
 const CARD_READ_ONLY = '외교 문서에는 군주와 참모가 답합니다. 이 직책은 읽을 수만 있습니다.';
-const RECENT = 'section[aria-label="최근 처리된 내 요청"]';
+const RECENT = 'section[aria-label="최근에 끝난 내 요청"]';
 const won = (value: number) => value.toLocaleString('ko-KR');
 
 type Allowed = { ok: true } | { ok: false; code: string; reason: string };
@@ -217,7 +217,7 @@ test.describe('첫 세 조항 외교실', () => {
 
     const incoming = card(b.page, proposal.treatyId);
     await expect(incoming.getByTestId('treaty-estimate')).toContainText(`우리 금 ${won(item!.estimate!.mine)}`);
-    // 점선 단추는 수락이 아니라 이유 보기다. 눌러도 응답 요청을 보내지 않는다(아래 calls로 확인).
+    // 못 쓰는 단추는 수락이 아니라 이유 보기다. 눌러도 응답 요청을 보내지 않는다(아래 calls로 확인).
     await incoming.getByRole('button', { name: /^수락\s*\(사용 불가\)$/ }).click();
     await expect(incoming.getByRole('note')).toHaveText(reason);
     const reject = incoming.getByRole('button', { name: '거절', exact: true });

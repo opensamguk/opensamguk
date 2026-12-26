@@ -1514,9 +1514,13 @@ it('AC-M3-04 D3 접수된 일반 입력은 초기화 뒤 WORLD_CLOSED만 기록�
     const paused = await checked(() => db.world.findUniqueOrThrow({ where: { id: source.id } })),
       payload = input(owner, paused);
     await accepted(owner, payload, signal);
-    const before = hashState(await checked(() => loadReplayState(db, source.id)));
+    const before = await checked(() => loadReplayState(db, source.id));
     await apply(source.id, signal);
-    expect(hashState(await checked(() => loadReplayState(db, source.id)))).toBe(before);
+    const after = await checked(() => loadReplayState(db, source.id));
+    // 월드가 끝나면 대회와 경매를 닫는다. 그 표시 말고는 게임이 그대로여야 한다.
+    expect(after.state.contest!.closed).toBe(true);
+    before.state.contest!.closed = true;
+    expect(hashState(after)).toBe(hashState(before));
     const queued = await checked(() =>
       db.inputEvent.findFirstOrThrow({ where: { worldId: source.id, userId: person.id, kind: 'general.create' } }),
     );

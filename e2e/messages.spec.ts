@@ -359,7 +359,7 @@ test.describe('메시지와 실시간 갱신', () => {
     expect(await trpcResult(await saved, 'turns.set')).toMatchObject({ ok: false, reason: 'STALE' });
     const stale = page.getByTestId('stale-alert');
     await expect(stale).toContainText('다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.');
-    await expect(stale).toContainText('내 편집 1건은 버리지 않고 보관했습니다.');
+    await expect(stale).toContainText('내 편집 1건은 버리지 않고 남겨 두었습니다.');
     await stale.getByRole('button', { name: '내 편집 다시 적용' }).click();
     await expect(
       editor.getByText('바뀐 예턴에 내 편집을 다시 적용했습니다. 한번 훑어보고 저장해 주세요.'),

@@ -473,6 +473,14 @@ it(
     });
     expect((await applyClaim(claim(worldId, a[0]!))).data).toEqual({ status: 'possessed', generalId: a[0] });
     await expectReplayed(worldId);
+    // 장수를 맡은 사람의 남은 후보는 바로 풀린다. 다른 NPC를 모두 막아 그 넷만 남긴다.
+    await db.npcEntryDraft.delete({ where: { worldId_userId: { worldId, userId: other.id } } });
+    await db.general.updateMany({
+      where: { worldId, userId: null, id: { notIn: a.slice(1) } },
+      data: { turnRevision: 2_147_483_647 },
+    });
+    const freed = (await draw(worldId, other)).data!.draft!.cards.map(({ generalId }) => generalId);
+    expect(freed.sort((x, y) => x - y)).toEqual(a.slice(1).sort((x, y) => x - y));
   }),
 );
 

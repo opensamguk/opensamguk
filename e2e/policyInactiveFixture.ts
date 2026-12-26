@@ -1,4 +1,4 @@
-import { LUCKY_FIND, type PolicyWorld } from './policyFixture';
+import { notSideLine, type PolicyWorld } from './policyFixture';
 
 // T2-13 · AC-M2-17 미접속 사람 장수 화면 시나리오(policy-inactive.spec.ts)만 쓰는 fixture 행 다듬기와 읽기 도우미.
 // 여기서 쓰는 값은 시험 조건을 만드는 fixture 데이터이고 제품 동작의 증거가 아니다.
@@ -156,7 +156,7 @@ export function capitalCity(world: PolicyWorld) {
 // 자기 장수의 한 tick 기록. 월드·장수·tick으로만 고른다.
 export function ownLogAt(world: PolicyWorld, tick: number) {
   return world.hold.db.generalLog.findMany({
-    where: { worldId: world.id, generalId: world.generalId, tick, NOT: { text: { contains: LUCKY_FIND } } },
+    where: { worldId: world.id, generalId: world.generalId, tick, AND: notSideLine },
     orderBy: { ordinal: 'asc' },
     select: { tick: true, commandKey: true, kind: true, text: true },
   });
@@ -165,7 +165,8 @@ export function ownLogAt(world: PolicyWorld, tick: number) {
 // 이 월드의 입력 원장. 읽기만 한다.
 export function inputLedger(world: PolicyWorld) {
   return world.hold.db.inputEvent.findMany({
-    where: { worldId: world.id },
+    // 대회와 월드 사건처럼 엔진이 스스로 남기는 입력은 장수가 없다.
+    where: { worldId: world.id, generalId: { not: null } },
     orderBy: { id: 'asc' },
     select: { kind: true, status: true, generalId: true, result: true },
   });

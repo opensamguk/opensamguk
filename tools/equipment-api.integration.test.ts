@@ -453,7 +453,7 @@ it('INT-26 SAN10 훈련 청주는 장비매매로 구매하고 보유 도구로 
   expect((await board()).data?.items).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ key: 'weapon_02', battleEffect: expect.stringContaining('1% 확률') }),
-      expect.objectContaining({ key: 'book_06', battleEffect: expect.stringContaining('+3%p') }),
+      expect.objectContaining({ key: 'book_06', battleEffect: expect.stringContaining('3%p') }),
     ]),
   );
   await execute(f, 'trade_rice', { amount: 1000, buy: false });
@@ -704,7 +704,7 @@ it('AC-P2-12·32: 접수 뒤 장비가 겹치면 계승을 거부하고 전임�
   const conflict = await rpc('lineage.get', { worldId: f.id }, f.player);
   expect(conflict.data?.view.mine).toMatchObject({
     preview: null,
-    previewFailure: { code: 'EQUIPMENT_CONFLICT', message: expect.stringContaining('먼저 판매') },
+    previewFailure: { code: 'EQUIPMENT_CONFLICT', message: expect.stringContaining('먼저 팔아야') },
   });
   const before = (await snapshot(f.id)).state;
   await advance(f.id, 240000);

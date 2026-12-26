@@ -1,3 +1,4 @@
+import { pigment } from '../apps/web/src/ui/color';
 import { expect, test, type Page } from '@playwright/test';
 import { appOrigin, createAccount } from './account';
 import { e2eWorld, setTurns, turns, waitNextTurn, waitTurnWindow } from './game';
@@ -159,8 +160,8 @@ test.describe('장수가 있는 계정', () => {
       .locator(`[data-city-key="${firstOwned.key}"] circle`)
       .last()
       .evaluate((el) => getComputedStyle(el).fill);
-    const hex = color.replace('#', '');
-    const rgb = `rgb(${parseInt(hex.slice(0, 2), 16)}, ${parseInt(hex.slice(2, 4), 16)}, ${parseInt(hex.slice(4, 6), 16)})`;
+    // 지도 점은 범례와 같은 가라앉힌 세력색이다.
+    const rgb = `rgb(${pigment(color).join(', ')})`;
     expect(fill).toBe(rgb);
     expect(await map.locator('line').count()).toBeGreaterThan(90);
     // 보급 끊김은 국가 도시만 표시한다. 공백지는 늘 보급이 없다.
@@ -458,18 +459,18 @@ test.describe('장수가 있는 계정', () => {
     await shot(page, '05-map.png');
 
     await page.goto(`/w/${ctx.worldId}/city/${enemy.key}`);
-    await expect(page.getByRole('heading', { level: 1, name: `도시 정보, ${enemy.name}` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: `도시 정보: ${enemy.name}` })).toBeVisible();
     await expect(page.locator('[data-visibility="public"]')).toBeVisible();
     await shot(page, '06-city.png');
 
     await page.goto(`/w/${ctx.worldId}/nation/${enemy.nationId}`);
-    await expect(page.getByRole('heading', { level: 1, name: /^국가 정보, / })).toBeVisible();
-    await expect(page.getByRole('note').first()).toContainText('타국 국고와 장수의 비공개 항목');
+    await expect(page.getByRole('heading', { level: 1, name: /^국가 정보: / })).toBeVisible();
+    await expect(page.getByRole('note').first()).toContainText('다른 국가의 국고와 장수 정보 가운데 볼 수 없는 것은');
     await expect(page.locator('[title="다른 국가 정보"] dd').first()).toHaveText('—');
     await shot(page, '07-nation-other.png');
 
     await page.goto(`/w/${ctx.worldId}/records?tab=world`);
-    await expect(page.getByRole('heading', { level: 1, name: '기록, 월드 정세' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '기록: 월드 정세' })).toBeVisible();
     await shot(page, '08-records.png');
 
     await page.goto(`/w/${ctx.worldId}/turns`);
@@ -492,7 +493,7 @@ test.describe('장수가 있는 계정', () => {
           .getByRole('navigation', { name: '공통 메뉴', exact: true })
           .getByRole('link', { name: '기록', exact: true })
           .click();
-        await expect(page.getByRole('heading', { level: 1, name: '기록, 내 장수' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: '기록: 내 장수' })).toBeVisible();
       }
       const nav = page.getByRole('navigation', { name: '게임 메뉴' }).filter({ visible: true });
       await expect(nav).toHaveCount(1);
@@ -531,7 +532,7 @@ test.describe('장수가 있는 계정', () => {
     });
   }
 
-  // INT-20 AC-INT-20: 768px·1440px × 라이트·다크에서 지도가 보이고 쓸 수 있으며 가로 넘침이 없고 테마가 실제로 적용된다.
+  // INT-20 AC-INT-20: 768px·1440px × 라이트·다크에서 지도가 보이고 쓸 수 있으며 가로 넘침이 없고 같은 색이 적용된다.
   for (const width of [768, 1440]) {
     for (const colorScheme of ['light', 'dark'] as const) {
       test(`INT-20 AC-INT-20 지도 ${width}px ${colorScheme} 사용성`, async ({ page }) => {
@@ -539,11 +540,8 @@ test.describe('장수가 있는 계정', () => {
         await page.emulateMedia({ colorScheme });
         await openMain(page);
 
-        // 테마: 미디어 조건이 맞고, 토큰(--color-bg·--color-text)이 본문 색으로 실제 적용돼야 한다.
-        const expected =
-          colorScheme === 'dark'
-            ? { bg: 'rgb(21, 23, 28)', text: 'rgb(236, 227, 207)' }
-            : { bg: 'rgb(229, 217, 189)', text: 'rgb(34, 29, 23)' };
+        // 화면 색은 밝고 어두운 설정과 상관없이 한 벌이다 (D-122). 토큰이 본문 색으로 실제 적용돼야 한다.
+        const expected = { bg: 'rgb(28, 19, 12)', text: 'rgb(242, 232, 207)' };
         const theme = await page.evaluate(() => ({
           dark: matchMedia('(prefers-color-scheme: dark)').matches,
           bg: getComputedStyle(document.body).backgroundColor,

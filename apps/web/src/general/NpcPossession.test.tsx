@@ -60,6 +60,13 @@ const roles = <T extends ReturnType<typeof candidate>>(ruler: T[]) => ({
   quota: { humans: 1, max: null },
   mine: null,
   roles: { ruler, core: [], retainer: [], free: [] },
+  // 서버는 추첨으로 뽑힌 장수만 준다.
+  draft: {
+    nonce: '00000000-0000-4000-8000-000000000001',
+    validUntil: new Date(Date.now() + 90_000).toISOString(),
+    redrawAt: new Date(Date.now() - 1000).toISOString(),
+    cards: ruler.map(({ generalId }) => ({ generalId, keepCount: 0 })),
+  },
   canPossess: true,
   blockedReason: null,
 });
@@ -115,7 +122,7 @@ describe('NPC 무장 맡기 후보 줄', () => {
     );
     renderEntry();
     fireEvent.click(await screen.findByRole('button', { name: 'NPC 무장 맡기' }));
-    const group = await screen.findByRole('group', { name: '군주 무장' });
+    const group = await screen.findByRole('group', { name: '추첨 후보' });
     expect(within(group).getByText('능력치 합이 큰 순입니다.')).toBeTruthy();
     const radios = within(group).getAllByRole('radio');
     expect(radios.map((radio) => radio.closest('label')!.textContent)).toEqual([

@@ -659,11 +659,16 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
     expect(troops).toBeGreaterThan(0);
     // 월말에 사 둔 철 2로는 100명까지다. 모자란 철은 그 자리에서 도시 금으로 산다(D-116).
     const spent = (state: WorldState) => state.cityResources!.cities[String(world.cityKey)]!.gold;
-    expect(spent(recruited.state)).toBeLessThan(spent(purchased.state));
+    // 도시 금을 다 쓴 뒤에만 개인 금을 보태고 훈련에 쓸 1,000은 남긴다(D-117).
+    expect(spent(purchased.state)).toBeGreaterThan(0);
+    expect(spent(recruited.state)).toBe(0);
     expect(recruited.state.cities[world.cityKey]!.population).toBe(
       purchased.state.cities[world.cityKey]!.population - troops,
     );
-    expect(recruited.state.generals[world.generalId]!.gold).toBe(purchased.state.generals[world.generalId]!.gold);
+    expect(recruited.state.generals[world.generalId]!.gold).toBeLessThan(
+      purchased.state.generals[world.generalId]!.gold,
+    );
+    expect(recruited.state.generals[world.generalId]!.gold).toBeGreaterThanOrEqual(1000);
     expect(recruited.state.logistics!.cities[String(world.cityKey)]!.iron).toBe(0);
     expect(
       await db.logisticsMovement.findFirst({

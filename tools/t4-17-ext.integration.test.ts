@@ -508,6 +508,7 @@ it('N1 실제 12개월 수출과 재생의 해시·월단평이 일치하고 같
     endYear: null,
     replayFormat: 3,
     featureData: legacy.origin.featureData,
+    exactFeatureData: true,
   });
   await db.world.update({ where: { id: off.worldId }, data: { status: 'RUNNING', clockAnchorAt: new Date(now) } });
   const offLoop = await loopFor(off.worldId);

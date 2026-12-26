@@ -138,7 +138,7 @@ test('T4-92 명령 카드의 개인 30칸·국가 12칸 저장과 모바일·키
       await expect(editor.getByText('저장했습니다.', { exact: true })).toBeVisible();
       await late.getByRole('button', { name: '저장', exact: true }).click();
       const conflict = late.getByTestId('stale-alert');
-      await expect(conflict).toContainText('다른 곳에서 먼저 바뀌었습니다.');
+      await expect(conflict).toContainText('다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.');
       await conflict.getByRole('button', { name: '내 편집 다시 적용' }).click();
       await late.getByRole('button', { name: '저장', exact: true }).click();
       await expect(late.getByText('저장했습니다.', { exact: true })).toBeVisible();

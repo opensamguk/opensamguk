@@ -472,7 +472,9 @@ test('AC-M3-08 CH-12 375px·44px·확인 취소·키보드와 공개 이미지0'
   await createActor(page, legalStack);
   const images: string[] = [];
   page.on('request', (request) => {
-    if (request.resourceType() === 'image') images.push(new URL(request.url()).pathname);
+    // 단추와 창의 바탕 그림(ui)은 모든 화면이 함께 쓴다. 초상, 지도 같은 게임 그림만 센다.
+    const { pathname } = new URL(request.url());
+    if (request.resourceType() === 'image' && !pathname.includes('/ui/')) images.push(pathname);
   });
   await prepareCreation(page, legalStack, '긴한글이름'.repeat(80));
   await responsiveCreation(page, 'form');

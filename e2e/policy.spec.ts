@@ -6,7 +6,7 @@ import {
   closeWorldForRejection,
   expect,
   HUMAN_ID,
-  LUCKY_FIND,
+  SIDE_LINE,
   HUMAN_TURN,
   myCity,
   myGeneral,
@@ -72,7 +72,7 @@ const policyCell = (page: Page) =>
     .filter({ has: page.locator('dt', { hasText: /^기본 방침$/ }) })
     .locator('dd');
 const records = (page: Page) =>
-  page.locator('[data-main-area="general-records"] [data-record-kind="general"] li').filter({ hasNotText: LUCKY_FIND });
+  page.locator('[data-main-area="general-records"] [data-record-kind="general"] li').filter({ hasNotText: SIDE_LINE });
 
 // httpBatchLink라 같은 때 보낸 요청이 한 주소로 묶여 올 수 있다. 주소의 경로 목록에서 순서를 찾는다.
 const pathsOf = (url: string) => new URL(url).pathname.split('/').pop()!.split(',');
@@ -354,7 +354,7 @@ test('4 저장하지 않은 편집과 고른 칸은 방침을 바꿔도 남고 �
   const stale = await staleSave;
   evidence.staleSet = stale;
   expect(stale.data).toMatchObject({ ok: false, reason: 'STALE' });
-  await expect(editor(page).getByTestId('stale-alert')).toContainText('내 편집 1건은 버리지 않고 보관했습니다.');
+  await expect(editor(page).getByTestId('stale-alert')).toContainText('내 편집 1건은 버리지 않고 남겨 두었습니다.');
   await expect(row(page, 5)).not.toHaveAttribute('data-empty', 'true');
   await expect(row(page, 3)).toHaveAttribute('data-empty', 'true');
   await expect(policySelect(page)).toHaveValue('security');

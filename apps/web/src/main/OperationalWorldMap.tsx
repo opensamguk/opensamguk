@@ -1,7 +1,7 @@
 import type { PublicGeography } from '@opensamguk/shared';
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
 import type { MapCity } from '../game/types';
-import { readableTextColor } from '../ui/color';
+import { pigmentHex, readableTextColor } from '../ui/color';
 import { FlagMaskDef, MapSiteMarker } from './MapSiteMarker';
 import { RoadPixelLayer, WaterLaneLayer } from './RoadPixelLayer';
 import { TerrainTileLayer, useTerrainGrid } from './TerrainTileLayer';
@@ -752,7 +752,7 @@ export function OperationalWorldMap({
                   region={(city as DrawnCity | undefined)?.region}
                   placed={spot}
                   scale={paintedScale}
-                  color={city && city.recorded !== false ? (nation?.color ?? null) : null}
+                  color={city && city.recorded !== false && nation ? pigmentHex(nation.color) : null}
                   capital={capital}
                   cut={city?.supplied === false && city.nationId !== null}
                   ruined={city?.ruin != null}
@@ -767,7 +767,7 @@ export function OperationalWorldMap({
                       level={level}
                       ruined={city?.ruin != null}
                       axis={axis}
-                      color={city && city.recorded !== false ? (nation?.color ?? null) : null}
+                      color={city && city.recorded !== false && nation ? pigmentHex(nation.color) : null}
                       pixelsPerUnit={pixelsPerUnit}
                       flagMaskId={flagMaskId}
                       cut={city?.supplied === false && city.nationId !== null}
@@ -780,13 +780,13 @@ export function OperationalWorldMap({
                       width={Array.from(plate).length * 6 + 5}
                       height="11"
                       rx="1"
-                      fill={nation?.color ?? '#eee8d7'}
+                      fill={nation ? pigmentHex(nation.color) : '#eee8d7'}
                     />
                     <text
                       x={0}
                       y={8}
                       className={styles.label}
-                      fill={nation ? readableTextColor(nation.color) : '#282d29'}
+                      fill={nation ? readableTextColor(pigmentHex(nation.color)) : '#282d29'}
                     >
                       {plate}
                     </text>

@@ -323,7 +323,7 @@ test('정식191년 메인·예턴 메뉴 이동·초점·375~1440px·30초 재�
           .filter({ visible: true })
           .click();
       }
-      await expect(page.getByRole('heading', { level: 1, name: '기록, 내 장수', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: '기록: 내 장수', exact: true })).toBeVisible();
       const recordsUrl = page.url();
       expect(new URL(recordsUrl).searchParams.get('city')).toBe(String(enemy.key));
       const gameNav = page.getByRole('navigation', { name: '게임 메뉴', exact: true }).filter({ visible: true });

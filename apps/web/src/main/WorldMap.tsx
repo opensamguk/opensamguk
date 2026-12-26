@@ -181,7 +181,7 @@ export function WorldMap({
       </g>
       {cities.map((city) => {
         const nation = city.nationId === null ? undefined : nationById.get(city.nationId);
-        const fill = nation?.color ?? NEUTRAL;
+        const fill = nation ? pigmentHex(nation.color) : NEUTRAL;
         const mine = city.key === myCityKey;
         const selected = city.key === selectedKey;
         const r = cityRadius(city.level);
@@ -263,13 +263,13 @@ export function WorldMap({
               width={labelWidth}
               height={13}
               rx={2}
-              style={{ fill: nation?.color ?? 'var(--color-surface)' }}
+              style={{ fill: nation ? pigmentHex(nation.color) : 'var(--color-surface)' }}
             />
             <text
               className={styles.label}
               x={city.x}
               y={city.y + r + 11}
-              style={{ fill: nation ? readableTextColor(nation.color) : 'var(--color-text)' }}
+              style={{ fill: nation ? readableTextColor(pigmentHex(nation.color)) : 'var(--color-text)' }}
             >
               {name}
             </text>

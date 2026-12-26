@@ -1,3 +1,4 @@
+import { pigmentHex } from '../apps/web/src/ui/color';
 import type { Page, Request, Response } from '@playwright/test';
 import type { Prisma } from '../packages/db/src/index';
 import { createAccount, TEST_PASSWORD, withE2eDb } from './account';
@@ -103,7 +104,7 @@ test('E1 위쪽 메뉴 기록에서 영토 재생 탭으로 가고 새로고침 
 
   const opened = async () => {
     await expect(page).toHaveURL(tabUrl(p));
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록, 영토 재생');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록: 영토 재생');
     await expect(recordTab(page, '영토 재생')).toHaveAttribute('aria-current', 'page');
     await expect(dateLine(page)).toContainText(`(1/${p.ticks.length})`);
   };
@@ -119,7 +120,7 @@ test('E1 위쪽 메뉴 기록에서 영토 재생 탭으로 가고 새로고침 
     ['월드 정세', '중원 정세'],
   ] as const) {
     await recordTab(page, label).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`기록, ${label}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`기록: ${label}`);
     await expect(recordTab(page, label)).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
     await expect(dateLine(page)).toHaveCount(0);
@@ -283,7 +284,7 @@ test('E4 실제 출병으로 멸망한 국가 2는 첫 달에 저장된 이름·
   await expect(dateLine(page)).not.toContainText('국가 기록 없음');
   await expect(city(page, 2)).toHaveAttribute('data-nation-id', '2');
   await expect(city(page, 2)).toHaveAttribute('aria-label', siteLabel('도시2', pSaved.removed.name));
-  expect(await plateColor(page, 2)).toBe(pSaved.removed.color.toLowerCase());
+  expect(await plateColor(page, 2)).toBe(pigmentHex(pSaved.removed.color));
   await expect(legend(page).locator('[data-nation-id="2"]')).toContainText(pSaved.removed.name);
 
   for (let frame = 1; frame < p.ticks.length; frame++) await button(page, '다음').click();
@@ -321,7 +322,7 @@ test('E5 국가 1의 지금 이름·색을 바꾸면 응답의 currentNations만
       await expect(panel(page).locator(`[data-frame-tick="${tick}"]`)).toBeVisible();
       await expect(city(page, 1)).toHaveAttribute('data-nation-id', '1');
       await expect(city(page, 1)).toHaveAttribute('aria-label', siteLabel('도시1', pSaved.first.name));
-      expect(await plateColor(page, 1)).toBe(pSaved.first.color.toLowerCase());
+      expect(await plateColor(page, 1)).toBe(pigmentHex(pSaved.first.color));
       await expect(legend(page).locator('[data-nation-id="1"]')).toContainText(pSaved.first.name);
       await expect(panel(page)).not.toContainText(now.name);
       if (tick !== p.ticks.at(-1)) await button(page, '다음').click();
@@ -573,7 +574,7 @@ test('E13 다 받은 뒤 다른 기록 탭으로 옮긴 사이 새 달이 쌓이
   expect(seen).toHaveLength(2);
 
   await recordTab(page, '내 장수').click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록, 내 장수');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록: 내 장수');
   const tick = await withE2eDb((db) => insertFrame(db, a, aFrame(35)));
   try {
     await recordTab(page, '영토 재생').click();

@@ -52,7 +52,7 @@ test('AC-P2-20 장수 정보에 등장한 인물의 혈연·결의·군신만 �
     await db.general.update({ where: { worldId_id: { worldId, id: 281 } }, data: { userId: null } });
     await db.general.update({ where: { worldId_id: { worldId, id: 47 } }, data: { userId } });
     await page.reload();
-    await expect(relations.getByText('관평, 혈연', { exact: true })).toBeVisible();
+    await expect(relations.getByText('관평, 자녀', { exact: true })).toBeVisible();
     await expect(relations.getByText('유비, 결의', { exact: true })).toBeVisible();
   } finally {
     await context.close();

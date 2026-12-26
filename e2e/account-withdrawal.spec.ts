@@ -157,7 +157,7 @@ async function mobile(page: Page, width: number) {
   await page.setViewportSize({ width, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(
-    await page.locator('main a,main button,main input').evaluateAll((elements) =>
+    await page.locator('main a,main button,main input:not([type=file])').evaluateAll((elements) =>
       elements
         .filter((element) => {
           const r = element.getBoundingClientRect();
@@ -308,7 +308,7 @@ test('T3-03 AC-M3-02 잘못된 암호401은 성공으로 추측하지 않고 자
     });
     await fill(page, 'wrong-ui-password');
     await confirm(page).click();
-    await expect(page.getByRole('alert')).toContainText('처리 결과를 확인할 수 없습니다');
+    await expect(page.getByRole('alert')).toContainText('탈퇴가 끝났는지 알 수 없습니다');
     await expect(page.getByRole('heading', { name: '탈퇴 완료' })).toHaveCount(0);
     await expect(page.getByRole('button')).toHaveCount(0);
     await page.evaluate(() => {
@@ -400,7 +400,7 @@ test('T3-03 AC-M3-02 마지막 fresh me 뒤 실제 세션 교체는 expected UUI
             .context()
             .addCookies([{ name: 'sid', value: second.token, url: stack.origin, httpOnly: true, sameSite: 'Lax' }]);
           wait.release();
-          await expect(page.getByRole('alert')).toContainText('처리 결과를 확인할 수 없습니다');
+          await expect(page.getByRole('alert')).toContainText('탈퇴가 끝났는지 알 수 없습니다');
           await noPassword(page);
           expect(await stack.db.user.count({ where: { id: { in: [first.id, second.id] }, status: 'ACTIVE' } })).toBe(2);
         } finally {
@@ -510,7 +510,7 @@ test('T3-03 AC-M3-02 실제 성공 응답 유실과 늦은 응답은 재접수·
               });
             }
             wait.release();
-            await expect(page.getByRole('alert')).toContainText('처리 결과를 확인할 수 없습니다');
+            await expect(page.getByRole('alert')).toContainText('탈퇴가 끝났는지 알 수 없습니다');
             await expect(page.getByRole('heading', { name: '탈퇴 완료' })).toHaveCount(0);
             await noPassword(page);
             await expect(page.getByRole('button')).toHaveCount(0);
@@ -823,7 +823,7 @@ test('T3-03 AC-M3-02 실제200 응답 보류는 유한 기한 뒤 차단을 풀�
           const started = Date.now();
           await confirm(page).click();
           await bounded(wait.arrived);
-          await expect(page.getByRole('alert')).toContainText('처리 결과를 확인할 수 없습니다', { timeout: 40_000 });
+          await expect(page.getByRole('alert')).toContainText('탈퇴가 끝났는지 알 수 없습니다', { timeout: 40_000 });
           expect(Date.now() - started).toBeLessThan(40_000);
           await noPassword(page);
           await expect(page.getByRole('button')).toHaveCount(0);

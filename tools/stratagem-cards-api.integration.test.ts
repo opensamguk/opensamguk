@@ -127,6 +127,8 @@ async function fixture(
     campaign?: boolean;
     governance?: boolean;
     emptyDefence?: boolean;
+    /** 선포 뒤 24개월을 기다리지 않도록 처음부터 2번 나라와 교전한다. */
+    war?: boolean;
   } = {},
 ) {
   const initial = commandInitial(),
@@ -225,6 +227,7 @@ async function fixture(
   if (!founder) throw Error('중립 도시에서 건국할 생성 시드가 없습니다.');
   const player = await user(founder.userId!);
   const nationId = seatFoundedNation(initial, founder, { name: '카드국', color: '#123456' });
+  if (options.war) initial.diplomacies.push({ nationA: 2, nationB: nationId, state: 'WAR', untilTick: 0 });
   const config = {
     ...TEST_STRATAGEM_CARDS_CONFIG,
     trap: {
@@ -319,24 +322,6 @@ async function attacker(f: Awaited<ReturnType<typeof fixture>>) {
   expect(general.nationId).toBe(2);
   expect(general.cityKey).toBe(2);
   return joined;
-}
-async function declare(f: Awaited<ReturnType<typeof fixture>>) {
-  const tabs = await rpc('nationTurns.get', { worldId: f.id }, f.player),
-    tab = tabs.data?.tabs.find((row) => row.officerLevel === 12);
-  if (!tab || !tab.edit.ok) throw Error(`군주 예턴을 편집할 수 없습니다: ${JSON.stringify(tabs.error)}`);
-  const result = await rpc(
-    'nationTurns.set',
-    {
-      worldId: f.id,
-      office: tab.office,
-      revision: tab.revision,
-      slots: Array.from({ length: 12 }, (_, slot) =>
-        slot === 0 ? { commandKey: 'nation_declare', args: { nationId: 2 } } : null,
-      ),
-    },
-    f.player,
-  );
-  expect(result.status, JSON.stringify(result.error)).toBe(200);
 }
 beforeAll(async () => {
   await initializeIntegrationResources(db);
@@ -658,6 +643,7 @@ it.each([
   'AC-P2-23 실제 출병 loss=$lossBp campaign=$campaign survive=$survive 함정·국가 정리를 재생한다',
   async ({ lossBp, campaign, survive }) => {
     const f = await fixture('trap', true, {
+      war: true,
       trapLossBp: lossBp,
       campaign,
       emptyDefence: true,
@@ -665,7 +651,6 @@ it.each([
     });
     expect((await rpc('stratagemCards.setTrap', request(f), f.player)).status).toBe(200);
     await advance(f.id, 10_000);
-    await declare(f);
     if (survive)
       await reserve(f, [
         { commandKey: 'trade_rice', args: { amount: 500, buy: false } },
@@ -841,12 +826,12 @@ it.each([
   'AC-P2-23 만료 경계 offset=$offset queued=$queued 출병은 행위 시각을 쓴다',
   async ({ queued, offset, trigger }) => {
     const f = await fixture('trap', true, {
+      war: true,
       trapExpiryMonths: 1,
       trapLossBp: 10000,
       secondNeutral: true,
       emptyDefence: true,
     });
-    await declare(f);
     await reserve(f, [
       { commandKey: 'trade_rice', args: { amount: 500, buy: false } },
       { commandKey: 'recruit', args: { amount: 10, crewType: 1100 } },
@@ -922,8 +907,7 @@ it('AC-P2-23 월 정산 전 만료된 함정도 direct 입력으로 정리하지
 });
 
 it('AC-P2-23 설치 이전에 예정된 지연 출병에는 새 함정을 소급하지 않는다', async () => {
-  const f = await fixture('trap', true, { emptyDefence: true, trapExpiryMonths: 1, trapLossBp: 10000 });
-  await declare(f);
+  const f = await fixture('trap', true, { war: true, emptyDefence: true, trapExpiryMonths: 1, trapLossBp: 10000 });
   const enemy = await attacker(f);
   const commands = [
     { commandKey: 'trade_rice', args: { amount: 500, buy: true } },
@@ -973,12 +957,11 @@ it.each([
 ] as const)(
   'AC-P2-23 $type $mode 실제 SIGKILL이 보충·소비·전투 효과를 함께 복구한다',
   async ({ type, mode }) => {
-    const f = await fixture('trap', true, { emptyDefence: type === 'BATTLE' });
+    const f = await fixture('trap', true, { war: type === 'BATTLE', emptyDefence: type === 'BATTLE' });
     let tick = 20000;
     if (type === 'BATTLE') {
       expect((await rpc('stratagemCards.setTrap', request(f), f.player)).status).toBe(200);
       await advance(f.id, 10000);
-      await declare(f);
       const enemy = await attacker(f);
       const commands = [
         { commandKey: 'trade_rice', args: { amount: 500, buy: true } },

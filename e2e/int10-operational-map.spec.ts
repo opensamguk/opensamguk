@@ -154,7 +154,7 @@ test('AC-INT-10 정식191년 실제 API·80표식·375px·키보드·지연 공�
       { name: '지도 배율 표시', locator: zoomGroup.locator('output') },
       { name: '지도 거점 선택 글자', locator: user.page.locator('label', { hasText: '지도 거점' }) },
       { name: '지도 거점 선택 상자', locator: user.page.getByRole('combobox', { name: '지도 거점' }) },
-      { name: '지도 안내 문장', locator: user.page.getByText('드래그나 방향키로 이동') },
+      { name: '지도 안내 문장', locator: user.page.getByText('끌거나 방향키로 움직입니다') },
     ];
     for (const scheme of ['light', 'dark'] as const) {
       await user.page.emulateMedia({ colorScheme: scheme });

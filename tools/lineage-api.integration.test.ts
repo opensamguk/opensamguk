@@ -10,7 +10,7 @@ import { operationalInput } from '../packages/rules/test/operationalMapFixture';
 import { TEST_EQUIPMENT_LOGISTICS_CONFIG } from '../packages/rules/src/equipment/testFixture';
 import { governanceTestConfig } from '../packages/rules/src/governance/testFixture';
 import { lineageTestConfig } from '../packages/rules/src/lineage/testFixture';
-import { buildInitialWorld, CREATION_ERRORS, type LineageInput } from '../packages/rules/src/index';
+import { buildInitialWorld, CREATION_ERRORS, providedRuleData, type LineageInput } from '../packages/rules/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveInitialWorld, prepareInitialWorld, savePreparedInitialWorld } from '../apps/engine/src/world/persistence';
 import { controlClock } from '../apps/engine/src/world/clock';
@@ -135,13 +135,17 @@ async function world(lineage = true, peaceUntilTick = 300000, npcGenerations = f
     config.birth.lifespan = { min: 18, max: 18 };
     config.birth.givenNames = Array.from({ length: 128 }, (_, i) => String.fromCodePoint(0xac00 + i));
   }
+  // 인재탐색과 이민족은 새 장수를 들여 혼인과 출생 한도를 먼저 쓴다. 가문만 보려고 두 기능을 끈다.
+  const features = providedRuleData(initial, 60);
+  delete features['turn-commands-v1'];
+  delete features['world-events-v1'];
   const saved = await saveInitialWorld(db, initial, {
     name: 'AC-P2-32 인공 4명',
     turnTermMinutes: 60,
     endYear: null,
     replayFormat: 3,
-
-    ...(lineage ? { featureData: { 'lineage-v1': config } } : {}),
+    exactFeatureData: true,
+    featureData: { ...features, ...(lineage ? { 'lineage-v1': config } : {}) },
   });
   worldIds.push(saved.worldId);
   await controlClock(db, saved.worldId, 'start');
@@ -985,7 +989,8 @@ it('AC-P2-32 NPC 부모·자녀·손자녀 자동 계승은 연결 재개 뒤에
       .map((g) => g.id),
   ).toEqual([grandchild]);
   expect(await db.general.count({ where: { worldId: id, userId: { not: null } } })).toBe(0);
-  expect(await db.inputEvent.count({ where: { worldId: id } })).toBe(0);
+  // 대회처럼 엔진이 스스로 남기는 입력은 장수가 없다. 사람이나 장수가 낸 입력만 센다.
+  expect(await db.inputEvent.count({ where: { worldId: id, generalId: { not: null } } })).toBe(0);
   const archive = await exportReplay(db, id),
     replayed = replayArchive(archive, months);
   expect(replayed).toHaveLength(months);

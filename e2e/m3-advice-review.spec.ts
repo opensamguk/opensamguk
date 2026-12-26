@@ -104,7 +104,7 @@ test('AC-M3-13 공지 지시를 우선 표시하고 조언을 누르면 첫 예�
   );
   await put.click();
   await confirmation.getByRole('button', { name: '바꿔 넣기', exact: true }).click();
-  await expect(advice.getByRole('status')).toContainText('다른 곳에서 먼저 바뀌었습니다.');
+  await expect(advice.getByRole('status')).toContainText('다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.');
   expect(external?.ok).toBe(true);
   await expect(slot).toContainText('훈련');
   const current = await apiQuery<Output['turns']['get']>(member, 'turns.get', { worldId });

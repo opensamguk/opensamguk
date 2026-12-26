@@ -300,7 +300,7 @@ export function MemberRow({
           예상 병력{' '}
           <span className={short('crew') ? styles.warn : undefined}>
             {member.expected.crew.toLocaleString('ko-KR')}
-          </span>{' '}
+          </span>
           , 훈련 <span className={short('train') ? styles.warn : undefined}>{member.expected.train}</span>, 사기{' '}
           <span className={short('atmos') ? styles.warn : undefined}>{member.expected.atmos}</span>
         </span>

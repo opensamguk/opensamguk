@@ -362,6 +362,8 @@ it('현행 형식3 12개월 골든은 적재 뒤에도 동일하다', async () =
     turnTermMinutes: 60,
     endYear: null,
     replayFormat: 3,
+    featureData: archive.origin.featureData!,
+    exactFeatureData: true,
   });
   await db.world.update({ where: { id: worldId }, data: { status: 'RUNNING', clockAnchorAt: new Date(now) } });
   const loop = await loopFor(worldId);
