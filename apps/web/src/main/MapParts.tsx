@@ -20,7 +20,7 @@ export function MapTooltip({ view, model, style }: { view: SiteView; model: MapM
         <span>{site.name}</span>
         {/* 원작 도시 제목처럼 지역·규모를 함께 쓴다 (【 하북 · 특 】). */}
         <span className={styles.tooltipGrade}>
-          {city?.regionName ? `${city.regionName} · ` : ''}
+          {city?.regionName ? `${city.regionName}, ` : ''}
           {grade ?? SITE_SHORT_LABELS[site.kind]}
         </span>
       </p>
@@ -70,7 +70,7 @@ export function MapSiteChooser({
 }) {
   const option = (site: MapSite, tag?: string) => (
     <option key={site.id} value={site.anchorKey}>
-      {site.name} ({SITE_KIND_LABELS[site.kind]}){tag ? ` · ${tag}` : ''}
+      {site.name} ({SITE_KIND_LABELS[site.kind]}){tag ? `, ${tag}` : ''}
     </option>
   );
   return (

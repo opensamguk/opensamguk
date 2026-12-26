@@ -42,6 +42,25 @@ export function cityConditions(city: CityValues | null | undefined): string[] {
   return out;
 }
 
+/** 상황을 도시 쪽지에 적는 말. 그림은 city/state/<키>.webp다. */
+export const CONDITION_LABEL: Readonly<Record<string, string>> = {
+  harvest: '풍작',
+  boom: '호황',
+  cold: '혹한',
+  plague: '역병',
+  quake: '지진',
+  typhoon: '태풍',
+  flood: '홍수',
+  locust: '메뚜기 떼',
+  bandits: '황건적',
+  battle: '싸움',
+  unsupplied: '보급 끊김',
+  ruin: '폐허',
+  loved: '민심 넉넉',
+  unhappy: '민심 바닥',
+  unsafe: '치안 나쁨',
+};
+
 /** 게임 달(1~12)의 계절. 1~3월 봄, 4~6월 여름, 7~9월 가을, 10~12월 겨울(재해 표의 분기와 같다). */
 export function seasonOf(month: number | undefined): 'spring' | 'summer' | 'autumn' | 'winter' {
   const m = month ?? 1;

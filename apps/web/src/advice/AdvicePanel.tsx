@@ -94,7 +94,7 @@ export function AdvicePanel({ worldId, draft }: { worldId: string; draft: TurnDr
         text:
           code === 'UNAUTHORIZED'
             ? '다시 로그인해야 저장할 수 있습니다.'
-            : (serverMessage(error) ?? '넣지 못했습니다. 연결을 확인하고 다시 시도하세요.'),
+            : (serverMessage(error) ?? '넣지 못했습니다. 인터넷 연결을 살펴 주세요.'),
       });
       await refresh();
     },
@@ -185,7 +185,7 @@ export function AdvicePanel({ worldId, draft }: { worldId: string; draft: TurnDr
                       <Tag tone={TONE[item.source]}>{SOURCE_LABEL[item.source]}</Tag>
                       <span className={styles.command}>
                         {item.commandName}
-                        {item.argsLabel ? ` · ${item.argsLabel}` : ''}
+                        {item.argsLabel ? `, ${item.argsLabel}` : ''}
                       </span>
                       {item.nation ? <NationBadge name={item.nation.name} color={item.nation.color} /> : null}
                     </div>
@@ -254,7 +254,7 @@ export function AdvicePanel({ worldId, draft }: { worldId: string; draft: TurnDr
                       data-advice-source={skip.source}
                       data-testid="advice-skipped"
                     >
-                      {SOURCE_LABEL[skip.source]} · {commandName(skip.commandKey)} ({skip.message})
+                      {SOURCE_LABEL[skip.source]}, {commandName(skip.commandKey)} ({skip.message})
                     </li>
                   ))}
                 </ul>

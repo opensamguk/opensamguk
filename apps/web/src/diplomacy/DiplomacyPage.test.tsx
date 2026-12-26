@@ -164,7 +164,7 @@ describe('외교실 첫 세 조항 화면', () => {
     fireEvent.click(form.getByLabelText('정기 원조'));
     fireEvent.change(form.getByRole('combobox', { name: '원조를 보내는 국가' }), { target: { value: '2' } });
     fireEvent.click(form.getByRole('button', { name: /제안 보내기\s*\(사용 불가\)/ }));
-    expect(form.getByRole('note').textContent).toContain('금과 쌀을 각각');
+    expect(form.getByRole('note').textContent).toContain('금과 쌀은 각각');
     fireEvent.change(form.getByLabelText('매달 쌀'), { target: { value: '10000' } });
     fireEvent.click(form.getByLabelText('도시 이양'));
     const transfer = form.getByRole('combobox', { name: '이양할 도시' });
@@ -270,7 +270,7 @@ describe('외교실 첫 세 조항 화면', () => {
   });
 
   it('남은 당사국이 없는 카드, 다른 장수의 처리 중 응답, 최근 결과(응답 DECLINED·제안 DECLINED·REJECTED)를 서버 값 그대로 그린다', async () => {
-    const inProgress: Allowed = { ok: false, code: 'IN_PROGRESS', reason: '요청을 처리하는 중입니다.' };
+    const inProgress: Allowed = { ok: false, code: 'IN_PROGRESS', reason: '요청이 아직 진행 중입니다.' };
     const page = listPage({
       items: [
         treaty({ id: '9' }),
@@ -317,23 +317,23 @@ describe('외교실 첫 세 조항 화면', () => {
     renderPage('incoming');
     const missing = await screen.findByRole('article', { name: '없는 국가 (ID 7)와 조조의 조약' });
     expect(within(missing).getByTestId('treaty-estimate').textContent).toBe('당사국이 없어 계산하지 않습니다.');
-    expect(within(missing).getByRole('status').textContent).toBe('순욱의 요청을 처리하는 중입니다.');
+    expect(within(missing).getByRole('status').textContent).toBe('순욱의 요청이 아직 진행 중입니다.');
     expect(within(missing).getByRole('button', { name: /^수락\s*\(사용 불가\)$/ })).toBeTruthy();
 
     const own = screen.getByRole('article', { name: '원소와 조조의 조약' });
     expect(within(own).getByTestId('treaty-estimate').textContent).toBe(
-      '우리 금 1,200 · 상대 금 900 (지금 도시 수 기준, 수락 때 다시 계산)',
+      '우리 금 1,200, 상대 금 900 (지금 도시 수 기준, 수락 때 다시 계산)',
     );
 
-    const recent = screen.getByRole('region', { name: '최근 처리된 내 요청' });
+    const recent = screen.getByRole('region', { name: '최근에 끝난 내 요청' });
     expect(
       within(recent)
         .getAllByRole('listitem')
         .map((row) => row.textContent),
     ).toEqual([
-      '응답 · 받은 제안을 거절함',
-      '제안 · 상대가 거절함',
-      '제안 · 받아들여지지 않음 (이미 맺은 관계라 이 조항을 제안할 수 없습니다.)',
+      '응답, 받은 제안을 거절함',
+      '제안, 상대가 거절함',
+      '제안, 받아들여지지 않음 (이미 맺은 관계라 이 조항을 제안할 수 없습니다.)',
     ]);
     // 신의 탭은 늘 있다(D-104). 카드와 기록에는 신의, 파기 글자가 없다.
     expect(screen.queryAllByText(/신의|파기/).filter((node) => !node.closest('nav'))).toEqual([]);
@@ -372,7 +372,7 @@ describe('외교실 첫 세 조항 화면', () => {
     const done = await screen.findByText('제안을 거절했습니다.', { exact: false });
     expect(done.closest('[data-result]')?.getAttribute('data-result')).toBe('applied');
     expect(done.closest('[data-outcome]')?.getAttribute('data-outcome')).toBe('DECLINED');
-    expect(done.textContent).toContain('원소·조조, 조항 1개');
+    expect(done.textContent).toContain('원소, 조조, 조항 1개');
     const [respond] = callsTo('treaty.respond');
     expect(respond?.input).toMatchObject({ worldId: 'w1', treatyId: '9', accept: false });
     await waitFor(() => expect(callsTo('treaty.list').length).toBeGreaterThan(before));
@@ -384,7 +384,7 @@ describe('외교실 첫 세 조항 화면', () => {
     on('treaty.respond', (input) => {
       if (first) {
         first = false;
-        throw serverError('INTERNAL_SERVER_ERROR', '조약 요청 기록을 확인하지 못했습니다.');
+        throw serverError('INTERNAL_SERVER_ERROR', '조약 요청 기록을 불러오지 못했습니다.');
       }
       return {
         status: 'rejected',
@@ -434,7 +434,7 @@ describe('외교실 첫 세 조항 화면', () => {
     fireEvent.click(within(form).getByLabelText('불가침'));
     await waitFor(() =>
       expect(screen.getByTestId('treaty-cost').textContent).toBe(
-        '예상 비용 우리 금 600 · 상대 금 400 (지금 도시 수 기준, 수락되면 양쪽이 냅니다)',
+        '예상 비용 우리 금 600, 상대 금 400 (지금 도시 수 기준, 수락되면 양쪽이 냅니다)',
       ),
     );
     expect(callsTo('treaty.quote').at(-1)?.input).toEqual({
@@ -474,7 +474,7 @@ describe('외교실 첫 세 조항 화면', () => {
     on('treaty.list', () => listPage({ canPropose }));
     renderPage('write');
     expect((await screen.findByRole('note')).textContent).toBe(
-      '조약을 처리할 권한이 없습니다. 이 직책은 외교 문서를 읽기만 합니다.',
+      '조약을 처리할 권한이 없습니다. 이 직책은 외교 문서를 읽을 수만 있습니다.',
     );
     expect(screen.getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['국가', '우리와의 관계']);
     expect(
@@ -551,7 +551,7 @@ describe('외교실 국가 탭 (INT-20)', () => {
     expect(screen.getByRole('heading', { name: '외교 현황' })).toBeTruthy();
     const rows = within(grid).getAllByRole('row');
     // 다른 국가끼리의 선포도 보인다. 우리 줄은 home.get의 국가(1)다.
-    expect(within(rows[2]!).getAllByRole('cell')[2]!.textContent).toBe('▲원소·유표 선포 (191년 9월까지)');
+    expect(within(rows[2]!).getAllByRole('cell')[2]!.textContent).toBe('▲원소, 유표 선포 (191년 9월까지)');
     expect(within(rows[1]!).getByRole('rowheader').dataset.own).toBe('true');
     expect(callsTo('treaty.relations').map((call) => call.input)).toEqual([{ worldId: 'w1' }]);
   });

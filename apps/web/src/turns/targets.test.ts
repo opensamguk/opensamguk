@@ -11,6 +11,7 @@ import {
   nationFactsText,
   OWN_CITY_FIRST,
   purseLine,
+  commandLeadership,
   recruitRoom,
   relationLabel,
   RESOURCE_ORDER,
@@ -75,26 +76,26 @@ describe('INT-25 인자 입력 대상 계산', () => {
 
   it('국가 카드는 수도·국력·도시·장수를 한 줄로 적고 모르는 값은 뺀다', () => {
     expect(nationFactsText({ capital: '허창', power: 12345, cities: 8, generals: 21 })).toBe(
-      '수도 허창 · 국력 12,345 · 도시 8 · 장수 21',
+      '수도 허창, 국력 12,345, 도시 8, 장수 21',
     );
-    expect(nationFactsText({ capital: null, cities: 0 })).toBe('수도 없음 · 도시 0');
+    expect(nationFactsText({ capital: null, cities: 0 })).toBe('수도 없음, 도시 0');
   });
 
   it('관계는 끝나는 달까지 남은 달을 센다', () => {
-    expect(relationLabel('DECLARED', { year: 191, month: 3 }, { year: 190, month: 3 })).toBe('선포 · 12개월 남음');
+    expect(relationLabel('DECLARED', { year: 191, month: 3 }, { year: 190, month: 3 })).toBe('선포, 12개월 남음');
     expect(relationLabel('NON_AGGRESSION', { year: 190, month: 3 }, { year: 190, month: 3 })).toBe(
-      '불가침 · 이번 달까지',
+      '불가침, 이번 달까지',
     );
-    expect(relationLabel('NON_AGGRESSION', { year: 191, month: 1 }, null)).toBe('불가침 · 191년 1월까지');
+    expect(relationLabel('NON_AGGRESSION', { year: 191, month: 1 }, null)).toBe('불가침, 191년 1월까지');
     expect(relationLabel('WAR', null, { year: 190, month: 1 })).toBe('교전');
   });
 
   it('장수 카드 줄은 받은 수치로만 만든다', () => {
     const g = { id: 1, name: '조조', leadership: 90, strength: 72, intel: 91, crew: 3000, train: 80, atmos: 70 };
-    expect(statLine(g)).toBe('통솔 90 · 무력 72 · 지력 91');
-    expect(troopLine(g)).toBe('병력 3,000 · 훈련 80 · 사기 70');
+    expect(statLine(g)).toBe('통솔 90, 무력 72, 지력 91');
+    expect(troopLine(g)).toBe('병력 3,000, 훈련 80, 사기 70');
     expect(purseLine(g)).toBeNull();
-    expect(purseLine({ ...g, gold: 1200, rice: 800 })).toBe('금 1,200 · 쌀 800');
+    expect(purseLine({ ...g, gold: 1200, rice: 800 })).toBe('금 1,200, 쌀 800');
     expect(statLine({ id: 2, name: '적장' })).toBeNull();
   });
 
@@ -116,6 +117,8 @@ describe('INT-25 인자 입력 대상 계산', () => {
   });
 
   it('모병 수량 단추는 통솔×100에서 지금 병력을 뺀 자리로 센다', () => {
+    expect(commandLeadership(75)).toBe(75);
+    expect(commandLeadership(75, 25)).toBe(93);
     expect(recruitRoom(75, 3000)).toEqual({ cap: 7500, room: 4500, half: 2200 });
     expect(recruitRoom(50, 6000)).toEqual({ cap: 5000, room: 0, half: 0 });
     expect(amountPresets(1, 3000)).toEqual([100, 500, 1000]);

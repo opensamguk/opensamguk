@@ -2,7 +2,7 @@
 // 가능할텐데? 증축, 감축이 가능할거야."(D-109). 서버 home.land.upgrade로 증축, 감축 안내를 보이고, 수뇌면 국가 예턴
 // 연속 다섯 칸에 넣는다. 감축은 사라질 건물을 먼저 보이고 한 번 더 눌러야 넣는다. 조건은 서버가 실행할 때 다시 검사한다.
 import { useState } from 'react';
-import { buildingName, type CityLand } from './CityScene';
+import { buildingName, type CityLand } from './cityLand';
 import type { ReserveResult } from './LotWindow';
 import type { ScaleCommand } from './nationScale';
 import styles from './CastleWindow.module.css';
@@ -51,7 +51,7 @@ export function UpgradePanel({
       <div className={styles.upgradeHead}>
         <b>성 규모 {land.grade}</b>
         <span className={styles.note}>
-          국가 명령. 같은 명령을 국가 예턴 {up.turns}칸 연속으로 넣으면 마지막 칸에서 실행됩니다.
+          국가 명령입니다. 같은 명령을 국가 예턴 {up.turns}칸에 잇달아 넣으면 마지막 칸에서 실행됩니다.
         </span>
       </div>
       {up.preparing.map((p) => (
@@ -101,8 +101,8 @@ export function UpgradePanel({
       ) : null}
       {shrink.previousGrade && shrink.demolished.length ? (
         <p className={confirmShrink ? styles.blocked : styles.note}>
-          감축하면 환급 없이 철거:{' '}
-          {shrink.demolished.map((d) => `${buildingName(land, d.building)}(${d.slotId})`).join(', ')}
+          감축하면 돌려받는 것 없이 철거되는 건물:{' '}
+          {shrink.demolished.map((d) => buildingName(land, d.building)).join(', ')}
         </p>
       ) : null}
       {!up.isChief ? <p className={styles.note}>증축과 감축은 수뇌만 넣을 수 있습니다.</p> : null}

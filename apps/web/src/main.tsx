@@ -1,7 +1,9 @@
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
-// 화면 글꼴 시험(사용자 2026-11-15 "폰트를 Noto Serif로 가는게 좋을거 같은데"). 명령 패와 세부 메뉴는 Codex 글자 그림을 그대로 쓴다.
+// 본문은 IBM Plex Sans KR, 한자는 Noto Serif KR, 제목은 솔뫼 김대건체(fonts.css)다 (D-114). 굵기 600은 700으로 보인다.
+import '@fontsource/ibm-plex-sans-kr/400.css';
+import '@fontsource/ibm-plex-sans-kr/500.css';
+import '@fontsource/ibm-plex-sans-kr/700.css';
 import '@fontsource-variable/noto-serif-kr/index.css';
-import '@fontsource/dotgothic16/400.css';
 import './styles/fonts.css';
 import './styles/tokens.css';
 import './styles/global.css';

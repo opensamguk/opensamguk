@@ -43,11 +43,11 @@ export function cityPreparationSchema(schema: unknown, target: PreparationTarget
 export function cityPreparationNote(key: string, target: PreparationTarget): string | null {
   if (key === 'recruit' || key === 'conscript')
     return target === 'city'
-      ? '현재 도시의 금과 인구를 써서 도시 수비병을 모집합니다. 부곡에 직접 충원하지 않습니다. 비용과 민심은 사전 검사에서 확인합니다.'
-      : '현재 도시의 금과 인구를 써서 고른 부곡(새 부곡 또는 내 부곡)에 병력을 모읍니다. 비용과 민심은 사전 검사에서 확인합니다.';
+      ? '현재 도시의 금과 인구로 도시 수비병을 모읍니다. 부곡에 바로 들어가지는 않습니다. 비용과 민심은 사전 검사에 나옵니다.'
+      : '현재 도시의 금과 인구로 고른 부곡(새 부곡 또는 내 부곡)에 병력을 모읍니다. 비용과 민심은 사전 검사에 나옵니다.';
   if (key === 'train' || key === 'morale')
     return target === 'city'
-      ? '현재 도시의 금을 써서 고른 병종의 도시 수비병을 준비합니다. 개인 예약 한 칸을 씁니다.'
-      : '기존 부곡을 준비하며 개인 금을 씁니다. 도시 금과 수비병은 바꾸지 않습니다.';
+      ? '현재 도시의 금으로 고른 병종의 도시 수비병을 가다듬습니다. 개인 예약 한 칸을 씁니다.'
+      : '개인 금으로 기존 부곡을 가다듬습니다. 도시 금과 수비병은 그대로입니다.';
   return null;
 }

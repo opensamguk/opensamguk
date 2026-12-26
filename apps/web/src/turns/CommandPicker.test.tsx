@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -97,7 +98,7 @@ it('T4-24 AC-P2-12 장비는 이름·가격·재료로 고르고 현재 조건�
   const select = screen.getByLabelText('매매할 장비');
   expect(select.tagName).toBe('SELECT');
   fireEvent.change(select, { target: { value: 'weapon_06' } });
-  expect(screen.getByText(/치안 6,000 이상 · 철 30/)).toBeTruthy();
+  expect(screen.getByText(/치안 6,000 이상, 철 30/)).toBeTruthy();
   // 지금 상태의 경고는 30칸 표의 사전 검사와 같은 말을 쓰고, 경고가 있어도 넣을 수 있다고 바로 아래에 적는다.
   const warning = screen.getByText('사전 검사 경고: 금이 부족합니다.');
   expect(warning.getAttribute('role')).toBe('note');
@@ -215,7 +216,7 @@ it('T4-92 AC-P2-29 서버의 새 분류도 분류 패와 세부 명령에 보이
   expect(within(sub).getAllByRole('button')).toEqual([card]);
   expect(card.getAttribute('aria-describedby')).toBeTruthy();
   expect(document.getElementById(card.getAttribute('aria-describedby')!)?.textContent).toBe(
-    'new-category · 고를 것 없음',
+    'new-category, 고를 것 없음',
   );
   // 패를 다시 누르면 세부 명령을 닫고, 다른 분류의 명령은 그 분류 패에서 고른다.
   fireEvent.click(screen.getByRole('button', { name: 'new-category' }));
@@ -244,7 +245,7 @@ it('필수 인자는 카드 설명과 입력에서 같고 도시를 고른 뒤 �
   const input = props();
   render(<CommandPicker {...input} />);
   const card = commandButton('이동');
-  expect(document.getElementById(card.getAttribute('aria-describedby')!)?.textContent).toBe('군사 · 대상 도시 (필수)');
+  expect(document.getElementById(card.getAttribute('aria-describedby')!)?.textContent).toBe('군사, 대상 도시 (필수)');
   fireEvent.click(card);
   fireEvent.click(screen.getByRole('button', { name: /^1번 칸에 넣기\s*\(사용 불가\)$/ }));
   expect(screen.getByRole('note').textContent).toBe('대상 도시 칸을 채우세요.');
@@ -318,9 +319,9 @@ it('도시 수비병과 부곡 훈련의 카드 설명은 고른 schema 갈래�
   const input = props({ commands: [train] });
   const view = render(<CommandPicker {...input} />);
   fireEvent.click(commandButton('훈련'));
-  expect(screen.getByText('군사 · 부곡 번호')).toBeTruthy();
+  expect(screen.getByText('군사, 부곡 번호')).toBeTruthy();
   fireEvent.change(screen.getByRole('combobox', { name: '훈련과 사기 대상' }), { target: { value: 'city' } });
-  expect(screen.getByText('군사 · 병종 (필수)')).toBeTruthy();
+  expect(screen.getByText('군사, 병종 (필수)')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '1번 칸에 넣기' }));
   expect(input.onPut).toHaveBeenCalledWith({
     commandKey: 'train',
@@ -332,10 +333,10 @@ it('도시 수비병과 부곡 훈련의 카드 설명은 고른 schema 갈래�
   fireEvent.click(commandButton('훈련'));
   fireEvent.change(screen.getByRole('combobox', { name: '훈련과 사기 대상' }), { target: { value: 'city' } });
   view.rerender(<CommandPicker {...input} commands={[{ ...train, argsSchema: empty }]} />);
-  expect(screen.getByText('군사 · 입력 형식 확인 필요')).toBeTruthy();
+  expect(screen.getByText('군사, 고를 항목을 불러오지 못함')).toBeTruthy();
   // 형식을 모르면 인자 창을 닫고 넣지 않으며 이유를 적는다.
   expect(screen.queryByTestId('command-args-screen')).toBeNull();
-  expect(screen.getByRole('note').textContent).toBe('명령 입력 형식을 확인하지 못했습니다.');
+  expect(screen.getByRole('note').textContent).toBe('이 명령에서 고를 항목을 불러오지 못했습니다.');
   fireEvent.click(commandButton('훈련'));
   expect(input.onPut).not.toHaveBeenCalled();
 });
@@ -350,7 +351,7 @@ it('대상 장수를 이름으로 고르는 칸은 카드·입력·누락 안내
   const input = props({ commands: [appoint], generals: [{ id: 7, name: '조운' }] });
   render(<CommandPicker {...input} />);
   const card = commandButton('임명');
-  expect(document.getElementById(card.getAttribute('aria-describedby')!)?.textContent).toBe('국가 · 대상 장수 (필수)');
+  expect(document.getElementById(card.getAttribute('aria-describedby')!)?.textContent).toBe('국가, 대상 장수 (필수)');
   fireEvent.click(card);
   fireEvent.click(screen.getByRole('button', { name: /^1번 칸에 넣기\s*\(사용 불가\)$/ }));
   expect(screen.getByRole('note').textContent).toBe('대상 장수 칸을 채우세요.');
@@ -381,11 +382,11 @@ it('훈련에서 고른 도시 수비병 갈래를 고르지 않은 사기 카�
     document.getElementById(commandButton(name).getAttribute('aria-describedby')!)?.textContent;
   fireEvent.click(commandButton('훈련'));
   fireEvent.change(screen.getByRole('combobox', { name: '훈련과 사기 대상' }), { target: { value: 'city' } });
-  expect(hint('훈련')).toBe('군사 · 병종 (필수)');
-  expect(hint('사기진작')).toBe('군사 · 부곡 번호');
+  expect(hint('훈련')).toBe('군사, 병종 (필수)');
+  expect(hint('사기진작')).toBe('군사, 부곡 번호');
   fireEvent.click(commandButton('사기진작'));
   expect((screen.getByRole('combobox', { name: '훈련과 사기 대상' }) as HTMLSelectElement).value).toBe('unit');
-  expect(hint('훈련')).toBe('군사 · 부곡 번호');
+  expect(hint('훈련')).toBe('군사, 부곡 번호');
   fireEvent.click(screen.getByRole('button', { name: '1번 칸에 넣기' }));
   expect(input.onPut).toHaveBeenCalledWith({ commandKey: 'morale', args: {}, explicit: true });
 });
@@ -410,7 +411,7 @@ it('월드 규칙을 받기 전 union을 인자 없음으로 표시하거나 눌
   });
   render(<CommandPicker {...input} />);
   commandButton('훈련');
-  expect(screen.getByText('군사 · 입력 형식 확인 필요')).toBeTruthy();
+  expect(screen.getByText('군사, 고를 항목을 불러오지 못함')).toBeTruthy();
   fireEvent.click(commandButton('훈련'));
   expect(input.onPut).not.toHaveBeenCalled();
 });
@@ -437,7 +438,7 @@ it('고른 명령의 서버 사전 검사 경고를 보이고 휴식과 덜 찬 
   expect(screen.queryByRole('status')).toBeNull();
   fireEvent.click(commandButton('농지 개간'));
   expect((await screen.findByRole('status')).textContent).toBe(
-    '사전 검사 경고: 국가에 소속되어야 합니다. 경고가 있어도 넣을 수 있습니다. 실행할 때 다시 검사합니다.',
+    '사전 검사 경고: 국가에 소속되어야 합니다. 그래도 넣을 수 있고 실행할 때 다시 검사합니다.',
   );
   expect(asked).toEqual(['farm']);
   // 인자 없는 명령은 누르는 순간 들어가고, 경고는 넣은 명령에 대해 그 뒤에 보인다.
@@ -533,15 +534,15 @@ it('INT-25 AC-INT-25 포상 대상은 금이 적은 장수부터 `이름 (도시
   });
   render(<CommandPicker {...input} />);
   fireEvent.click(commandButton('포상'));
-  expect(screen.getByTestId('args-treasury').textContent).toBe('국고 금 52,000 · 쌀 31,000');
+  expect(screen.getByTestId('args-treasury').textContent).toBe('국고 금 52,000, 쌀 31,000');
   expect(screen.queryByTestId('args-wallet')).toBeNull();
   const rows = within(screen.getByRole('radiogroup', { name: '대상 장수' })).getAllByRole('radio');
   expect(rows.map((row) => row.getAttribute('data-value'))).toEqual(['2', '1']);
   expect(rows[1]!.textContent).toContain('하후돈 (진류)');
   expect(rows[1]!.textContent).not.toContain('夏侯惇');
   expect(rows[1]!.textContent).toContain('NPC');
-  expect(rows[1]!.textContent).toContain('통솔 90 · 무력 92 · 지력 60');
-  expect(rows[1]!.textContent).toContain('금 900 · 쌀 50');
+  expect(rows[1]!.textContent).toContain('통솔 90, 무력 92, 지력 60');
+  expect(rows[1]!.textContent).toContain('금 900, 쌀 50');
   // 쌀로 바꾸면 쌀이 적은 장수부터다.
   fireEvent.change(screen.getByRole('combobox', { name: '자원' }), { target: { value: 'rice' } });
   expect(
@@ -550,7 +551,7 @@ it('INT-25 AC-INT-25 포상 대상은 금이 적은 장수부터 `이름 (도시
       .map((row) => row.getAttribute('data-value')),
   ).toEqual(['1', '2']);
   pickIn('대상 장수', /^조인/);
-  expect(screen.getByTestId('picked-general').textContent).toContain('병력 0 · 훈련 0 · 사기 0');
+  expect(screen.getByTestId('picked-general').textContent).toContain('병력 0, 훈련 0, 사기 0');
   fireEvent.click(screen.getByRole('button', { name: '전부 31,000' }));
   expect((screen.getByRole('spinbutton', { name: '수량' }) as HTMLInputElement).value).toBe('31000');
   fireEvent.click(screen.getByRole('button', { name: '1번 칸에 넣기' }));
@@ -589,12 +590,20 @@ it('INT-25 AC-INT-25 모병은 현황 줄과 통솔 한도까지의 절반·채�
   });
   render(<CommandPicker {...input} />);
   fireEvent.click(commandButton('모병'));
-  expect(screen.getByTestId('recruit-status').textContent).toBe(
-    '통솔 75(최대 병력 7,500) · 현재 병종 시험 보병 · 현재 병력 3,000 · 금 4,200 · 국가 기술 1,200',
+  const status = Array.from(screen.getByTestId('recruit-status').children, (row) =>
+    Array.from(row.children, (cell) => cell.textContent).join(' '),
   );
-  const blocked = screen.getByRole('radio', { name: /시험 기병/ }).closest('tr')!;
+  expect(status).toEqual([
+    '통솔 75',
+    '최대 병력 7,500',
+    '지금 병종 시험 보병',
+    '지금 병력 3,000',
+    '금 4,200',
+    '국가 기술 1,200',
+  ]);
+  const blocked = screen.getByRole('radio', { name: '시험 기병' }).closest('label')!;
   expect(blocked.getAttribute('data-blocked')).toBe('true');
-  expect(blocked.textContent).toContain('불가 기술 3,000이 필요합니다.');
+  expect(blocked.textContent).toContain('기술 3,000이 필요합니다.');
   fireEvent.click(screen.getByRole('button', { name: '절반 2,200명' }));
   expect((screen.getByRole('spinbutton', { name: '수량' }) as HTMLInputElement).value).toBe('2200');
   fireEvent.click(screen.getByRole('button', { name: '채우기 4,500명' }));
@@ -703,7 +712,13 @@ it('INT-25 AC-INT-25 대상 국가 카드는 수도·국력·도시·장수와 �
       ...targetMap.cities,
       { key: 4, name: '건업', level: 8, nationId: 3, links: [], x: 0, y: 0, supplied: true },
     ],
-    nations: [...targetMap.nations, { id: 3, name: '오', color: '#339933', capitalCityKey: 4 }],
+    nations: [
+      ...targetMap.nations.map((nation) => ({
+        ...nation,
+        description: nation.id === 2 ? '함께 한실을 일으킵시다.' : '',
+      })),
+      { id: 3, name: '오', color: '#339933', capitalCityKey: 4 },
+    ],
   };
   const context = {
     here: 1,
@@ -713,7 +728,7 @@ it('INT-25 AC-INT-25 대상 국가 카드는 수도·국력·도시·장수와 �
       [2, { power: 900, cities: 5, generals: 20 }],
       [3, { power: 1200, cities: 7, generals: 25 }],
     ]),
-    relations: new Map([[2, '선포 · 12개월 남음']]),
+    relations: new Map([[2, '선포, 12개월 남음']]),
   };
   render(
     <NationTargetPicker
@@ -722,6 +737,7 @@ it('INT-25 AC-INT-25 대상 국가 카드는 수도·국력·도시·장수와 �
       value="2"
       options={map.nations.filter((n) => n.id !== 1)}
       onChange={vi.fn()}
+      showIntroductions
       checks={
         new Map([
           [2, { ok: true as const }],
@@ -732,8 +748,9 @@ it('INT-25 AC-INT-25 대상 국가 카드는 수도·국력·도시·장수와 �
   );
   const rows = within(screen.getByRole('radiogroup', { name: '대상 국가' })).getAllByRole('radio');
   expect(rows.map((row) => row.getAttribute('data-value'))).toEqual(['2', '3']);
-  expect(rows[0]!.textContent).toContain('수도 진류 · 국력 900 · 도시 5 · 장수 20');
-  expect(rows[0]!.textContent).toContain('선포 · 12개월 남음');
+  expect(rows[0]!.textContent).toContain('수도 진류, 국력 900, 도시 5, 장수 20');
+  expect(rows[0]!.textContent).toContain('선포, 12개월 남음');
+  expect(rows[0]!.textContent).toContain('함께 한실을 일으킵시다.');
   expect(rows[0]!.textContent).toContain('가능');
   expect(rows[1]!.textContent).toContain('불가');
   expect(rows[1]!.textContent).toContain('인접 국가가 아닙니다.');
@@ -748,7 +765,7 @@ it('INT-25 AC-INT-26 명령 도움말이 오면 카드 둘째 줄에 비용을, 
     requirements: ['이웃 도시', '보급선'],
     turns: 1,
     available: null,
-    reason: '대상이나 값을 고르면 실행 가능 여부를 확인합니다.',
+    reason: '대상이나 값을 고르면 실행할 수 있는지 알려 드립니다.',
   };
   render(<CommandPicker {...props({ commands: [documented, commands[0]!] })} />);
   const card = commandButton('이동');
@@ -756,14 +773,14 @@ it('INT-25 AC-INT-26 명령 도움말이 오면 카드 둘째 줄에 비용을, 
     .getAttribute('aria-describedby')!
     .split(' ')
     .map((id) => document.getElementById(id)?.textContent);
-  expect(described).toEqual(['금 50', '군사 · 대상 도시 (필수)']);
+  expect(described).toEqual(['금 50', '군사, 대상 도시 (필수)']);
   // 도움말이 없는 명령은 둘째 줄이 없다.
   expect(commandButton('농지 개간').getAttribute('aria-describedby')!.split(' ')).toHaveLength(1);
   // 농지 개간을 찾느라 다른 묶음을 펼쳤으므로 이동 단추를 다시 찾는다.
   fireEvent.click(commandButton('이동'));
   expect(screen.getByTestId('command-description').textContent).toBe('이웃 도시로 옮깁니다.');
   expect(screen.getByTestId('command-cost').textContent).toBe('비용: 금 50');
-  expect(screen.getByTestId('command-requirements').textContent).toBe('조건: 이웃 도시 · 보급선');
+  expect(screen.getByTestId('command-requirements').textContent).toBe('조건: 이웃 도시, 보급선');
   expect(screen.getByTestId('command-turns').textContent).toBe('소요 1턴');
 });
 
@@ -784,7 +801,7 @@ it('INT-25 INT-26 AC-INT-26 지금 실행할 수 없는 명령은 흐리게 두�
     .getAttribute('aria-describedby')!
     .split(' ')
     .map((id) => document.getElementById(id)?.textContent);
-  expect(described).toEqual(['금 30', '자기 국가 도시가 아닙니다.', '내정 · 고를 것 없음']);
+  expect(described).toEqual(['금 30', '자기 국가 도시가 아닙니다.', '내정, 고를 것 없음']);
   // null은 인자를 골라야 판정하므로 흐리지 않고 사유도 적지 않는다. true도 그대로다.
   // 세부 메뉴는 한 묶음씩 펼치므로 사유 줄도 묶음마다 센다.
   expect(screen.getAllByTestId('command-reason')).toHaveLength(1);
@@ -823,7 +840,7 @@ it('INT-25 INT-26 AC-INT-26 등용은 번호 대신 등용 후보 재야 장수�
   });
   render(<CommandPicker {...input} />);
   const card = commandButton('등용');
-  expect(document.getElementById(card.getAttribute('aria-describedby')!)?.textContent).toBe('개인 · 대상 장수 (필수)');
+  expect(document.getElementById(card.getAttribute('aria-describedby')!)?.textContent).toBe('개인, 대상 장수 (필수)');
   fireEvent.click(card);
   expect(onNeed).toHaveBeenCalledWith('recruits');
   expect(onNeed).not.toHaveBeenCalledWith('generals');
@@ -836,7 +853,7 @@ it('INT-25 INT-26 AC-INT-26 등용은 번호 대신 등용 후보 재야 장수�
   expect(seo.textContent).toContain('NPC');
   expect(rows.find((row) => row.getAttribute('data-value') === '22')!.textContent).not.toContain('NPC');
   pickIn('대상 장수', /^서서/);
-  expect(screen.getByText('등용 · 서서')).toBeTruthy();
+  expect(screen.getByText('등용, 서서')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: '1번 칸에 넣기' }));
   expect(input.onPut).toHaveBeenCalledWith({ commandKey: 'invite', args: { generalId: 21 }, explicit: true });
 });
@@ -850,7 +867,7 @@ it('INT-26 AC-INT-26 등용 후보를 불러오는 중이면 빈 목록 대신 �
   fireEvent.click(commandButton('등용'));
   const group = screen.getByRole('radiogroup', { name: '대상 장수' });
   expect(within(group).getByRole('note').textContent).toBe('등용 후보를 불러오는 중입니다.');
-  expect(within(group).queryByText('등용할 수 있는 재야 장수가 없습니다')).toBeNull();
+  expect(within(group).queryByText('지금 등용을 제안할 수 있는 장수가 없습니다')).toBeNull();
   expect(input.onPut).not.toHaveBeenCalled();
 });
 
@@ -875,12 +892,12 @@ it('INT-25 AC-INT-25 개인 예턴의 선양은 같은 국가 장수(나 제외)
   });
   render(<CommandPicker {...input} />);
   const card = commandButton('선양');
-  expect(document.getElementById(card.getAttribute('aria-describedby')!)?.textContent).toBe('전략 · 대상 장수 (필수)');
+  expect(document.getElementById(card.getAttribute('aria-describedby')!)?.textContent).toBe('전략, 대상 장수 (필수)');
   fireEvent.click(card);
   const rows = within(screen.getByRole('radiogroup', { name: '대상 장수' })).getAllByRole('radio');
   expect(rows.map((row) => row.getAttribute('data-value'))).toEqual(['10']);
   expect(rows[0]!.textContent).toContain('조비 (업)');
-  expect(rows[0]!.textContent).toContain('통솔 70 · 무력 60 · 지력 80');
+  expect(rows[0]!.textContent).toContain('통솔 70, 무력 60, 지력 80');
 });
 
 it('D-099 묶음 패를 누르면 세부 명령 띠가 펼쳐지고 띠에서 명령을 고른다', () => {
@@ -910,4 +927,34 @@ it('D-100 권한 밖 명령은 넣기 대신 사유를 적어 권한자에게 �
   fireEvent.click(screen.getByRole('button', { name: '군주에게 제안하기' }));
   expect(onPropose).toHaveBeenCalledWith(expect.objectContaining({ commandKey: 'farm' }), '군량이 모자랍니다');
   expect(input.onPut).not.toHaveBeenCalled();
+});
+
+it('AC-INT-32-6 천도 도시를 고르면 걸리는 턴과 국고 조건을 알려 준다', async () => {
+  const note = '5턴이 걸립니다. 국고에 금 400, 쌀 2,400 이상이 있어야 하지만 쓰지는 않습니다.';
+  const input = props({
+    commands: [
+      {
+        key: 'nation_capital',
+        name: '천도',
+        category: 'nation',
+        argsSchema: { type: 'object', properties: { cityKey: { type: 'integer' } }, required: ['cityKey'] },
+      },
+    ],
+    cities: targetMap.cities,
+    argContext: { here: 1, ownNationId: 1, map: targetMap as never },
+    precheck: (turn) => ({
+      queryKey: ['capital-note', turn],
+      queryFn: () => Promise.resolve({ ok: true, note }),
+      select: (data) => data as { ok: true; note: string },
+    }),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <CommandPicker {...input} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(commandButton('천도'));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: '대상 도시' })).getAllByRole('radio')[1]!);
+  expect(await screen.findByText(note)).toBeTruthy();
 });

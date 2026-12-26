@@ -26,6 +26,12 @@
   text-align: left;
   white-space: nowrap;
 }
+.executionTime {
+  margin-inline-start: auto;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
 .text {
   min-width: 0;
   /* 여러 줄 로그(공격 결과 등)는 줄바꿈을 살린다(원작과 같다). */
@@ -36,6 +42,15 @@
   margin-left: 6px;
   font-size: 11px;
   color: var(--color-text-muted);
+}
+.recordCity {
+  color: var(--color-info);
+}
+.successfulOutcome {
+  color: var(--color-success);
+}
+.failedOutcome {
+  color: var(--color-danger);
 }
 .headline {
   flex: 1 0 100%;
@@ -118,7 +133,8 @@
   font: inherit;
   font-size: var(--text-sm);
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border-strong);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   background: transparent;
   color: var(--color-text);

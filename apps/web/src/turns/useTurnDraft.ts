@@ -14,7 +14,16 @@ export interface Draft {
   baseRevision: number;
   ops: EditOp[];
   turns: Turn[];
+  // 저장 응답을 못 받고 다시 보낼 때 같은 요청임을 알린다. 서버는 번호와 내용이 모두 같을 때만 같은 요청으로 본다.
+  requestId?: string | undefined;
 }
+
+const newDraft = (baseRevision: number, turns: Turn[]): Draft => ({
+  baseRevision,
+  ops: [],
+  turns,
+  requestId: crypto.randomUUID(),
+});
 
 // STALE 뒤 사용자가 고를 때까지 보관하는 내 편집.
 export interface Pending {
@@ -96,6 +105,7 @@ export function readStored(storage: Storage | undefined, key: string, slotCount 
         baseRevision: goodDraft.baseRevision,
         ops: goodDraft.ops.map(normalizeOp),
         turns: goodDraft.turns.map(toTurn),
+        ...(typeof goodDraft.requestId === 'string' ? { requestId: goodDraft.requestId } : {}),
       },
       pending: goodPending && { ops: goodPending.ops.map(normalizeOp) },
       ...(Number.isInteger(parsed.actorId) ? { actorId: parsed.actorId as number } : {}),
@@ -187,7 +197,7 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
       setNotice(null);
       setStored((prev) => {
         if (prev.pending) return prev;
-        const base = prev.draft ?? { baseRevision: data.revision, ops: [], turns: serverTurns };
+        const base = prev.draft ?? newDraft(data.revision, serverTurns);
         return {
           draft: { ...base, ops: [...base.ops, op], turns: applyOp(base.turns, op) },
           pending: null,
@@ -211,7 +221,7 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
       if (!prev.pending) return prev;
       const ops = prev.pending.ops;
       return {
-        draft: { baseRevision: data.revision, ops, turns: applyOps(serverTurns, ops) },
+        draft: { ...newDraft(data.revision, applyOps(serverTurns, ops)), ops },
         pending: null,
         actorId: prev.actorId,
       };
@@ -241,12 +251,12 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
         const empty: Stored = { draft: null, pending: null };
         writeStored(sessionStore(), storageKey, empty);
         setStored(empty);
-        source.onOfficeChanged(serverMessage(error) ?? '직책이 바뀌었습니다. 국가 예턴을 다시 불러오세요.');
+        source.onOfficeChanged(serverMessage(error) ?? '직책이 바뀌었습니다. 국가 예턴을 새로 불러와 주세요.');
       } else {
         if (code === 'PRECONDITION_FAILED') void server.refetch();
         setNotice({
           kind: 'error',
-          message: serverMessage(error) ?? '저장하지 못했습니다. 연결을 확인하고 다시 저장하세요.',
+          message: serverMessage(error) ?? '저장하지 못했습니다. 인터넷 연결을 살펴 주세요.',
         });
       }
     },
@@ -262,6 +272,7 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
     save.mutate({
       revision: next.baseRevision,
       slots: toSaveSlots(next.turns),
+      ...(next.requestId === undefined ? {} : { requestId: next.requestId }),
       ...(actorId === undefined ? {} : { expectedActorId: actorId }),
     });
   }
@@ -274,7 +285,7 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
     const data = server.data;
     if (!data || !serverTurns || pending || actorChanged || ended || source.readOnly !== null || sending.current)
       return;
-    const base = draft ?? { baseRevision: data.revision, ops: [], turns: serverTurns };
+    const base = draft ?? newDraft(data.revision, serverTurns);
     const next = { ...base, ops: [...base.ops, op], turns: applyOp(base.turns, op) };
     setStored({ draft: next, pending: null, actorId: draft ? draftActor : data.actorId });
     send(next);

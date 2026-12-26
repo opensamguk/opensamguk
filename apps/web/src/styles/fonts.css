@@ -1,11 +1,9 @@
-/* 제목 글꼴: hurss/fonts(MIT, 이담허)의 도스명조·도스이야기 굵은체 서브셋. 고친 글꼴이라 이름을 바꿨다 (apps/web/src/fonts/sources.json). */
+/* 제목 글꼴: 솔뫼 김대건체 Medium(당진시, 써밋디자인). 내려받은 파일을 고치지 않고 쓴다. 출처와 이용 조건은 fonts/sources.json에 있다.
+   한자는 없어 Noto Serif KR이 대신하고, 같은 크기의 명조보다 작아 보여 12% 키운다. */
 @font-face {
-  font-family: 'OpenSamguk Myungjo';
-  src: url('../fonts/title-myungjo.woff') format('woff');
+  font-family: 'Solmoe KimDaeGeon';
+  src: url('../fonts/kim-daegeon-medium.woff') format('woff');
+  font-weight: 700;
   font-display: swap;
-}
-@font-face {
-  font-family: 'OpenSamguk Iyagi';
-  src: url('../fonts/title-iyagi.woff') format('woff');
-  font-display: swap;
+  size-adjust: 112%;
 }

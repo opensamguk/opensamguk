@@ -14,9 +14,9 @@ const actions = { PREOPEN: 'start', RUNNING: 'pause', PAUSED: 'resume' } as cons
 const names = { start: '시작', pause: '일시정지', resume: '재개' } as const;
 const states = { PREOPEN: '개장 전', RUNNING: '진행 중', PAUSED: '일시정지', ENDED: '종료' } as const;
 const descriptions = {
-  start: '월드를 시작합니다. 접수 뒤 엔진이 상태를 적용합니다.',
-  pause: '게임 시계를 멈추고 접수한 예약은 보존합니다.',
-  resume: '멈춘 시계에서 이어집니다. 예약을 다시 제출하지 않습니다.',
+  start: '월드를 시작합니다. 엔진이 요청을 받으면 상태가 바뀝니다.',
+  pause: '게임 시계를 멈춥니다. 이미 넣은 예약은 그대로 남습니다.',
+  resume: '멈춘 시계에서 이어집니다. 예약을 다시 보내지는 않습니다.',
 };
 const time = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'medium' });
 
@@ -88,7 +88,7 @@ export function AdminClockActions({
     enableBeforeUnload: command !== null && !terminal && !notAccepted,
     shouldBlockFn: ({ next }) => {
       if (['/login', '/verify-email', '/legal/agree'].includes(next.pathname)) return false;
-      setError('월드 요청 결과를 먼저 확인하세요.');
+      setError('앞서 보낸 월드 요청의 결과부터 봐 주세요.');
       return true;
     },
   });
@@ -134,17 +134,17 @@ export function AdminClockActions({
     }
     if (write && code && ['BAD_REQUEST', 'CONFLICT', 'NOT_FOUND'].includes(code)) {
       setNotAccepted(true);
-      setError('이 내용으로 접수하지 못했습니다. 월드를 다시 조회한 뒤 새 요청을 작성하세요.');
+      setError('이 내용으로는 보내지 못했습니다. 월드를 다시 조회한 뒤 새 요청을 작성하세요.');
       return;
     }
     const seconds = retryAfterSeconds(value);
     if (code === 'TOO_MANY_REQUESTS' && seconds !== null) setRetryAt(Date.now() + seconds * 1000);
     setError(
       code === 'NOT_FOUND'
-        ? '접수 기록을 찾지 못했습니다. 같은 요청 접수 확인을 눌러 주세요.'
+        ? '보낸 기록을 찾지 못했습니다. 같은 요청 다시 보내기를 누르세요.'
         : code === 'TOO_MANY_REQUESTS'
-          ? '요청이 많습니다. 표시한 시간이 지난 뒤 다시 확인하세요.'
-          : '결과를 확인하지 못했습니다. 결과 조회 또는 같은 요청 접수 확인을 눌러 주세요.',
+          ? '요청이 많습니다. 표시한 시간이 지나면 다시 눌러 주세요.'
+          : '결과를 알 수 없습니다. 요청 결과 보기나 같은 요청 다시 보내기를 누르세요.',
     );
   }
   async function recheckIdentity() {
@@ -180,7 +180,7 @@ export function AdminClockActions({
           });
       if (!(await identity(own))) return;
       if (result.action !== value.input.action) {
-        setError('요청 내용이 다릅니다. 관리자 기록을 확인하세요.');
+        setError('요청 내용이 다릅니다. 관리자 기록을 봐 주세요.');
         return;
       }
       setReply(result);
@@ -238,35 +238,35 @@ export function AdminClockActions({
             월드 UUID <code>{command.input.worldId}</code>
           </p>
           <p>
-            {names[command.input.action]} · 사유 {command.input.reason}
+            {names[command.input.action]}, 사유 {command.input.reason}
           </p>
           <p>
             요청 번호 <code>{command.input.idempotencyKey}</code>
           </p>
-          {reply?.status === 'PENDING' ? <p role="status">접수됨 · 엔진 처리 대기</p> : null}
+          {reply?.status === 'PENDING' ? <p role="status">요청을 받음, 엔진 적용을 기다리는 중</p> : null}
           {reply?.status === 'APPLIED' && reply.result && 'after' in reply.result ? (
             <div role="status">
               <p>
-                적용 완료 · {states[reply.result.before.status]} → {states[reply.result.after.status]}
+                적용 완료, {states[reply.result.before.status]} → {states[reply.result.after.status]}
               </p>
               <p>
                 적용 시각 (한국) <time dateTime={reply.result.at}>{time.format(new Date(reply.result.at))}</time>
               </p>
               <p>
-                tick {reply.tick} · sequence {reply.sequence}
+                tick {reply.tick}, sequence {reply.sequence}
               </p>
             </div>
           ) : null}
           {reply?.status === 'REJECTED' && reply.result && 'message' in reply.result ? (
-            <p role="status">적용하지 않음 · {reply.result.message}</p>
+            <p role="status">적용하지 않음: {reply.result.message}</p>
           ) : null}
           {!terminal && !notAccepted ? (
             <>
               <button type="button" disabled={sending || remaining > 0} onClick={() => void send(command, false)}>
-                요청 결과 조회
+                요청 결과 보기
               </button>{' '}
               <button type="button" disabled={sending || remaining > 0} onClick={() => void send(command, true)}>
-                같은 요청 접수 확인
+                같은 요청 다시 보내기
               </button>
             </>
           ) : (
@@ -291,23 +291,23 @@ export function AdminClockActions({
               <option value="">먼저 월드를 조회하고 선택하세요</option>
               {worlds?.map((value) => (
                 <option key={value.id} value={value.id}>
-                  {value.name} · {states[value.status]} · {value.id}
+                  {value.name}, {states[value.status]}, {value.id}
                 </option>
               ))}
             </select>
           </label>
           {world ? (
             <p>
-              월드 UUID <code>{world.id}</code> · {states[world.status]}
+              월드 UUID <code>{world.id}</code>, {states[world.status]}
             </p>
           ) : null}
           {world && world.replayFormat !== 3 ? (
-            <p>이 월드의 재생 형식에서는 시계 조치를 사용할 수 없습니다.</p>
+            <p>이 월드의 재생 형식에서는 시계 조치를 쓸 수 없습니다.</p>
           ) : world?.status === 'ENDED' ? (
-            <p>종료한 월드에는 시계 조치를 적용할 수 없습니다.</p>
+            <p>종료한 월드에는 시계 조치를 쓸 수 없습니다.</p>
           ) : action ? (
             <p>
-              {names[action]} · {descriptions[action]}
+              {names[action]}, {descriptions[action]}
             </p>
           ) : null}
           <label>
@@ -341,7 +341,7 @@ export function AdminClockActions({
         </form>
       )}
       {sending ? <p role="status">계정과 권한, 요청을 확인하고 있습니다…</p> : null}
-      {remaining > 0 ? <p role="status">{remaining}초 뒤에 다시 확인하세요.</p> : null}
+      {remaining > 0 ? <p role="status">{remaining}초 뒤에 다시 눌러 주세요.</p> : null}
       {error ? <p role="alert">{error}</p> : null}
     </section>
   );

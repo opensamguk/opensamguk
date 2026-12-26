@@ -28,7 +28,7 @@ describe('T3-03 AC-M3-01 인증 이동 경계', () => {
     '/legal/agree?next=/w/abc',
     '/x/../legal/agree/',
     undefined,
-  ])('외부 이동·인증 순환을 거부한다 %j', (next) => {
+  ])('외부 이동, 인증 순환을 거부한다 %j', (next) => {
     expect(accountNext(next)).toBeNull();
   });
   it.each([

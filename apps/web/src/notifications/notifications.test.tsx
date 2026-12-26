@@ -173,9 +173,7 @@ describe('알림 종류 저장', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('checkbox', { name: '예턴 실패' }, { timeout: 5_000 }));
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toBe(
-      '알림 설정을 저장하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.',
-    );
+    expect(screen.getByRole('alert').textContent).toBe('알림 설정을 저장하지 못했습니다. 인터넷 연결을 살펴 주세요.');
     expect(box('예턴 실패').checked).toBe(true);
   });
 

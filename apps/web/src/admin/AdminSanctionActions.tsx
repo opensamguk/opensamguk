@@ -85,7 +85,7 @@ export function AdminSanctionActions({
     enableBeforeUnload: command !== null,
     shouldBlockFn: ({ next }) => {
       if (['/login', '/verify-email', '/legal/agree'].includes(next.pathname)) return false;
-      setError('제재 처리 결과를 먼저 확인하세요. 같은 요청 다시 확인을 눌러 주세요.');
+      setError('앞서 보낸 제재의 결과부터 봐 주세요. 같은 요청 다시 확인을 누르세요.');
       return true;
     },
   });
@@ -128,7 +128,7 @@ export function AdminSanctionActions({
         return;
       }
       if (own !== generation.current) {
-        setError('접근 권한을 다시 확인한 뒤 같은 요청 다시 확인을 눌러 주세요.');
+        setError('접근 권한을 다시 확인한 뒤 같은 요청 다시 확인을 누르세요.');
         return;
       }
       if (value.kind === 'create') await client.admin.sanction.create.mutate(value.input);
@@ -140,7 +140,7 @@ export function AdminSanctionActions({
         return;
       }
       if (own !== generation.current) {
-        setError('처리 결과를 다시 확인하세요. 같은 요청 다시 확인을 눌러 주세요.');
+        setError('결과를 다시 봐야 합니다. 같은 요청 다시 확인을 누르세요.');
         return;
       }
       release();
@@ -155,14 +155,14 @@ export function AdminSanctionActions({
         release();
         clearDraft();
         onClear();
-        setError('대상과 제재를 다시 조회한 뒤 내용을 확인하세요.');
+        setError('대상과 제재를 다시 조회한 뒤 내용을 봐 주세요.');
       } else {
         const wait = retryAfterSeconds(failure);
         if (code === 'TOO_MANY_REQUESTS' && wait !== null) setRetryAt(Date.now() + wait * 1000);
         setError(
           code === 'TOO_MANY_REQUESTS'
-            ? '요청이 많습니다. 잠시 뒤 같은 요청 다시 확인을 눌러 주세요.'
-            : '처리 결과를 확인하지 못했습니다. 같은 요청 다시 확인을 눌러 주세요.',
+            ? '요청이 많습니다. 잠시 뒤 같은 요청 다시 확인을 누르세요.'
+            : '결과를 알 수 없습니다. 같은 요청 다시 확인을 누르세요.',
         );
       }
     } finally {
@@ -175,14 +175,14 @@ export function AdminSanctionActions({
     if (!target || command || busy.current) return;
     const trimmed = reason.trim();
     if (!confirmed || !trimmed || trimmed.length > 200) {
-      setError('대상, 범위, 사유를 확인하고 확인란을 선택하세요.');
+      setError('대상, 범위, 사유를 보고 확인란에 표시하세요.');
       return;
     }
     let value: Command;
     if (selected) {
       const row = target.sanctions.find((item) => item.sanctionId === selected);
       if (!row || row.liftedAt) {
-        setError('해제할 제재를 다시 확인하세요.');
+        setError('해제할 제재를 다시 고르세요.');
         return;
       }
       value = {
@@ -192,12 +192,12 @@ export function AdminSanctionActions({
       };
     } else {
       if (target.role !== 'USER' || target.status !== 'ACTIVE' || target.userId === viewerId) {
-        setError('새 제재를 등록할 활성 사용자 계정을 확인하세요.');
+        setError('새 제재는 활성 사용자 계정에만 등록할 수 있습니다.');
         return;
       }
       const id = worldId.trim();
       if (scope === 'WORLD' && !uuid.test(id)) {
-        setError('월드 UUID를 확인하세요.');
+        setError('월드 UUID를 다시 입력하세요.');
         return;
       }
       const expiry = indefinite ? null : parseSanctionExpiry(expires, Date.now());
@@ -233,7 +233,7 @@ export function AdminSanctionActions({
         <div>
           <p>결과 확인 중인 대상 {command.userId}</p>
           <p>
-            {command.kind === 'create' ? '제재 등록' : '제재 해제'} · 사유 {command.input.reason}
+            {command.kind === 'create' ? '제재 등록' : '제재 해제'}, 사유 {command.input.reason}
           </p>
           {remaining > 0 ? <p role="status">다시 확인까지 {remaining}초</p> : null}
           <button type="button" disabled={sending || remaining > 0} onClick={() => void send(command)}>
@@ -264,7 +264,7 @@ export function AdminSanctionActions({
                   .filter((row) => !row.liftedAt)
                   .map((row) => (
                     <option key={row.sanctionId} value={row.sanctionId}>
-                      제재 해제 {row.sanctionId} · {row.worldName ?? row.worldId ?? '계정 전체'}
+                      제재 해제 {row.sanctionId}, {row.worldName ?? row.worldId ?? '계정 전체'}
                     </option>
                   ))}
               </select>
@@ -304,7 +304,7 @@ export function AdminSanctionActions({
                 <p>
                   {scope === 'GLOBAL'
                     ? '모든 세션을 닫고 새 로그인을 막습니다.'
-                    : '지정한 월드의 게임 변경만 막고 다른 월드와 기존 예약은 유지합니다.'}
+                    : '지정한 월드에서 게임을 바꾸는 일만 막습니다. 다른 월드와 이미 넣은 예약은 그대로입니다.'}
                 </p>
                 <label>
                   <input
@@ -336,7 +336,7 @@ export function AdminSanctionActions({
                 {preview?.ok ? <p>만료 {time.format(new Date(preview.iso))} (한국 시각)</p> : null}
               </>
             ) : (
-              <p>제재 UUID {selected}의 해제를 확인하세요. 원본 이력은 보존합니다.</p>
+              <p>제재 UUID {selected}의 해제 내용을 봐 주세요. 원본 이력은 남습니다.</p>
             )}
             <label>
               사유 (1~200자)

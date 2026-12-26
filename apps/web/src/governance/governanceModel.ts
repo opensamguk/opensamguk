@@ -31,13 +31,16 @@ export const OFFICE_POWER: Record<GovernanceOffice, string> = {
  *   「幕府董統鷹揚」, 「行車騎將軍河南尹莫府」(後漢書 皇甫嵩傳), 좌장군 유비의 「左將軍府」(資治通鑑 卷67).
  * - 그래서 조정 직위(승상·대장군·사도)나 장군·삼공 관직을 가진 장수는 그 이름의 부(대장군부·표기장군부·승상부)다.
  * - 그 밖의 장수는 부를 열지 않는다. 자기 깃발 아래 군사라는 휘하(麾下, 「帥麾下數千騎」 晉書 姚襄 載記)로 부른다.
- * courtTitle은 서버가 주는 내 관직명(core2026 관직표, 예: 표기장군·사공). 아직 없으면 null.
+ * courtTitle은 서버가 주는 내 관직명(예: 표기장군, 사공). 아직 없으면 null.
  */
 export function bureauName(board: GovernanceBoard | undefined, courtTitle: string | null = null): string {
   const view = board?.view;
   const office = view?.enabled ? viewerOffice(view) : null;
   if (office) return `${OFFICE_LABEL[office]}부`;
-  if (courtTitle && (courtTitle.endsWith('장군') || ['승상', '태위', '사도', '사공'].includes(courtTitle)))
+  if (
+    courtTitle &&
+    (/(장군|대사마)$/.test(courtTitle) || ['승상', '상국', '태위', '사도', '사공'].includes(courtTitle))
+  )
     return `${courtTitle}부`;
   return '휘하';
 }
@@ -239,7 +242,7 @@ export function describeAction(view: GovernanceView, payload: GovernanceInput): 
     case 'throne.abdicate':
       return '퇴위';
     case 'vassal.offer':
-      return `봉신 ${payload.direction === 'DEMAND' ? '요구' : '청원'} · ${nationName(view, payload.targetNationId)}`;
+      return `봉신 ${payload.direction === 'DEMAND' ? '요구' : '청원'}, ${nationName(view, payload.targetNationId)}`;
     case 'vassal.respond':
       return `봉신 제안 ${payload.accept ? '수락' : '거절'} (${payload.offerId}번)`;
     case 'vassal.release':
@@ -247,7 +250,7 @@ export function describeAction(view: GovernanceView, payload: GovernanceInput): 
     case 'vassal.renounce':
       return `봉신 이탈 (${payload.vassalId}번 계약)`;
     case 'court.offer':
-      return `${OFFICE_LABEL[payload.office]} 임명 제안 · ${generalName(view, payload.generalId)}`;
+      return `${OFFICE_LABEL[payload.office]} 임명 제안, ${generalName(view, payload.generalId)}`;
     case 'court.respond':
       return `직위 제안 ${payload.accept ? '수락' : '거절'} (${payload.offerId}번)`;
     case 'court.dismiss':
@@ -257,7 +260,7 @@ export function describeAction(view: GovernanceView, payload: GovernanceInput): 
     case 'court.remit':
       return `공납 면제 ${payload.months}개월 (${payload.vassalId}번 계약)`;
     case 'court.censure':
-      return `견책 · ${nationName(view, payload.nationId)}`;
+      return `견책, ${nationName(view, payload.nationId)}`;
   }
 }
 

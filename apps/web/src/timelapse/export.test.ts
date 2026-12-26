@@ -80,7 +80,7 @@ describe('X1 그리기 명령', () => {
     expect(circles(ops).map((op) => op.kind === 'circle' && op.fill)).toEqual(['#000080', '#ff0000', NEUTRAL]);
     const first = circles(ops)[0]!;
     expect(first).toMatchObject({ x: 10, y: 20 + HEADER_HEIGHT, r: DOT_R, dashed: false });
-    expect(texts(ops)[0]).toBe('시험 월드 · 190년 1월');
+    expect(texts(ops)[0]).toBe('시험 월드, 190년 1월');
     expect(texts(ops)).toContain(EXPORT_NOTE);
     // 지도 도시의 지금 소유(nationId 99)·규모·보급과 도시 이름은 그림에 들어가지 않는다.
     expect(JSON.stringify(ops)).not.toContain('도시1');
@@ -174,7 +174,7 @@ describe('X4 범례', () => {
     { count: 19, height: 676 },
     { count: 20, height: 696 },
     { count: 21, height: 696 },
-  ])('국가 $count개의 이름·도시 수를 모두 그리고 높이 $height 안에 범례와 꼬리말을 둔다', ({ count, height }) => {
+  ])('국가 $count개의 이름, 도시 수를 모두 그리고 높이 $height 안에 범례와 꼬리말을 둔다', ({ count, height }) => {
     const ids = Array.from({ length: count }, (_, i) => i + 1);
     const view = okView(
       frameView(

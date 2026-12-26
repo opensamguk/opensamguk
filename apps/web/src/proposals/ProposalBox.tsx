@@ -70,7 +70,7 @@ export function ProposalBox({
   if (receivedItems.length === 0 && sentItems.length === 0 && !received.isError && !sent.isError) return null;
   return (
     <>
-      {failure ? <p role="alert">{serverMessage(failure) ?? '제안에 답하지 못했습니다. 다시 시도하세요.'}</p> : null}
+      {failure ? <p role="alert">{serverMessage(failure) ?? '제안에 답하지 못했습니다. 다시 눌러 주세요.'}</p> : null}
       {receivedItems.length > 0 ? (
         <ProposalList
           box="received"

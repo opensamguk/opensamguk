@@ -112,21 +112,21 @@ export function nextAction(view: LineageView): NextAction {
   const received = mine.offers.filter((row) => row.toId === mine.generalId).length;
   if (received)
     return {
-      text: `받은 혼인 제안 ${formatCount(received)}건에 응답하세요.`,
+      text: `혼인 제안 ${formatCount(received)}건이 답을 기다립니다.`,
       tab: 'offers',
       target: 'offers',
       label: '제안 보기',
     };
   if (mine.heirId !== null)
     return {
-      text: `후계자 ${personName(view, mine.heirId)} 지정됨. 원할 때 미리보기를 보고 직접 확정합니다.`,
+      text: `후계자 ${personName(view, mine.heirId)} 지정됨. 원할 때 미리보기를 보고 직접 확정하세요.`,
       tab: 'succession',
       target: 'preview',
       label: '계승 미리보기',
     };
   if (mine.heirCandidates.some((row) => row.failure === null))
     return {
-      text: '후계자를 아직 지정하지 않았습니다. 지정만으로는 계승되지 않습니다.',
+      text: '후계자를 아직 지정하지 않았습니다. 지정해도 바로 계승되지는 않습니다.',
       tab: 'succession',
       target: 'heir',
       label: '후계자 고르기',
@@ -147,11 +147,12 @@ export function previewRows(view: LineageView, preview: SuccessionPreview): Arra
         ['horse', '명마'],
         ['weapon', '무기'],
         ['book', '서적'],
+        ['tool', '도구'],
       ] as const
     )
       .filter(([slot]) => slots?.[slot])
       .map(([, label]) => label)
-      .join('·') || '없음';
+      .join(', ') || '없음';
   const equipment: Array<[string, string[]]> = preview.equipment
     ? [
         [
@@ -174,7 +175,7 @@ export function previewRows(view: LineageView, preview: SuccessionPreview): Arra
   return [
     ['조작', [`이 계정이 ${name(preview.heirId)}을(를) 조작합니다. 지금 장수는 은퇴하고 되돌릴 수 없습니다.`]],
     ['직책', [`${name(preview.heirId)}: ${officerName(preview.officerLevel)}`]],
-    ['금과 쌀', [`금 ${formatCount(preview.gold)} · 쌀 ${formatCount(preview.rice)} (계승 뒤 후계자 보유량)`]],
+    ['금과 쌀', [`금 ${formatCount(preview.gold)}, 쌀 ${formatCount(preview.rice)} (계승 뒤 후계자 보유량)`]],
     ...equipment,
     ['병력', [`${formatCount(preview.crew)}명 (본대와 소유 부곡 합계)`]],
     ['부곡', list(preview.unitIds, (id) => `부곡 ${id}`)],
@@ -195,19 +196,19 @@ export function previewRows(view: LineageView, preview: SuccessionPreview): Arra
 export function describeAction(view: LineageView, payload: LineageInput): string {
   switch (payload.type) {
     case 'marriage.propose':
-      return `혼인 제안 · ${personName(view, payload.targetGeneralId)}`;
+      return `혼인 제안, ${personName(view, payload.targetGeneralId)}`;
     case 'marriage.respond': {
       const offer = view.mine?.offers.find((row) => row.id === payload.offerId);
-      return `혼인 제안 ${payload.accept ? '수락' : '거절'}${offer ? ` · ${personName(view, offer.fromId)}` : ` (${payload.offerId}번)`}`;
+      return `혼인 제안 ${payload.accept ? '수락' : '거절'}${offer ? `, ${personName(view, offer.fromId)}` : ` (${payload.offerId}번)`}`;
     }
     case 'heir.designate':
       return payload.heirGeneralId === null
         ? '후계 지정 해제'
-        : `후계자 지정 · ${personName(view, payload.heirGeneralId)}`;
+        : `후계자 지정, ${personName(view, payload.heirGeneralId)}`;
     case 'succession.confirm':
-      return `계승 확정 · ${personName(view, payload.heirGeneralId)}`;
+      return `계승 확정, ${personName(view, payload.heirGeneralId)}`;
     case 'ruler.claim':
-      return `군주 청구 · ${nationOf(view, payload.nationId)?.name ?? `국가 ${payload.nationId}`}`;
+      return `군주 청구, ${nationOf(view, payload.nationId)?.name ?? `국가 ${payload.nationId}`}`;
   }
 }
 
@@ -217,10 +218,10 @@ export function describeAction(view: LineageView, payload: LineageInput): string
 export function proposalRule(view: LineageView, targetId: number): string {
   const target = personOf(view, targetId);
   if (!target || typeof target.isHuman !== 'boolean')
-    return `처리할 때 ${target ? `${displayName(target.name)}이(가) ` : '상대가 '}사람 장수면 제안이 가고 직접 수락해야 혼인합니다. NPC면 소속과 친화 조건으로 바로 판정합니다.`;
+    return `처리할 때 ${target ? `${displayName(target.name)}이(가) ` : '상대가 '}사람 장수면 제안이 가고 직접 수락해야 혼인합니다. NPC면 소속과 친화 조건을 보고 그 자리에서 정해집니다.`;
   return target.isHuman
-    ? `${displayName(target.name)}은(는) 사람 장수입니다. 제안이 가고 상대가 기한 안에 직접 수락해야 혼인합니다. 자동으로 수락되지 않습니다.`
-    : `${displayName(target.name)}은(는) NPC입니다. 처리할 때 소속과 친화 조건으로 바로 판정하고 맞으면 제안 없이 바로 혼인합니다.`;
+    ? `${displayName(target.name)}은(는) 사람 장수입니다. 제안이 가고 상대가 기한 안에 직접 수락해야 혼인합니다.`
+    : `${displayName(target.name)}은(는) NPC입니다. 처리할 때 소속과 친화 조건이 맞으면 제안 없이 바로 혼인합니다.`;
 }
 
 // 미등장 인물의 등장 연도. 퇴장했거나 이미 등장했거나, 서버가 정수 연도를 주지 않았으면 null이다.
@@ -231,15 +232,14 @@ export function appliedMessage(view: LineageView, payload: LineageInput, action:
   const target = payload.type === 'marriage.propose' ? personOf(view, payload.targetGeneralId) : undefined;
   if (!target || typeof target.isHuman !== 'boolean') return APPLIED_MESSAGE[action];
   return target.isHuman
-    ? `${displayName(target.name)}에게 혼인 제안을 보냈습니다. 상대가 직접 수락해야 혼인합니다. 제안 탭에서 확인하세요.`
-    : `${displayName(target.name)}(NPC)과(와) 혼인했습니다. 혼인 탭에서 확인하세요.`;
+    ? `${displayName(target.name)}에게 혼인 제안을 보냈습니다. 상대가 직접 수락해야 혼인합니다. 보낸 제안은 제안 탭에 있습니다.`
+    : `${displayName(target.name)}(NPC)과(와) 혼인했습니다.`;
 }
 
 export const APPLIED_MESSAGE: Record<LineageInput['type'], string> = {
-  'marriage.propose':
-    '혼인 요청을 처리했습니다. 사람 장수에게는 제안이 갔고 NPC와는 혼인했습니다. 혼인 탭과 제안 탭에서 확인하세요.',
-  'marriage.respond': '혼인 제안에 응답했습니다.',
-  'heir.designate': '후계 지정을 바꿨습니다. 지정만으로는 계승되지 않습니다.',
-  'succession.confirm': '계승했습니다. 이제 이 계정은 후계자를 조작합니다. 다른 칸에 열어 둔 양식은 다시 확인하세요.',
+  'marriage.propose': '사람 장수에게는 혼인 제안이 갔고 NPC와는 혼인했습니다. 혼인 탭과 제안 탭에서 볼 수 있습니다.',
+  'marriage.respond': '혼인 제안에 답했습니다.',
+  'heir.designate': '후계 지정을 바꿨습니다. 계승은 따로 확정해야 합니다.',
+  'succession.confirm': '계승했습니다. 이제 이 계정은 후계자를 조작합니다. 다른 칸에 열어 둔 양식은 다시 봐 주세요.',
   'ruler.claim': '군주 자리를 이었습니다. 국가 예턴의 군주 칸이 내 칸이 됩니다.',
 };

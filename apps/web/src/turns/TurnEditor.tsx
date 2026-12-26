@@ -41,7 +41,7 @@ import {
 import { recentCommandsKey, useRecentCommands, type RecentCommand } from './recentCommands';
 import { slotTimes, type SlotTime } from './schedule';
 import { personalSource, type Check, type DisplaySlot, type TurnSource, type TurnSourceFactory } from './source';
-import { relationLabel } from './targets';
+import { commandLeadership, relationLabel } from './targets';
 import styles from './TurnEditor.module.css';
 import { useStoredSelection, useTurnDraft, type TurnDraftState } from './useTurnDraft';
 
@@ -70,6 +70,8 @@ export interface TurnEditorProps<S extends DisplaySlot = DisplaySlot> {
   // 명령 띠를 편집기 밖(게임 화면 맨 아래)에 그린다(D-106 성 화면). undefined면 편집기 안에 그린다.
   // null이면 띠를 그리지 않는다(자리가 아직 없거나, 전체 지도처럼 명령을 넣지 않는 화면).
   pickerTarget?: HTMLElement | null | undefined;
+  // 띠 밖에서 고른 명령(게임 화면의 둥근 명령). seq가 바뀔 때마다 띠에서 누른 것과 같이 처리한다.
+  pickRequest?: { key: string; seq: number } | null | undefined;
 }
 
 // 최초 조회·조회 실패·로그인 풀림·읽기 전용·끝난 판은 '저장된 목록'과 따로 둔다. selection은 고른 칸 수다.
@@ -108,6 +110,7 @@ function SourceEditor<S extends DisplaySlot>({
   renderTop,
   onStatus,
   pickerTarget,
+  pickRequest,
 }: Omit<TurnEditorProps<S>, 'source'> & { source: TurnSourceFactory<S> }) {
   const trpc = useTRPC();
   const me = useQuery({ ...trpc.auth.me.queryOptions(), retry: retryUnlessClientError });
@@ -142,6 +145,7 @@ function SourceEditor<S extends DisplaySlot>({
       renderTop={renderTop}
       report={onStatus ? setInner : undefined}
       pickerTarget={pickerTarget}
+      pickRequest={pickRequest}
     />
   );
 }
@@ -150,7 +154,7 @@ function AuthLost() {
   const href = useRouterState({ select: (state) => state.location.href });
   return (
     <div className={styles.alert} role="alert">
-      <p>로그인이 풀렸습니다. 같은 계정으로 다시 로그인한 뒤 저장하지 않은 편집을 이어서 저장하세요.</p>
+      <p>로그인이 풀렸습니다. 같은 계정으로 다시 로그인하면 저장하지 않은 편집을 이어서 저장할 수 있습니다.</p>
       <Link to="/login" search={{ next: href }}>
         다시 로그인
       </Link>
@@ -174,6 +178,7 @@ function Editor<S extends DisplaySlot>({
   renderTop,
   report,
   pickerTarget,
+  pickRequest,
 }: {
   worldId: string;
   // 최근 넣은 명령을 두는 localStorage 키(계정·월드).
@@ -184,6 +189,7 @@ function Editor<S extends DisplaySlot>({
   // SourceEditor의 상태 칸(setState)이다. 바깥 통지와 중복 판정은 SourceEditor가 한다.
   report?: ((status: TurnEditorStatus | undefined) => void) | undefined;
   pickerTarget?: HTMLElement | null | undefined;
+  pickRequest?: { key: string; seq: number } | null | undefined;
 }) {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
@@ -215,6 +221,7 @@ function Editor<S extends DisplaySlot>({
   // 빈 칸이 실제로 무엇을 할지 보여 주려고 지금 방침을 읽는다. 못 읽으면 빈 칸은 휴식으로 보인다.
   const policy = usePolicyQuery(worldId);
   const emptyLabel = emptySlotLabel(policy.data);
+  const autoplay = source.timed && source.walletKind !== 'nation' ? home.data?.general.autoplay : undefined;
 
   const [selected, setSelected] = useStoredSelection(source.storageKey);
   const [anchor, setAnchor] = useState<number | null>(null);
@@ -262,7 +269,12 @@ function Editor<S extends DisplaySlot>({
   const rules = useWorldRules(worldId);
 
   // 인자 입력 화면이 국가·장수 대상을 열면 그때부터 받는 조회 (INT-25 3단계). 한 번 열면 편집기가 있는 동안 계속 쓴다.
-  const [needs, setNeeds] = useState<Record<ArgNeed, boolean>>({ nations: false, generals: false, recruits: false });
+  const [needs, setNeeds] = useState<Record<ArgNeed, boolean>>({
+    nations: false,
+    generals: false,
+    recruits: false,
+    hosts: false,
+  });
   const onNeed = useCallback(
     (kind: ArgNeed) => setNeeds((prev) => (prev[kind] ? prev : { ...prev, [kind]: true })),
     [],
@@ -304,6 +316,13 @@ function Editor<S extends DisplaySlot>({
     staleTime: 15_000,
     retry: retryUnlessClientError,
   });
+  // 장수 따라 임관의 대상 장수. 인자 화면을 열면 받는다.
+  const hostQuery = useQuery({
+    ...trpc.commands.joinCandidates.queryOptions({ worldId }),
+    enabled: needs.hosts,
+    staleTime: 15_000,
+    retry: retryUnlessClientError,
+  });
   // 내 부곡 (늘 켠 규칙의 병력 정본, 결정 19). 개인 예턴의 모병, 훈련, 사기 인자 화면에서 부곡을 고른다.
   const campaign = useQuery({
     ...trpc.campaign.get.queryOptions({ worldId }),
@@ -330,6 +349,7 @@ function Editor<S extends DisplaySlot>({
           portraitId: candidate.portraitId,
           isHuman: candidate.isHuman,
           cityName: candidate.cityName ?? undefined,
+          nationName: candidate.nationName ?? undefined,
         })),
         note: null,
       };
@@ -340,6 +360,18 @@ function Editor<S extends DisplaySlot>({
         : '등용 후보를 불러오는 중입니다.',
     };
   }, [recruitQuery.data, recruitQuery.isError]);
+
+  const hosts = useMemo(
+    (): RecruitChoices => ({
+      list: hostQuery.data ?? [],
+      note: hostQuery.data
+        ? null
+        : hostQuery.isError
+          ? '임관할 장수를 불러오지 못했습니다. 화면을 닫았다가 다시 여세요.'
+          : '임관할 장수를 불러오는 중입니다.',
+    }),
+    [hostQuery.data, hostQuery.isError],
+  );
 
   const argContext = useMemo((): ArgContext => {
     const general = home.data?.general;
@@ -376,6 +408,10 @@ function Editor<S extends DisplaySlot>({
         ? {
             id: general.id,
             leadership: general.leadership,
+            commandLeadership: commandLeadership(
+              general.leadership,
+              'combatSpecialty' in general ? general.combatSpecialty?.leadershipPercent : undefined,
+            ),
             crew: general.crew,
             crewType: general.crewType,
             gold: general.gold,
@@ -402,6 +438,7 @@ function Editor<S extends DisplaySlot>({
           )
         : undefined,
       recruits,
+      hosts,
     };
   }, [
     map.data,
@@ -415,20 +452,22 @@ function Editor<S extends DisplaySlot>({
     treatyTargets,
     gameDate,
     recruits,
+    hosts,
     campaignUnits,
   ]);
   const names: ArgNames = useMemo(
     () => ({
       city: (key: number) => cities.find((c) => c.key === key)?.name,
       nation: (id: number) => nations.find((n) => n.id === id)?.name,
-      // 국가 칸은 넘겨받은 장수 목록, 개인 칸은 받아 둔 등용 후보에서 장수 이름을 찾는다.
+      // 국가 칸은 넘겨받은 장수 목록, 개인 칸은 받아 둔 등용 후보와 임관 대상에서 장수 이름을 찾는다.
       general: generals
         ? (id: number) => generals.find((g) => g.id === id)?.name
-        : (id: number) => recruits.list.find((g) => g.id === id)?.name,
+        : (id: number) => [...recruits.list, ...hosts.list].find((g) => g.id === id)?.name,
       unit: units.name,
+      armType: (id: number) => units.armTypes?.[id],
       equipment: equipmentName(equipment),
     }),
-    [cities, nations, generals, units, equipment, recruits],
+    [cities, nations, generals, units, equipment, recruits, hosts],
   );
   // 서버 칸이 실은 대상 이름. 칸을 당기거나 밀어도 같은 명령·인자면 같은 이름을 쓴다.
   const slotTargets = useMemo(() => {
@@ -465,7 +504,8 @@ function Editor<S extends DisplaySlot>({
     else if (query.isError)
       precheckByKey.set(key, {
         ok: 'error',
-        message: errorCode(query.error) === 'BAD_REQUEST' ? '명령과 고른 값을 확인하세요.' : '검사하지 못했습니다.',
+        message:
+          errorCode(query.error) === 'BAD_REQUEST' ? '명령이나 고른 값이 맞지 않습니다.' : '검사하지 못했습니다.',
       });
   });
 
@@ -526,9 +566,9 @@ function Editor<S extends DisplaySlot>({
     : state.saving
       ? '저장하는 중입니다.'
       : pending
-        ? '먼저 위 충돌 안내에서 다시 적용할지 고르세요.'
+        ? '내 편집을 다시 적용할지 위에서 먼저 골라 주세요.'
         : !server.data
-          ? '예턴을 불러온 뒤에 고치세요.'
+          ? '예턴을 불러온 뒤에 고칠 수 있습니다.'
           : null;
   const putBlocked = busyReason ?? (selected.size === 0 ? '칸을 먼저 고르세요.' : null);
   const shiftN = Number(shiftBy);
@@ -539,7 +579,7 @@ function Editor<S extends DisplaySlot>({
   const repeatReason =
     busyReason ??
     (!repeat
-      ? `이어진 칸 한 구간을 고르세요. ${slotCount}번 칸에서 끝나는 구간은 반복할 자리가 없습니다.`
+      ? `이어진 칸 한 묶음만 고르세요. ${slotCount}번 칸에서 끝나면 반복할 자리가 없습니다.`
       : !timesOk
         ? `반복 횟수는 1~${slotCount - 1}입니다.`
         : null);
@@ -622,7 +662,7 @@ function Editor<S extends DisplaySlot>({
       {renderTop?.(state)}
       {argContext.walletKind === 'nation' && argContext.treasury ? (
         <p className={styles.treasury} data-testid="nation-treasury">
-          국고 금 <span className="num">{argContext.treasury.gold.toLocaleString('ko-KR')}</span> · 쌀{' '}
+          국고 금 <span className="num">{argContext.treasury.gold.toLocaleString('ko-KR')}</span>, 쌀{' '}
           <span className="num">{argContext.treasury.rice.toLocaleString('ko-KR')}</span>
         </p>
       ) : null}
@@ -655,12 +695,12 @@ function Editor<S extends DisplaySlot>({
       <div role="status" className={styles.notice}>
         {state.saving ? '저장하는 중…' : null}
         {notice?.kind === 'saved' ? '저장했습니다.' : null}
-        {notice?.kind === 'reapplied' ? '최신 목록에 내 편집을 다시 적용했습니다. 확인한 뒤 저장하세요.' : null}
+        {notice?.kind === 'reapplied' ? '바뀐 예턴에 내 편집을 다시 적용했습니다. 한번 훑어보고 저장해 주세요.' : null}
         {notice?.kind === 'actor'
-          ? '장수가 바뀌어 이전 장수의 저장하지 않은 편집을 버렸습니다. 지금 장수의 예턴을 확인하세요.'
+          ? '장수가 바뀌어 이전 장수의 저장하지 않은 편집은 버렸습니다. 지금 보이는 것은 바뀐 장수의 예턴입니다.'
           : null}
         {state.behind && !pending
-          ? '다른 곳에서 예턴이 바뀌었습니다(다른 탭 저장이나 턴 실행). 저장하면 최신 목록에 다시 적용할지 묻습니다.'
+          ? '다른 탭에서 저장했거나 턴이 실행되어 예턴이 바뀌었습니다. 저장을 누르면 내 편집을 다시 적용할지 묻습니다.'
           : null}
       </div>
       {notice?.kind === 'error' ? (
@@ -671,8 +711,8 @@ function Editor<S extends DisplaySlot>({
       {state.authLost ? <AuthLost /> : null}
       {pending ? (
         <div className={styles.alert} role="alert" data-testid="stale-alert">
-          <p>다른 곳에서 먼저 바뀌었습니다. 최신 목록을 다시 불러왔습니다.</p>
-          <p>내 편집 {pending.ops.length}건은 버리지 않고 보관했습니다. 최신 목록에 다시 적용할까요?</p>
+          <p>다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.</p>
+          <p>내 편집 {pending.ops.length}건은 버리지 않고 남겨 두었습니다. 바뀐 예턴에 다시 적용할까요?</p>
           <div className={styles.buttons}>
             <button type="button" className={styles.primary} onClick={state.reapply}>
               내 편집 다시 적용
@@ -730,12 +770,13 @@ function Editor<S extends DisplaySlot>({
               <th scope="col">사전 검사</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className={styles.slips}>
             {turns.map((turn, i) => {
               const isSelected = selected.has(i);
               const changed = !!draft && !pending && !!serverTurns && turnKey(serverTurns[i]!) !== turnKey(turn);
               const check = turn.commandKey === 'rest' ? undefined : precheckByKey.get(turnKey(turn));
               const isEmpty = !turn.explicit;
+              const isAutoplay = isEmpty && autoplay?.slots.includes(i);
               const args = describeArgs(turn.args, withTargets(names, slotTargets.get(turnKey(turn))));
               const time = times30[i]!;
               return (
@@ -752,6 +793,7 @@ function Editor<S extends DisplaySlot>({
                     .join(' ')}
                   data-slot={i + 1}
                   data-empty={isEmpty ? 'true' : undefined}
+                  data-autoplay={isAutoplay ? 'true' : undefined}
                   onClick={(e) => onRowClick(e, i)}
                   onFocus={() => setFocus(i)}
                 >
@@ -763,7 +805,14 @@ function Editor<S extends DisplaySlot>({
                     {time.time ? <time dateTime={time.iso ?? undefined}>{time.time}</time> : null}
                   </td>
                   <td role="gridcell">
-                    {isEmpty ? (
+                    {isAutoplay && autoplay ? (
+                      <span
+                        className={styles.autoplaySlot}
+                        title={`자율 행동 종료 ${autoplay.expiresOn.year}년 ${autoplay.expiresOn.month}월${autoplay.expiresAt ? ` (${new Date(autoplay.expiresAt).toLocaleString('ko-KR')})` : ''}`}
+                      >
+                        (자율 행동)
+                      </span>
+                    ) : isEmpty ? (
                       <span className={styles.emptySlot} title="빈 칸은 기본 방침대로 실행합니다.">
                         ({emptyLabel.tag}) {emptyLabel.command}
                       </span>
@@ -788,8 +837,9 @@ function Editor<S extends DisplaySlot>({
                     {check && check.ok !== 'error' && check.preview ? (
                       <span className={styles.args}>
                         금 {check.preview.goldCost.toLocaleString()}
-                        {check.preview.statScore !== undefined ? ` · 능력치 점수 ${check.preview.statScore}` : ''}
-                        {check.preview.gain !== undefined ? ` · 상승 ${check.preview.gain}` : ''}
+                        {check.preview.ownGold ? ` (개인 금 ${check.preview.ownGold.toLocaleString()})` : ''}
+                        {check.preview.statScore !== undefined ? `, 능력치 점수 ${check.preview.statScore}` : ''}
+                        {check.preview.gain !== undefined ? `, 상승 ${check.preview.gain}` : ''}
                       </span>
                     ) : null}
                   </td>
@@ -800,8 +850,8 @@ function Editor<S extends DisplaySlot>({
         </table>
       </div>
       <p id={helpId} className={styles.help}>
-        칸을 누르면 고르거나 풉니다. Shift를 누른 채 누르면 범위를 고릅니다. 키보드는 위아래 화살표로 옮기고 Space로
-        고르며 Enter로 명령 띠의 첫 패에 갑니다. 경고가 있어도 저장되며 실행할 때 다시 검사합니다.
+        칸을 누르면 고르고 다시 누르면 풉니다. Shift를 누른 채 누르면 그 사이를 모두 고릅니다. 키보드는 위아래 화살표로
+        옮기고 Space로 고르며 Enter로 명령 띠의 첫 패에 갑니다. 경고가 있어도 저장되며 실행할 때 다시 검사합니다.
       </p>
 
       {/* 바꿀 수 있는 개인 30칸에서만 보인다. 끝난 판·읽기 전용 칸의 사유 안내와 겹치지 않는다. */}
@@ -840,6 +890,7 @@ function Editor<S extends DisplaySlot>({
             precheck={source.precheck}
             argContext={argContext}
             onNeed={onNeed}
+            pickRequest={pickRequest}
             recent={
               <RecentRow
                 recent={recent}
@@ -981,7 +1032,7 @@ function ReadOnlySlots({
             <th scope="col">명령</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className={styles.slips}>
           {slots.map((slot, i) => {
             const args = describeArgs(toTurn(slot).args, withTargets(names, slot.targets));
             const time = times[i];
@@ -1052,7 +1103,7 @@ function RecentRow({
       <span className={styles.recentLabel}>최근</span>
       <div className={styles.recentList}>
         {shown.map((item) => {
-          const summary = [commandName(item.commandKey), describeArgs(item.args, names)].filter(Boolean).join(' · ');
+          const summary = [commandName(item.commandKey), describeArgs(item.args, names)].filter(Boolean).join(', ');
           const key = turnKey({ ...item, explicit: true });
           return blockedReason ? (
             <DisabledReason key={key} reason={blockedReason}>
@@ -1078,10 +1129,7 @@ function RecentRow({
 
 // 갓 만든 재야 장수가 첫 명령을 고를 수 있게 국가에 들어가거나 세력을 일으키는 명령을 알려 준다.
 // 이름은 서버 명령 목록에 실제로 있는 것만 적는다. 다른 명령이 재야에게 막히는지는 사전 검사가 알려 준다.
-const RONIN_COMMANDS = [
-  ['join', 'join_random'],
-  ['uprising', 'found'],
-] as const;
+const RONIN_COMMANDS = [['join', 'join_random'], ['uprising']] as const;
 function RoninNote({ commands }: { commands: readonly CommandInfo[] }) {
   const names = RONIN_COMMANDS.map((keys) =>
     keys.flatMap((key) => commands.find((command) => command.key === key)?.name ?? []).map((name) => `'${name}'`),
@@ -1091,8 +1139,8 @@ function RoninNote({ commands }: { commands: readonly CommandInfo[] }) {
   return (
     <p className={styles.help}>
       재야 장수입니다.
-      {join?.length ? ` 국가에 들어가기: ${join.join(', ')}.` : ''}
-      {rise?.length ? ` 세력 일으키기: ${rise.join(', ')}.` : ''}
+      {join?.length ? ` 국가에 들어가는 명령은 ${join.join(', ')}입니다.` : ''}
+      {rise?.length ? ` 세력을 일으키는 명령은 ${rise.join(', ')}입니다. 거병한 뒤 사람을 모아 건국합니다.` : ''}
     </p>
   );
 }
@@ -1135,8 +1183,7 @@ export function NationProposal({
         국가 명령 제안 <span className="num">{list.length}</span>
       </summary>
       <p className={styles.help}>
-        직위로 직접 넣을 수 없는 국가 명령을 군주와 수뇌에게 올립니다. 받은 쪽이 제안함에서 승인하면 국가 예턴에
-        들어갑니다.
+        내 직위로 넣을 수 없는 국가 명령을 군주와 수뇌에게 올립니다. 제안함에서 승인을 받으면 국가 예턴에 들어갑니다.
       </p>
       {open
         ? render(
@@ -1156,10 +1203,10 @@ export function NationProposal({
         : null}
       {create.isPending ? <p role="status">제안을 보내는 중입니다.</p> : null}
       {sent && !create.isPending ? (
-        <p role="status">{sent} 제안을 올렸습니다. 제안함에서 진행을 볼 수 있습니다.</p>
+        <p role="status">{sent} 제안을 올렸습니다. 어떻게 됐는지는 제안함에 나옵니다.</p>
       ) : null}
       {create.isError ? (
-        <p role="alert">{serverMessage(create.error) ?? '제안을 보내지 못했습니다. 다시 시도하세요.'}</p>
+        <p role="alert">{serverMessage(create.error) ?? '제안을 보내지 못했습니다. 잠시 뒤 다시 올려 주세요.'}</p>
       ) : null}
     </details>
   );

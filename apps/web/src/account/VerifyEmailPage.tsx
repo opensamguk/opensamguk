@@ -2,7 +2,7 @@ import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi, Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
-const messagesIconUrl = publicImageUrl('apps/web/src/art/icons/messages.png');
+const messagesIconUrl = publicImageUrl('apps/web/src/art/ui/han/letter.webp');
 import { describeFailure, retryAfterSeconds } from '../auth/credentials';
 import form from '../auth/AuthForm.module.css';
 import { useTRPC } from '../trpc';
@@ -41,9 +41,9 @@ export function VerificationRequest({ email }: { email: string }) {
   return (
     <div>
       <p>
-        {local?.slice(0, 2)}…@{domain}의 메일함을 확인하세요. 인증 링크는 24시간 동안 한 번 쓸 수 있습니다.
+        {local?.slice(0, 2)}…@{domain}의 메일함을 열어 보세요. 인증 링크는 24시간 동안 한 번 쓸 수 있습니다.
       </p>
-      {mutation.isSuccess ? <p role="status">인증 메일을 보냈습니다. 메일함을 확인하세요.</p> : null}
+      {mutation.isSuccess ? <p role="status">인증 메일을 보냈습니다. 메일함을 열어 보세요.</p> : null}
       {mutation.isError ? <AccountError error={mutation.error} /> : null}
       <button
         type="button"
@@ -88,7 +88,7 @@ export function VerifyEmailPage() {
     }
   }, [accountToken, mutate]);
   let body;
-  if (accountToken.kind === 'invalid') body = <p role="alert">인증 링크를 확인하거나 새로 요청하세요.</p>;
+  if (accountToken.kind === 'invalid') body = <p role="alert">인증 링크를 다시 열거나 새로 받으세요.</p>;
   else if (accountToken.kind === 'token')
     body = mutation.isSuccess ? (
       <p role="status">이메일 인증을 마쳤습니다.</p>

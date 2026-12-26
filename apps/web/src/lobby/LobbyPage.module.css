@@ -3,16 +3,16 @@
 
 /* 어두운 키트 틀(창, 표 줄) 안의 공용 색 이름. 꼬리표, 이름표, 안내 부품이 그대로 읽힌다. */
 .dark {
-  --color-text: #f5e6c8;
+  --color-text: #ece2cb;
   --color-text-muted: #d9c59c;
   --color-surface: rgb(0 0 0 / 22%);
   --color-surface-muted: rgb(0 0 0 / 30%);
   --color-surface-raised: rgb(255 240 210 / 8%);
-  --color-border: rgb(201 163 90 / 40%);
-  --color-border-strong: #c9a35a;
+  --color-border: rgb(169 139 93 / 40%);
+  --color-border-strong: #a98b5d;
   --color-ink: #0c0605;
   --color-accent: #f0a060;
-  --color-accent-text: #1a0a04;
+  --color-accent-text: #17110c;
   --color-gold: #c9a24a;
   --color-success: #8fd9b4;
   --color-danger: #ff9a86;
@@ -20,24 +20,7 @@
   --color-info: #a8c4f0;
   color: var(--color-text);
 }
-/* 밝은 키트 틀(카드, 공지, 고른 줄) 안의 공용 색 이름. 어두운 화면 설정에서도 종이 위 글자는 먹색이다. */
-.light,
-.rows > li > .row[data-selected='true'] {
-  --color-text: #2a1d14;
-  --color-text-muted: #5a4632;
-  --color-surface: #f4ecd8;
-  --color-surface-muted: #efe5cc;
-  --color-surface-raised: #fbf4e4;
-  --color-border: #cdbf9e;
-  --color-border-strong: #221d17;
-  --color-ink: #221d17;
-  --color-accent: #9b2c1f;
-  --color-accent-text: #fbf4e4;
-  --color-gold: #a8822f;
-  --color-success: #2f6e5e;
-  --color-danger: #9b2c1f;
-  --color-warning: #8a5a00;
-  --color-info: #263552;
+.light {
   color: var(--color-text);
 }
 
@@ -46,7 +29,7 @@
   flex-direction: column;
   min-height: 100dvh;
   background: #1d140c center / cover no-repeat;
-  color: #f5e6c8;
+  color: #ece2cb;
 }
 .muted {
   color: var(--color-text-muted);
@@ -63,16 +46,17 @@
 }
 .brand {
   font-family: var(--font-title);
+  font-weight: var(--title-weight);
   font-size: var(--title-md);
   line-height: 1;
-  color: #ffd77a;
-  text-shadow: 0 2px 0 #1a0a04;
+  color: #e3cf9f;
+  text-shadow: 0 2px 0 #17110c;
 }
 .title {
   margin: 0 auto 0 0;
   font-size: var(--title-sm);
   line-height: 1;
-  color: #f5e6c8;
+  color: #ece2cb;
 }
 .account {
   min-width: 44px;
@@ -113,12 +97,12 @@
 .noticeLabel {
   padding: 2px 8px;
   font-size: var(--text-sm);
-  color: #fff3d6;
-  background: #7a1e12;
+  color: #f3ead6;
+  background: #5a4230;
 }
 .noticeHeadline:focus-visible,
 .noticeHead:focus-visible {
-  outline: 2px solid #7a1e12;
+  outline: 2px solid #5a4230;
   outline-offset: 2px;
 }
 
@@ -228,12 +212,9 @@
   padding: var(--space-2);
   cursor: pointer;
 }
-.rows > li:nth-child(even) > .row {
-  border-image-source: var(--kit-table-row-1);
-}
 .rows > li > .row[data-selected='true'] {
-  border-image-source: var(--kit-table-row-2);
-  background-color: #d9b878;
+  background-image: var(--kit-row-on);
+  background-color: #84280f;
 }
 .row:hover {
   filter: brightness(1.08);
@@ -288,7 +269,7 @@
   cursor: pointer;
 }
 .pick:focus-visible {
-  outline: 2px solid #ffd77a;
+  outline: 2px solid #e3cf9f;
   outline-offset: -2px;
 }
 .cellGeneral,
@@ -367,7 +348,7 @@
   font-size: var(--title-sm);
   font-weight: 900;
   line-height: 1.2;
-  color: #7a1e12;
+  color: #cbb88f;
 }
 
 /* 공개 지도 카드: 카드 틀 안에서는 지도 첩의 제 테두리를 지운다. */

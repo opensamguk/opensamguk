@@ -9,6 +9,7 @@ import type { inferRouterOutputs } from '@trpc/server';
 import type { CommandInfo, GeneralChoice } from '../turns/CommandPicker';
 import { formatTime } from '../turns/schedule';
 import type { Check, TurnList, TurnSourceFactory } from '../turns/source';
+import type { Allowed } from './contract';
 import { TurnEditor } from '../turns/TurnEditor';
 import { LoadingState } from '../ui/States';
 import { Tag } from '../ui/Tag';
@@ -74,13 +75,14 @@ export function nationSource(
               }
             : old,
         ),
-      save: ({ revision, slots, expectedActorId }) =>
+      save: ({ revision, slots, requestId, expectedActorId }) =>
         api.setNationTurns({
           worldId,
           office,
           revision,
           slots,
           expectedUserId: userId,
+          ...(requestId === undefined ? {} : { requestId }),
           ...(expectedActorId === undefined ? {} : { expectedActorId }),
         }),
       commands: {
@@ -90,15 +92,17 @@ export function nationSource(
         select: (data): CommandInfo[] =>
           (data as NationCommandRow[]).map((c) => ({
             ...c,
-            category: 'nation',
+            category: c.group ?? c.category ?? 'nation',
           })),
       },
       precheck: (turn) => ({
         queryKey: personnelKeys.precheck(worldId, turn.commandKey, turn.args),
         queryFn: () => api.precheckNation({ worldId, commandKey: turn.commandKey, args: turn.args }),
         select: (data): Check => {
-          const allowed = data as { ok: true } | { ok: false; reason: string };
-          return allowed.ok ? { ok: true } : { ok: false, message: allowed.reason };
+          const allowed = data as Allowed;
+          return allowed.ok
+            ? { ok: true, ...(allowed.note ? { note: allowed.note } : {}) }
+            : { ok: false, message: allowed.reason };
         },
       }),
       precheckRoot: personnelKeys.precheckRoot,
@@ -192,7 +196,7 @@ export function NationTurnsPage() {
                 aria-selected={t === tab}
                 onClick={() => setChosen(t.officerLevel)}
               >
-                {t.title} · {t.holder ? displayName(t.holder.name) : '빈 자리'}
+                {t.title}, {t.holder ? displayName(t.holder.name) : '빈 자리'}
                 {/* 사람·NPC는 인사부 조회(personnel.officers)의 isHuman으로 가린다. 모르면 붙이지 않는다. */}
                 {t.holder && isHuman.get(t.holder.generalId) === false ? (
                   <>

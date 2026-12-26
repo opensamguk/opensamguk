@@ -1,7 +1,7 @@
 import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { createContext, useContext, type ReactNode } from 'react';
-const emptyIcon = publicImageUrl('apps/web/src/art/icons/records.png');
-const errorIcon = publicImageUrl('apps/web/src/art/icons/messages.png');
+const emptyIcon = publicImageUrl('apps/web/src/art/ui/han/icon-lore.webp');
+const errorIcon = publicImageUrl('apps/web/src/art/ui/han/letter.webp');
 import styles from './States.module.css';
 
 // 상태 아이콘 (INT-20). 관리자 화면은 그림을 불러오지 않는 계약(AC-M3-08 CH-12)이라 AdminLayout이 끈다.
@@ -12,7 +12,7 @@ export function EmptyState({ title, children }: { title: string; children?: Reac
   const icons = useContext(StateIconsContext);
   return (
     <div className={styles.empty} data-state="empty">
-      {icons ? <img className={`${styles.icon} pixel-art`} src={emptyIcon} alt="" width={32} height={32} /> : null}
+      {icons ? <img className={styles.icon} src={emptyIcon} alt="" width={44} height={44} /> : null}
       <p className={styles.title}>{title}</p>
       {children ? <div className={styles.body}>{children}</div> : null}
     </div>
@@ -37,7 +37,7 @@ export function ErrorState({ title, onRetry }: { title: string; onRetry?: () => 
   const icons = useContext(StateIconsContext);
   return (
     <div className={styles.error} role="alert" data-state="error">
-      {icons ? <img className={`${styles.icon} pixel-art`} src={errorIcon} alt="" width={32} height={32} /> : null}
+      {icons ? <img className={styles.icon} src={errorIcon} alt="" width={44} height={44} /> : null}
       <p className={styles.title}>{title}</p>
       {onRetry ? (
         <button type="button" className={`${styles.retry} kit-button`} data-kind="secondary" onClick={onRetry}>

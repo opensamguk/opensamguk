@@ -15,6 +15,7 @@
 }
 .brand {
   font-family: var(--font-title);
+  font-weight: var(--title-weight);
   font-size: var(--title-md);
   line-height: 1;
   color: var(--color-banner-gold);
@@ -31,11 +32,16 @@
   justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  padding: 0 var(--space-3);
+  padding: 0 10px;
   font-size: var(--text-sm);
-  border: 2px solid var(--color-banner-text);
-  color: var(--color-banner-text);
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
   text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
 .sections {
   display: grid;
@@ -81,12 +87,12 @@
 .section h2 {
   display: inline-flex;
   margin: 0 0 var(--space-3);
-  padding: 6px 12px 5px;
   font-size: var(--title-sm);
-  line-height: 1;
-  color: var(--color-accent-text);
-  background: var(--color-accent);
-  border: var(--frame);
+  padding: 0 0 6px;
+  color: inherit;
+  background: var(--kit-rule) 0 100% / auto 5px repeat-x;
+  border: 0;
+  line-height: 1.2;
 }
 .sectionHead h2 {
   margin: 0;
@@ -102,7 +108,8 @@
 .badge {
   margin-left: var(--space-2);
   padding: 0 var(--space-2);
-  border: 1px dashed var(--color-warning);
+  border: 0;
+  background: color-mix(in srgb, currentColor 9%, transparent);
   border-radius: var(--radius);
   color: var(--color-warning);
   font-size: var(--text-xs);
@@ -145,8 +152,12 @@
   cursor: pointer;
 }
 .primary {
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 .secondary {
   background: var(--color-surface);
@@ -159,7 +170,7 @@
 .primary:disabled,
 .secondary:disabled,
 .danger:disabled {
-  border-style: dashed;
+  border-color: transparent;
   border-color: var(--color-text-muted);
   box-shadow: none;
   background: transparent;
@@ -168,7 +179,8 @@
 }
 .confirm {
   padding: var(--space-2) var(--space-3);
-  border: 2px solid var(--color-danger);
+  border: 0;
+  border-top: 2px solid var(--color-danger);
   border-radius: var(--radius);
   background: var(--color-surface-raised);
 }
@@ -236,4 +248,37 @@
     gap: var(--space-4);
     padding: var(--space-4);
   }
+}
+/* 브라우저 알림은 두 첩 아래에 한 장으로 놓는다. */
+.single {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 var(--space-4) var(--space-8);
+}
+.push fieldset {
+  margin-top: var(--space-3);
+}
+.browsers {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.browsers li,
+.date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 44px;
+  border-bottom: 1px solid var(--color-border);
+}
+.date span {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.date input {
+  width: 6em;
+  min-height: 44px;
+  margin-right: var(--space-1);
+  font: inherit;
 }

@@ -22,7 +22,8 @@
 .select {
   min-height: 28px;
   padding: 0 var(--space-2);
-  border: 2px solid var(--color-ink);
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
   border-radius: var(--radius);
   background: var(--color-surface-raised);
   color: var(--color-text);
@@ -30,7 +31,7 @@
 }
 
 .select:disabled {
-  border-style: dashed;
+  border-color: transparent;
   color: var(--color-text-muted);
 }
 

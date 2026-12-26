@@ -17,9 +17,9 @@ type Board = inferRouterOutputs<AppRouter>['campaign']['orders'];
 type Payload = inferRouterInputs<AppRouter>['campaign']['order']['payload'];
 type Json = Extract<Payload, { type: 'issue' }>['command']['args'];
 type Pending = { requestId: string; payload: Payload };
-const accountChanged = '로그인한 계정이 바뀌었습니다. 화면을 다시 확인하세요.';
+const accountChanged = '로그인한 계정이 바뀌었습니다. 화면을 다시 봐 주세요.';
 // 가문 계승(T4-95)은 같은 계정의 장수만 바꾼다. 단추를 그린 화면의 장수와 다시 읽은 장수가 다르면 보내지 않는다.
-const generalChanged = '장수가 바뀌었습니다. 화면을 다시 확인하세요.';
+const generalChanged = '장수가 바뀌었습니다. 화면을 다시 봐 주세요.';
 const labels = {
   PENDING: '응답 대기',
   READY: '다음 차례 실행 대기',
@@ -35,7 +35,7 @@ function json(value: unknown): Json {
   if (Array.isArray(value)) return value.map(json);
   if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype)
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, json(item)]));
-  throw new Error('명령에서 고른 값을 다시 확인하세요.');
+  throw new Error('명령에서 고른 값을 다시 봐 주세요.');
 }
 
 function firstSlot(value: Board['next']['firstSlot']) {
@@ -142,7 +142,7 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
     const result = request.data;
     if (!pending || !result || result.requestId !== pending.requestId || result.status === 'pending') return;
     setNotice(
-      result.status === 'rejected' ? result.result.message : '지시 요청을 처리했습니다. 아래 실행 상태를 확인하세요.',
+      result.status === 'rejected' ? result.result.message : '지시 요청이 끝났습니다. 실행 상태는 아래에 나옵니다.',
     );
     remember(storageKey, null);
     setPending(null);
@@ -174,7 +174,7 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
       if (alive.current) refresh();
     } catch (error) {
       if (!alive.current) return;
-      setNotice(serverMessage(error) ?? (error instanceof Error ? error.message : '요청 결과를 확인하지 못했습니다.'));
+      setNotice(serverMessage(error) ?? (error instanceof Error ? error.message : '요청 결과를 받지 못했습니다.'));
       if (
         !retry &&
         errorCode(error) &&
@@ -213,16 +213,16 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
       <h2 id="retinue-orders-title">장수 지시</h2>
       <p>직속 상급자는 한 명입니다. 부곡은 장수 개인의 사병이며 여러 부곡을 편성할 수 있습니다.</p>
       <p>
-        사람 장수는 본인이 수락한 지시로 다음 예약 한 칸을 실행합니다. 이후 예턴을 고치거나 지시 권한이 바뀌면
+        사람 장수가 지시를 수락하면 다음 예약 한 칸을 그 지시로 실행합니다. 그 뒤 예턴을 고치거나 지시 권한이 바뀌면
         취소됩니다.
       </p>
       {notice || accountNotice ? <p role="status">{notice || accountNotice}</p> : null}
       {pending ? (
         <div className={styles.pending}>
-          <p>접수 결과를 확인 중입니다. 화면을 다시 열어도 같은 요청 번호로 확인합니다.</p>
+          <p>결과를 기다리는 중입니다. 화면을 닫았다 열어도 같은 요청으로 이어집니다.</p>
           {request.isError ? (
             <button type="button" disabled={preparing} onClick={() => void submit(() => pending.payload, pending)}>
-              같은 요청 다시 확인·접수
+              같은 요청 다시 보내기
             </button>
           ) : null}
         </div>
@@ -247,7 +247,7 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
             ))}
           </select>
         </label>
-        {data.recipients.length === 0 ? <p>현재 지시할 수 있는 장수가 없습니다.</p> : null}
+        {data.recipients.length === 0 ? <p>지금 지시할 수 있는 장수가 없습니다.</p> : null}
         {commands.data && map.data ? (
           <CommandPicker
             commands={commands.data}
@@ -257,7 +257,7 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
             defaultCrewType={home.data?.general.crewType}
             units={units}
             unitNote={unitNote}
-            blockedReason={disabled ? '다른 요청의 처리를 기다리세요.' : !recipientId ? '받을 장수를 고르세요.' : null}
+            blockedReason={disabled ? '앞 요청의 결과를 기다리세요.' : !recipientId ? '받을 장수를 고르세요.' : null}
             targetLabel="보낼 지시"
             focusRef={focusRef}
             onPut={setCommand}
@@ -311,7 +311,7 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
             />{' '}
             {displayName(data.npcSuperior.name)}에게 지시 요청
           </button>
-          <p>받은 지시는 본인이 수락해야 실행합니다.</p>
+          <p>받은 지시는 본인이 수락해야 실행됩니다.</p>
         </div>
       ) : null}
       <h3>받고 보낸 지시</h3>
@@ -342,12 +342,12 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
             </p>
             <p>
               {labels[item.status]}
-              {typeof item.result === 'string' && item.result ? ` · ${item.result}` : ''}
+              {typeof item.result === 'string' && item.result ? `, ${item.result}` : ''}
             </p>
             {item.recipientId === data.actorId && item.status === 'PENDING' ? (
               <div>
                 <p>
-                  현재 다음 예약: {name(data.next.firstSlot.commandKey)}{' '}
+                  지금 다음 예약: {name(data.next.firstSlot.commandKey)}{' '}
                   {args(data.next.firstSlot.args as Record<string, unknown>)}
                 </p>
                 <label className={styles.consent}>
@@ -369,7 +369,7 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
                         if (!current || current.status !== 'PENDING' || current.recipientId !== latest.actorId)
                           throw new Error('지시 상태가 바뀌었습니다.');
                         if (JSON.stringify(latest.next) !== JSON.stringify(data.next))
-                          throw new Error('다음 예약이 바뀌었습니다. 확인한 뒤 다시 수락하세요.');
+                          throw new Error('다음 예약이 바뀌었습니다. 다시 보고 수락하세요.');
                         return {
                           type: 'respond',
                           orderId: item.id,

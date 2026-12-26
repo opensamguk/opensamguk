@@ -27,9 +27,16 @@ export function useWorldEnded(worldId: string): boolean {
   return useWorldSummary(worldId).data?.status === 'ENDED';
 }
 
-export function useHome(worldId: string) {
+export function useHome(worldId: string, watchPresence = false) {
   const trpc = useTRPC();
-  return useQuery({ ...trpc.home.get.queryOptions({ worldId }), retry: retryUnlessClientError });
+  return useQuery({
+    ...trpc.home.get.queryOptions({ worldId }),
+    retry: retryUnlessClientError,
+    refetchInterval: (query) => {
+      if (query.state.data?.general?.defense?.stance?.pendingThreshold != null) return 1_000;
+      return watchPresence && query.state.data ? 60_000 : false;
+    },
+  });
 }
 
 export function useWorldMap(worldId: string) {
@@ -56,7 +63,7 @@ export function useWorldUnits(worldId: string) {
   const note = unitSet
     ? null
     : rules.isError
-      ? '이 월드의 병종표를 불러오지 못했습니다. 병종 없는 명령은 그대로 넣을 수 있습니다.'
+      ? '이 월드의 병종표를 불러오지 못했습니다. 병종을 고르지 않는 명령은 그대로 넣을 수 있습니다.'
       : '병종표를 불러오는 중입니다.';
   return { units, note, recruitment: rules.data && 'recruitment' in rules.data ? rules.data.recruitment : undefined };
 }

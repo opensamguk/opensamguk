@@ -129,7 +129,7 @@ it('국가 배속의 부곡 칸은 같은 국가의 다른 장수 부곡도 소�
   const unitField = fields.find((field) => field.key === 'unitId');
   expect(unitField?.kind === 'campaignUnit' ? unitField.options : []).toEqual([
     { value: 'new', label: '새 부곡' },
-    { value: '3', label: '부곡 3 · 시험 보병 1,200명 (관우)' },
-    { value: '4', label: '부곡 4 · 시험 보병 800명 (장비), 행군 중' },
+    { value: '3', label: '부곡 3, 시험 보병 1,200명 (관우)' },
+    { value: '4', label: '부곡 4, 시험 보병 800명 (장비), 행군 중' },
   ]);
 });

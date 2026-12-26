@@ -23,6 +23,7 @@ export function routeSiteIds(route: Route): string[] {
 
 // 경로가 지나는 점.
 export function routePoints(route: Route, siteById: ReadonlyMap<string, Pick<Site, 'position'>>): Point[] | null {
+  if (route.path) return route.path.map(([x, y]) => ({ x, y }));
   const points = routeSiteIds(route).map((id) => siteById.get(id)?.position);
   return points.every((point) => point !== undefined) ? points : null;
 }

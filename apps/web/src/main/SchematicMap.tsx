@@ -2,6 +2,9 @@
 // 후보만 밝히고 나머지는 흐리게 둔다. 현(단계 2)은 거점(큰 도시) 칸 옆 "+N"으로 접고, 그 칸을 누르면 딸린 현 펼침판이 열린다.
 // 부모와 주인이 다른 현(이반 현)은 묶지 않고 따로 그린다.
 import { useMemo, useState, type KeyboardEvent } from 'react';
+import type { PublicGeography } from '@opensamguk/shared';
+import { pigmentHex } from '../ui/color';
+import { isPaintedMap, PAINTED, routePaths } from './paintedMapModel';
 import styles from './SchematicMap.module.css';
 
 export interface SchematicCity {
@@ -76,6 +79,7 @@ export function SchematicMap({
   onPick,
   label,
   compact = false,
+  geography,
 }: {
   cities: readonly SchematicCity[];
   nations: readonly SchematicNation[];
@@ -91,9 +95,13 @@ export function SchematicMap({
   label: string;
   /** 게임 화면 왼쪽 위 축소 지도(D-101, D-106): 이름, 전체 보기 단추, 범례를 빼고 여백을 줄여 칸과 길만 꽉 채운다. */
   compact?: boolean;
+  /** 그림 지도(D-124)의 땅. 주면 같은 그림과 굽은 길을 바탕에 깐다. */
+  geography?: PublicGeography | undefined;
 }) {
   const [opened, setOpened] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
+  const painted = geography && isPaintedMap(geography) ? geography : null;
+  const roads = useMemo(() => (painted ? routePaths(painted) : null), [painted]);
   const byKey = useMemo(() => new Map(cities.map((city) => [city.key, city])), [cities]);
   const nationById = useMemo(() => new Map(nations.map((nation) => [nation.id, nation])), [nations]);
   const parents = useMemo(() => countyParents(cities), [cities]);
@@ -140,7 +148,12 @@ export function SchematicMap({
     candidates === null
       ? cities
       : cities.filter((city) => candidates.has(city.key) || city.key === here || city.key === value);
-  const framed = showAll || focusSet.length === 0 ? cities : focusSet;
+  // 성 화면의 축소 지도는 내 성 둘레의 이웃을 보인다. 천하 전체는 전체 지도에 있다.
+  const center = compact && painted && here !== null ? byKey.get(here) : undefined;
+  const around = center
+    ? cities.filter((city) => Math.abs(city.x - center.x) < 105 && Math.abs(city.y - center.y) < 70)
+    : [];
+  const framed = around.length > 3 ? around : showAll || focusSet.length === 0 ? cities : focusSet;
   const xs = framed.map((city) => city.x);
   const ys = framed.map((city) => city.y);
   const spanX = Math.max(...xs) - Math.min(...xs);
@@ -153,7 +166,7 @@ export function SchematicMap({
   const unit = Math.max(width, height) / 70;
 
   const color = (city: SchematicCity) =>
-    city.nationId === null ? '#8a857c' : (nationById.get(city.nationId)?.color ?? '#8a857c');
+    pigmentHex((city.nationId === null ? null : nationById.get(city.nationId)?.color) ?? '#8a857c');
   const activate = (city: SchematicCity) => {
     const cluster = clusters.get(city.key) ?? [];
     if (cluster.some((county) => pickable(county.key))) {
@@ -244,9 +257,28 @@ export function SchematicMap({
   const openedCounties = opened === null ? [] : (clusters.get(opened) ?? []);
   return (
     <div className={styles.wrap} data-compact={compact || undefined}>
-      <svg className={styles.map} viewBox={`${minX} ${minY} ${width} ${height}`} role="group" aria-label={label}>
+      <svg
+        className={styles.map}
+        viewBox={`${minX} ${minY} ${width} ${height}`}
+        preserveAspectRatio={center ? 'xMidYMid slice' : undefined}
+        role="group"
+        aria-label={label}
+      >
+        {painted && roads ? (
+          <g aria-hidden="true" pointerEvents="none">
+            <image
+              href={PAINTED.whole()}
+              width={painted.canvas.width}
+              height={painted.canvas.height}
+              preserveAspectRatio="none"
+            />
+            <path d={roads.water} className={styles.lane} strokeWidth={unit * 0.35} />
+            <path d={roads.road} className={styles.roadEdge} strokeWidth={unit * 0.75} />
+            <path d={roads.road} className={styles.road} strokeWidth={unit * 0.42} />
+          </g>
+        ) : null}
         <g>
-          {[...edges.values()].map(({ a, b, mode }) => (
+          {(painted ? [] : [...edges.values()]).map(({ a, b, mode }) => (
             <line
               key={`${a.key}-${b.key}`}
               x1={a.x}
@@ -290,7 +322,7 @@ export function SchematicMap({
       {/* 지금 있는 군의 부속 현은 지도 아래 줄에서 바로 고른다 (사용자 2026-11-15 "자기 군의 부속 현으로 가고싶을 수도"). */}
       {homeCounties.length > 0 ? (
         <div className={styles.homeRow} role="group" aria-label={`${homeParent?.name ?? '이'} 거점의 현`}>
-          <span>{homeParent?.name ?? '이'} 거점의 현</span>
+          <span>딸린 현</span>
           {homeCounties.map((county) => (
             <button
               key={county.key}
@@ -309,11 +341,13 @@ export function SchematicMap({
           <button type="button" className={styles.zoom} onClick={() => setShowAll((all) => !all)}>
             {showAll ? '후보 둘레 보기' : '천하 전체 보기'}
           </button>
-          <p className={styles.legend}>
-            <span style={{ background: ROUTE_COLOR.LAND }} /> 육로 <span style={{ background: ROUTE_COLOR.RIVER }} />{' '}
-            물길 <span style={{ background: ROUTE_COLOR.SEA }} /> 바닷길 <span className={styles.legendCounty} /> 딸린
-            현(+N)
-          </p>
+          {painted ? null : (
+            <p className={styles.legend}>
+              <span style={{ background: ROUTE_COLOR.LAND }} /> 육로 <span style={{ background: ROUTE_COLOR.RIVER }} />{' '}
+              물길 <span style={{ background: ROUTE_COLOR.SEA }} /> 바닷길 <span className={styles.legendCounty} /> 딸린
+              현(+N)
+            </p>
+          )}
         </>
       )}
     </div>

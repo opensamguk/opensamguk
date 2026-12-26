@@ -21,7 +21,7 @@ describe('작전 회의', () => {
     expect(screen.getByText(routeNote('front'))).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '포위' }));
     expect(onRoute).toHaveBeenCalledWith('encircle');
-    expect(screen.getByText('달성하면 사기 변동 ±80. 유효 기간 25턴.')).toBeTruthy();
+    expect(screen.getByText('달성하면 사기 ±80. 25턴 안에 해내야 한다.')).toBeTruthy();
     expect(screen.getByRole('group', { name: '진로' })).toBeTruthy();
   });
 

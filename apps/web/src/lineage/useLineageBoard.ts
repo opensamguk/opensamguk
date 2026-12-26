@@ -26,18 +26,19 @@ export type LineageState = { userId: string; board: LineageBoard; pending: Linea
 export type LineageNotice = { text: string; tone: 'info' | 'ok' | 'error' } | null;
 class IdentityChanged extends Error {}
 
-const ACCOUNT_MESSAGE = '계정이 바뀌었습니다. 다시 확인하세요.';
-const RECORD_MESSAGE = '요청 기록이 바뀌었습니다. 다시 확인하세요.';
-const GENERAL_CHANGED_MESSAGE = '장수가 바뀌었습니다. 화면을 다시 확인하세요.';
+const ACCOUNT_MESSAGE = '로그인한 계정이 바뀌었습니다. 화면을 새로 불러와 주세요.';
+const RECORD_MESSAGE = '앞서 보낸 요청이 바뀌었습니다. 화면을 새로 불러와 주세요.';
+const GENERAL_CHANGED_MESSAGE = '장수가 바뀌었습니다. 화면을 다시 봐 주세요.';
 export const OLD_REQUEST_CLEARED =
-  '이전 장수 명의 요청은 접수되지 않았고 앞으로도 처리되지 않음을 확인해 이 탭의 기록을 지웠습니다. 필요하면 새로 요청하세요.';
-export const OLD_REQUEST_KEPT = '이전 장수 명의 요청을 확인하지 못해 기록을 그대로 두었습니다. 다시 확인하세요.';
+  '이전 장수로 보낸 요청은 전해지지 않았고 앞으로도 실행되지 않습니다. 이 탭에 남은 기록은 지웠습니다. 필요하면 새로 보내세요.';
+export const OLD_REQUEST_KEPT =
+  '이전 장수로 보낸 요청이 어떻게 됐는지 알아내지 못해 기록을 그대로 두었습니다. 한 번 더 눌러 주세요.';
 const deniedView = (error: unknown) => refreshFailureClearsView(errorCode(error), error instanceof IdentityChanged);
 const unreachable = (error: unknown) => errorCode(error) === undefined && !(error instanceof IdentityChanged);
 // 가문 기능을 켜지 않은 월드. 오류로 보이지 않고 조회를 다시 하지 않는다.
 const featureOff = (error: unknown) => errorCode(error) === 'PRECONDITION_FAILED';
 export const STALE_NOTICE: LineageNotice = {
-  text: '가문 정보를 다시 확인하지 못했습니다. 보이는 값이 오래됐을 수 있어 새 요청을 잠시 막았습니다. 새로 확인을 누르세요.',
+  text: '가문 정보를 새로 불러오지 못했습니다. 지금 보이는 값이 옛것일 수 있어 새 요청을 잠시 막았습니다. 새로 확인을 누르세요.',
   tone: 'error',
 };
 const admissionRejected = (error: unknown) =>
@@ -148,7 +149,7 @@ export function useLineageBoard(worldId: string) {
         }
         const after = await api.auth.me.query(undefined, options);
         if (after.user?.id !== userId || result.userId !== userId || result.requestId !== request.requestId)
-          throw new IdentityChanged('계정이나 요청이 바뀌었습니다. 다시 확인하세요.');
+          throw new IdentityChanged('계정이나 요청이 바뀌었습니다. 화면을 새로 불러와 주세요.');
         if (!valid()) return;
         setUnconfirmed(false);
         if (result.status !== 'pending') {
@@ -162,12 +163,12 @@ export function useLineageBoard(worldId: string) {
           if (result.status === 'applied') {
             setNotice({ text: appliedMessage(fresh.board.view, request.payload, result.result.action), tone: 'ok' });
             setFormEpoch((value) => value + 1);
-          } else setNotice({ text: `처리되지 않았습니다. ${result.result.message}`, tone: 'error' });
+          } else setNotice({ text: `실행되지 않았습니다. ${result.result.message}`, tone: 'error' });
           return;
         }
         if (Date.now() >= deadline) {
           setNotice({
-            text: '아직 처리 중입니다. 자동 확인을 멈췄습니다. 다시 보내지 말고 상태만 확인하세요.',
+            text: '아직 결과가 나오지 않아 자동으로 살피기를 멈췄습니다. 다시 보내지 말고 나중에 보낸 요청 결과 보기를 누르세요.',
             tone: 'info',
           });
           return;
@@ -209,7 +210,7 @@ export function useLineageBoard(worldId: string) {
         text:
           error instanceof IdentityChanged
             ? error.message
-            : (serverMessage(error) ?? '가문 정보를 확인하지 못했습니다. 연결을 확인한 뒤 다시 확인하세요.'),
+            : (serverMessage(error) ?? '가문 정보를 불러오지 못했습니다. 인터넷 연결을 살펴 주세요.'),
         tone: 'error',
       });
     } finally {
@@ -327,8 +328,8 @@ export function useLineageBoard(worldId: string) {
           setNotice({
             text:
               mode === 'submit'
-                ? '지금은 가문 요청을 보낼 수 없습니다. 위 안내를 확인하세요.'
-                : '지금은 다시 접수할 수 없습니다. 상태만 확인하세요.',
+                ? '지금은 가문 요청을 보낼 수 없습니다. 위 안내를 봐 주세요.'
+                : '지금은 다시 보낼 수 없고 결과만 볼 수 있습니다.',
             tone: 'error',
           });
           return;
@@ -362,7 +363,7 @@ export function useLineageBoard(worldId: string) {
         );
         mutationReturned = true;
         if (accepted.userId !== current.userId || accepted.requestId !== request.requestId)
-          throw new IdentityChanged('계정이나 요청이 바뀌었습니다. 다시 확인하세요.');
+          throw new IdentityChanged('계정이나 요청이 바뀌었습니다. 화면을 새로 불러와 주세요.');
       }
       await observe(current.userId, request, run.signal, run.current);
     } catch (error) {
@@ -392,15 +393,15 @@ export function useLineageBoard(worldId: string) {
         setNotice({
           tone: 'error',
           text: cleanupFailed
-            ? '요청 기록을 지우지 못했습니다. 같은 요청의 상태를 다시 확인하세요.'
+            ? '요청 기록을 지우지 못했습니다. 보낸 요청 결과를 다시 봐 주세요.'
             : error instanceof IdentityChanged
               ? error.message
               : lostResponse
-                ? '응답을 받지 못했습니다. 접수됐을 수 있어 다시 보내지 않습니다. 같은 요청의 상태를 확인하세요.'
+                ? '답을 받지 못했습니다. 이미 전해졌을 수 있어 다시 보내지 않습니다. 보낸 요청 결과 보기를 누르세요.'
                 : (serverMessage(error) ??
                   (sends && !mutationStarted
-                    ? '요청을 보내지 않았습니다. 계정과 장수를 다시 확인하세요.'
-                    : '상태를 확인하지 못했습니다. 자동으로 다시 보내지 않습니다.')),
+                    ? '요청을 보내지 않았습니다. 계정과 장수가 맞는지 봐 주세요.'
+                    : '결과를 알아내지 못했습니다. 저절로 다시 보내지는 않습니다.')),
         });
       }
     } finally {
@@ -432,7 +433,7 @@ export function useLineageBoard(worldId: string) {
       // 지금 장수를 확인하지 못한 보기(actorId null)도 바뀐 장수로 보지 않는다.
       if (fresh.board.view.actorId === null || fresh.board.view.actorId === request.generalId) {
         setNotice({
-          text: '지금 장수가 이 요청을 보낸 장수와 달라졌음을 확인하지 못해 기록을 지우지 않았습니다. 같은 요청의 상태를 확인하세요.',
+          text: '이 요청을 보낸 장수가 정말 바뀌었는지 알 수 없어 기록을 남겨 두었습니다. 보낸 요청 결과 보기를 누르세요.',
           tone: 'error',
         });
         return;

@@ -5,7 +5,7 @@
 // - 숫자: 굵게, 부호가 +면 초록·−면 빨강
 // 월드의 장수·세력·도시 목록은 지도 조회(world.map) 캐시에서 온다. 아직 없으면 글을 그대로 보인다.
 import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from 'react';
-import { displayName } from '../game/names';
+import { displayName, plainNames } from '../game/names';
 import { useWorldMap } from '../game/queries';
 import { Portrait } from '../portrait/Portrait';
 import { StageIcon, type StageIconName } from '../ui/GameIcon';
@@ -61,7 +61,7 @@ const tint = (color: string | null | undefined): CSSProperties => ({ ['--tint' a
 
 // actor: 줄의 주인공(장수 동향의 장수). 안개로 지도 목록에 없는 장수도 글 맨 앞 이름에 초상을 붙인다.
 export function RichText({
-  text,
+  text: raw,
   matcher,
   actor,
 }: {
@@ -69,6 +69,7 @@ export function RichText({
   matcher: EntityMatcher | null;
   actor?: TextEntity | undefined;
 }) {
+  const text = plainNames(raw);
   const pieces = useMemo((): TextPiece[] => {
     const base: TextPiece[] = matcher ? matcher.pieces(text) : [{ type: 'text', text }];
     const first = base[0];

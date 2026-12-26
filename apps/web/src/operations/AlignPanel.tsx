@@ -94,13 +94,13 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
   const blocked = draft.saving
     ? '저장하는 중입니다.'
     : draft.pending
-      ? '먼저 편집기의 충돌 안내에서 다시 적용할지 고르세요.'
+      ? '편집기에 뜬 충돌 안내에서 다시 적용할지 먼저 고르세요.'
       : !draft.server.data
         ? '예턴을 불러온 뒤에 맞추세요.'
         : data && refreshing
-          ? '최신 예턴 기준 제안을 다시 받는 중입니다. 받은 뒤에 넣으세요.'
+          ? '바뀐 예턴으로 제안을 다시 받는 중입니다. 받은 뒤에 넣으세요.'
           : data && suggest.isError
-            ? '제안을 다시 받지 못해 넣을 수 없습니다. 미리보기를 닫고 다시 여세요.'
+            ? '제안을 다시 받지 못해 넣을 수 없습니다. 미리보기를 닫았다가 다시 여세요.'
             : null;
   // noop이면 서버가 준 이유로 막는다. noop이 없고 changed가 비었을 때만 같은 예턴이라고 적는다.
   const putBlocked =
@@ -142,16 +142,16 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
         <p role="alert" className={styles.warn}>
           다른 곳에서 예턴이 바뀌었습니다.{' '}
           {refreshing
-            ? '최신 예턴 기준 제안을 다시 받는 중입니다. 받기 전에는 초안에 넣을 수 없습니다.'
+            ? '바뀐 예턴으로 제안을 다시 받는 중입니다. 다 받아야 초안에 넣을 수 있습니다.'
             : suggest.isError
-              ? '최신 예턴 기준 제안을 다시 받지 못했습니다.'
-              : '최신 예턴 기준으로 비교를 다시 받았습니다.'}{' '}
+              ? '바뀐 예턴으로 제안을 다시 받지 못했습니다.'
+              : '바뀐 예턴으로 다시 비교했습니다.'}{' '}
           아래 편집기에서 내 편집을 다시 적용하거나 버린 뒤 저장하세요.
         </p>
       ) : null}
       {applied !== null ? (
         <p role="status" className={styles.ok}>
-          제안 {applied}칸을 초안에 넣었습니다. 아래 편집기에서 확인하고 저장하세요.
+          제안 {applied}칸을 초안에 넣었습니다. 아래 편집기에서 보고 저장하세요.
         </p>
       ) : null}
 
@@ -161,7 +161,7 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
           {suggest.isError ? (
             <p role="alert" className={styles.warn}>
               {errorCode(suggest.error) === undefined
-                ? '제안을 받지 못했습니다. 연결을 확인하고 다시 여세요.'
+                ? '제안을 받지 못했습니다. 인터넷 연결을 살피고 다시 여세요.'
                 : (serverMessage(suggest.error) ?? '제안을 받지 못했습니다.')}
             </p>
           ) : !data ? (
@@ -169,7 +169,7 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
           ) : null}
           {data && refreshing && !suggest.isError ? (
             <p role="status" className={styles.muted}>
-              최신 예턴 기준 제안을 다시 받는 중입니다. 아래는 이전 제안이라 넣을 수 없습니다.
+              바뀐 예턴으로 제안을 다시 받는 중입니다. 아래는 이전 제안이라 넣을 수 없습니다.
             </p>
           ) : null}
           {suggest.isError || !data ? null : data.noop !== null ? (
@@ -219,8 +219,8 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
             </div>
           ) : null}
           <p className={styles.muted}>
-            경고는 지금 상태로 본 검사라 실행할 때 다시 검사합니다. 작전 밖 칸은 그대로 둡니다. 넣은 뒤 아래 편집기에서
-            [저장]해야 반영됩니다.
+            경고는 지금 상태로 본 것이고 실행할 때 다시 검사합니다. 작전 밖 칸은 그대로 둡니다. 넣은 뒤 아래 편집기에서
+            [저장]을 눌러야 반영됩니다.
           </p>
 
           {confirming ? (

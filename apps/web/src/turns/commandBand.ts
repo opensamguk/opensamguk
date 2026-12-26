@@ -37,12 +37,13 @@ export const BAND_GROUPS: ReadonlyArray<{ key: BandGroupKey; label: string; side
 export const ROLE_LABEL: Record<BandRole, string> = {
   ruler: '군주',
   chief: '수뇌',
+  // 띠의 글자 그림(role-governor.webp)이 태수라서 그대로 둔다 (D-119).
   governor: '태수',
   officer: '일반',
   free: '재야',
 };
 
-/** 직위: 군주 12, 수뇌 5~11, 도시 관직(태수·군사·종사) 2~4, 일반 1, 국가가 없으면 재야. */
+/** 직위: 군주 12, 수뇌 5~11, 도시 관직 2~4, 일반 1, 국가가 없으면 재야. */
 export function bandRole(general: { nationId: number | null; officerLevel: number } | null | undefined): BandRole {
   if (!general || general.nationId === null) return 'free';
   if (general.officerLevel >= 12) return 'ruler';
@@ -70,6 +71,8 @@ const GROUP_OF: Record<string, BandGroupKey> = {
   move: 'personnel',
   return: 'personnel',
   return_border: 'personnel',
+  forced_march: 'personnel',
+  scout_talent: 'personnel',
   nation_declare: 'diplomacy',
   nation_peace: 'diplomacy',
   nation_pact: 'diplomacy',
@@ -80,6 +83,7 @@ const GROUP_OF: Record<string, BandGroupKey> = {
   train: 'military',
   morale: 'military',
   attack: 'military',
+  drill: 'military',
   dismiss: 'military',
   nation_city_allocate: 'military',
   farm: 'domestic',
@@ -92,6 +96,9 @@ const GROUP_OF: Record<string, BandGroupKey> = {
   research: 'domestic',
   trade: 'domestic',
   nation_capital: 'domestic',
+  procure: 'domestic',
+  nation_rename: 'domestic',
+  nation_flag: 'domestic',
   fire_attack: 'scheme',
   sabotage: 'scheme',
   incite: 'scheme',
@@ -99,6 +106,12 @@ const GROUP_OF: Record<string, BandGroupKey> = {
   nation_mobilize: 'scheme',
   nation_rivalry: 'scheme',
   nation_raid: 'scheme',
+  nation_desperate: 'scheme',
+  nation_flood: 'scheme',
+  nation_false_report: 'scheme',
+  nation_volunteers: 'scheme',
+  nation_tit_for_tat: 'scheme',
+  nation_scorch: 'scheme',
   spy: 'intel',
   nation_assign: 'appoint',
   nation_reward: 'appoint',
@@ -119,8 +132,11 @@ const GROUP_OF: Record<string, BandGroupKey> = {
   resettle: 'conduct',
   disband: 'conduct',
   retire: 'conduct',
+  reset_domestic_trait: 'conduct',
+  reset_war_trait: 'conduct',
   rest: 'rest',
   heal: 'rest',
+  travel: 'rest',
   nation_rest: 'rest',
 };
 
@@ -171,13 +187,20 @@ export function bandGroups<T extends { key: string; category: string; available?
 /** 직위·면에 맞는 명령 패 그림의 승인 경로(이미지 저장소, D-099). 재야에는 임면 패가 없어 세력 패를 쓴다. */
 export function plaqueSource(role: BandRole, side: BandSide | 'all' | 'other'): string | null {
   if (side === 'all' || side === 'other') return null;
+  // 군주 띠는 묶음마다 다른 사람이 패를 든다. 열한 명이 한 장에 줄마다 한 명씩 있다.
+  if (role === 'ruler') return 'apps/web/src/art/band/plaques/ruler.webp';
   const face = role === 'free' && side === 'appoint' ? 'realm' : side;
   return `apps/web/src/art/band/plaques/${role}-${face}.webp`;
 }
 
 // Codex가 그린 글자 그림 (int29-labels, 사용자 2026-11-15 "텍스트론 안되겠다. 코덱스로 뽑아.", "패 글자랑 메뉴는 생성한걸 써야지").
 // 묶음 패와 직위 칸은 세로 글자(group-, role-), 세부 명령은 가로 글자(cmd-)다. 이름이 같은 명령은 같은 글자를 쓴다.
-const LETTERING_ALIAS: Readonly<Record<string, string>> = { nation_rest: 'rest' };
+const LETTERING_ALIAS: Readonly<Record<string, string>> = {
+  nation_rest: 'rest',
+  nation_tit_for_tat: 'nation_counter',
+  nation_false_report: 'nation_feint',
+  nation_volunteers: 'nation_militia',
+};
 export function letteringSource(kind: 'group' | 'role' | 'cmd', key: string): string {
   const name = kind === 'cmd' ? (LETTERING_ALIAS[key] ?? key) : key;
   return `apps/web/src/art/band/labels/${kind}-${name}.webp`;

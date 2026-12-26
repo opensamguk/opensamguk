@@ -55,7 +55,7 @@ function pickCity(value: unknown): PublicCity | null {
   // 소유가 틀린 도시를 공백지로 바꾸면 거짓 색이 된다. 도시째 버린다.
   if (nationId !== null && !isInt(nationId)) return null;
   if (!Array.isArray(links)) return null;
-  if (value.kind !== undefined && value.kind !== 'CITY' && value.kind !== 'PASS') return null;
+  if (value.kind !== undefined && value.kind !== 'CITY' && value.kind !== 'PASS' && value.kind !== 'FIELD') return null;
   const percent = isObject(ruin) ? ruin.percent : undefined;
   return {
     key: cityKey,
@@ -142,7 +142,7 @@ export function snapshotTimeText(map: Pick<PublicMap, 'takenAt' | 'year' | 'mont
   const clock = `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${taken.getMinutes() ? ` ${taken.getMinutes()}분` : ''}`;
   const sameDay = taken.toDateString() === now.toDateString();
   const day = sameDay ? '' : `${taken.getMonth() + 1}월 ${taken.getDate()}일 `;
-  return `${map.year}년 ${map.month}월 · ${day}${clock} 기준`;
+  return `${map.year}년 ${map.month}월, ${day}${clock} 기준`;
 }
 
 export const delayText = (delayMinutes: number) => `${delayMinutes}분 이상 지난 상태입니다`;

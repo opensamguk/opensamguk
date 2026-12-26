@@ -2,7 +2,7 @@ import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useMemo, useState } from 'react';
-const operationsIcon = publicImageUrl('apps/web/src/art/icons/operations.png');
+const operationsIcon = publicImageUrl('apps/web/src/art/ui/han/icon-operations.webp');
 import { errorCode, retryUnlessClientError } from '../game/errors';
 import { formatYearMonth } from '../game/gameDate';
 import { NoGeneral, QueryError } from '../game/QueryState';
@@ -56,7 +56,7 @@ export function OperationsPage() {
   return (
     <section className={styles.page}>
       <div className={styles.heading}>
-        <img className="pixel-art" src={operationsIcon} alt="" width={48} height={48} />
+        <img src={operationsIcon} alt="" width={48} height={48} />
         <h1>작전</h1>
       </div>
       {body}
@@ -267,7 +267,7 @@ function CreateForm({ worldId, nationId }: { worldId: string; nationId: number }
       </fieldset>
       {create.isError ? (
         <p role="alert" className={styles.warn}>
-          {serverMessage(create.error) ?? '만들지 못했습니다. 연결을 확인하고 다시 누르세요.'}
+          {serverMessage(create.error) ?? '만들지 못했습니다. 인터넷 연결을 살피고 다시 누르세요.'}
         </p>
       ) : null}
       <div className={styles.buttons}>

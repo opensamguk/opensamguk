@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Portrait } from '../portrait/Portrait';
 import { formatYearMonth } from '../game/gameDate';
 import { DisabledReason } from '../ui/DisabledReason';
 import { NationBadge } from '../ui/NationBadge';
@@ -37,13 +38,13 @@ const gold = (value: number) => value.toLocaleString('ko-KR');
 export const estimateText = (estimate: TreatyItem['estimate']) =>
   estimate === null
     ? '당사국이 없어 계산하지 않습니다.'
-    : `우리 금 ${gold(estimate.mine)} · 상대 금 ${gold(estimate.theirs)} (지금 도시 수 기준, 수락 때 다시 계산)`;
+    : `우리 금 ${gold(estimate.mine)}, 상대 금 ${gold(estimate.theirs)} (지금 도시 수 기준, 수락 때 다시 계산)`;
 
 // 맺은 뒤 실제로 낸 금액. 어느 국가가 얼마를 냈는지 당사국 이름으로 적는다.
 export function paidText(treaty: TreatyItem, cost: NonNullable<TreatyItem['cost']>): string {
   const from = `${nationName(treaty.from, treaty.fromNationId)} 금 ${gold(cost.from)}`;
   const to = `${nationName(treaty.to, treaty.toNationId)} 금 ${gold(cost.to)}`;
-  return `${from} · ${to}`;
+  return `${from}, ${to}`;
 }
 
 interface Props {
@@ -71,7 +72,7 @@ function ActionButton({
   if (allowed === null) return null;
   if (!allowed.ok && allowed.code === 'NO_PERMISSION') return null;
   if (busy !== null)
-    return <DisabledReason reason="처리 중인 요청이 있습니다. 결과가 나온 뒤에 고르세요.">{label}</DisabledReason>;
+    return <DisabledReason reason="앞 요청이 아직 진행 중입니다. 결과가 나온 뒤에 고르세요.">{label}</DisabledReason>;
   if (!allowed.ok) return <DisabledReason reason={allowed.reason}>{label}</DisabledReason>;
   return (
     <button type="button" className={styles.primary} onClick={onClick}>
@@ -166,6 +167,25 @@ export function TreatyCard({ treaty, cityLabel = (key) => `도시 ${key}`, busy,
             <dd>{formatYearMonth(treaty.endAt)}</dd>
           </div>
         ) : null}
+        {treaty.signatories
+          ? (
+              [
+                ['proposer', '제안 장수'],
+                ['approver', '수락 장수'],
+              ] as const
+            ).map(([role, label]) => {
+              const signer = treaty.signatories?.[role];
+              return signer ? (
+                <div key={role}>
+                  <dt>{label}</dt>
+                  <dd>
+                    <Portrait id={signer.portraitId} name={signer.name} variant="icon" size={20} decorative />{' '}
+                    {signer.name}
+                  </dd>
+                </div>
+              ) : null;
+            })
+          : null}
         <CostFact treaty={treaty} />
       </dl>
 
@@ -195,7 +215,9 @@ export function TreatyCard({ treaty, cityLabel = (key) => `도시 ${key}`, busy,
           {busy}
         </p>
       ) : null}
-      {readOnly ? <p className={styles.muted}>외교 문서는 군주와 참모가 답합니다. 이 직책은 읽기만 합니다.</p> : null}
+      {readOnly ? (
+        <p className={styles.muted}>외교 문서에는 군주와 참모가 답합니다. 이 직책은 읽을 수만 있습니다.</p>
+      ) : null}
 
       <div className={styles.buttons}>
         <ActionButton allowed={treaty.canAccept} busy={busy} label="수락" onClick={() => onRespond(true)} />

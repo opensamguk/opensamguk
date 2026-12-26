@@ -1,17 +1,17 @@
 import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { Link, useRouterState } from '@tanstack/react-router';
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
-const diplomacyIcon = publicImageUrl('apps/web/src/art/icons/diplomacy.png');
-const domesticIcon = publicImageUrl('apps/web/src/art/icons/domestic.png');
-const helpIcon = publicImageUrl('apps/web/src/art/icons/help.png');
-const mainIcon = publicImageUrl('apps/web/src/art/icons/main.png');
-const mapIcon = publicImageUrl('apps/web/src/art/icons/map.png');
-const militaryIcon = publicImageUrl('apps/web/src/art/icons/military.png');
-const nationIcon = publicImageUrl('apps/web/src/art/icons/nation.png');
-const personnelIcon = publicImageUrl('apps/web/src/art/icons/personnel.png');
-const recordsIcon = publicImageUrl('apps/web/src/art/icons/records.png');
-const strategyIcon = publicImageUrl('apps/web/src/art/icons/strategy.png');
-const turnsIcon = publicImageUrl('apps/web/src/art/icons/turns.png');
+const diplomacyIcon = publicImageUrl('apps/web/src/art/ui/han/icon-diplomacy.webp');
+const domesticIcon = publicImageUrl('apps/web/src/art/ui/han/icon-domestic.webp');
+const helpIcon = publicImageUrl('apps/web/src/art/ui/han/icon-help.webp');
+const mainIcon = publicImageUrl('apps/web/src/art/ui/han/icon-main.webp');
+const mapIcon = publicImageUrl('apps/web/src/art/ui/han/icon-map.webp');
+const militaryIcon = publicImageUrl('apps/web/src/art/ui/han/icon-military.webp');
+const nationIcon = publicImageUrl('apps/web/src/art/ui/han/icon-nation.webp');
+const personnelIcon = publicImageUrl('apps/web/src/art/ui/han/icon-personnel.webp');
+const recordsIcon = publicImageUrl('apps/web/src/art/ui/han/icon-records.webp');
+const strategyIcon = publicImageUrl('apps/web/src/art/ui/han/icon-strategy.webp');
+const turnsIcon = publicImageUrl('apps/web/src/art/ui/han/icon-turns.webp');
 import { lastWorld, resetGuide } from '../onboarding/guideStorage';
 import { EmptyState } from '../ui/States';
 import { CATALOG_DOC, GUIDE_ORDER, GUIDES } from './guides';
@@ -108,7 +108,7 @@ export function HelpPage({ doc }: { doc: string }) {
             <BlockList blocks={blocks} />
           ) : doc === CATALOG_DOC ? (
             <EmptyState title="명령 목록은 준비 중입니다">
-              그동안은 예턴 편집기의 명령 띠와 사전 검사 열로 조건을 확인하세요.
+              그동안은 예턴 편집기의 명령 띠와 사전 검사 열에서 조건을 보세요.
             </EmptyState>
           ) : (
             <EmptyState title="없는 도움말입니다">

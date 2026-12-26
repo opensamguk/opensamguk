@@ -2,7 +2,7 @@
 // 성 규모 판(INT-30, D-109): 국가 명령 증축, 감축 안내, 감축 철거 확인, 국가 예턴 연속 다섯 칸.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CityLand, LandUpgrade } from './CityScene';
+import type { CityLand, LandUpgrade } from './cityLand';
 import { editableTab, planScaleSlots, reserveScale } from './nationScale';
 import { UpgradePanel } from './UpgradePanel';
 import type { NationTurnTab } from '../personnel/contract';
@@ -48,7 +48,7 @@ describe('UpgradePanel', () => {
   it('감축은 철거될 건물을 보이고 한 번 더 눌러야 넣는다', async () => {
     const reserve = vi.fn(async () => ({ ok: true as const, slot: 0 }));
     render(<UpgradePanel land={land(upgrade())} onReserve={reserve} />);
-    expect(screen.getByText(/환급 없이 철거: 농지\(2\.5,2\.5\)/)).toBeTruthy();
+    expect(screen.getByText(/돌려받는 것 없이 철거되는 건물: 농지/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '감축을 국가 예턴에 넣기' }));
     expect(reserve).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '철거를 확인하고 넣기' }));

@@ -118,7 +118,7 @@ export function RelationGridView({ data, ownNationId }: { data: RelationsReply; 
                   const relation: Relation = pair?.relation ?? 'NONE';
                   const mark = RELATION_SYMBOL[relation];
                   const until = pair?.relationEndAt ? ` (${formatYearMonth(pair.relationEndAt)}까지)` : '';
-                  const text = `${row.name}·${col.name} ${mark.label}${until}`;
+                  const text = `${row.name}, ${col.name} ${mark.label}${until}`;
                   return (
                     <td key={col.id} {...cls} title={text} data-relation={relation}>
                       <span className={`${styles.mark} ${styles[mark.tone]}`} aria-hidden="true">

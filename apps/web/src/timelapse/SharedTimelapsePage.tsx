@@ -62,7 +62,7 @@ export function SharedTimelapsePage({ worldId }: { worldId: string }) {
       </header>
       <main className={styles.shared}>
         <div className={styles.sharedHead}>
-          <h1 className={styles.sharedTitle}>{head ? `${head.world.name} · 영토 재생` : '영토 재생'}</h1>
+          <h1 className={styles.sharedTitle}>{head ? `${head.world.name} 영토 재생` : '영토 재생'}</h1>
           {head ? (
             <span className={styles.endedAt}>{`${head.world.endedYear}년 ${head.world.endedMonth}월 종료`}</span>
           ) : null}

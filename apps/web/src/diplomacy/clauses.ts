@@ -45,9 +45,9 @@ const positiveInt = (raw: string) => {
   const n = Number(raw.trim());
   return raw.trim() !== '' && Number.isInteger(n) && n >= 1 ? n : null;
 };
-const boundedAmount = (raw: string) => {
+const boundedAmount = (raw: string, max: number) => {
   const n = Number(raw.trim());
-  return raw.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= TRIBUTE_MAX_AMOUNT ? n : null;
+  return raw.trim() !== '' && Number.isInteger(n) && n >= 0 && n <= max ? n : null;
 };
 
 export type ClauseCity = Pick<MapCity, 'key' | 'name' | 'nationId' | 'kind'>;
@@ -80,7 +80,7 @@ export interface BuiltClauses {
 export function buildClauses(
   state: ComposeState,
   relation: Relation | undefined,
-  options?: { parties: readonly ClauseNation[]; cities: ReturnType<typeof clauseCities> },
+  options?: { parties: readonly ClauseNation[]; cities: ReturnType<typeof clauseCities>; tributeLimit?: number },
 ): BuiltClauses {
   const clauses: Clause[] = [];
   const problems: string[] = [];
@@ -112,13 +112,14 @@ export function buildClauses(
   if (options && state.tribute.on) {
     const { payerNationId } = state.tribute;
     const months = positiveInt(state.tribute.months);
-    const gold = boundedAmount(state.tribute.gold);
-    const rice = boundedAmount(state.tribute.rice);
+    const limit = options.tributeLimit ?? TRIBUTE_MAX_AMOUNT;
+    const gold = boundedAmount(state.tribute.gold, limit);
+    const rice = boundedAmount(state.tribute.rice, limit);
     if (payerNationId === null || !options.parties.some((nation) => nation.id === payerNationId))
       problems.push('원조를 보내는 국가를 고르세요.');
     else if (months === null || months > TREATY_MAX_MONTHS) problems.push('정기 원조 기간은 1~120개월입니다.');
     else if (gold === null || rice === null || gold + rice === 0)
-      problems.push('금과 쌀을 각각 0~10,000으로 입력하고 하나 이상을 보내세요.');
+      problems.push(`금과 쌀은 각각 0~${limit.toLocaleString('ko-KR')}으로 넣고 둘 중 하나는 보내야 합니다.`);
     else clauses.push({ kind: 'tribute', payerNationId, gold, rice, months });
   }
   if (options && state.cityTransfer.on) {
@@ -160,10 +161,10 @@ export function describeClause(
     case 'trade':
       return `교역 허용 ${clause.months}개월`;
     case 'passage':
-      return `통행 허용${clause.months === undefined ? '' : ` ${clause.months}개월`} · ${clause.cityKeys.map(city).join(', ')}`;
+      return `통행 허용${clause.months === undefined ? '' : ` ${clause.months}개월`}, ${clause.cityKeys.map(city).join(', ')}`;
     case 'tribute':
-      return `정기 원조 ${clause.months}개월 · ${nation(clause.payerNationId)}${recipient(clause.payerNationId)} · 매달 금 ${clause.gold.toLocaleString('ko-KR')} · 쌀 ${clause.rice.toLocaleString('ko-KR')}`;
+      return `정기 원조 ${clause.months}개월, ${nation(clause.payerNationId)}${recipient(clause.payerNationId)}, 매달 금 ${clause.gold.toLocaleString('ko-KR')}, 쌀 ${clause.rice.toLocaleString('ko-KR')}`;
     case 'cityTransfer':
-      return `도시 이양 · ${nation(clause.giverNationId)}의 ${city(clause.cityKey)}${recipient(clause.giverNationId)} · 수락 즉시`;
+      return `도시 이양, ${nation(clause.giverNationId)}의 ${city(clause.cityKey)}${recipient(clause.giverNationId)}, 수락 즉시`;
   }
 }

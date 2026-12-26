@@ -16,6 +16,7 @@
 }
 .brand {
   font-family: var(--font-title);
+  font-weight: var(--title-weight);
   font-size: var(--title-md);
   line-height: 1;
   color: var(--color-banner-gold);
@@ -36,13 +37,14 @@
 .plaque {
   display: inline-flex;
   margin-bottom: var(--space-3);
-  padding: 6px 12px 5px;
   font-family: var(--font-title);
+  font-weight: var(--title-weight);
   font-size: var(--title-sm);
-  line-height: 1;
-  color: var(--color-accent-text);
-  background: var(--color-accent);
-  border: var(--frame);
+  padding: 0 0 6px;
+  color: inherit;
+  background: var(--kit-rule) 0 100% / auto 5px repeat-x;
+  border: 0;
+  line-height: 1.2;
 }
 /* 계정 화면은 첩 여러 장을 두 줄로 놓는다. */
 .panels {
@@ -64,12 +66,12 @@
 .panel > h2 {
   display: inline-flex;
   margin: 0 0 var(--space-3);
-  padding: 6px 12px 5px;
   font-size: var(--title-sm);
-  line-height: 1;
-  color: var(--color-accent-text);
-  background: var(--color-accent);
-  border: var(--frame);
+  padding: 0 0 6px;
+  color: inherit;
+  background: var(--kit-rule) 0 100% / auto 5px repeat-x;
+  border: 0;
+  line-height: 1.2;
 }
 .wide,
 .panelNav {
@@ -115,12 +117,12 @@
 .leaf h2 {
   display: inline-flex;
   margin: var(--space-6) 0 var(--space-3);
-  padding: 6px 12px 5px;
   font-size: var(--title-sm);
-  line-height: 1;
-  color: var(--color-accent-text);
-  background: var(--color-accent);
-  border: var(--frame);
+  padding: 0 0 6px;
+  color: inherit;
+  background: var(--kit-rule) 0 100% / auto 5px repeat-x;
+  border: 0;
+  line-height: 1.2;
 }
 .touch {
   min-height: 44px;
@@ -145,9 +147,9 @@
 }
 .button:disabled,
 .danger:disabled {
-  border: 2px dashed var(--color-text-muted);
+  border: 0;
+  background: color-mix(in srgb, currentColor 9%, transparent);
   box-shadow: none;
-  background: transparent;
   color: var(--color-text-muted);
   cursor: not-allowed;
 }
@@ -199,7 +201,8 @@
   gap: var(--space-3);
   margin-top: var(--space-4);
   padding: var(--space-3);
-  border: 2px solid var(--color-danger);
+  border: 0;
+  border-top: 2px solid var(--color-danger);
 }
 .withdrawal p {
   margin: 0;
@@ -255,4 +258,52 @@
     margin: var(--space-4);
     padding: var(--space-4);
   }
+}
+/* 파일 고르기 단추(INT-32). 입력칸은 숨기고 초점 테두리는 단추에 그린다. */
+.file {
+  position: relative;
+}
+.file:focus-within {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+.file input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+/* 지난 플레이 기록의 월드 단추 */
+.play {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+  margin-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+}
+.play[aria-pressed='true'] {
+  background: var(--color-surface-raised);
+  border-color: var(--color-accent);
+}
+/* 초상 틀은 글줄에 맞춰 위아래가 줄어 있으므로 자리를 따로 잡는다. */
+.face {
+  display: flex;
+  align-items: center;
+  min-height: 88px;
+}
+
+/* 별명과 초상 줄: 칸, 단추, 초상을 가운데로 맞추고 안내 글은 다음 줄에 둔다. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.line > :is(input, button, label:global(.kit-button)) {
+  min-height: 44px;
+}
+.line > p {
+  flex-basis: 100%;
 }

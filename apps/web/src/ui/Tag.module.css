@@ -27,7 +27,7 @@
 }
 .muted {
   color: var(--color-text-muted);
-  border-style: dashed;
+  border-color: transparent;
 }
 .accent {
   color: var(--color-accent);

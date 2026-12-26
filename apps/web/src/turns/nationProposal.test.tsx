@@ -125,6 +125,6 @@ describe('D-100 국가 명령 제안 칸', () => {
         input: { worldId: 'w1', commandKey: 'nation_declare', args: { nationId: 2 }, note: '먼저 칩시다' },
       }),
     );
-    expect(await screen.findByText('선전포고 제안을 올렸습니다. 제안함에서 진행을 볼 수 있습니다.')).toBeTruthy();
+    expect(await screen.findByText('선전포고 제안을 올렸습니다. 어떻게 됐는지는 제안함에 나옵니다.')).toBeTruthy();
   });
 });

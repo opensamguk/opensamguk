@@ -1,7 +1,7 @@
 import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { useQuery } from '@tanstack/react-query';
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-const mapIconUrl = publicImageUrl('apps/web/src/art/icons/map.png');
+const mapIconUrl = publicImageUrl('apps/web/src/art/ui/han/icon-map.webp');
 const basemapUrl = publicImageUrl('apps/web/src/main/san10-pixel-basemap.png');
 import { MapLegend, WorldMap } from '../main/WorldMap';
 import { useTRPC } from '../trpc';

@@ -19,7 +19,6 @@
   width: 32px;
   height: 32px;
   margin-bottom: var(--space-1);
-  image-rendering: pixelated;
 }
 .tabs {
   display: flex;
@@ -33,20 +32,24 @@
   gap: var(--space-1);
   min-height: 44px;
   padding: 0 var(--space-3);
-  border: 2px solid transparent;
-  border-bottom: none;
-  border-radius: var(--radius);
-  background: none;
-  color: var(--color-text-muted);
   font: inherit;
   font-size: var(--text-sm);
   cursor: pointer;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
 }
 .tab[aria-selected='true'] {
-  border-color: var(--color-ink);
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  border: 8px solid transparent;
+  border-image: var(--kit-tab-on) 26 fill / 10px stretch;
+  background: none;
+  color: #1f1610;
   font-weight: 600;
+  text-shadow: none;
 }
 .tab:focus-visible {
   outline: 2px solid var(--color-accent);
@@ -60,7 +63,7 @@
   flex-wrap: wrap;
   gap: 0 var(--space-3);
   margin: 0 0 var(--space-2);
-  font-family: var(--font-pixel);
+  font-family: var(--font-number);
   font-size: var(--text-xs);
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
@@ -117,7 +120,8 @@
   display: flex;
   align-items: center;
   cursor: pointer;
-  font-family: var(--font-pixel);
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
 }
 .backdropPanel {
   height: 100%;

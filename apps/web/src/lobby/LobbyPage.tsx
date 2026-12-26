@@ -13,12 +13,12 @@ import { Tag } from '../ui/Tag';
 import { NationBadge } from '../ui/NationBadge';
 import { Portrait } from '../portrait/Portrait';
 import { displayName } from '../game/names';
-import type { LobbyNotice, LobbyWorld } from './contract';
+import type { LobbyNotice, LobbyWorld, UnreadWorld } from './contract';
 import { endedText, lobbyAction, splitWorlds, metaText, myGeneralText, shortDate, STATUS_LABEL } from './lobbyView';
 import styles from './LobbyPage.module.css';
 
 // INT-29 화면 개편(사용자 승인 시안): 표지 그림을 화면 가득 깔고 키트 틀로 판을 짠다.
-const KEYART = 'apps/web/src/art/keyart.png';
+const KEYART = 'apps/web/src/art/title/court.webp';
 const keyartUrl = hasPublicImage(KEYART) ? publicImageUrl(KEYART) : null;
 
 // 로비 (T2-04, AC-M2-02). 로그인하지 않아도 목록을 본다. 버튼만 auth.me로 가른다.
@@ -31,7 +31,7 @@ export function LobbyPage() {
   const me = useQuery({ ...trpc.auth.me.queryOptions(), staleTime: 0 });
   // 끝난 월드까지 한 번에 받아 진행 중 줄과 지난 기수 목록으로 나눈다 (INT-26, 원작 역대 왕조).
   const worlds = useQuery({ ...trpc.lobby.worlds.queryOptions({ includeEnded: true }), staleTime: 0 });
-  const { live, ended } = splitWorlds(worlds.data ?? []);
+  const { live, ended, unread } = splitWorlds(worlds.data ?? []);
   const notices = useQuery(trpc.lobby.notices.queryOptions());
   const loggedIn = Boolean(me.data?.user);
   const [chosenId, setChosenId] = useState<string | null>(null);
@@ -51,18 +51,32 @@ export function LobbyPage() {
       />
     );
   } else if (worlds.isPending || me.isPending) body = <LoadingState />;
-  else if (live.length === 0) body = <EmptyState title="열린 월드가 없습니다" />;
-  else body = <WorldList worlds={live} loggedIn={loggedIn} selectedId={selected?.id ?? null} onSelect={setChosenId} />;
+  else if (live.length === 0 && unread.length === 0) body = <EmptyState title="열린 월드가 없습니다" />;
+  else
+    body = (
+      <>
+        {live.length ? (
+          <WorldList worlds={live} loggedIn={loggedIn} selectedId={selected?.id ?? null} onSelect={setChosenId} />
+        ) : null}
+        <UnreadWorlds worlds={unread} />
+      </>
+    );
 
   return (
     <div className={styles.page} style={keyartUrl ? { backgroundImage: `url("${keyartUrl}")` } : undefined}>
       <header className={`kit-bar-top ${styles.top}`}>
         <span className={styles.brand}>오픈삼국</span>
         <h1 className={styles.title}>로비</h1>
+        <Link to="/practice" className={`kit-button ${styles.account}`}>
+          전투 연습장
+        </Link>
         {me.data ? (
           loggedIn ? (
             <>
               <AdminEntry className={`kit-button ${styles.account}`} />
+              <Link to="/proposals" className={`kit-button ${styles.account}`}>
+                새 월드 신청
+              </Link>
               <Link to="/account" className={`kit-button ${styles.account}`}>
                 내 계정
               </Link>
@@ -89,6 +103,7 @@ export function LobbyPage() {
           </h2>
           {body}
           <LobbyRules />
+          {ended.length > 0 ? <HallOfFame worlds={ended} /> : null}
         </section>
         <aside className={styles.side}>
           <div className={`kit-card ${styles.light} ${styles.mapCard}`}>
@@ -168,20 +183,112 @@ function SelectedWorld({ world, loggedIn }: { world: LobbyWorld; loggedIn: boole
               </span>
               {general.stats ? (
                 <span className={`num ${styles.myStats}`}>
-                  통 {general.stats.leadership} · 무 {general.stats.strength} · 지 {general.stats.intel}
-                  {general.stats.politics !== undefined ? ` · 정 ${general.stats.politics}` : ''}
-                  {general.stats.charm !== undefined ? ` · 매 ${general.stats.charm}` : ''}
+                  통 {general.stats.leadership}, 무 {general.stats.strength}, 지 {general.stats.intel}
+                  {general.stats.politics !== undefined ? `, 정 ${general.stats.politics}` : ''}
+                  {general.stats.charm !== undefined ? `, 매 ${general.stats.charm}` : ''}
                 </span>
               ) : null}
             </>
           ) : (
             <span className={styles.muted}>이 월드에 내 장수가 없습니다</span>
           )}
-          <span className={styles.chosenMeta}>{metaText(world).join(' · ')}</span>
+          <span className={styles.chosenMeta}>{metaText(world).join(', ')}</span>
           <WorldAction world={world} loggedIn={loggedIn} />
         </div>
       </div>
     </section>
+  );
+}
+
+function HallOfFame({ worlds }: { worlds: LobbyWorld[] }) {
+  const trpc = useTRPC();
+  const [open, setOpen] = useState(false);
+  const [worldId, setWorldId] = useState('');
+  const [scenarioTitle, setScenarioTitle] = useState('');
+  const scenarios = [...new Set(worlds.map((world) => world.scenarioTitle))];
+  const seasons = scenarioTitle ? worlds.filter((world) => world.scenarioTitle === scenarioTitle) : worlds;
+  const [by, setBy] = useState<'dedication' | 'experience' | 'merit'>('merit');
+  const ranking = useQuery({
+    ...trpc.lobby.hallOfFame.queryOptions({
+      by,
+      worldId: worldId || undefined,
+      scenarioTitle: scenarioTitle || undefined,
+    }),
+    enabled: open,
+  });
+  return (
+    <details className={styles.past} onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>명예의 전당</summary>
+      {open ? (
+        <>
+          <label>
+            시나리오{' '}
+            <select
+              value={scenarioTitle}
+              onChange={(event) => {
+                setScenarioTitle(event.target.value);
+                setWorldId('');
+              }}
+            >
+              <option value="">전체 시나리오</option>
+              {scenarios.map((title) => (
+                <option key={title}>{title}</option>
+              ))}
+            </select>
+          </label>{' '}
+          <label>
+            기수{' '}
+            <select value={worldId} onChange={(event) => setWorldId(event.currentTarget.value)}>
+              <option value="">전체 기수</option>
+              {seasons.map((world) => (
+                <option key={world.id} value={world.id}>
+                  {world.name}, {world.scenarioTitle}
+                </option>
+              ))}
+            </select>
+          </label>{' '}
+          <label>
+            기준{' '}
+            <select
+              value={by}
+              onChange={(event) => {
+                const value = event.currentTarget.value;
+                if (value === 'dedication' || value === 'experience' || value === 'merit') setBy(value);
+              }}
+            >
+              <option value="merit">전공</option>
+              <option value="dedication">공헌</option>
+              <option value="experience">경험</option>
+            </select>
+          </label>
+          {ranking.isPending ? <LoadingState /> : null}
+          {ranking.isError ? (
+            <ErrorState title="순위를 불러오지 못했습니다" onRetry={() => void ranking.refetch()} />
+          ) : null}
+          {ranking.data?.length === 0 ? <EmptyState title="보관된 순위가 없습니다" /> : null}
+          {ranking.data?.length ? (
+            <ol>
+              {ranking.data.map((row) => (
+                <li key={`${row.worldId}:${row.generalId}`}>
+                  {displayName(row.name)}, {row.nationName ?? '재야'}, {row.value.toLocaleString('ko-KR')}
+                  {', '}
+                  {row.worldName}, {row.scenarioTitle}
+                  {row.winnerName ? `, 통일 ${row.winnerName}` : ''}
+                  {', '}
+                  {row.startedAt ? (
+                    <>
+                      <time dateTime={row.startedAt}>{shortDate(row.startedAt)}</time>
+                      {' ~ '}
+                    </>
+                  ) : null}
+                  <time dateTime={row.endedAt}>{shortDate(row.endedAt)}</time>
+                </li>
+              ))}
+            </ol>
+          ) : null}
+        </>
+      ) : null}
+    </details>
   );
 }
 
@@ -225,6 +332,23 @@ export function NoticeBoard({ notices }: { notices: LobbyNotice[] }) {
 
 // 서버 선택 판: 원작 "서 버 선 택" 표의 칸(서버, 정보, 내 장수, 선택)을 키트 표 머리와 줄로 그린다(INT-29 승인 시안).
 // 줄은 높이를 넉넉히 두고, 줄을 누르면 그 월드를 고른다. 고른 줄은 키트 표의 세 번째 줄 그림이다.
+// 월드 하나를 못 읽어도 목록은 보인다. 못 읽은 월드는 이름과 까닭만 적는다 (AC-INT-31-2).
+export function UnreadWorlds({ worlds }: { worlds: UnreadWorld[] }) {
+  if (!worlds.length) return null;
+  return (
+    <ul className={styles.rows} aria-label="상태를 알 수 없는 월드">
+      {worlds.map((world) => (
+        <li key={world.id} className={`kit-row ${styles.row}`}>
+          <h3 className={styles.name}>{world.name}</h3>
+          <p className={styles.meta} role="status">
+            {world.createBlockedReason}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function WorldList({
   worlds,
   loggedIn,
@@ -301,9 +425,11 @@ function WorldCard({
             <Tag tone={status.tone}>{status.text}</Tag>
             {world.presetName === null ? null : <span className={styles.preset}>{world.presetName}</span>}
           </span>
-          {world.status === 'PAUSED' ? <span className={styles.paused}>턴 일시정지 · 조회/예약턴 가능</span> : null}
+          {world.status === 'PAUSED' ? (
+            <span className={styles.paused}>턴이 멈춰 있음, 보기와 예턴 넣기는 가능</span>
+          ) : null}
         </div>
-        <p className={styles.meta}>{metaText(world).join(' · ')}</p>
+        <p className={styles.meta}>{metaText(world).join(', ')}</p>
         <div className={styles.cellGeneral}>
           {world.myGeneral ? (
             <MyGeneral general={world.myGeneral} />
@@ -331,7 +457,7 @@ function MyGeneral({ general }: { general: MyGeneralInfo }) {
       <div className={styles.myInfo}>
         <span className={styles.myName}>
           {name}
-          {general.officerTitle ? <span className={styles.muted}> · {general.officerTitle}</span> : null}
+          {general.officerTitle ? <span className={styles.muted}>, {general.officerTitle}</span> : null}
         </span>
         <span className={styles.myMeta}>
           <NationBadge
@@ -342,9 +468,9 @@ function MyGeneral({ general }: { general: MyGeneralInfo }) {
         </span>
         {stats ? (
           <span className={`num ${styles.myStats}`}>
-            통 {stats.leadership} · 무 {stats.strength} · 지 {stats.intel}
-            {stats.politics !== undefined ? ` · 정 ${stats.politics}` : ''}
-            {stats.charm !== undefined ? ` · 매 ${stats.charm}` : ''}
+            통 {stats.leadership}, 무 {stats.strength}, 지 {stats.intel}
+            {stats.politics !== undefined ? `, 정 ${stats.politics}` : ''}
+            {stats.charm !== undefined ? `, 매 ${stats.charm}` : ''}
           </span>
         ) : null}
       </div>
@@ -408,7 +534,12 @@ function WorldAction({ world, loggedIn }: { world: LobbyWorld; loggedIn: boolean
   const action = lobbyAction(loggedIn, world);
   if (action.kind === 'enter')
     return (
-      <Link to="/w/$worldId" params={{ worldId: world.id }} className={`kit-button ${styles.action}`}>
+      <Link
+        to="/w/$worldId"
+        params={{ worldId: world.id }}
+        search={{ ui: 'map' }}
+        className={`kit-button ${styles.action}`}
+      >
         들어가기
       </Link>
     );

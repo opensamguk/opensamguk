@@ -151,7 +151,7 @@ it('모병은 새 부곡이나 내 부곡에 넣고, 도시 수비병을 고르�
   expect((screen.getByRole('combobox', { name: '모집 대상' }) as HTMLSelectElement).value).toBe('unit');
   const unitChoice = screen.getByRole('combobox', { name: '부곡' }) as HTMLSelectElement;
   expect(unitChoice.value).toBe('new');
-  expect([...unitChoice.options].map((option) => option.text)).toEqual(['새 부곡', '부곡 3 · 시험 보병 1,200명']);
+  expect([...unitChoice.options].map((option) => option.text)).toEqual(['새 부곡', '부곡 3, 시험 보병 1,200명']);
   fireEvent.change(screen.getByRole('spinbutton', { name: '수량' }), { target: { value: '100' } });
   fireEvent.click(screen.getByRole('button', { name: '선택에 넣기' }));
   expect(onPut).toHaveBeenLastCalledWith({

@@ -185,8 +185,8 @@ function Editor({ initial, fileName, legacy }: { initial: MapV2; fileName: strin
   return (
     <div className={styles.editor}>
       <p className={styles.meta} data-testid="map-meta">
-        {fileName} · {map.name} ({map.id}) · 도시 <span className="num">{map.cities.length}</span>개 · 캔버스{' '}
-        {map.canvas.width}×{map.canvas.height} · 불러온 형식 {legacy ? '지금 형식' : 'v2'}
+        {fileName}, {map.name} ({map.id}), 도시 <span className="num">{map.cities.length}</span>개, 캔버스{' '}
+        {map.canvas.width}×{map.canvas.height}, 불러온 형식 {legacy ? '지금 형식' : 'v2'}
       </p>
       <div className={styles.toolbar}>
         <div className={styles.group} role="group" aria-label="편집 기록">
@@ -386,7 +386,7 @@ function CityPanel({ map, index, dispatch }: { map: MapV2; index: number; dispat
       }}
     >
       <p className={styles.muted}>
-        도시 ID {city.id} · 좌표 ({city.position.x}, {city.position.y})
+        도시 ID {city.id}, 좌표 ({city.position.x}, {city.position.y})
       </p>
       <label className={styles.field}>
         이름
@@ -441,8 +441,8 @@ function TerrainPanel({
   return (
     <div className={styles.form} data-testid="terrain-panel">
       <p>
-        {layerLabel(layer)} {index + 1} · 점 <span className="num">{count}</span>개
-        {polygon ? (closed ? ' · 닫힌 다각형' : ' · 열린 다각형') : ''}
+        {layerLabel(layer)} {index + 1}, 점 <span className="num">{count}</span>개
+        {polygon ? (closed ? ', 닫힌 다각형' : ', 열린 다각형') : ''}
       </p>
       {river ? (
         <label className={styles.field}>

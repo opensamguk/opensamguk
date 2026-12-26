@@ -4,6 +4,9 @@ const fallbackUrl = publicImageUrl('apps/web/src/portrait/fallback.svg');
 import styles from './Portrait.module.css';
 import { portraitUrl, PORTRAIT_VARIANTS, type PortraitVariant } from './portraitUrl';
 
+/** 이보다 크면 글줄에 얹지 않고 따로 놓는 얼굴로 본다(px). */
+const APART_SIZE = 40;
+
 interface PortraitProps {
   id: number | null | undefined;
   name: string;
@@ -50,6 +53,7 @@ export function Portrait({
         styles[variant],
         shape === 'round' && variant === 'icon' ? styles.round : null,
         sized ? styles.sized : null,
+        size !== undefined && size >= APART_SIZE ? styles.apart : null,
         className,
       ]
         .filter(Boolean)

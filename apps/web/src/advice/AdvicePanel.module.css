@@ -46,8 +46,12 @@
 }
 
 .primary {
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 
 .list,

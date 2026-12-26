@@ -1,4 +1,4 @@
-/* 공통 상태 (INT-20): 빈 목록은 점선 한지, 오류는 주칠 테두리, 불러오는 중은 먹 점 세 개. */
+/* 공통 상태 (INT-20): 빈 목록은 옅은 먹 자국, 오류는 붉은 글씨, 불러오는 중은 먹 점 세 개. */
 .empty,
 .error {
   display: flex;
@@ -10,19 +10,19 @@
   text-align: center;
 }
 .empty {
-  border: 2px dashed var(--color-text-muted);
+  border: 0;
   background: var(--color-surface);
   color: var(--color-text-muted);
 }
 .error {
-  border: 2px solid var(--color-danger);
+  border: 0;
   color: var(--color-danger);
   background: var(--color-surface);
   box-shadow: var(--shadow-step);
 }
 .icon {
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   flex: none;
 }
 .title {

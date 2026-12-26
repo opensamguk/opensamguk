@@ -100,7 +100,7 @@ function board(actorId: number, mine: Partial<LineageMine> = {}): LineageBoard {
           { generalId: 12, failure: null },
           {
             generalId: 13,
-            failure: { ok: false, code: 'SEX_UNKNOWN', message: '성별 자료가 확인된 장수끼리 혼인할 수 있습니다.' },
+            failure: { ok: false, code: 'SEX_UNKNOWN', message: '성별 자료가 확인된 장수끼리만 혼인할 수 있습니다.' },
           },
         ],
         heirCandidates: [],
@@ -156,7 +156,7 @@ it('T4-95 AC-P2-32 혼인 제안 확인창은 가주 문구를 보이고 Escape�
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(mocks.submit).not.toHaveBeenCalled();
   // 성별 미상 후보는 화면이 거르지 않고 서버 사유와 함께 남는다.
-  expect(screen.getByText('성별 자료가 확인된 장수끼리 혼인할 수 있습니다.')).toBeTruthy();
+  expect(screen.getByText('성별 자료가 확인된 장수끼리만 혼인할 수 있습니다.')).toBeTruthy();
 });
 
 // 다른 국가 장수처럼 서버가 세부 칸(나이·도시·직책·사람 여부·등장 연도·초상)을 주지 않은 인물.
@@ -181,7 +181,7 @@ it('T4-95 AC-P2-32 사람 여부·나이가 빠진 상대는 NPC로 짐작하지
   mount();
   const dialog = await openProposal();
   expect(dialog.textContent).toContain('처리할 때 도겸이(가) 사람 장수면 제안이 가고 직접 수락해야 혼인합니다.');
-  expect(dialog.textContent).toContain('NPC면 소속과 친화 조건으로 바로 판정합니다.');
+  expect(dialog.textContent).toContain('NPC면 소속과 친화 조건을 보고 그 자리에서 정해집니다.');
   expect(dialog.textContent).not.toContain('도겸은(는) NPC입니다.');
   expect(dialog.textContent).not.toContain('도겸은(는) 사람 장수입니다.');
   fireEvent.keyDown(dialog, { key: 'Escape' });
@@ -216,7 +216,7 @@ it('T4-95 AC-P2-32 다시 읽은 장수가 바뀌면(계승) 같은 계정이어
   mocks.get.mockImplementation(async () => board(11));
   act(() => void window.dispatchEvent(new Event('focus')));
   await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(reads + 1));
-  await screen.findByText('장수가 바뀌었습니다. 화면을 다시 확인하세요.');
+  await screen.findByText('장수가 바뀌었습니다. 화면을 다시 봐 주세요.');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(mocks.submit).not.toHaveBeenCalled();
 });
@@ -226,7 +226,7 @@ it('T4-95 AC-P2-32 보내기 직전 다시 읽기에서 장수가 바뀌었으�
   await openProposal();
   mocks.get.mockImplementation(async () => board(11));
   fireEvent.click(screen.getByRole('button', { name: '혼인 요청 보내기' }));
-  await screen.findByText('장수가 바뀌었습니다. 화면을 다시 확인하세요. 요청을 보내지 않았습니다.');
+  await screen.findByText('장수가 바뀌었습니다. 화면을 다시 봐 주세요. 요청을 보내지 않았습니다.');
   expect(mocks.submit).not.toHaveBeenCalled();
   expect(readLineagePending(sessionStorage, key())).toBeNull();
 });
@@ -277,8 +277,8 @@ it('T4-95 AC-P2-32 계승 뒤에도 이전 장수 명의의 대기 요청은 같
   mocks.get.mockImplementation(async () => board(11));
   mocks.request.mockResolvedValue({ userId: ACCOUNT, requestId, status: 'pending' });
   mount();
-  await screen.findByText(/요청 처리 대기/);
-  expect(screen.getByText(/이전 장수\(서윤\) 명의로 보냈습니다/)).toBeTruthy();
+  await screen.findByText(/결과 기다리는 중/);
+  expect(screen.getByText(/이전 장수.*서윤/)).toBeTruthy();
   await waitFor(() => expect(mocks.request).toHaveBeenCalledWith({ worldId: WORLD, requestId }, expect.anything()));
   expect(mocks.submit).not.toHaveBeenCalled();
   expect(readLineagePending(sessionStorage, key())?.generalId).toBe(10);
@@ -304,9 +304,9 @@ it('T4-95 AC-P2-32 장수가 바뀐 뒤 접수 기록이 없는(404) 이전 장�
   mocks.request.mockRejectedValue(notFound());
   mount();
   const clear = await enabled(CLEAR);
-  // 지우기 전에는 기록이 그대로이고 같은 요청 다시 접수는 열지 않는다.
+  // 지우기 전에는 기록이 그대로이고 같은 요청 다시 보내기는 열지 않는다.
   expect(readLineagePending(sessionStorage, key())).toEqual(oldRequest);
-  expect(screen.queryByRole('button', { name: '같은 요청 다시 접수' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '같은 요청 다시 보내기' })).toBeNull();
   const reads = mocks.get.mock.calls.length,
     lookups = mocks.request.mock.calls.length;
   fireEvent.click(clear);
@@ -317,16 +317,16 @@ it('T4-95 AC-P2-32 장수가 바뀐 뒤 접수 기록이 없는(404) 이전 장�
   expect(mocks.request).toHaveBeenCalledTimes(lookups + 1);
   expect(mocks.request.mock.calls.every(([input]) => input.requestId === requestId)).toBe(true);
   expect(mocks.submit).not.toHaveBeenCalled();
-  expect(screen.queryByText(/요청 처리 대기/)).toBeNull();
+  expect(screen.queryByText(/결과 기다리는 중/)).toBeNull();
 });
 
 it('T4-95 AC-P2-32 같은 장수의 접수 기록 없는(404) 요청은 지우기를 열지 않고 같은 번호를 그대로 둔다', async () => {
   writeLineagePending(sessionStorage, key(), oldRequest);
   mocks.request.mockRejectedValue(notFound());
   mount();
-  await screen.findByRole('button', { name: '같은 요청 다시 접수' });
+  await screen.findByRole('button', { name: '같은 요청 다시 보내기' });
   expect(screen.queryByRole('button', { name: CLEAR })).toBeNull();
-  expect(screen.getByText(/접수 기록을 아직 찾지 못했습니다/)).toBeTruthy();
+  expect(screen.getByText(/전해진 기록을 아직 찾지 못했습니다/)).toBeTruthy();
   expect(readLineagePending(sessionStorage, key())).toEqual(oldRequest);
   expect(mocks.submit).not.toHaveBeenCalled();
 });
@@ -340,7 +340,7 @@ it('T4-95 AC-P2-32 지우기를 누른 뒤 새로 읽은 장수가 요청의 장
   const lookups = mocks.request.mock.calls.length;
   mocks.get.mockImplementation(async () => board(10));
   fireEvent.click(clear);
-  await screen.findByText(/달라졌음을 확인하지 못해 기록을 지우지 않았습니다/);
+  await screen.findByText(/정말 바뀌었는지 알 수 없어 기록을 남겨 두었습니다/);
   expect(mocks.request).toHaveBeenCalledTimes(lookups);
   expect(readLineagePending(sessionStorage, key())).toEqual(oldRequest);
 });

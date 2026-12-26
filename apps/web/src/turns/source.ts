@@ -35,7 +35,8 @@ export type SaveResult<S extends DisplaySlot = DisplaySlot> =
 
 type PersonalCheck = inferRouterOutputs<AppRouter>['turns']['precheck'];
 type CommandStatPreview = Extract<PersonalCheck, { preview?: unknown }>['preview'];
-export type Check = ({ ok: true } | { ok: false; message: string }) & { preview?: CommandStatPreview };
+// note는 고른 인자로 걸리는 턴과 국고 조건을 서버가 적은 문장이다.
+export type Check = ({ ok: true; note?: string } | { ok: false; message: string }) & { preview?: CommandStatPreview };
 
 export interface SourceQuery<T> {
   queryKey: QueryKey;
@@ -51,7 +52,12 @@ export interface TurnSource<S extends DisplaySlot = DisplaySlot> {
   list: SourceQuery<TurnList<S>>;
   // 저장 뒤 받은 칸을 조회 캐시에 넣는다.
   writeList: (queryClient: QueryClient, list: TurnList<S>) => void;
-  save: (input: { revision: number; slots: SaveSlots; expectedActorId?: number }) => Promise<SaveResult<S>>;
+  save: (input: {
+    revision: number;
+    slots: SaveSlots;
+    requestId?: string;
+    expectedActorId?: number;
+  }) => Promise<SaveResult<S>>;
   commands: SourceQuery<CommandInfo[]>;
   precheck: (turn: Turn) => SourceQuery<Check>;
   // 서버 목록이 바뀌면 이 키 아래 사전 검사를 다시 받는다.
@@ -103,8 +109,15 @@ export const personalSource: TurnSourceFactory<PersonalSlot> = ({ trpc, userId, 
     // 조회 값의 actorId는 그대로 두고 저장 결과의 revision·칸만 바꾼다.
     writeList: (queryClient, list) =>
       queryClient.setQueryData(get.queryKey, (old) => old && { ...old, revision: list.revision, slots: list.slots }),
-    save: ({ revision, slots, expectedActorId }) =>
-      trpcClient.turns.set.mutate({ worldId, revision, slots, expectedUserId: userId, expectedActorId }),
+    save: ({ revision, slots, requestId, expectedActorId }) =>
+      trpcClient.turns.set.mutate({
+        worldId,
+        revision,
+        slots,
+        ...(requestId === undefined ? {} : { requestId }),
+        expectedUserId: userId,
+        expectedActorId,
+      }),
     commands: {
       queryKey: commands.queryKey,
       queryFn: commands.queryFn as QueryFunction<unknown>,

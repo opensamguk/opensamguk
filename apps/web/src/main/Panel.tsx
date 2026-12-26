@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import styles from './Panel.module.css';
 
+// 예턴 칸은 목록이 제 바탕을 가져 판을 깔지 않는다. 나머지 칸은 틀 한 장에 담는다 (D-122).
+const BARE = new Set(['commands']);
+
 // 메인 작업 화면의 한 칸. 원작 PanelCard처럼 머리글 한 줄 + 본문.
 export function Panel({
   title,
@@ -18,7 +21,7 @@ export function Panel({
   headingId?: string;
 }) {
   return (
-    <section className={styles.panel} aria-label={title} data-main-area={area}>
+    <section className={area && BARE.has(area) ? styles.bare : styles.panel} aria-label={title} data-main-area={area}>
       <header className={styles.head}>
         <h2 id={headingId} tabIndex={headingId ? -1 : undefined} className={styles.title}>
           {title}

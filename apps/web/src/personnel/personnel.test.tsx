@@ -291,7 +291,7 @@ describe('발령 제안 상자', () => {
   it('보낸 사람·도시·남은 기한과 거절 비용을 보이고 누르면 한 번 알린다', () => {
     const onRespond = vi.fn();
     render(<OfferCard offer={offer} busy={false} onRespond={onRespond} />);
-    expect(screen.getByText('공손찬이 북평으로 발령했습니다 · 남은 기한 1개월, 넘기면 수락')).toBeTruthy();
+    expect(screen.getByText('공손찬이 북평으로 발령했습니다, 남은 기한 1개월, 지나면 자동 수락')).toBeTruthy();
     expect(screen.getByText(/거절하면 공헌이 10% 줄어듭니다/).textContent).toContain('45');
     fireEvent.click(screen.getByRole('button', { name: '거절' }));
     expect(onRespond.mock.calls).toEqual([[false]]);
@@ -303,7 +303,7 @@ describe('발령 제안 상자', () => {
     expect(screen.getByRole('status').textContent).toBe('처리 중');
     fireEvent.click(screen.getByRole('button', { name: /수락/ }));
     expect(onRespond).not.toHaveBeenCalled();
-    expect(screen.getByRole('note').textContent).toBe('요청을 처리하는 중입니다.');
+    expect(screen.getByRole('note').textContent).toBe('요청이 아직 진행 중입니다.');
   });
 
   it('접수 전에도 두 버튼은 막고 상태와 막힌 이유를 보내는 중으로 보인다', () => {
@@ -406,7 +406,7 @@ describe('인사부', () => {
     const cards = within(picker).getAllByRole('button');
     expect(cards.map((card) => card.getAttribute('data-general-id'))).toEqual(['3', '2']);
     const zhao = cards[0]!;
-    expect(zhao.textContent).toContain('양양 · 장수');
+    expect(zhao.textContent).toContain('양양, 장수');
     expect(zhao.textContent).toContain('임명 가능');
     expect(zhao.querySelector('[data-variant="icon"]')).not.toBeNull();
     expect([...zhao.querySelectorAll('[data-stat]')].map((el) => el.textContent)).toEqual([
@@ -416,7 +416,7 @@ describe('인사부', () => {
       '정치 65',
       '매력 81',
     ]);
-    expect(zhao.textContent).toContain('병력 3,000 · 부상 12');
+    expect(zhao.textContent).toContain('병력 3,000, 부상 12');
     expect(cards[1]!.textContent).toContain('참모 재직');
     expect(cards[1]!.textContent).toContain('신산');
 
@@ -456,9 +456,9 @@ describe('인사부', () => {
     const panel = within(screen.getByRole('region', { name: '지방 관직' }));
     expect(panel.queryByRole('button', { name: '교체 임명' })).toBeNull();
     fireEvent.change(panel.getByLabelText('담당 도시'), { target: { value: '1' } });
-    expect(panel.getByText('장비 · 부재')).toBeTruthy();
-    expect(screen.getByText('현재 신야 · 주재')).toBeTruthy();
-    expect(screen.getByText('담당 신야 · 부재')).toBeTruthy();
+    expect(panel.getByText('장비, 부재')).toBeTruthy();
+    expect(screen.getByText('현재 신야, 주재')).toBeTruthy();
+    expect(screen.getByText('담당 신야, 부재')).toBeTruthy();
     const slot = within(panel.getByRole('group', { name: '태수' }));
     const select = slot.getByLabelText('임명할 장수');
     expect([...select.querySelectorAll('option')].map((option) => option.textContent)).toEqual(['고르세요', '조운']);
@@ -472,6 +472,47 @@ describe('인사부', () => {
     expect(onDismiss).toHaveBeenCalledExactlyOnceWith(4, 4, 1);
   });
 
+  it('AC-INT-32-6 NPC는 한 번, 사람 장수는 두 번 확인한 뒤 추방한다', () => {
+    const onExpel = vi.fn();
+    const members = officeBoard.members.map((member) => ({
+      ...member,
+      isHuman: member.name === '장비',
+      expellable: member.officerLevel < 5,
+    }));
+    render(
+      <PersonnelBoardView
+        board={{ ...officeBoard, members, expel: { ok: true } }}
+        busyTarget={null}
+        onAppoint={vi.fn()}
+        onDismiss={vi.fn()}
+        onExpel={onExpel}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '조운 추방' }));
+    expect(onExpel).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '추방 확인' }));
+    expect(onExpel).toHaveBeenCalledExactlyOnceWith(3);
+    fireEvent.click(screen.getByRole('button', { name: '장비 추방' }));
+    fireEvent.click(screen.getByRole('button', { name: '계속' }));
+    expect(onExpel).toHaveBeenCalledOnce();
+    expect(screen.getByText('다른 사람이 맡은 장수입니다. 그래도 추방합니까?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '추방 확인' }));
+    expect(onExpel).toHaveBeenLastCalledWith(4);
+  });
+
+  it('AC-INT-32-6 권한이 없으면 추방 칸을 만들지 않는다', () => {
+    render(
+      <PersonnelBoardView
+        board={{ ...officeBoard, expel: { ok: false, reason: '군주와 수뇌만 추방할 수 있습니다.' } }}
+        busyTarget={null}
+        onAppoint={vi.fn()}
+        onDismiss={vi.fn()}
+        onExpel={vi.fn()}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /추방/ })).toBeNull();
+  });
+
   it('일반 장수도 담당지와 주재를 읽을 수 있고 임명 입력은 군주에게만 열린다', () => {
     render(
       <PersonnelBoardView
@@ -481,7 +522,7 @@ describe('인사부', () => {
         onDismiss={vi.fn()}
       />,
     );
-    expect(screen.getByText('담당 신야 · 부재')).toBeTruthy();
+    expect(screen.getByText('담당 신야, 부재')).toBeTruthy();
     const panel = within(screen.getByRole('region', { name: '지방 관직' }));
     expect(panel.queryByRole('combobox')).toBeNull();
     fireEvent.click(panel.getByRole('button', { name: /지방 관직 임명/ }));
@@ -498,10 +539,10 @@ describe('인사부', () => {
       />,
     );
     const panel = within(screen.getByRole('region', { name: '관직 주재' }));
-    expect(panel.getByText('태수 장비 · 부재')).toBeTruthy();
-    expect(panel.getByText('군사 없음')).toBeTruthy();
-    expect(panel.getByText('종사 없음')).toBeTruthy();
-    expect(panel.getByText('참모 제갈량 · 주재')).toBeTruthy();
+    expect(panel.getByText('태수 장비, 부재')).toBeTruthy();
+    expect(panel.getByText('군승 없음')).toBeTruthy();
+    expect(panel.getByText('공조 없음')).toBeTruthy();
+    expect(panel.getByText('참모 제갈량, 주재')).toBeTruthy();
   });
 
   it('INT-25 소속 장수 표에 원형 얼굴과 능력치·병력·부상을 두고 고른 장수 줄에 통/무/지를 적는다', () => {
@@ -512,6 +553,7 @@ describe('인사부', () => {
     expect([...table.querySelectorAll('thead th')].map((th) => th.textContent?.replace(/[▲▼]/g, ''))).toEqual([
       '이름',
       '직책',
+      '임관',
       '도시',
       '통솔',
       '무력',
@@ -521,7 +563,7 @@ describe('인사부', () => {
       '병력',
       '부상',
       '공헌',
-      '성격·특기',
+      '성격과 특기',
     ]);
     const rows = [...table.querySelectorAll('tbody tr')];
     const zhao = rows.find((row) => row.textContent?.includes('조운'))!;
@@ -533,13 +575,13 @@ describe('인사부', () => {
     const liu = [...rows.find((row) => row.textContent?.includes('유비'))!.querySelectorAll('td')].map(
       (td) => td.textContent,
     );
-    expect(liu.slice(3, 10)).toEqual(['90', '80', '80', '—', '—', '0', '없음']);
+    expect(liu.slice(4, 11)).toEqual(['90', '80', '80', '—', '—', '0', '없음']);
 
     fireEvent.click(screen.getByRole('button', { name: '수뇌 임명할 장수 고르기' }));
     const picker = screen.getByRole('group', { name: '수뇌 임명 후보' });
-    expect(picker.querySelector('[data-general-id="2"]')?.textContent).toContain('병력 0 · 부상 없음');
+    expect(picker.querySelector('[data-general-id="2"]')?.textContent).toContain('병력 0, 부상 없음');
     fireEvent.click(picker.querySelector('[data-general-id="3"]')!);
-    expect(document.querySelector('tr[data-level="10"]')?.textContent).toContain('고른 장수 조운 · 통/무/지 90/96/76');
+    expect(document.querySelector('tr[data-level="10"]')?.textContent).toContain('고른 장수 조운, 통/무/지 90/96/76');
   });
 
   it('후보는 이름·도시로 거르고 앉은 장수 칸에 소재 도시를 적는다', () => {

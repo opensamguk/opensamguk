@@ -89,6 +89,18 @@ describe('서버 문자열 도시 키', () => {
     expect(result).toEqual(withSupply);
   });
 
+  it('큰 지도의 관문과 들판도 도시와 함께 받고 모르는 종류만 버린다', () => {
+    const cities = ['CITY', 'PASS', 'FIELD', 'PORT'].map((kind, index) => ({
+      ...luoyang,
+      key: String(index + 1),
+      links: [],
+      kind,
+    }));
+    const map = { takenAt, year: 190, month: 3, cities, nations: [wei] };
+    const result = toPublicMaps({ delayMinutes: 10, worlds: [{ id: 'w1', name: '첫 천하', status: 'RUNNING', map }] });
+    expect(result!.worlds[0]!.map!.cities.map((city) => city.key)).toEqual([1, 2, 3]);
+  });
+
   it('이상하거나 겹치는 키, 알 수 없는 국가의 도시는 다른 키나 색으로 바꾸지 않고 버린다', () => {
     const city = (key: unknown, nationId: unknown, links: unknown) => ({
       key,

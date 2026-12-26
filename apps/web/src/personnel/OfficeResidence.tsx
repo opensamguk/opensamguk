@@ -1,31 +1,34 @@
 import { useId, useRef, useState } from 'react';
+import { LOCAL_OFFICE_LEVELS, localOfficeName } from '../game/localOffices';
 import type { CityView } from '../game/types';
 import { DisabledReason } from '../ui/DisabledReason';
-import type { PersonnelBoard, PersonnelMember } from './contract';
+import type { OfficeNote, PersonnelBoard, PersonnelMember } from './contract';
+import { OfficeNoteText } from './OfficeNoteText';
 import styles from './Personnel.module.css';
 
-const LOCAL_OFFICES = [
-  { level: 4, title: '태수' },
-  { level: 3, title: '군사' },
-  { level: 2, title: '종사' },
-] as const;
 const presence = (resident: boolean) => (resident ? '주재' : '부재');
 
 export function cityOfficeHolder(members: PersonnelMember[], cityKey: number, officerLevel: number) {
   return members.find((member) => member.officerLevel === officerLevel && member.officerCityKey === cityKey);
 }
 
-export function CityOfficeResidences({ officers }: { officers: NonNullable<CityView['officers']> }) {
+export function CityOfficeResidences({
+  officers,
+  titles,
+}: {
+  officers: NonNullable<CityView['officers']>;
+  titles?: CityView['officeTitles'];
+}) {
   const titleId = useId();
   return (
     <section className={styles.cityOffices} aria-labelledby={titleId}>
       <h3 id={titleId}>관직 주재</h3>
       <ul>
-        {LOCAL_OFFICES.map(({ level, title }) => {
+        {LOCAL_OFFICE_LEVELS.map((level) => {
           const holder = officers.find((officer) => officer.officerLevel === level);
           return (
             <li key={level}>
-              {title} {holder ? `${holder.name} · ${presence(holder.resident)}` : '없음'}
+              {localOfficeName(level, titles)} {holder ? `${holder.name}, ${presence(holder.resident)}` : '없음'}
             </li>
           );
         })}
@@ -33,7 +36,7 @@ export function CityOfficeResidences({ officers }: { officers: NonNullable<CityV
           .filter(({ officerLevel }) => officerLevel >= 5 && officerLevel <= 11)
           .map((officer) => (
             <li key={officer.generalId}>
-              {officer.officerLevel === 11 ? '참모' : '수뇌'} {officer.name} · {presence(officer.resident)}
+              {officer.officerLevel === 11 ? '참모' : '수뇌'} {officer.name}, {presence(officer.resident)}
             </li>
           ))}
       </ul>
@@ -54,14 +57,14 @@ export function MemberResidence({
       <span className={styles.residence}>
         현재 {member.city.name}
         <span>
-          담당 {assignment.name} · {presence(member.resident === true)}
+          담당 {assignment.name}, {presence(member.resident === true)}
         </span>
       </span>
     );
   if (member.officerLevel >= 5 && member.officerLevel <= 11)
     return (
       <span>
-        현재 {member.city.name} · {presence(member.resident === true)}
+        현재 {member.city.name}, {presence(member.resident === true)}
       </span>
     );
   return member.city.name;
@@ -108,15 +111,22 @@ export function LocalOffices({ board, candidates, busyTarget, busyLabel, onAppoi
       {canManage && !city ? <DisabledReason reason="담당 도시를 고르세요.">지방 관직 임명</DisabledReason> : null}
       {city && canManage ? (
         <div className={styles.localOffices}>
-          {LOCAL_OFFICES.map(({ level, title }) => {
+          {LOCAL_OFFICE_LEVELS.map((level) => {
+            const office = city.offices?.[level];
             const holder = cityOfficeHolder(board.members, city.cityKey, level);
             return (
               <LocalOfficeSlot
                 key={localOfficeTarget(city.cityKey, level) + '-' + holder?.generalId}
-                title={title}
+                title={office?.title ?? localOfficeName(level)}
+                note={office?.note}
                 cityName={city.name}
                 holder={holder}
-                candidates={candidates}
+                candidates={candidates.filter((member) => member.eligibleLocalOffices?.includes(level) ?? true)}
+                qualification={
+                  board.localOfficeMinimum !== undefined && level !== 2
+                    ? `직책이 없는 소속 장수 중 ${level === 4 ? '무력' : '지력'} ${board.localOfficeMinimum} 이상`
+                    : '직책이 없는 소속 장수'
+                }
                 busy={busyTarget !== null}
                 busyLabel={busyTarget === localOfficeTarget(city.cityKey, level) ? busyLabel : undefined}
                 onAppoint={(generalId) => onAppoint(generalId, level, city.cityKey)}
@@ -132,18 +142,22 @@ export function LocalOffices({ board, candidates, busyTarget, busyLabel, onAppoi
 
 function LocalOfficeSlot({
   title,
+  note,
   cityName,
   holder,
   candidates,
+  qualification,
   busy,
   busyLabel,
   onAppoint,
   onDismiss,
 }: {
   title: string;
+  note: OfficeNote | undefined;
   cityName: string;
   holder: PersonnelMember | undefined;
   candidates: PersonnelMember[];
+  qualification: string;
   busy: boolean;
   busyLabel: string | undefined;
   onAppoint: (generalId: number) => void;
@@ -158,8 +172,11 @@ function LocalOfficeSlot({
     <fieldset className={styles.officeSlot} disabled={busy}>
       <legend>{title}</legend>
       <p className={styles.officeNote}>
-        {holder ? `${holder.name} · ${presence(holder.resident === true)}` : '빈 자리'}
+        {holder ? `${holder.name}, ${presence(holder.resident === true)}` : '빈 자리'}
+        {holder?.tenureYears === undefined ? '' : `, 임관 ${holder.tenureYears}년`}
       </p>
+      {note ? <OfficeNoteText note={note} /> : null}
+      <p className={styles.officeNote}>{qualification}</p>
       <label className={styles.officeField}>
         임명할 장수
         <select
@@ -173,6 +190,7 @@ function LocalOfficeSlot({
           {candidates.map((member) => (
             <option key={member.generalId} value={member.generalId}>
               {member.name}
+              {member.tenureYears === undefined ? '' : `, 임관 ${member.tenureYears}년`}
             </option>
           ))}
         </select>

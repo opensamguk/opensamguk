@@ -10,7 +10,7 @@ import {
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { LobbyNotice, LobbyWorld } from './contract';
-import { NoticeBoard, PastSeasons, WorldList } from './LobbyPage';
+import { NoticeBoard, PastSeasons, UnreadWorlds, WorldList } from './LobbyPage';
 import {
   endedText,
   generalsText,
@@ -21,6 +21,7 @@ import {
   startedText,
   STATUS_LABEL,
 } from './lobbyView';
+import { pigmentHex } from '../ui/color';
 
 afterEach(cleanup);
 
@@ -157,12 +158,12 @@ describe('월드 카드', { timeout: 30_000 }, () => {
     const first = screen.getByRole('article', { name: '1월드' });
     expect(within(first).getByText('진행 중').getAttribute('data-tone')).toBe('accent');
     expect(within(first).getByText('정규')).toBeTruthy();
-    expect(within(first).getByText('군웅할거(191) · 193년 4월 · 턴 60분 · 장수 34 · 시작 10/18')).toBeTruthy();
+    expect(within(first).getByText('군웅할거(191), 193년 4월, 턴 60분, 장수 34, 시작 10/18')).toBeTruthy();
     // 내 장수는 얼굴(원형 icon)과 이름·소속으로 보인다 (D-085).
     expect(within(first).getByRole('img', { name: '조운' })).toBeTruthy();
     expect(within(first).getByText('공손찬')).toBeTruthy();
     expect(within(first).getByRole('link', { name: '들어가기' }).getAttribute('href')).toBe(
-      '/w/00000000-0000-4000-8000-000000000001',
+      '/w/00000000-0000-4000-8000-000000000001?ui=map',
     );
 
     const second = screen.getByRole('article', { name: '2월드' });
@@ -237,8 +238,26 @@ describe('지난 기수', { timeout: 30_000 }, () => {
     const b = ended({ id: 'b' });
     const c = world({ id: 'c', status: 'PAUSED' });
     const d = ended({ id: 'd' });
-    expect(splitWorlds([a, b, c, d])).toEqual({ live: [a, c], ended: [b, d] });
+    expect(splitWorlds([a, b, c, d])).toEqual({ live: [a, c], ended: [b, d], unread: [] });
+    const lost = {
+      id: 'e',
+      name: '5월드',
+      status: 'UNKNOWN' as const,
+      hasGeneral: true,
+      createBlockedReason: '확인 못 함',
+    };
+    expect(splitWorlds([a, lost])).toEqual({ live: [a], ended: [], unread: [lost] });
     expect(endedText(b)).toBe('230년 7월 끝남');
+  });
+
+  it('AC-INT-31-2 상태를 못 읽은 월드는 이름과 까닭만 보이고 들어가는 단추가 없다', () => {
+    render(
+      <UnreadWorlds
+        worlds={[{ id: 'e', name: '5월드', status: 'UNKNOWN', hasGeneral: true, createBlockedReason: '확인 못 함' }]}
+      />,
+    );
+    expect(screen.getByRole('list', { name: '상태를 알 수 없는 월드' }).textContent).toBe('5월드확인 못 함');
+    expect(screen.queryByRole('button')).toBeNull();
   });
 
   it('줄마다 기수 이름, 통일 국가 이름·색, 끝난 연월, 영토 재생 링크를 둔다. 내 장수가 있으면 기록 보기도 둔다', async () => {
@@ -258,10 +277,8 @@ describe('지난 기수', { timeout: 30_000 }, () => {
     expect(screen.getByRole('heading', { name: '지난 기수' })).toBeTruthy();
     const [third, fourth] = screen.getAllByTestId('past-season');
     expect(third!.textContent).toBe('3기통일위230년 7월 끝남영토 재생기록 보기');
-    // 이름표는 무채색 칩 그림에 국가색(--nation)을 곱해 칠한다 (NationBadge).
-    expect(within(third!).getByText('위').parentElement!.style.getPropertyValue('--nation').toLowerCase()).toBe(
-      '#336699',
-    );
+    // 이름표는 순색 국가색을 물감 색으로 가라앉혀 물들인다 (NationBadge, D-122).
+    expect(within(third!).getByText('위').style.getPropertyValue('--nation')).toBe(pigmentHex('#336699'));
     expect(within(third!).getByRole('link', { name: '3기 영토 재생 보기' }).getAttribute('href')).toBe(
       '/share/timelapse/00000000-0000-4000-8000-000000000003',
     );

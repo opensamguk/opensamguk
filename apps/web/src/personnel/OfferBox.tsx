@@ -31,7 +31,7 @@ export function OfferBox({ worldId }: { worldId: string }) {
     queryClient.setQueryData(personnelKeys.offers(worldId), fresh);
     return fresh.some((row) => row.id === id && row.respond.ok)
       ? null
-      : '발령 제안이 바뀌었습니다. 응답을 보내지 않았습니다. 다시 확인하세요.';
+      : '발령 제안이 바뀌어 답을 보내지 않았습니다. 제안을 다시 봐 주세요.';
   };
   if (!offer && action.notices.length === 0 && !action.busy) return null;
   return (
@@ -52,7 +52,7 @@ export function OfferBox({ worldId }: { worldId: string }) {
         />
       ) : action.busy ? (
         <p className={styles.busy} role="status">
-          {action.state.phase === 'sending' ? '발령 응답을 보내는 중입니다.' : '발령 응답을 처리하는 중입니다.'}
+          {action.state.phase === 'sending' ? '발령에 답하는 중입니다.' : '보낸 답이 적용되기를 기다리는 중입니다.'}
         </p>
       ) : null}
     </div>
@@ -93,14 +93,14 @@ export function OfferCard({
   const blocked = busy
     ? busyLabel === '보내는 중'
       ? '요청을 보내는 중입니다.'
-      : '요청을 처리하는 중입니다.'
+      : '요청이 아직 진행 중입니다.'
     : respond.ok
       ? null
       : respond.reason;
   return (
     <section className={styles.offer} aria-label="발령 제안">
       <p className={styles.offerText}>
-        {iGa(issuer.name)} {euro(targetCity.name)} 발령했습니다 · 남은 기한 {expires.monthsLeft}개월, 넘기면 수락
+        {iGa(issuer.name)} {euro(targetCity.name)} 발령했습니다, 남은 기한 {expires.monthsLeft}개월, 지나면 자동 수락
       </p>
       <p className={styles.offerCost}>
         기한은 {expires.year}년 {expires.month}월입니다. 거절하면 공헌이 {rejectCost.dedicationPercent}% 줄어듭니다(−

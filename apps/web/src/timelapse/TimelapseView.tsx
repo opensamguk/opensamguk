@@ -22,7 +22,7 @@ type ExportState = 'idle' | 'working' | 'failed' | 'blocked' | 'geography';
 const EXPORT_MESSAGE: Partial<Record<ExportState, string>> = {
   failed: '그림을 만들지 못했습니다.',
   blocked: '국가 기록이 없는 달은 내려받을 수 없습니다.',
-  geography: '지도 판을 확인한 뒤 그림을 내려받으세요.',
+  geography: '지도가 이 달 기록과 맞지 않아 그림을 내려받을 수 없습니다.',
 };
 
 // 공백지 색. 메인 지도(WorldMap.tsx)와 같은 값이다.

@@ -32,7 +32,7 @@ export function WorldTicker({
   });
   if (worldId === null) return null;
   const items = (activity.data?.items ?? []).filter((item) => item.source === 'nation').slice(0, LINES);
-  const head = <span className={styles.head}>중원 정세 · {worldName}</span>;
+  const head = <span className={styles.head}>중원 정세, {worldName}</span>;
 
   if (!loggedIn)
     return (

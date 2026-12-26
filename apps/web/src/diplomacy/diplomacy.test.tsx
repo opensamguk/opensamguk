@@ -289,7 +289,7 @@ describe('즉시 행동 요청 추적', () => {
   it('응답 유실과 INTERNAL_SERVER_ERROR는 접수 여부를 모르는 상태로 둔다. 로그인이 풀리면 requestId를 남긴다', () => {
     const start = startRequest(empty, 'r1', propose);
     expect(applySendError(start, 'r1', undefined, undefined).tracked[0]?.phase).toBe('unknown');
-    const internal = applySendError(start, 'r1', 'INTERNAL_SERVER_ERROR', '조약 요청 기록을 확인하지 못했습니다.');
+    const internal = applySendError(start, 'r1', 'INTERNAL_SERVER_ERROR', '조약 요청 기록을 불러오지 못했습니다.');
     expect(internal.tracked).toEqual([{ requestId: 'r1', action: propose, phase: 'unknown' }]);
     expect(internal.finished).toEqual([]);
     const auth = applySendError(start, 'r1', 'UNAUTHORIZED', '로그인하세요');
@@ -298,13 +298,13 @@ describe('즉시 행동 요청 추적', () => {
 
   it('접수 단계 거부(같은 대상 처리 중, 형식 1 월드)는 엔진 거절과 다른 문구로 확정한다', () => {
     const start = startRequest(empty, 'r1', propose);
-    const conflict = applySendError(start, 'r1', 'CONFLICT', '요청을 처리하는 중입니다.');
+    const conflict = applySendError(start, 'r1', 'CONFLICT', '요청이 아직 진행 중입니다.');
     expect(conflict.tracked).toEqual([]);
     expect(conflict.finished[0]?.result).toBe('refused');
-    expect(finishedText(conflict.finished[0]!)).toBe('제안 요청을 서버가 받지 않았습니다. 요청을 처리하는 중입니다.');
+    expect(finishedText(conflict.finished[0]!)).toBe('제안 요청이 들어가지 않았습니다. 요청이 아직 진행 중입니다.');
     const legacy = applySendError(start, 'r1', 'PRECONDITION_FAILED', '조약 기능을 쓰지 않는 월드입니다.');
     expect(finishedText(legacy.finished[0]!)).toBe(
-      '제안 요청을 서버가 받지 않았습니다. 조약 기능을 쓰지 않는 월드입니다.',
+      '제안 요청이 들어가지 않았습니다. 조약 기능을 쓰지 않는 월드입니다.',
     );
   });
 
@@ -337,7 +337,7 @@ describe('즉시 행동 요청 추적', () => {
         requestedBy: { name: '정욱' },
       },
     ];
-    expect(busyText('8', tracked, other)).toBe('순욱의 요청을 처리하는 중입니다.');
+    expect(busyText('8', tracked, other)).toBe('순욱의 요청이 아직 진행 중입니다.');
     expect(busyText('9', tracked, other)).toBeNull();
   });
 
@@ -351,15 +351,13 @@ describe('즉시 행동 요청 추적', () => {
       reason: null,
       ...patch,
     });
-    expect(recentText(recent({}))).toBe('응답 · 받은 제안을 거절함');
-    expect(recentText(recent({ outcome: 'ACCEPTED' }))).toBe('응답 · 수락해 조약을 맺음');
-    expect(recentText(recent({ kind: 'treaty.propose', outcome: 'PROPOSED' }))).toBe('제안 · 제안을 보냄');
-    expect(recentText(recent({ kind: 'treaty.propose', outcome: 'DECLINED' }))).toBe('제안 · 상대가 거절함');
-    expect(recentText(recent({ kind: 'treaty.propose', outcome: 'ACCEPTED' }))).toBe(
-      '제안 · 상대가 수락해 조약을 맺음',
-    );
+    expect(recentText(recent({}))).toBe('응답, 받은 제안을 거절함');
+    expect(recentText(recent({ outcome: 'ACCEPTED' }))).toBe('응답, 수락해 조약을 맺음');
+    expect(recentText(recent({ kind: 'treaty.propose', outcome: 'PROPOSED' }))).toBe('제안, 제안을 보냄');
+    expect(recentText(recent({ kind: 'treaty.propose', outcome: 'DECLINED' }))).toBe('제안, 상대가 거절함');
+    expect(recentText(recent({ kind: 'treaty.propose', outcome: 'ACCEPTED' }))).toBe('제안, 상대가 수락해 조약을 맺음');
     expect(recentText(recent({ result: 'REJECTED', outcome: null, reason: '기한이 지났습니다.' }))).toBe(
-      '응답 · 받아들여지지 않음 (기한이 지났습니다.)',
+      '응답, 받아들여지지 않음 (기한이 지났습니다.)',
     );
   });
 });
@@ -419,7 +417,7 @@ describe('조약 카드', () => {
     expect(screen.getByRole('region', { name: '집행되는 조항' }).textContent).toContain('불가침 24개월');
     expect(screen.getByRole('region', { name: '기록만 남는 조항' }).textContent).toContain('서로 사신을 보낸다');
     expect(screen.getByTestId('treaty-estimate').textContent).toBe(
-      '우리 금 1,200 · 상대 금 900 (지금 도시 수 기준, 수락 때 다시 계산)',
+      '우리 금 1,200, 상대 금 900 (지금 도시 수 기준, 수락 때 다시 계산)',
     );
     expect(screen.queryByText(/신의|파기/)).toBeNull();
     expect(screen.queryByRole('button', { name: '파기' })).toBeNull();
@@ -461,10 +459,10 @@ describe('조약 카드', () => {
       endAt: { year: 193, month: 4 },
     });
     render(<TreatyCard treaty={active} busy={null} onRespond={vi.fn()} />);
-    expect(screen.getByTestId('treaty-cost-paid').textContent).toBe('원소 금 300 · 조조 금 450');
+    expect(screen.getByTestId('treaty-cost-paid').textContent).toBe('원소 금 300, 조조 금 450');
     expect(screen.queryByTestId('treaty-estimate')).toBeNull();
     expect(screen.queryByRole('button')).toBeNull();
-    expect(paidText(active, { from: 300, to: 450 })).toBe('원소 금 300 · 조조 금 450');
+    expect(paidText(active, { from: 300, to: 450 })).toBe('원소 금 300, 조조 금 450');
   });
 
   it('당사국이 없으면(null) 이름을 지어내지 않고 ID와 없는 국가를 적으며 추정 비용도 만들지 않는다', () => {
@@ -503,7 +501,7 @@ describe('조약 카드', () => {
     const denied: Allowed = { ok: false, code: 'NO_PERMISSION', reason: '조약을 처리할 권한이 없습니다.' };
     render(<TreatyCard treaty={treaty({ canAccept: denied, canReject: denied })} busy={null} onRespond={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /수락|거절/ })).toBeNull();
-    expect(screen.getByText(/읽기만 합니다/)).toBeTruthy();
+    expect(screen.getByText(/읽을 수만 있습니다/)).toBeTruthy();
   });
 
   it('처리 중이면 단추를 잠그고 그 안내를 보인다', () => {

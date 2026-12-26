@@ -144,7 +144,7 @@ it('T4-94 AC-P2-31 로그아웃으로 보기가 지워지면 열린 확인 대�
 
   mocks.me.mockImplementation(async () => ({ user: null }));
   act(() => void window.dispatchEvent(new Event('focus')));
-  await screen.findByText('계정이 바뀌었습니다. 다시 확인하세요.');
+  await screen.findByText('로그인한 계정이 바뀌었습니다. 화면을 새로 불러와 주세요.');
   expect(screen.queryByRole('dialog')).toBeNull();
 
   mocks.me.mockImplementation(async () => ({ user: { id: mocks.user } }));
@@ -161,7 +161,7 @@ it('T4-94 AC-P2-31 응답을 잃은 요청은 다시 보내지 않고, 기록을
   const [opener] = await screen.findAllByRole('button', { name: '즉위 요청' });
   fireEvent.click(opener!);
   fireEvent.click(screen.getByRole('button', { name: '즉위 요청 보내기' }));
-  await screen.findByText(/응답을 받지 못했습니다/);
+  await screen.findByText(/답을 받지 못했습니다/);
   const saved = readGovernancePending(sessionStorage, key());
   expect(saved?.payload).toEqual({ type: 'throne.ascend' });
   // 처음 기록을 만들 때의 장수(10)를 함께 두고, 같은 값을 expectedGeneralId로 보낸다.
@@ -182,15 +182,17 @@ it('T4-94 AC-P2-31 응답을 잃은 요청은 다시 보내지 않고, 기록을
   fireEvent.click(locked[0]!);
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(
-    screen.getAllByRole('note').some((note) => note.textContent?.includes('앞 황실 요청의 결과를 기다리는 중입니다')),
+    screen
+      .getAllByRole('note')
+      .some((note) => note.textContent?.includes('앞서 보낸 황실 요청의 결과가 나온 뒤에 보내세요')),
   ).toBe(true);
   expect(mocks.submit).toHaveBeenCalledTimes(1);
-  expect(screen.queryByRole('button', { name: '같은 요청 다시 접수' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '같은 요청 다시 보내기' })).toBeNull();
 
   // 상태 확인에서 기록이 없으면(404) 그때만 같은 번호로 다시 접수할 수 있다.
   mocks.request.mockRejectedValueOnce(refused('NOT_FOUND'));
-  fireEvent.click(screen.getByRole('button', { name: '같은 요청 상태 확인' }));
-  const resubmit = await screen.findByRole('button', { name: '같은 요청 다시 접수' });
+  fireEvent.click(screen.getByRole('button', { name: '보낸 요청 결과 보기' }));
+  const resubmit = await screen.findByRole('button', { name: '같은 요청 다시 보내기' });
   expect(mocks.submit).toHaveBeenCalledTimes(1);
   expect(readGovernancePending(sessionStorage, key())).toEqual(saved);
 
@@ -212,7 +214,7 @@ it('T4-94 AC-P2-31 다시 열면 저장된 요청의 상태만 확인하고 새�
   writeGovernancePending(sessionStorage, key(), { requestId, payload: { type: 'court.resign' } });
   mocks.request.mockResolvedValue({ userId: mocks.user, requestId, status: 'pending' });
   mount();
-  await screen.findByText(/요청 처리 대기/);
+  await screen.findByText(/결과 기다리는 중/);
   await waitFor(() => expect(mocks.request).toHaveBeenCalledWith({ worldId: WORLD, requestId }, expect.anything()));
   expect(screen.getByText(/직위 사임/)).toBeTruthy();
   expect(mocks.submit).not.toHaveBeenCalled();
@@ -261,7 +263,7 @@ it('T4-94 AC-P2-31 봉신 탭은 내 계열과 제안 보내기를 먼저 보이
   expect(own.textContent).toContain('국4');
   expect(own.textContent).not.toContain('국1');
   const form = screen.getByRole('form', { name: '봉신 제안' });
-  const summary = screen.getByText('전체 계열도 (공개) · 5개국 · 관계 2건');
+  const summary = screen.getByText('전체 계열도 (공개), 5개국, 관계 2건');
   const details = summary.closest('details')!;
   expect(details.open).toBe(false);
   // 제안 입력이 전체 계열도보다 앞에 있다.
@@ -329,7 +331,7 @@ it('T4-95 AC-P2-32 다시 읽은 장수가 바뀌면 같은 계정이어도 열�
   mocks.get.mockImplementation(async () => successor());
   act(() => void window.dispatchEvent(new Event('focus')));
   await waitFor(() => expect(mocks.get).toHaveBeenCalledTimes(reads + 1));
-  await screen.findByText('장수가 바뀌었습니다. 화면을 다시 확인하세요.');
+  await screen.findByText('장수가 바뀌었습니다. 화면을 다시 봐 주세요.');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(mocks.submit).not.toHaveBeenCalled();
 });
@@ -340,7 +342,7 @@ it('T4-95 AC-P2-32 보내기 직전 다시 읽은 장수가 대화상자를 연 
   fireEvent.click(opener!);
   mocks.get.mockImplementation(async () => successor());
   fireEvent.click(screen.getByRole('button', { name: '즉위 요청 보내기' }));
-  await screen.findByText('장수가 바뀌었습니다. 화면을 다시 확인하세요. 요청을 보내지 않았습니다.');
+  await screen.findByText('장수가 바뀌었습니다. 화면을 다시 봐 주세요. 요청을 보내지 않았습니다.');
   expect(mocks.submit).not.toHaveBeenCalled();
   expect(readGovernancePending(sessionStorage, key())).toBeNull();
 });
@@ -352,7 +354,7 @@ it('T4-95 AC-P2-32 같은 장수의 미확인(404) 요청은 지우기 없이 �
   writeGovernancePending(sessionStorage, key(), oldRequest);
   mocks.request.mockRejectedValue(refused('NOT_FOUND'));
   mount();
-  const resubmit = await screen.findByRole('button', { name: '같은 요청 다시 접수' });
+  const resubmit = await screen.findByRole('button', { name: '같은 요청 다시 보내기' });
   expect(screen.queryByRole('button', { name: '이전 장수 요청 기록 지우기' })).toBeNull();
   expect(readGovernancePending(sessionStorage, key())).toEqual(oldRequest);
 
@@ -377,8 +379,8 @@ it('T4-95 AC-P2-32 장수가 바뀐 뒤 404인 이전 장수 요청은 다시 �
   mocks.request.mockRejectedValue(refused('NOT_FOUND'));
   mount();
   const clear = await screen.findByRole('button', { name: '이전 장수 요청 기록 지우기' });
-  expect(screen.queryByRole('button', { name: '같은 요청 다시 접수' })).toBeNull();
-  expect(screen.getByText(/이전 장수\(황제\) 명의로 보냈습니다/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '같은 요청 다시 보내기' })).toBeNull();
+  expect(screen.getByText(/이전 장수.*황제/)).toBeTruthy();
   expect(readGovernancePending(sessionStorage, key())).toEqual(oldRequest);
 
   const reads = mocks.get.mock.calls.length,
@@ -401,7 +403,7 @@ it('T4-95 AC-P2-32 지우기를 누른 뒤 새 보기의 장수가 요청 장수
   const receipts = mocks.request.mock.calls.length;
   mocks.get.mockImplementation(async () => ascendable());
   fireEvent.click(clear);
-  await screen.findByText(/달라졌음을 확인하지 못해 기록을 지우지 않았습니다/);
+  await screen.findByText(/정말 바뀌었는지 알 수 없어 기록을 남겨 두었습니다/);
   expect(mocks.request).toHaveBeenCalledTimes(receipts);
   expect(readGovernancePending(sessionStorage, key())).toEqual(oldRequest);
   expect(mocks.submit).not.toHaveBeenCalled();
@@ -444,7 +446,7 @@ it('T4-95 AC-P2-32 장수 id가 없는 예전 기록은 장수 비교 없이 예
   mocks.get.mockImplementation(async () => successor());
   mocks.request.mockRejectedValue(refused('NOT_FOUND'));
   mount();
-  const resubmit = await screen.findByRole('button', { name: '같은 요청 다시 접수' });
+  const resubmit = await screen.findByRole('button', { name: '같은 요청 다시 보내기' });
   expect(screen.queryByRole('button', { name: '이전 장수 요청 기록 지우기' })).toBeNull();
   mocks.submit.mockResolvedValueOnce({ userId: mocks.user, requestId, status: 'pending' });
   fireEvent.click(resubmit);
@@ -465,6 +467,6 @@ it('T4-94 AC-P2-31 다른 계정의 저장 요청은 읽지 않는다', async ()
   });
   mount();
   await screen.findAllByRole('button', { name: '즉위 요청' });
-  expect(screen.queryByText(/요청 처리 대기/)).toBeNull();
+  expect(screen.queryByText(/결과 기다리는 중/)).toBeNull();
   expect(mocks.request).not.toHaveBeenCalled();
 });

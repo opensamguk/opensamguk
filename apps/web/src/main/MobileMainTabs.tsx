@@ -1,17 +1,18 @@
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { hanImage } from '../ui/kit';
 import styles from './MobileMainTabs.module.css';
 
 // 375px 메인 하단 막대 (INT-25 5단계). 좁은 화면(<768px)에서는 메인 패널을 하나씩 바꿔 본다.
 // 고른 패널은 주소의 해시에 둔다. 새로고침·뒤로 가기에도 남고, 다른 화면의 `예턴` 링크(#main-commands)로도 바로 연다.
 // 768px 이상에서는 막대를 그리지 않고 모든 패널을 지금 배치대로 함께 보인다.
 export const MOBILE_PANELS = [
-  { key: 'map', label: '지도', hash: '' },
-  { key: 'commands', label: '예턴', hash: 'main-commands' },
-  { key: 'status', label: '현황', hash: 'main-status' },
-  { key: 'records', label: '기록', hash: 'main-records' },
-  { key: 'messages', label: '메시지', hash: 'main-messages' },
-  { key: 'menu', label: '메뉴', hash: 'main-menu' },
+  { key: 'map', label: '지도', icon: 'icon-map', hash: '' },
+  { key: 'commands', label: '예턴', icon: 'icon-turns', hash: 'main-commands' },
+  { key: 'status', label: '현황', icon: 'icon-affairs', hash: 'main-status' },
+  { key: 'records', label: '기록', icon: 'icon-records', hash: 'main-records' },
+  { key: 'messages', label: '메시지', icon: 'letter', hash: 'main-messages' },
+  { key: 'menu', label: '메뉴', icon: 'icon-more', hash: 'main-menu' },
 ] as const;
 
 export type MobilePanel = (typeof MOBILE_PANELS)[number]['key'];
@@ -150,7 +151,7 @@ export function MobileMainBar({
   };
   return (
     <div className={styles.bar} role="tablist" aria-label="메인 화면" aria-orientation="horizontal">
-      {MOBILE_PANELS.map(({ key, label }, index) => {
+      {MOBILE_PANELS.map(({ key, label, icon }, index) => {
         const note = notes[key];
         const selected = key === active;
         return (
@@ -171,6 +172,7 @@ export function MobileMainBar({
             onClick={() => onSelect(key)}
             onKeyDown={(event) => onKeyDown(event, index)}
           >
+            <img className={styles.icon} src={hanImage(icon)} alt="" width={32} height={32} />
             {label}
             {note?.badge ? (
               <span className={styles.badge} data-danger={note.danger ? 'true' : undefined} aria-hidden="true">

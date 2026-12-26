@@ -17,7 +17,7 @@ export type InvestigationSource = {
 };
 export class AdminReadIdentityError extends Error {
   constructor() {
-    super('현재 계정과 관리자 권한을 다시 확인하세요.');
+    super('지금 계정과 관리자 권한을 다시 봐 주세요.');
   }
 }
 
@@ -64,9 +64,9 @@ const time = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyl
 export function maskedInvestigationGroups(groups: InvestigationGroup[]): InvestigationGroup[] {
   return groups.map((group) => {
     if (!['IP', 'DEVICE'].includes(group.kind) || !/^[0-9a-f]{8}$/.test(group.label) || group.users.length < 2)
-      throw new Error('조사 자료 형식을 확인하지 못했습니다.');
+      throw new Error('조사 자료를 읽지 못했습니다.');
     if (new Set(group.users.map((user) => user.userId)).size !== group.users.length)
-      throw new Error('조사 자료 형식을 확인하지 못했습니다.');
+      throw new Error('조사 자료를 읽지 못했습니다.');
     return {
       kind: group.kind,
       label: group.label,
@@ -81,7 +81,7 @@ export function maskedInvestigationGroups(groups: InvestigationGroup[]): Investi
           user.logins < 1 ||
           !Number.isFinite(Date.parse(user.lastAt))
         )
-          throw new Error('조사 자료 형식을 확인하지 못했습니다.');
+          throw new Error('조사 자료를 읽지 못했습니다.');
         return {
           userId: user.userId,
           generalId: user.generalId,
@@ -177,7 +177,7 @@ export function AdminInvestigation({
           ...previous,
           groups: null,
           pending: null,
-          error: '조회하지 못했습니다. 조건과 권한을 확인한 뒤 다시 조회하세요.',
+          error: '불러오지 못했습니다. 조건과 권한을 다시 봐 주세요.',
         }));
     } finally {
       if (generation.current === own && active.current === controller) active.current = null;
@@ -195,7 +195,7 @@ export function AdminInvestigation({
       !current.confirmed
     ) {
       cancel();
-      setState({ ...current, groups: null, error: '조회한 월드와 1~90일의 기간을 고르고 확인란을 선택하세요.' });
+      setState({ ...current, groups: null, error: '조회한 월드와 1~90일의 기간을 고르고 확인란에 표시하세요.' });
       return;
     }
     void read(
@@ -208,11 +208,10 @@ export function AdminInvestigation({
     <section className={styles.investigation} aria-label="다중계정 조사">
       <h3>다중계정 조사</h3>
       <p>
-        같은 월드 참가자가 공유한 IP와 기기 기록을 조사 자료로 확인합니다. 공유 기록만으로 부정 플레이를 확정할 수
-        없습니다.
+        같은 월드 참가자끼리 겹치는 IP와 기기 기록을 봅니다. 기록이 겹친다는 것만으로 부정 플레이라고 할 수는 없습니다.
       </p>
       <p>
-        필요한 범위만 조회하세요. 조회할 때마다 관리자 감사 기록을 남깁니다. 기간은 조회 조건이며 공개 보존 정책의
+        필요한 범위만 조회하세요. 조회할 때마다 관리자 감사 기록이 남습니다. 기간은 조회 조건일 뿐 공개 보존 정책의
         승인이나 자동 삭제를 뜻하지 않습니다.
       </p>
       <button
@@ -239,7 +238,7 @@ export function AdminInvestigation({
             <option value="">월드를 고르세요</option>
             {current.worlds?.map((world) => (
               <option key={world.id} value={world.id}>
-                {world.name} · {world.status}
+                {world.name}, {world.status}
               </option>
             ))}
           </select>
@@ -282,7 +281,7 @@ export function AdminInvestigation({
       {current.groups ? (
         <>
           <p role="status">공유 묶음 {current.groups.length}개</p>
-          {current.groups.length === 0 ? <p>선택한 월드와 기간에 두 계정 이상이 공유한 기록이 없습니다.</p> : null}
+          {current.groups.length === 0 ? <p>고른 월드와 기간에는 두 계정 이상이 함께 쓴 기록이 없습니다.</p> : null}
           <div className={styles.investigationGroups}>
             {current.groups.map((group, index) => (
               <article key={`${group.kind}:${index}`}>
@@ -296,13 +295,13 @@ export function AdminInvestigation({
                   {group.users.map((user) => (
                     <li key={user.userId}>
                       <p>
-                        {user.generalName} · 장수 {user.generalId}
+                        {user.generalName}, 장수 {user.generalId}
                       </p>
                       <p>
                         사용자 <code>{user.userId}</code>
                       </p>
                       <p>
-                        기록 횟수 {user.logins}회 · 최근{' '}
+                        기록 횟수 {user.logins}회, 최근{' '}
                         <time dateTime={user.lastAt} title={user.lastAt}>
                           {time.format(new Date(user.lastAt))}
                         </time>

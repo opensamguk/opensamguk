@@ -373,7 +373,7 @@ export default function Map3D({
   useEffect(() => {
     const canvas = canvasRef.current;
     const box = frame.current;
-    if (!ready || !canvas || !box || !grid || !basemap) return;
+    if (!ready || !canvas || !box || !grid || !basemap?.palette) return;
     const scene = new MapScene(canvas, {
       map,
       grid,
@@ -673,7 +673,9 @@ export default function Map3D({
         ) : null}
         {stats ? <p ref={statLine} className={styles.stats} data-testid="map-3d-stats" /> : null}
       </div>
-      {stage ? null : <p className={styles.help}>드래그나 방향키로 이동 · 휠이나 +/−로 확대 · 거점 이름을 눌러 선택</p>}
+      {stage ? null : (
+        <p className={styles.help}>끌거나 방향키로 움직이고 휠이나 +/−로 확대합니다. 거점은 이름을 눌러 고릅니다.</p>
+      )}
     </div>
   );
 }

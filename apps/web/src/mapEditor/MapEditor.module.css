@@ -72,7 +72,8 @@
   font: inherit;
   font-size: var(--text-sm);
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border-strong);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
@@ -80,9 +81,9 @@
 }
 
 .toolbar button[aria-pressed='true'] {
-  background: var(--color-accent);
+  background: var(--color-accent-fill, var(--color-accent));
   border-color: var(--color-accent);
-  color: var(--color-accent-text);
+  color: var(--color-accent-fill-text, var(--color-accent-text));
 }
 
 .toolbar button:disabled,
@@ -327,7 +328,8 @@
 .field select {
   font: inherit;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
@@ -373,7 +375,8 @@
   font-size: var(--text-sm);
   text-align: left;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-bottom: 2px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface-muted);
   color: var(--color-text);

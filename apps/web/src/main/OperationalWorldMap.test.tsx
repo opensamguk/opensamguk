@@ -204,7 +204,7 @@ it.each(['sha', 'position', 'missing', 'duplicate-id', 'duplicate-anchor'] as co
                   sites: map.sites.map((site) => (site.id === 'city:1' ? { ...site, position: { x: 1, y: 1 } } : site)),
                 },
       );
-    expect(screen.getByRole('alert').textContent).toContain('다시 불러오세요');
+    expect(screen.getByRole('alert').textContent).toContain('새로 불러와 주세요');
     expect(screen.queryByTestId('world-map')).toBeNull();
   },
 );
@@ -346,9 +346,9 @@ it('INT-25 AC-INT-25 지도 거점 고르기는 본국·타국·공백지를 붙
   expect(select.querySelectorAll('option')).toHaveLength(4);
   expect([...select.querySelectorAll('optgroup')].map((group) => group.label)).toEqual(['본국', '타국', '공백지']);
   expect([...select.querySelectorAll('optgroup option')].map((option) => option.textContent)).toEqual([
-    '진류 (도시) · 본국',
-    '허창 (도시) · 타국',
-    '관문 (관문) · 공백지',
+    '진류 (도시), 본국',
+    '허창 (도시), 타국',
+    '관문 (관문), 공백지',
   ]);
 });
 
@@ -386,6 +386,6 @@ it('INT-26 거점 읽기 이름에 지역·장수 수를 넣고 풍선에 지역
   expect(screen.getByRole('button', { name: '관문, 관문, 위' })).toBeTruthy();
   fireEvent.pointerMove(xuchang, { pointerType: 'mouse', clientX: 20, clientY: 20 });
   const balloon = screen.getByTestId('map-tooltip');
-  expect(balloon.textContent).toContain('예주 · 현');
+  expect(balloon.textContent).toContain('예주, 현');
   expect(screen.getByTestId('map-tooltip-generals').textContent).toBe('장수 2명조조전위NPC');
 });

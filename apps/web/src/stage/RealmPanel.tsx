@@ -56,11 +56,11 @@ export function RealmPanel({
   return (
     <div className={styles.realm}>
       <p className={styles.summary}>
-        세력 <b>{rows.length}</b> · 도시 <b>{cities.length}</b> · 공백지 <b>{empty}</b>
+        세력 <b>{rows.length}</b>, 도시 <b>{cities.length}</b>, 공백지 <b>{empty}</b>
       </p>
       <table className={styles.table}>
         <caption className={styles.caption}>
-          세력마다 도시가 많은 차례. 안개 규칙이 켜진 월드는 보이는 장수만 셉니다.
+          도시가 많은 세력부터 적었습니다. 안개 규칙이 켜진 월드에서는 보이는 장수만 셉니다.
         </caption>
         <thead>
           <tr>
