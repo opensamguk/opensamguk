@@ -1,5 +1,7 @@
 # 성 화면 그림 요청 계획 (Codex, 2026-11-16)
 
+> 2026-12-26에 성 화면을 새로 만들었다([D-123](../product/decisions.md)). 지금 화면은 통짜 전경 그림 위에 구역을 얹는 방식이고 코드는 `apps/web/src/stage/CityScene.tsx`에 있다. 아래는 그 전에 쓰던 방식의 기록이라 여기 적힌 파일과 도구는 저장소에 없을 수 있다.
+
 기획: [castle-panorama-plan.md](castle-panorama-plan.md). 이 문서는 그 기획에 필요한 그림을 이미 있는 것과 맞춰 보고, Codex에 무엇을 어떤 순서로 맡길지 정한다.
 
 작업 폴더

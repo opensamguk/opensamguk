@@ -24,6 +24,7 @@ PNG·WebP는 GitHub raw의 전체 커밋 주소, SVG는 같은 커밋의 githack
 
 - 기존 초상 ID10001~11000과 경로를 보존합니다. 개발용 보충8명은11001~11008입니다. 게임 데이터는 숫자 ID만 저장합니다 (FR-IMG-01).
 - `portraits/registry.tsv`: ID ↔ 한자 이름 ↔ 읽기.
+- `resources/portraits/san10-expanded-map.json`: 큰 지도 장수 번호와 초상 번호의 대응표 2판, 1,004명. `tools/portrait-map/expanded.ts`로 만든다. 표에 없는 장수는 이름 첫 글자를 보인다.
 
 | 변형 | 경로 | 형식 | 크기 |
 | ---- | ---- | ---- | ---- |

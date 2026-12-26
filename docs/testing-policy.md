@@ -59,10 +59,10 @@ core2026 측정값을 참고합니다. 장수 880명·도시 94개를 NPC만으�
 우리 기준(AC-M1-17·18, 가정 A18)은 10개 시드 전부 오류 없이 완주, 1판 15분 이내입니다.
 
 `pnpm sim --seeds 10`은 시드 문자열 `1`부터 `10`까지 차례로 실행합니다.
-실행 전 `DATABASE_URL`의 DB에 `pnpm generate`, `pnpm db:migrate`, `pnpm db:init-resources`를 적용합니다.
+실행 전 `DATABASE_URL`의 DB에 `pnpm generate`, `pnpm db:migrate`, `pnpm db:init-resources`, `pnpm db:init-san10`, `pnpm db:init-expanded`를 차례로 적용합니다. 기본 시나리오와 지도는 `db:init-san10`이, 병종은 `db:init-expanded`가 게시하므로 빠뜨리면 게시 자원이 없다는 오류로 멈춥니다.
 프로젝트 `.env`도 읽으며 명시한 프로세스 환경값을 우선합니다. 게시 자원 다섯 개를 한 번 읽고 연결을 닫은 뒤 메모리에서 계산합니다.
 환경 정보인 표준 오류 JSON의 `resources`에 종류·이름·판·내용 해시를 남깁니다. 자원 조회 시간은 결과의 `seconds`에 포함하지 않습니다.
-기본 리소스는 시나리오 `1030`, 지도 `che`의 94도시입니다. 종료 연도는 절대 연도 300이며
+기본 리소스는 시나리오 `san10-191`, 지도 `san10`, 병종 `expanded`입니다. 종료 연도의 기본값은 절대 연도 300이며
 그해 12월 정산까지 진행합니다. 국가가 하나여도 중립 도시가 남으면 통일로 세지 않습니다.
 모든 도시를 한 국가가 소유하면 그 장수 턴에서 멈춥니다. 종료 연도 도달과 통일은 별도로 표시합니다.
 
@@ -70,8 +70,10 @@ core2026 측정값을 참고합니다. 장수 880명·도시 94개를 NPC만으�
 pnpm sim --seeds 10 --output simulation.jsonl
 pnpm sim --seed 1 --repeat
 pnpm sim --seed 1 --repeat --convergence off
-pnpm sim --seeds 10 --scenario 1030 --max-year 300
+pnpm sim --seeds 3 --max-year 195
 ```
+
+CI의 자동 모의(`.github/workflows/simulation.yml`)는 시드 셋을 다섯 해, 반복 대조를 두 해 돌립니다. 장수 491명 월드는 한 해가 옛 94도시 월드보다 오래 걸려 300년까지 돌리면 제한 시간을 넘깁니다. 아래 T1-09 측정은 옛 `1030` 월드의 기록입니다.
 
 표준 출력은 시드당 JSON 한 줄입니다. 시드·시나리오·도시 수·초기 장수 수, 수렴 보조 여부,
 종료 연도 설정, 결과, 마지막 연월, 승자 ID와 이름(종료 연도 도달이면 `null`), 남은 국가 수,

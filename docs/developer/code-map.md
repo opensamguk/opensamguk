@@ -108,6 +108,21 @@ ADMIN-RESET-D 후보의 `packages/rules/src/clock/reset.ts`는 엄격 요청·pa
 
 `packages/db/prisma/migrations/20261023010000_public_map_snapshot/migration.sql`이 `PublicMapSnapshot`을 만듭니다. 실제 HTTP와 엔진을 함께 실행하는 시험은 패키지 사이 상대 import 경계를 지키도록 배포물 밖의 `tools/`에 둡니다. `tools/authz.integration.test.ts`와 서버의 `authz/exemptions.ts`에는 새 공개 조회를 대조 대상으로 등록합니다.
 
+## 토너먼트, 베팅, 경매 (INT-32)
+
+| 위치 | 역할 |
+| ---- | ---- |
+| `packages/shared/src/contest.ts` | 화면이 읽는 응답 형과 이름표 |
+| `packages/rules/src/contest/` | 설정, 상태 검사, 입력 처리, 정산, 재생 등록. 돈과 포인트가 나가고 들어오는 곳은 `purse.ts`와 `settle.ts` |
+| `packages/rules/src/tournament/{season,match}.ts` | 대회 단계와 대진, 경기 |
+| `packages/rules/src/betting/{payout,nation}.ts` | 배당 계산, 국가 베팅 |
+| `packages/rules/src/auction/{resource,unique}.ts` | 자원 경매, 유니크 경매의 순수 함수 |
+| `apps/engine/src/contest/` | 입력(`input.ts`), 때가 된 진행(`step.ts`), 저장(`state.ts`) |
+| `apps/server/src/contest/`, `routers/{tournament,betting,auction}.ts` | 조회와 접수, 권한과 오류 |
+| `tools/contest-api.integration.test.ts`, `tools/contest-migration.integration.test.ts` | 실제 HTTP와 PostgreSQL의 권한, 롤백, 멱등, 재생, 종료, migration |
+
+수치와 원작 줄 번호는 [T4-31의 대조표](../plans/T4-31.md#int-32-결정과-devsam-대조표-2026-12-25)에 있다.
+
 ## 새 저장 필드를 추가할 때 빠뜨리기 쉬운 것
 
 T4-23의 장비 상태는 `World.equipmentState`에 저장한다. `packages/rules/src/equipment/origin.ts`가 원생성 기능·카탈로그·장착 주인을 검사하며 엔진 `equipmentState.ts`는 같은 턴 트랜잭션에서 CAS로 갱신한다. 원생성·적재·명령·월 정산·가문 계승의 저장 경로를 함께 확인한다. 기능을 끈 월드에는 상태를 추가하지 않는다.

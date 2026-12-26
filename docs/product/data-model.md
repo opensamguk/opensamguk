@@ -141,6 +141,14 @@ AC-INT-06의 `World.campaignState`는 관계·제안·NPC 서약 시도와 부�
 
 이 저장 계층은 초안 수 제한이나 편집 권한, 사용자 관계를 추가하지 않는다. 복제·저장·게시 API와 감사는 [T4-78](../plans/T4-78.md)의 후속 단계에서 연결한다. 운영 화면과 새 판의 월드 선택은 AC-P2-27의 남은 범위다.
 
+## 토너먼트, 베팅, 경매 (INT-32)
+
+`World.contestState`는 열려 있는 대회, 국가 베팅, 경매와 걸린 금, 쌀, 유산 포인트를 담는 JSON이다. 형식 3 월드에만 있고 이 기능 앞에 만든 월드는 null이다. 상태 해시와 재생에 들어간다.
+
+`ContestRecord`는 끝난 대회, 베팅, 경매의 기록이고 `TournamentStanding`은 종목별 순위 점수와 승, 무, 패다. 점수는 0보다 작을 수 있다. 둘 다 월드를 지우면 함께 지워진다.
+
+국가 베팅과 대회 상의 유산 포인트는 `HeritageEntry`에 `BET_STAKE`, `BET_PAYOUT`, `BET_REFUND`, `TOURNAMENT`로 적는다. 대회 소식은 `PublicNationEvent`에 `tournament`, `betting`, `auction`으로 적는다. 이 migration은 월 정산이 이미 쓰던 `disaster`, `boom`도 같은 검사에 넣었다.
+
 ## 정할 것
 
 - tick 단위: core2026처럼 1턴을 큰 정수(36,000,000 tick)로 둘지, 더 단순하게 갈지. M1 엔진 작업 첫날 정합니다.
