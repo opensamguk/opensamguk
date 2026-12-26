@@ -16,6 +16,14 @@ import {
   INITIAL_RENOWN_CAPACITY,
   retinuePersonCost,
   campaignPeople,
+  commandLeadership,
+  staffOfficeFailure,
+  staffOfficeHolders,
+  staffOfficeInfo,
+  staffOfficeSlots,
+  type StaffOfficeKey,
+  type StaffOffices,
+  type WorldView,
 } from '@opensamguk/rules';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
@@ -39,11 +47,38 @@ function identity(ctx: ActorContext, started: number) {
 }
 function ready(world: Awaited<ReturnType<typeof requireWorld>>) {
   if (world.replayFormat !== 3)
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '휘하 기능을 사용할 수 없습니다.' });
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '이 월드에서는 휘하를 쓸 수 없습니다.' });
   const origin: unknown = world.replayOrigin;
   checkReplayOrigin(origin);
   if (!isDeepStrictEqual(world.unitSet, origin.initial.unitSet)) throw new Error('운영 병종이 생성 기록과 다릅니다.');
   return origin.initial;
+}
+const staffEffect = (key: StaffOfficeKey, rates: Pick<StaffOffices, 'tax' | 'supplyLoss' | 'leadership'>) =>
+  ({
+    revenue: `머무는 도시의 세금 수입 +${rates.tax}%`,
+    granary: `머무는 도시의 보급 손실 -${rates.supplyLoss}%`,
+    secretary: `내 통솔 +${rates.leadership}`,
+  })[key];
+/** 내 속관 자리와 가신별 임명 가능 여부 (D-119). */
+function staffOfficeBoard(view: WorldView, masterId: number) {
+  const offices = view.campaign!.staffOffices;
+  if (!offices) return null;
+  const holders = staffOfficeHolders(view, masterId);
+  const staff = view.campaign!.links.filter((link) => link.masterId === masterId && link.relation === 'STAFF');
+  return {
+    slots: staffOfficeSlots(view, masterId),
+    cityCap: offices.cityCap,
+    offices: staffOfficeInfo.map(({ stat, ...info }) => ({
+      ...info,
+      qualification: `${stat === 'politics' ? '정치' : '지력'} ${offices.minimumAbility} 이상인 가신`,
+      effect: staffEffect(info.key, offices),
+      holderId: holders.find((row) => row.office === info.key)?.personId ?? null,
+      candidates: staff.map(({ personId }) => ({
+        personId,
+        reason: staffOfficeFailure(view, masterId, personId, info.key),
+      })),
+    })),
+  };
 }
 function requestDto(event: Event) {
   if (!kinds.includes(event.kind as Kind)) throw new Error('휘하 요청 종류가 다릅니다.');
@@ -126,12 +161,13 @@ export async function submitCampaignRequest(
       input.expectedUserId !== undefined &&
       input.expectedUserId !== ctx.user.id
     )
-      throw new TRPCError({ code: 'FORBIDDEN', message: '로그인한 계정이 바뀌었습니다. 화면을 다시 확인하세요.' });
+      throw new TRPCError({ code: 'FORBIDDEN', message: '로그인한 계정이 바뀌었습니다. 화면을 다시 봐 주세요.' });
     const world = await requireWorld(tx, input.worldId, true);
     ready(world);
     const schema = input.kind === 'campaign.relationship' ? campaignRelationshipInputSchema : campaignUnitInputSchema;
     const parsed = schema.safeParse(input.payload);
-    if (!parsed.success) throw new TRPCError({ code: 'BAD_REQUEST', message: '휘하·부곡 입력을 확인하세요.' });
+    if (!parsed.success)
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '휘하나 부곡에 넣은 값을 다시 봐 주세요.' });
     const payload = parsed.data,
       idempotencyKey = `campaign:${input.requestId}`;
     const previous = await tx.inputEvent.findUnique({
@@ -139,7 +175,7 @@ export async function submitCampaignRequest(
     });
     if (previous) {
       if (previous.kind !== input.kind || !isDeepStrictEqual(previous.payload, payload))
-        throw new TRPCError({ code: 'CONFLICT', message: '같은 요청 번호로 다른 내용을 보냈습니다.' });
+        throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 내용으로 보낸 요청입니다.' });
       return;
     }
     if (world.status !== 'RUNNING')
@@ -148,23 +184,31 @@ export async function submitCampaignRequest(
     const view = await readView(tx, world.id),
       campaign = view.campaign!;
     if (payload.revision !== campaign.revision)
-      throw new TRPCError({ code: 'CONFLICT', message: '휘하 현황을 다시 불러오세요.' });
+      throw new TRPCError({ code: 'CONFLICT', message: '그사이 휘하가 바뀌었습니다. 새로 불러와 주세요.' });
     if (payload.type === 'offer' && view.generals[payload.targetId]?.removedAt !== undefined)
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '내보낸 장수에게 휘하 제안을 보낼 수 없습니다.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '내보낸 장수에게는 휘하 제안을 보낼 수 없습니다.' });
     if ('unitId' in payload && campaign.units.find((unit) => unit.id === payload.unitId)?.ownerId !== actor.id)
-      throw new TRPCError({ code: 'FORBIDDEN', message: '자기 부곡만 조작할 수 있습니다.' });
+      throw new TRPCError({ code: 'FORBIDDEN', message: '자기 부곡만 다룰 수 있습니다.' });
     if (
       payload.type === 'respond' &&
       campaign.offers.find((offer) => offer.id === payload.offerId)?.personId !== actor.id
     )
-      throw new TRPCError({ code: 'FORBIDDEN', message: '자신에게 온 휘하 제안만 응답할 수 있습니다.' });
+      throw new TRPCError({ code: 'FORBIDDEN', message: '자신에게 온 휘하 제안에만 답할 수 있습니다.' });
     if (
       payload.type === 'release' &&
       !campaign.links.some(
         (link) => link.personId === payload.personId && (link.masterId === actor.id || link.personId === actor.id),
       )
     )
-      throw new TRPCError({ code: 'FORBIDDEN', message: '자신의 직속 관계만 해제할 수 있습니다.' });
+      throw new TRPCError({ code: 'FORBIDDEN', message: '자신의 직속 관계만 끊을 수 있습니다.' });
+    if (payload.type === 'staffOffice') {
+      const reason = payload.office
+        ? staffOfficeFailure(view, actor.id, payload.personId, payload.office)
+        : campaign.staffOffices?.holders.some((row) => row.masterId === actor.id && row.personId === payload.personId)
+          ? null
+          : '자신이 준 직함만 거둘 수 있습니다.';
+      if (reason) throw new TRPCError({ code: 'BAD_REQUEST', message: reason });
+    }
     if (
       'commanderId' in payload &&
       payload.commanderId !== actor.id &&
@@ -174,12 +218,12 @@ export async function submitCampaignRequest(
             link.masterId === actor.id && link.personId === payload.commanderId && link.relation === 'LIEUTENANT',
         ))
     )
-      throw new TRPCError({ code: 'FORBIDDEN', message: '본인 또는 직속 NPC 부장만 지휘할 수 있습니다.' });
+      throw new TRPCError({ code: 'FORBIDDEN', message: '부곡 지휘는 자신이나 직속 NPC 부장만 맡을 수 있습니다.' });
     const pending = await tx.inputEvent.findFirst({
       where: { worldId: world.id, userId: ctx.user.id, status: 'PENDING', kind: { in: kinds } },
       select: { id: true },
     });
-    if (pending) throw new TRPCError({ code: 'CONFLICT', message: '요청을 처리하는 중입니다.' });
+    if (pending) throw new TRPCError({ code: 'CONFLICT', message: '요청이 아직 진행 중입니다.' });
     await tx.inputEvent.create({
       data: {
         worldId: world.id,
@@ -311,6 +355,7 @@ export async function readCampaignBoard(ctx: ActorContext, worldId: string) {
         },
         people: [...visible].sort((a, b) => a - b).map(person),
         candidates: candidates.map((general) => general.id),
+        staffOffices: staffOfficeBoard(view, actor.id),
         links,
         offers,
         units: campaign.units
@@ -341,7 +386,7 @@ export async function readCampaignBoard(ctx: ActorContext, worldId: string) {
           .filter((id) => view.generals[id]!.cityKey === actor.cityKey && view.generals[id]!.activeFromYear <= year)
           .map((id) => ({
             id,
-            capacity: view.generals[id]!.leadership * 100,
+            capacity: commandLeadership(view.generals[id]!) * 100,
             commanded: campaign.units
               .filter((unit) => unit.commanderId === id)
               .reduce((sum, unit) => sum + unit.troops, 0),

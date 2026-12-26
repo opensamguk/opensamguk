@@ -48,24 +48,42 @@ describe('AC-INT-18A 도시 모집·준비·배속의 보존과 권한', () => {
     expect(result.state.cityResources!.cities['1']).toEqual({
       gold: 100_000 - cost,
       rice: 4321,
-      garrison: [{ crewType: 1100, troops: 2000, train: 20, atmos: 30 }],
+      garrison: [
+        {
+          crewType: 1100,
+          troops: 2000,
+          train: key === 'recruit' ? 55 : 40,
+          atmos: key === 'recruit' ? 65 : 50,
+        },
+      ],
     });
     expect(result.state.cities[1]!.population).toBe(world.cities[1]!.population - 1000);
     expect(result.state.cities[1]!.trust).toBe(
       world.cities[1]!.trust - (key === 'conscript' ? BALANCE.CONSCRIPT_TRUST_LOSS : 0),
     );
     expect(result.state.campaign).toEqual(before.campaign);
+    // 징병만 모집한 장수의 병종 숙련을 올린다.
+    if (key === 'conscript') before.generals[1]!.proficiency = { 1: 1000 };
     expect(result.state.generals).toEqual(before.generals);
+    delete before.generals[1]!.proficiency;
     expect(result.state.nations).toEqual(before.nations);
     expect(world).toEqual(before);
   });
-  it('도시 모집에 개인 통솔 상한이나 개인 금을 쓰지 않는다', () => {
+  it('도시 모집은 개인 통솔 상한을 보지 않고, 도시 금이 모자란 만큼만 개인 금으로 보탠다(D-117)', () => {
     const world = fixture();
     Object.assign(world.generals[1]!, { leadership: 1, gold: 0 });
     expect(applyCityPreparation(world, actor, 'recruit', { amount: 2000, crewType: 1100 }).ok).toBe(true);
-    world.cityResources!.cities['1']!.gold = 0;
-    world.generals[1]!.gold = 1_000_000;
-    expect(applyCityPreparation(world, actor, 'recruit', { amount: 1, crewType: 1100 })).toMatchObject({
+    const args = { amount: 1000, crewType: 1100 };
+    const paid = applied(applyCityPreparation(world, actor, 'recruit', args)).state;
+    expect(paid.generals[1]!.gold).toBe(0);
+    const total = world.cityResources!.cities['1']!.gold - paid.cityResources!.cities['1']!.gold;
+    world.cityResources!.cities['1']!.gold = total - 1;
+    world.generals[1]!.gold = 5;
+    const shared = applied(applyCityPreparation(world, actor, 'recruit', args)).state;
+    expect(shared.cityResources!.cities['1']!.gold).toBe(0);
+    expect(shared.generals[1]!.gold).toBe(4);
+    world.generals[1]!.gold = 0;
+    expect(applyCityPreparation(world, actor, 'recruit', args)).toMatchObject({
       ok: false,
       code: 'NO_GOLD',
     });
@@ -93,12 +111,25 @@ describe('AC-INT-18A 도시 모집·준비·배속의 보존과 권한', () => {
     const result = applied(applyCityPreparation(deepFreeze(world), actor, key, { target: 'city', crewType: 1100 }));
     const field = key === 'morale' ? 'atmos' : 'train';
     expect(result.state.cityResources!.cities['1']!.garrison[0]![field]).toBe(
-      before.cityResources!.cities['1']!.garrison[0]![field] + drillGain(world, world.generals[1]!, key === 'morale'),
+      Math.min(
+        100,
+        before.cityResources!.cities['1']!.garrison[0]![field] +
+          drillGain(
+            world,
+            world.generals[1]!,
+            key === 'morale',
+            before.cityResources!.cities['1']!.garrison[0]!.troops,
+          ),
+      ),
     );
     expect(result.state.cityResources!.cities['1']!.gold).toBe(100_000 - BALANCE.DRILL_COST);
     expect(result.state.campaign).toEqual(before.campaign);
-    expect(result.state.generals).toEqual(before.generals);
     expect(world).toEqual(before);
+    const gain =
+      result.state.cityResources!.cities['1']!.garrison[0]![field] -
+      before.cityResources!.cities['1']!.garrison[0]![field];
+    before.generals[1]!.proficiency = { 1: gain };
+    expect(result.state.generals).toEqual(before.generals);
   });
   it.each(['no-city-gold', 'population', 'supply', 'enemy', 'bad-type', 'unit-arg'] as const)(
     '모집의 %s 반례는 입력을 보존한다',

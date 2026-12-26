@@ -170,10 +170,18 @@ export default defineConfig([
             { group: ['@opensamguk/rules/*'], message: BOUNDARY_MESSAGE },
             {
               group: ['@opensamguk/rules'],
-              allowImportNames: ['simulateBattle', 'unitSetSchema', 'BALANCE', 'commanderBattleModifiers'],
+              allowImportNames: [
+                'simulateBattle',
+                'unitSetSchema',
+                'BALANCE',
+                'commanderBattleModifiers',
+                'personalityEffects',
+                'combatSpecialty',
+                'GENERAL_PERSONALITY_FEATURE',
+                'COMBAT_SPECIALTY_FEATURE',
+              ],
               allowTypeImports: true,
-              message:
-                'battleSim은 rules에서 simulateBattle·unitSetSchema·BALANCE·commanderBattleModifiers와 타입만 import합니다 (E1).',
+              message: 'battleSim은 rules에서 전투 계산·병종 검증·장수 효과에 허용된 값과 타입만 import합니다 (E1).',
             },
             {
               group: ['/@opensamguk/shared/node', '/@opensamguk/shared/resource-root', ...NODE_BUILTINS],
@@ -204,9 +212,36 @@ export default defineConfig([
             { regex: '^@opensamguk/rules(?:$|/(?!logistics-costs$))', message: BOUNDARY_MESSAGE },
             {
               group: ['@opensamguk/rules/logistics-costs'],
-              allowImportNames: ['recruitGoods'],
+              allowImportNames: ['missingGoodsGold', 'recruitGoods'],
               message: '비용 미리보기는 recruitGoods만 읽습니다 (E4).',
             },
+            {
+              group: ['/@opensamguk/shared/node', '/@opensamguk/shared/resource-root', ...NODE_BUILTINS],
+              message: BOUNDARY_MESSAGE,
+            },
+          ],
+        },
+      ],
+    },
+  },
+  // 예외 E5 (INT-31): 전투 연습장은 순수 여섯 국면 규칙 하위 경로 하나만 읽는다.
+  {
+    files: ['apps/web/src/clash/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@opensamguk/db', '@opensamguk/db/*', '@opensamguk/engine', '@opensamguk/engine/*'],
+              message: BOUNDARY_MESSAGE,
+            },
+            {
+              group: ['@opensamguk/server', '@opensamguk/server/*'],
+              allowTypeImports: true,
+              message: BOUNDARY_MESSAGE,
+            },
+            { regex: '^@opensamguk/rules(?:$|/(?!clash$))', message: BOUNDARY_MESSAGE },
             {
               group: ['/@opensamguk/shared/node', '/@opensamguk/shared/resource-root', ...NODE_BUILTINS],
               message: BOUNDARY_MESSAGE,

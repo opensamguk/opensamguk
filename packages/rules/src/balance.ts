@@ -1,7 +1,6 @@
 // core2026 domestic investment's gold-cost scale is simplified for MVP.
 // This is a new balance table; source resources: resources/NOTICE.md.
 export const BALANCE = {
-  DEVEL_COST: 100,
   MAX_TECH: 12_000,
   MAX_TRUST: 100,
   REST_HEAL: 1,
@@ -23,12 +22,13 @@ export const BALANCE = {
   CREW_PER_LEADERSHIP: 100,
   CONSCRIPT_COST_FACTOR: 0.5,
   CONSCRIPT_TRUST_LOSS: 5,
-  TRAIN_GAIN: 10,
-  ATMOS_GAIN: 10,
+  // core2026 DEFAULT_TRAIN_DELTA, DEFAULT_ATMOS_DELTA, 징병과 모병의 시작 훈련과 사기. resources/NOTICE.md.
+  DRILL_DELTA: 30,
+  CONSCRIPT_DRILL: 40,
+  RECRUIT_DRILL: 70,
   DRILL_COST: 100,
   HEAL_COST: 100,
   HEAL_GAIN: 10,
-  FOUND_COST: 1000,
   RULER_LEVEL: 12,
   DEFEND_TRAIN: 20,
   DEFEND_ATMOS: 20,
@@ -38,8 +38,11 @@ export const BALANCE = {
   STARVATION_ATMOS_LOSS: 30,
   BATTLE_ATMOS_LOSS: 5,
   CAPTURE_TRUST_LOSS: 20,
-  CAPTURE_SECURITY_FACTOR: 0.5,
-  DECLARE_MONTHS: 1,
+  CAPTURE_DOMESTIC_FACTOR: 0.7,
+  // core2026 defaultCityWall. resources/NOTICE.md.
+  CAPTURE_FORTIFICATION: 1000,
+  // 원작(core2026 che_선전포고)처럼 선포하고 24개월 뒤에 전쟁이 시작된다.
+  DECLARE_MONTHS: 24,
   TREATY_MONTHS: 12,
 } as const;
 

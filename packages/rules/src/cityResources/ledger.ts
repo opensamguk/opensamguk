@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { campaignUnitSchema, type CampaignUnitState } from '../campaign/state';
+import { mixDrill } from '../commands/statScores';
 import type { DeepReadonly } from '../model/world';
 import { CITY_RESOURCE_MAX, cityResourceSchema, type CityResourceState } from './state';
 
@@ -16,6 +17,7 @@ export function recruitCityGarrison(
   value: DeepReadonly<CityResourceState>,
   crewType: number,
   amount: number,
+  drill: number,
 ): CityResourceState {
   positive.parse(crewType);
   positive.parse(amount);
@@ -23,10 +25,9 @@ export function recruitCityGarrison(
   const row = city.garrison.find((entry) => entry.crewType === crewType);
   if (row) {
     const total = addTroops(row.troops, amount);
-    row.train = Math.floor((row.troops * row.train) / total);
-    row.atmos = Math.floor((row.troops * row.atmos) / total);
+    for (const field of ['train', 'atmos'] as const) row[field] = mixDrill(row.troops, row[field], amount, drill);
     row.troops = total;
-  } else city.garrison.push({ crewType, troops: amount, train: 0, atmos: 0 });
+  } else city.garrison.push({ crewType, troops: amount, train: drill, atmos: drill });
   city.garrison = city.garrison.filter((entry) => entry.troops > 0);
   return cityResourceSchema.parse(city);
 }
@@ -45,8 +46,7 @@ export function allocateCityGarrison(
   if (!row || row.troops < amount) throw new RangeError('배속할 도시 병력이 부족합니다.');
   if (unit.crewType !== crewType) throw new Error('도시 병사와 부곡의 병종이 다릅니다.');
   const total = addTroops(unit.troops, amount);
-  unit.train = Math.floor((unit.troops * unit.train + amount * row.train) / total);
-  unit.atmos = Math.floor((unit.troops * unit.atmos + amount * row.atmos) / total);
+  for (const field of ['train', 'atmos'] as const) unit[field] = mixDrill(unit.troops, unit[field], amount, row[field]);
   unit.troops = total;
   row.troops -= amount;
   city.garrison = city.garrison.filter((entry) => entry.troops > 0);

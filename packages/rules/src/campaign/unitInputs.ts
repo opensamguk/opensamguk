@@ -1,3 +1,4 @@
+import { commandLeadership } from '../general/combatSpecialty';
 import { z } from 'zod';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { cloneWorld } from '../model/clone';
@@ -36,14 +37,15 @@ export function applyCampaignUnitInput(
     throw new Error('월드와 부곡 입력의 저장 상태가 다릅니다.');
   integer.parse(context.tick);
   const parsed = campaignUnitInputSchema.safeParse(value);
-  if (!parsed.success) return deny('BAD_INPUT', '부곡 입력을 확인하세요.');
+  if (!parsed.success) return deny('BAD_INPUT', '부곡 편성에 넣은 값을 다시 봐 주세요.');
   const actor = world.generals[actorId];
   if (!context.userActive || !actor || !context.userId || actor.userId !== context.userId)
-    return deny('ACTOR_INACTIVE', '활성 계정의 자기 장수만 편성할 수 있습니다.');
+    return deny('ACTOR_INACTIVE', '활동 중인 계정의 자기 장수만 편성할 수 있습니다.');
   const input = parsed.data;
   if (battleBusy(world, { generalIds: [actorId, input.commanderId], unitIds: [input.unitId] }))
     return deny('BATTLE_BUSY', '전투 중');
-  if (input.revision !== current.revision) return deny('STALE_REVISION', '휘하 현황을 다시 불러오세요.');
+  if (input.revision !== current.revision)
+    return deny('STALE_REVISION', '그사이 휘하가 바뀌었습니다. 새로 불러와 주세요.');
   if (current.revision === 2_147_483_647) return deny('REVISION_LIMIT', '휘하 변경 번호 한도를 넘었습니다.');
   const next = structuredClone(current),
     state = cloneWorld(world);
@@ -61,9 +63,9 @@ export function applyCampaignUnitInput(
             (link) => link.masterId === actorId && link.personId === commander.id && link.relation === 'LIEUTENANT',
           )))
     )
-      return deny('BAD_COMMANDER', '본인 또는 직속 NPC 부장만 지휘할 수 있습니다.');
+      return deny('BAD_COMMANDER', '부곡 지휘는 자신이나 직속 NPC 부장만 맡을 수 있습니다.');
     if (!world.cities[actor.cityKey] || commander.cityKey !== actor.cityKey)
-      return deny('MUST_ASSEMBLE', '같은 도시 또는 관문에 모여야 합니다.');
+      return deny('MUST_ASSEMBLE', '같은 도시나 관문에 모여야 합니다.');
     if (unit && unit.troops > 0 && world.generals[unit.commanderId]!.cityKey !== actor.cityKey)
       return deny('MUST_ASSEMBLE', '기존 지휘관과 병력도 같은 거점에 모여야 합니다.');
     if (commander.activeFromYear > world.startYear + Math.floor(context.tick / (12 * TICKS_PER_MONTH)))
@@ -71,8 +73,8 @@ export function applyCampaignUnitInput(
     const commanded = next.units
       .filter((row) => row.commanderId === commander.id && row.id !== unit?.id)
       .reduce((sum, row) => sum + row.troops, 0);
-    if (commanded + (unit?.troops ?? 0) > commander.leadership * 100)
-      return deny('COMMAND_CAPACITY', '실제 지휘관의 전체 병력 상한을 넘습니다.');
+    if (commanded + (unit?.troops ?? 0) > commandLeadership(commander) * 100)
+      return deny('COMMAND_CAPACITY', '지휘관이 거느릴 수 있는 병력을 넘습니다.');
     commanderId = commander.id;
     unitId = unit!.id;
     unit!.commanderId = commanderId;

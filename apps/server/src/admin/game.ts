@@ -54,11 +54,18 @@ export const adminGameRequestProcedure = verifiedProcedure.use(async ({ ctx, nex
 });
 function expectedActor(ctx: Context, expectedUserId: string) {
   if (!ctx.user || ctx.user.id !== expectedUserId)
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인한 계정이 바뀌었습니다. 다시 확인하세요.' });
+    throw new TRPCError({
+      code: 'UNAUTHORIZED',
+      message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.',
+    });
 }
 function publicError(error: unknown): never {
   if (error instanceof TRPCError) throw error;
-  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '관리자 게임 요청을 처리하지 못했습니다.' });
+  throw new TRPCError({
+    code: 'INTERNAL_SERVER_ERROR',
+    message: '관리자 게임 요청을 처리하지 못했습니다.',
+    cause: error,
+  });
 }
 function response(event: {
   id: bigint;
@@ -71,7 +78,7 @@ function response(event: {
 }) {
   const payload = adminGamePayloadSchema.parse(event.payload);
   if (!isAdminGameKind(event.kind) || event.kind !== payload.action.kind)
-    throw new TRPCError({ code: 'CONFLICT', message: '이 요청 번호는 다른 내용에 썼습니다.' });
+    throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 요청에 쓴 번호입니다.' });
   return {
     requestId: String(event.id),
     kind: event.kind,
@@ -97,7 +104,7 @@ export async function requestAdminGame(ctx: Context, input: z.infer<typeof admin
       const payload = adminGamePayloadSchema.parse({ version: 1, reason: input.reason, action: input.action });
       if (prior) {
         if (prior.kind !== payload.action.kind || hashState(prior.payload) !== hashState(payload))
-          throw new TRPCError({ code: 'CONFLICT', message: '이 요청 번호는 다른 내용에 썼습니다.' });
+          throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 요청에 쓴 번호입니다.' });
         return response(prior);
       }
       const world = await tx.world.findUnique({
@@ -108,7 +115,7 @@ export async function requestAdminGame(ctx: Context, input: z.infer<typeof admin
       if (world.replayFormat !== 3)
         throw new TRPCError({ code: 'BAD_REQUEST', message: '이 월드의 재생 형식에서는 사용할 수 없습니다.' });
       if (!['RUNNING', 'PAUSED'].includes(world.status))
-        throw new TRPCError({ code: 'CONFLICT', message: '월드 상태가 바뀌었습니다. 다시 조회하세요.' });
+        throw new TRPCError({ code: 'CONFLICT', message: '그사이 월드 상태가 바뀌었습니다. 새로 불러와 주세요.' });
       const event = await tx.inputEvent.create({ data: { ...key, kind: payload.action.kind, payload } });
       const action = payload.action;
       await tx.auditLog.create({

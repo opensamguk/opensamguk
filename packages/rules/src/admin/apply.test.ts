@@ -203,3 +203,11 @@ it('AC-INT-23 재생은 변경 전후 위조·입력 종류 불일치·추가 �
     result: { code: 'CAMPAIGN_FIELD' },
   });
 });
+it('AC-INT-31-1 운영자가 장수의 거점을 옮기면 가던 길을 지운다', () => {
+  const replay = fixture();
+  replay.state.generals[1]!.movePath = [2, 3];
+  const adjust = (changes: Extract<AdminGameAction, { kind: 'admin.general.adjust' }>['changes']) =>
+    apply({ kind: 'admin.general.adjust', generalId: 1, changes }, replay).replay.state.generals[1]!;
+  expect(adjust({ cityKey: { expected: 1, value: 4 } })).not.toHaveProperty('movePath');
+  expect(adjust({ gold: { expected: replay.state.generals[1]!.gold, value: 1 } }).movePath).toEqual([2, 3]);
+});

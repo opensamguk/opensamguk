@@ -1,6 +1,7 @@
-import { courtOfficeTitle } from './nationRank';
+import { courtAbilityRequirement } from './nationRank';
+import { courtOfficeTitle, localOfficeTitle } from './officeNames';
 import { canManagePersonnel, isAppointableOfficerLevel, officerTitle } from './permissions';
-import { hasCitySecretary, isLocalOffice, localOfficeAbility, localOfficeTitle } from './residentOffice';
+import { hasCitySecretary, isLocalOffice, localOfficeAbility } from './residentOffice';
 import { clonePersonnel, personnelFailure } from './types';
 import type { AppointResult, PersonnelFailure, PersonnelResult, PersonnelView } from './types';
 
@@ -11,13 +12,13 @@ function checkRuler(view: PersonnelView, actorId: number): PersonnelFailure | nu
     return personnelFailure('NOT_NATION', '국가에 소속되어야 합니다.');
   return canManagePersonnel(actor.officerLevel)
     ? null
-    : personnelFailure('NOT_RULER', '군주만 임명·해임할 수 있습니다.');
+    : personnelFailure('NOT_RULER', '임명과 해임은 군주만 할 수 있습니다.');
 }
 
 function checkTarget(view: PersonnelView, actorId: number, generalId: number): PersonnelFailure | null {
   const target = view.generals[generalId];
   if (!target || target.nationId !== view.generals[actorId]!.nationId)
-    return personnelFailure('BAD_TARGET', '자기 국가 장수만 가능합니다.');
+    return personnelFailure('BAD_TARGET', '자국 장수만 고를 수 있습니다.');
   return canManagePersonnel(target.officerLevel)
     ? personnelFailure('BAD_TARGET', '군주의 직책은 바꿀 수 없습니다.')
     : null;
@@ -40,7 +41,7 @@ export function appointOfficer(
     (!local && !isAppointableOfficerLevel(officerLevel)) ||
     (local ? !officeEnabled || cityKey === undefined : cityKey !== undefined || expectedHolderId !== undefined)
   )
-    return personnelFailure('BAD_ARGS', '직책과 담당 도시를 확인하세요.');
+    return personnelFailure('BAD_ARGS', '직책과 담당 도시가 맞지 않습니다. 다시 골라 주세요.');
   const targetFailure = checkTarget(view, actorId, generalId);
   if (targetFailure) return targetFailure;
   const nationId = view.generals[actorId]!.nationId;
@@ -53,14 +54,14 @@ export function appointOfficer(
       candidate.removedAt !== undefined ||
       !localOfficeAbility(candidate, officerLevel, view.officeEffects!.minimumAbility)
     )
-      return personnelFailure('BAD_TARGET', '임명 자격을 갖춘 일반 장수만 가능합니다.');
+      return personnelFailure('BAD_TARGET', '임명 자격을 갖춘 일반 장수만 맡을 수 있습니다.');
     const state = clonePersonnel(view);
     const holder = Object.values(state.generals).find(
       (general) => general.officerLevel === officerLevel && general.officerCityKey === cityKey,
     );
     if (expectedHolderId !== undefined && expectedHolderId !== (holder?.id ?? null))
-      return personnelFailure('BAD_STATE', '담당 장수가 바뀌었습니다. 다시 확인하세요.');
-    const title = localOfficeTitle(officerLevel);
+      return personnelFailure('BAD_STATE', '그사이 담당 장수가 바뀌었습니다. 다시 봐 주세요.');
+    const title = localOfficeTitle(officerLevel, city, view.nations[nationId!]);
     const target = state.generals[generalId]!;
     target.officerLevel = officerLevel;
     target.officerCityKey = cityKey!;
@@ -88,14 +89,19 @@ export function appointOfficer(
       ],
     };
   }
-  const courtTitle = courtOfficeTitle(view.nations[nationId!]!.level, officerLevel);
-  if (courtTitle === null) return personnelFailure('BAD_ARGS', '현재 작위에서 열리지 않은 직책입니다.');
+  const nation = view.nations[nationId!]!;
+  const courtTitle = courtOfficeTitle(nation.level, officerLevel, nation.name);
+  if (courtTitle === null) return personnelFailure('BAD_ARGS', '지금 작위로는 아직 열리지 않은 직책입니다.');
+  const candidate = view.generals[generalId]!;
+  const required = courtAbilityRequirement(officerLevel);
+  if (candidate.removedAt !== undefined || (required && candidate[required.stat] < required.minimum))
+    return personnelFailure('BAD_TARGET', '임명 자격을 갖춘 장수만 맡을 수 있습니다.');
   if (
     Object.values(view.generals).some(
       (general) => general.nationId === nationId && general.officerLevel === officerLevel,
     )
   )
-    return personnelFailure('BAD_STATE', '먼저 해임하세요');
+    return personnelFailure('BAD_STATE', '그 직책을 맡은 장수를 먼저 해임하세요.');
   const state = clonePersonnel(view);
   const target = state.generals[generalId]!;
   target.officerLevel = officerLevel;

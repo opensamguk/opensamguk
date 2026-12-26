@@ -1,5 +1,8 @@
 import { z } from 'zod';
 import { battleTerrainSchema, battleObjectDetailsSchema } from '@opensamguk/shared';
+import { isStrategicSite } from './strategicSite';
+
+export { isStrategicSite };
 
 const id = z.string().regex(/^[a-z][a-z0-9:_-]{0,63}$/);
 const name = z.string().trim().min(1).max(60);
@@ -55,6 +58,12 @@ const route = z.strictObject({
   // 표식 경유는 선의 모양만 바꾸며 전략 거점이나 추가 이동 턴을 만들지 않는다.
   via: z.array(id).max(200).optional(),
   portIds: z.tuple([id, id]).optional(),
+  // 가도와 물길의 실제 굽이(D-124). 출발 거점에서 도착 거점까지의 꺾은 점이며 없으면 두 거점을 곧게 잇는다.
+  path: z
+    .array(z.tuple([z.number().finite().min(0).max(4096), z.number().finite().min(0).max(4096)]))
+    .min(2)
+    .max(200)
+    .optional(),
 });
 
 export const operationalMapSchema = z
@@ -67,8 +76,8 @@ export const operationalMapSchema = z
     capturableFields: z.literal(true).optional(),
     canvas: z.strictObject({ width: z.number().int().min(1).max(4096), height: z.number().int().min(1).max(4096) }),
     basemap: z.strictObject({
-      source: z.literal('natural-earth-5.1.2'),
-      projection: z.literal('WGS84 plate carree'),
+      source: z.enum(['natural-earth-5.1.2', 'hsg11-terrain']),
+      projection: z.enum(['WGS84 plate carree', 'hsg11-hex']),
       sha256: z.string().regex(/^[a-f0-9]{64}$/),
       bounds: z.tuple([
         z.number().min(-180).max(180),
@@ -174,6 +183,8 @@ export const operationalMapSchema = z
       routes.add(edge.id);
       if (!edge.id.startsWith('route:')) fail([...path, 'id'], '연결 ID 접두사를 확인하세요.');
       if (edge.from === edge.to) fail(path, '같은 거점을 연결할 수 없습니다.');
+      if (edge.path?.some(([x, y]) => x > map.canvas.width || y > map.canvas.height))
+        fail([...path, 'path'], '길이 지도 범위를 벗어났습니다.');
       const from = sites.get(edge.from),
         to = sites.get(edge.to);
       for (const key of ['from', 'to'] as const) {
@@ -214,17 +225,6 @@ export type OperationalSite = OperationalMapResource['sites'][number];
 export type StrategicSite =
   | Extract<OperationalSite, { kind: 'CITY' | 'PASS' }>
   | (Extract<OperationalSite, { kind: 'FIELD' }> & { anchorKey: number; region: number });
-
-export function isStrategicSite(map: OperationalMapResource, site: OperationalSite): site is StrategicSite {
-  return (
-    site.kind === 'PASS' ||
-    (site.kind === 'CITY' && (map.siteClassification !== 'd096' || [1, 2, 4, 5, 6, 7, 8, 9].includes(site.level))) ||
-    (map.capturableFields === true &&
-      site.kind === 'FIELD' &&
-      site.anchorKey !== undefined &&
-      site.region !== undefined)
-  );
-}
 
 export function compileOperationalGraph(input: unknown) {
   const map = operationalMapSchema.parse(input);

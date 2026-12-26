@@ -25,7 +25,7 @@ function applied<T extends { ok: boolean }>(outcome: T): Extract<T, { ok: true }
 }
 describe('AC-INT-09 부곡 병력 정본의 기존 준비 명령', () => {
   it.each(['recruit', 'conscript'] as const)(
-    '%s는 기존 비용·인구·훈련 희석을 한 번 적용하고 General 병력을 만들지 않는다',
+    '%s는 기존 비용과 인구, 새 병사와의 훈련 평균을 한 번 적용하고 General 병력을 만들지 않는다',
     (key) => {
       const world = fixture(),
         before = structuredClone(world),
@@ -33,7 +33,11 @@ describe('AC-INT-09 부곡 병력 정본의 기존 준비 명령', () => {
       const result = applied(
         applyCampaignPreparation(deepFreeze(world), actor, key, { amount: 1000, crewType: 1100, unitId: 1 }),
       );
-      expect(result.state.campaign!.units[0]).toMatchObject({ troops: 2000, train: 30, atmos: 40 });
+      expect(result.state.campaign!.units[0]).toMatchObject({
+        troops: 2000,
+        train: key === 'recruit' ? 65 : 50,
+        atmos: key === 'recruit' ? 75 : 60,
+      });
       expect(result.state.generals[1]!.gold).toBe(
         owner.gold -
           recruitCost(
@@ -88,11 +92,13 @@ describe('AC-INT-09 부곡 병력 정본의 기존 준비 명령', () => {
       const result = applied(applyCampaignPreparation(deepFreeze(world), actor, key, { unitId: 1 }));
       const field = key === 'train' ? 'train' : 'atmos';
       expect(result.state.campaign!.units[0]![field]).toBe(
-        before[0]![field] + drillGain(world, world.generals[2]!, key === 'morale'),
+        Math.min(100, before[0]![field] + drillGain(world, world.generals[2]!, key === 'morale', before[0]!.troops)),
       );
       expect(result.state.campaign!.units[1]).toEqual(other);
       expect(result.state.generals[1]!.gold).toBe(world.generals[1]!.gold - BALANCE.DRILL_COST);
-      expect(result.state.generals[2]).toEqual(world.generals[2]);
+      // 훈련한 만큼 지휘관의 병종 숙련이 오른다.
+      const gain = result.state.campaign!.units[0]![field] - before[0]![field];
+      expect(result.state.generals[2]).toEqual({ ...world.generals[2], proficiency: { 1: gain } });
     },
   );
   it('소집해제는 선택 부곡 병력만 기존 인구 상한 안에서 돌려주며 군량을 복제하지 않는다', () => {
@@ -111,7 +117,7 @@ describe('AC-INT-09 부곡 병력 정본의 기존 준비 명령', () => {
       applyCampaignPreparation(deepFreeze(world), actor, 'recruit', { amount: 100, crewType: 1100 }),
     );
     expect(result.state.campaign!.units).toEqual([
-      { id: 2, ownerId: 1, commanderId: 1, troops: 100, crewType: 1100, train: 0, atmos: 0 },
+      { id: 2, ownerId: 1, commanderId: 1, troops: 100, crewType: 1100, train: 70, atmos: 70 },
     ]);
     expect(result.state.generals[1]).toMatchObject({ crew: 0, rice: 1234, leadership: 1 });
   });

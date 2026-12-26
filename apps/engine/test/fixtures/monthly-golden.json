@@ -1,9 +1,10 @@
 {
-  "stateHash": "7d3a7cd0378de405d8db754e8d7ab954b9a59b5442945b3e8a1bac70d83169db",
+  "stateHash": "931ab426546dc093a7c11b948d5caf09663aef1b4a3c5be983fff449587cc7ce",
   "replay": {
     "state": {
       "fogOfWar": false,
       "relations": { "version": 1, "pairs": [] },
+      "cityOfficeVolunteers": { "requests": {}, "appointments": {}, "joined": {} },
       "officeEffects": {
         "version": 1,
         "minimumAbility": 65,
@@ -14,7 +15,7 @@
       "preparedTurns": { "version": 1, "nations": {} },
       "nationResearch": { "version": 1, "nations": {} },
       "nationLifecycle": { "version": 1, "nations": {} },
-      "nationStrategy": { "version": 1, "nations": {} },
+      "nationStrategy": { "version": 1, "nations": {}, "basic": { "nations": {}, "generals": {} } },
       "cityRuins": { "version": 1, "cities": [] },
       "equipment": {
         "version": 1,
@@ -221,7 +222,14 @@
             }
           ],
           "sellRateBp": 5000,
-          "tradeExperience": 10
+          "tradeExperience": 10,
+          "treatmentTool": true,
+          "moraleTool": true,
+          "rareEquipment": true,
+          "fullRareEquipment": true,
+          "rareTools": true,
+          "loreEquipment": true,
+          "owners": []
         },
         "generals": {}
       },
@@ -600,10 +608,10 @@
       "cityResources": {
         "version": 1,
         "cities": {
-          "1": { "gold": 10, "rice": 0, "garrison": [] },
-          "2": { "gold": 10, "rice": 0, "garrison": [] },
-          "3": { "gold": 10, "rice": 0, "garrison": [] },
-          "4": { "gold": 10, "rice": 0, "garrison": [] }
+          "1": { "gold": 0, "rice": 0, "garrison": [] },
+          "2": { "gold": 0, "rice": 0, "garrison": [] },
+          "3": { "gold": 0, "rice": 0, "garrison": [] },
+          "4": { "gold": 0, "rice": 0, "garrison": [] }
         }
       },
       "campaign": {
@@ -1144,7 +1152,7 @@
           ]
         }
       },
-      "ext": { "intel": {} },
+      "ext": { "intel": {}, "troop": { "troops": {} } },
       "startYear": 191,
       "cities": {
         "1": {
@@ -1156,11 +1164,11 @@
           "y": 130,
           "connections": [2],
           "nationId": 1,
-          "population": 1020,
+          "population": 1016,
           "populationMax": 2000,
-          "agriculture": 200,
+          "agriculture": 198,
           "agricultureMax": 1000,
-          "commerce": 100,
+          "commerce": 99,
           "commerceMax": 1000,
           "security": 50,
           "securityMax": 1000,
@@ -1181,11 +1189,11 @@
           "y": 215,
           "connections": [1, 3, 4],
           "nationId": 2,
-          "population": 1020,
+          "population": 1016,
           "populationMax": 2000,
-          "agriculture": 200,
+          "agriculture": 198,
           "agricultureMax": 1000,
-          "commerce": 100,
+          "commerce": 99,
           "commerceMax": 1000,
           "security": 50,
           "securityMax": 1000,
@@ -1206,11 +1214,11 @@
           "y": 180,
           "connections": [2],
           "nationId": 1,
-          "population": 1020,
+          "population": 1016,
           "populationMax": 2000,
-          "agriculture": 180,
+          "agriculture": 178,
           "agricultureMax": 1000,
-          "commerce": 90,
+          "commerce": 89,
           "commerceMax": 1000,
           "security": 45,
           "securityMax": 1000,
@@ -1231,11 +1239,11 @@
           "y": 165,
           "connections": [2],
           "nationId": 2,
-          "population": 1020,
+          "population": 1016,
           "populationMax": 2000,
-          "agriculture": 200,
+          "agriculture": 198,
           "agricultureMax": 1000,
-          "commerce": 100,
+          "commerce": 99,
           "commerceMax": 1000,
           "security": 50,
           "securityMax": 1000,
@@ -1326,7 +1334,7 @@
           "activeFromYear": 191,
           "personality": "안전",
           "special": null,
-          "gold": 1020,
+          "gold": 1034,
           "rice": 1000,
           "crew": 0,
           "crewType": 1100,

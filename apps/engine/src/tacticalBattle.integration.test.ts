@@ -8,6 +8,7 @@ import { settlePendingBattle } from '../test/tacticalSettlement';
 import { releaseLease, renewLease } from './lease';
 import { exportReplay, replayArchive } from './replay';
 import { loadWorld } from './worldLoader';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw Error('전용 테스트 DB가 필요합니다.');
@@ -16,7 +17,7 @@ const worlds: string[] = [];
 const users: string[] = [];
 afterAll(async () => {
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 

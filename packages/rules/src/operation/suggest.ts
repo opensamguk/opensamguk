@@ -41,9 +41,9 @@ export function suggestOperationTurns(input: OperationSuggestionInput): Operatio
   });
   const timeline = calculateOperationForecast(input);
   if (timeline.cells[0]!.tick >= input.deadlineTick) return noop('NO_SLOT', '목표 전에 실행할 예턴 칸이 없습니다.');
-  if (timeline.beyondWindow) return noop('BEYOND_WINDOW', '목표가 지금 예턴 30칸 밖에 있습니다.');
+  if (timeline.beyondWindow) return noop('BEYOND_WINDOW', '목표 날짜가 예턴 30칸보다 뒤에 있습니다.');
   if (input.min.train > 100 || input.min.atmos > 100)
-    return noop('UNREACHABLE', '훈련과 사기 기준에 도달할 수 없습니다.');
+    return noop('UNREACHABLE', '훈련이나 사기 기준이 너무 높아 채울 수 없습니다.');
   const k = timeline.cells.findLast((cell) => cell.tick < input.deadlineTick)!.slot;
   const cleaned = structuredClone(current);
   const moved: number[] = [];
@@ -130,6 +130,6 @@ export function suggestOperationTurns(input: OperationSuggestionInput): Operatio
     return { slots, changed, warnings, noop: null };
   }
   return invalidRecruit
-    ? noop('UNREACHABLE', '지금 병종과 모병 인자로 기준 병력을 채울 수 없습니다.')
+    ? noop('UNREACHABLE', '지금 고른 병종과 모병 조건으로는 기준 병력을 채울 수 없습니다.')
     : noop('NO_ROOM', '목표 전에 준비 명령을 넣을 칸이 부족합니다.');
 }

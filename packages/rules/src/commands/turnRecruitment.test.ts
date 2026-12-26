@@ -92,8 +92,12 @@ it('AC-P2-24 경계일부터 멸망한 턴에 남은 국가의 직접·무작위
 
 it('AC-P2-24 후발 국가는 무작위 임관 후보가 된다', () => {
   const { state } = run(fixture(), firstMonthOf195, 1, 'attack', { cityKey: 2 });
-  const { state: founded } = run(state, firstMonthOf195 + 1, 4, 'found', { name: '후발국', color: '#123456' });
-  expect(founded.nations[3]!.name).toBe('후발국');
+  // 거병은 시작 뒤 3년 안에만 할 수 있어 그 뒤에 생긴 나라를 직접 만든다.
+  const founded = structuredClone(state);
+  founded.nations[3] = { ...structuredClone(state.nations[1]!), id: 3, name: '후발국', capitalCityKey: 3 };
+  founded.commandMeta!.nextNationId = 4;
+  founded.cities[3]!.nationId = 3;
+  Object.assign(founded.generals[4]!, { nationId: 3, officerLevel: 12, cityKey: 3 });
   const { state: joined } = run(founded, firstMonthOf195 + 2, 2, 'join_random');
   expect(joined.generals[2]!.nationId).toBe(3);
   expect(joined.commandMeta?.lastNationRecruitmentLock?.blockedNationId).toBe(1);

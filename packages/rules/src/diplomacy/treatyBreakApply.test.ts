@@ -70,7 +70,7 @@ describe('T2-07 / AC-M2-06 파기 순수 판정', () => {
     state.generals[4]!.officerLevel = 12;
     expect(perform(state, 4)).toEqual({
       ok: false,
-      result: { tick: 200, code: 'NOT_PARTY', message: '당사국인 조약만 파기할 수 있습니다.' },
+      result: { tick: 200, code: 'NOT_PARTY', message: '자국이 맺은 조약만 파기할 수 있습니다.' },
     });
   });
 

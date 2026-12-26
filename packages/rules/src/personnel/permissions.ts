@@ -4,7 +4,9 @@ const personnelCommands = Object.freeze([
   'nation_reward',
   'nation_seize',
   'nation_assign',
+  'nation_troop_expel',
   'nation_mobilize',
+  'nation_capital',
 ] as const);
 const diplomaticCommands = Object.freeze([
   ...personnelCommands,
@@ -15,7 +17,7 @@ const diplomaticCommands = Object.freeze([
   'nation_rivalry',
   'nation_raid',
 ] as const);
-const rulerCommands = Object.freeze([...diplomaticCommands, 'nation_declare', 'nation_capital'] as const);
+const rulerCommands = Object.freeze([...diplomaticCommands, 'nation_declare'] as const);
 
 export const OFFICER_ROLES = Object.freeze([
   Object.freeze({

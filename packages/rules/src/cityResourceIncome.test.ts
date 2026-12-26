@@ -9,9 +9,9 @@ function fixture() {
   const world = commandWorld();
   for (const city of Object.values(world.cities))
     Object.assign(city, { population: 10_000, commerce: 0, agriculture: 0 });
-  Object.assign(world.cities[1]!, { commerce: 100, agriculture: 75 });
-  Object.assign(world.cities[4]!, { commerce: 200, agriculture: 25 });
-  Object.assign(world.cities[2]!, { commerce: 50, agriculture: 50 });
+  Object.assign(world.cities[1]!, { commerce: 100, agriculture: 300 });
+  Object.assign(world.cities[4]!, { commerce: 200, agriculture: 100 });
+  Object.assign(world.cities[2]!, { commerce: 50, agriculture: 200 });
   for (const nation of Object.values(world.nations)) Object.assign(nation, { gold: 17, rice: 23 });
   for (const general of Object.values(world.generals))
     Object.assign(general, { gold: 100 + general.id, rice: 200 + general.id, activeFromYear: 191 });
@@ -23,21 +23,33 @@ function fixture() {
   return world;
 }
 
-describe('AC-INT-18A 기존 급여를 보존하는 도시 세수 배분', () => {
-  it.each([1, 7])('%s월에는 실제 기존 급여를 보존하고 금 국고 증가분만 도시에 적립한다', (month) => {
+// 봉급은 공헌에 따른 기본급(공헌 0이면 400)의 절반이다. 세수가 모자라면 있는 만큼만 나눈다.
+describe('AC-INT-18A 봉급을 준 뒤 남은 세수의 도시 배분', () => {
+  it('보급 중인 도시의 둔전 쌀만 해당 도시 창고와 장수 봉급으로 나눈다', () => {
+    const before = fixture();
+    for (const city of Object.values(before.cities)) Object.assign(city, { agriculture: 0, supplied: false });
+    Object.assign(before.cities[1]!, { supplied: true, defence: 1500, wall: 100, wallMax: 100, security: 0 });
+    before.nations[1]!.level = 0;
+    const date = { year: 191, month: 4 };
+    const next = applyCityResourceIncome(before, settleIncome(before, date), date);
+    expect(next.generals[1]!.rice - before.generals[1]!.rice).toBe(200);
+    expect(next.cityResources!.cities['1']!.rice - before.cityResources!.cities['1']!.rice).toBe(100);
+    expect(next.cityResources!.cities['4']!.rice).toBe(before.cityResources!.cities['4']!.rice);
+  });
+  it.each([1, 7])('%s월에는 실제 봉급을 보존하고 금 국고 증가분만 도시에 적립한다', (month) => {
     const before = fixture();
     const settled = settleIncome(before, { year: 191, month });
     const snapshots = structuredClone({ before, settled });
     const next = applyCityResourceIncome(deepFreeze(before), deepFreeze(settled), { year: 191, month });
     expect(next.generals).toEqual(settled.generals);
-    expect(next.generals[1]!.gold).toBe(251);
-    expect(next.generals[4]!.gold).toBe(254);
-    expect(next.generals[2]!.gold).toBe(152);
+    expect(next.generals[1]!.gold).toBe(301);
+    expect(next.generals[4]!.gold).toBe(304);
+    expect(next.generals[2]!.gold).toBe(202);
     expect(next.generals[3]!.gold).toBe(103);
     expect(next.nations).toEqual(before.nations);
-    expect(next.cityResources!.cities['1']).toEqual({ gold: 107, rice: 11, garrison: [] });
-    expect(next.cityResources!.cities['4']).toEqual({ gold: 213, rice: 17, garrison: [] });
-    expect(next.cityResources!.cities['2']).toEqual({ gold: 50, rice: 0, garrison: [] });
+    expect(next.cityResources!.cities['1']).toEqual({ gold: 74, rice: 11, garrison: [] });
+    expect(next.cityResources!.cities['4']).toEqual({ gold: 146, rice: 17, garrison: [] });
+    expect(next.cityResources!.cities['2']).toEqual({ gold: 0, rice: 0, garrison: [] });
     expect(next.cityResources!.cities['3']).toEqual({ gold: 0, rice: 0, garrison: [] });
     expect({ before, settled }).toEqual(snapshots);
   });
@@ -46,9 +58,9 @@ describe('AC-INT-18A 기존 급여를 보존하는 도시 세수 배분', () => 
     const before = fixture();
     const settled = settleIncome(before, { year: 191, month });
     const next = applyCityResourceIncome(before, settled, { year: 191, month });
-    expect(next.cityResources!.cities['1']).toEqual({ gold: 7, rice: 86, garrison: [] });
-    expect(next.cityResources!.cities['4']).toEqual({ gold: 13, rice: 42, garrison: [] });
-    expect(next.cityResources!.cities['2']).toEqual({ gold: 0, rice: 50, garrison: [] });
+    expect(next.cityResources!.cities['1']).toEqual({ gold: 7, rice: 311, garrison: [] });
+    expect(next.cityResources!.cities['4']).toEqual({ gold: 13, rice: 117, garrison: [] });
+    expect(next.cityResources!.cities['2']).toEqual({ gold: 0, rice: 200, garrison: [] });
     expect(next.nations).toEqual(before.nations);
     expect(next.generals).toEqual(settled.generals);
     expect(next.cities).toEqual(before.cities);
@@ -123,13 +135,14 @@ describe('AC-INT-18A 기존 급여를 보존하는 도시 세수 배분', () => 
   it('관문과 중립 도시의 경제 수치를 국가 세수 배분에서 제외한다', () => {
     const before = fixture();
     before.cities[4]!.kind = 'PASS';
+    before.cities[1]!.commerce = 300;
     before.cities[3]!.commerce = 100_000;
     const settled = settleIncome(before, { year: 191, month: 1 });
     const next = applyCityResourceIncome(before, settled, { year: 191, month: 1 });
-    expect(next.cityResources!.cities['1']!.gold).toBe(107);
+    expect(next.cityResources!.cities['1']!.gold).toBe(207);
     expect(next.cityResources!.cities['4']!.gold).toBe(13);
     expect(next.cityResources!.cities['3']!.gold).toBe(0);
-    expect(next.generals[1]!.gold).toBe(151);
+    expect(next.generals[1]!.gold).toBe(301);
     expect(next.nations).toEqual(before.nations);
   });
 
@@ -138,10 +151,10 @@ describe('AC-INT-18A 기존 급여를 보존하는 도시 세수 배분', () => 
     before.cities[4]!.nationId = 2;
     const settled = settleIncome(before, { year: 191, month: 1 });
     const next = applyCityResourceIncome(before, settled, { year: 191, month: 1 });
-    expect(next.cityResources!.cities['1']!.gold).toBe(107);
-    expect(next.cityResources!.cities['4']!.gold).toBe(213);
-    expect(next.cityResources!.cities['2']!.gold).toBe(50);
-    expect(next.generals[2]!.gold).toBe(352);
+    expect(next.cityResources!.cities['1']!.gold).toBe(7);
+    expect(next.cityResources!.cities['4']!.gold).toBe(253);
+    expect(next.cityResources!.cities['2']!.gold).toBe(60);
+    expect(next.generals[2]!.gold).toBe(302);
     expect(next.nations).toEqual(before.nations);
   });
 

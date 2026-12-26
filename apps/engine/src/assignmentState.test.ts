@@ -336,8 +336,8 @@ describe('발령 제안 사전 거부', () => {
     ['없는 id 종료', delta(empty, empty, [closure()]), '종료 기록이 상태와 다릅니다'],
     ['종료 id 중복', delta(before, empty, [closure(), closure()]), '종료 기록이 상태와 다릅니다'],
     ['증인 누락', delta(before, empty, [closure(), closure(replacement.id)]), '종료 기록이 상태와 다릅니다'],
-    ['최종에만 있는 제안', delta(empty, before, [], empty), '마무리 전 증인'],
-    ['최종 원본 정보 변경', delta(empty, snapshot([7, { ...offer, cityKey: 3 }]), [], before), '마무리 전 증인'],
+    ['최종에만 있는 제안', delta(empty, before, [], empty), '마무리 전에 적은 내용'],
+    ['최종 원본 정보 변경', delta(empty, snapshot([7, { ...offer, cityKey: 3 }]), [], before), '마무리 전에 적은 내용'],
     ['같은 id 대상 변경', delta(before, snapshot([9, offer])), '생성 정보'],
     ['국가 변경', delta(before, snapshot([7, { ...offer, nationId: 2 }])), '생성 정보'],
     ['발령자 변경', delta(before, snapshot([7, { ...offer, issuerGeneralId: 9 }])), '생성 정보'],
@@ -399,7 +399,7 @@ describe('발령 제안 DB 대조와 오류 전파', () => {
     h.find.mockResolvedValue([...rows]);
     await expect(
       persistAssignmentState(h.db, worldId, delta(snapshot([7, offer]), empty, [closure()])),
-    ).rejects.toThrow('before');
+    ).rejects.toThrow('처리하기 전 상태');
     noWrites();
   });
 

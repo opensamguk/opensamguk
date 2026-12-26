@@ -159,3 +159,32 @@ it('AC-P2-32 출생 확률만 다른 두 월드는 출생 단계에서 금·쌀 
   expect(february.effects.births).toHaveLength(0);
   expect(february.state.generals[id]!.sex).toBe(birth.state.generals[id]!.sex);
 });
+
+it('AC-P2-32 아직 활동하지 않는 어린 군주가 있으면 군주를 한 명 더 세우지 않는다', () => {
+  const world = lineageFixture();
+  world.lineage!.config.marriage.npc.perMonth = 0;
+  const ruler = Object.values(world.generals).find((row) => row.officerLevel === 12 && row.nationId !== null)!;
+  Object.assign(ruler, { userId: null, birthYear: world.startYear - 5, activeFromYear: world.startYear + 10 });
+  const mate = Object.values(world.generals).find((row) => row.id !== ruler.id)!;
+  Object.assign(mate, { userId: null, nationId: ruler.nationId, officerLevel: 11 });
+  const result = settleLineageMonthly(world, 10_000, resources);
+  const rulers = Object.values(result.state.generals).filter(
+    (row) => row.nationId === ruler.nationId && row.officerLevel === 12,
+  );
+  expect(rulers.map((row) => row.id)).toEqual([ruler.id]);
+});
+
+it('AC-P2-32 방랑군의 군주가 죽으면 남은 장수가 군주를 잇는다', () => {
+  const world = fixture();
+  world.lineage!.config.marriage.npc.perMonth = 0;
+  const [ruler, member] = Object.values(world.generals);
+  const nationId = ruler!.nationId!;
+  Object.assign(ruler!, { userId: null, deathYear: world.startYear - 1, crew: 0 });
+  Object.assign(member!, { userId: null, nationId, officerLevel: 1 });
+  for (const city of Object.values(world.cities)) if (city.nationId === nationId) city.nationId = null;
+  world.nations[nationId]!.capitalCityKey = null;
+  world.nationLifecycle = { version: 1, nations: { [nationId]: { sinceTick: 0, uprising: true } } };
+  const settled = settleLineageMonthly(world, 10_000, resources);
+  expect(settled.effects.rulers).toContainEqual({ nationId, generalId: member!.id });
+  expect(settled.state.generals[member!.id]!.officerLevel).toBe(12);
+});

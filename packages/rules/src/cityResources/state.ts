@@ -24,7 +24,7 @@ export const cityResourceSchema = z.strictObject({
         total += row.troops;
       }
       return true;
-    }, '도시 전체 병력 수량 한도를 넘었습니다.')
+    }, '도시에 둘 수 있는 병력을 넘었습니다.')
     .transform((rows) => rows.sort((left, right) => left.crewType - right.crewType)),
 });
 export const cityResourcesStateSchema = z.strictObject({

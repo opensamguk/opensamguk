@@ -1,0 +1,60 @@
+import { nextActionSequence, type Prisma } from '@opensamguk/db';
+import {
+  advanceWorldEvents,
+  EVENTS_STEP_KIND,
+  reputationInputEvents,
+  worldEventsDue,
+  type WorldState,
+} from '@opensamguk/rules';
+import { persistExt } from '../extState';
+import { loadReplayState } from '../monthly';
+import { appendReputationEvents } from '../reputationState';
+import { engineFeatures, type EngineWorld } from '../features';
+import { persistQueuedPersonnelStep } from '../ruleFeatures';
+import { loadWorld } from '../worldLoader';
+import { persistAffairEffects } from '../affairs/effects';
+
+/**
+ * 월 정산 바로 뒤에 일어나는 사건을 한 트랜잭션으로 처리한다. 사람의 입력과 같은 번호를 받아 재생에 남는다.
+ * 할 일이 없는 달에는 기록을 만들지 않고 null을 준다.
+ */
+export async function processWorldEventsStep(
+  tx: Prisma.TransactionClient,
+  world: EngineWorld,
+): Promise<{ state: WorldState; ended: boolean } | null> {
+  const before = await loadWorld(tx, world.id);
+  if (!worldEventsDue(before, world.monthlyTick)) return null;
+  const at = { tick: world.monthlyTick };
+  const payload = { tick: at.tick };
+  // 같은 달의 사건을 두 번 치르지 않도록 기록을 먼저 찾는다.
+  const key = `${EVENTS_STEP_KIND}:${at.tick}`;
+  const done = await tx.inputEvent.findFirst({
+    where: { worldId: world.id, userId: '__engine__', idempotencyKey: key },
+    select: { id: true },
+  });
+  if (done) return null;
+  const { state: next, effects } = advanceWorldEvents(before, at.tick);
+  const beforeReplay = await loadReplayState(tx, world.id, before);
+  const sequence = await nextActionSequence(tx, world.id);
+  const input = {
+    sequence,
+    ...at,
+    generalId: null,
+    kind: EVENTS_STEP_KIND,
+    status: 'APPLIED' as const,
+    payload,
+    result: payload,
+  };
+  await tx.inputEvent.create({
+    data: { worldId: world.id, userId: '__engine__', idempotencyKey: key, ...input },
+  });
+  await persistQueuedPersonnelStep(tx, world, beforeReplay, input, next);
+  await persistExt(tx, world.id, before.ext, next.ext);
+  await appendReputationEvents(tx, world.id, reputationInputEvents({ before, after: next, input }));
+  let reconciled: WorldState | undefined;
+  for (const feature of engineFeatures)
+    if (feature.key !== 'personnel' && feature.afterQueuedInput)
+      reconciled = (await feature.afterQueuedInput(tx, world, beforeReplay, input, reconciled)) ?? undefined;
+  await persistAffairEffects(tx, world.id, effects, { ...at, sequence }, EVENTS_STEP_KIND);
+  return { state: await loadWorld(tx, world.id), ended: next.events!.invasion?.won != null };
+}

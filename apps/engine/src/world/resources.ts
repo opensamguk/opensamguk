@@ -95,7 +95,9 @@ export function resolveWorldResourceSelection(
     unitSet: formatResourceKey(parseResourceKey(options.unitSet ?? 'basic')),
     statRules: formatResourceKey(parseResourceKey(options.statRules ?? (hasStats ? 'five-stats' : 'default'))),
     portraitMap: formatResourceKey(
-      parseResourceKey(options.portraitMap ?? (map.name === 'san10-expanded' ? 'san10-expanded-portraits' : '191-map')),
+      parseResourceKey(
+        options.portraitMap ?? (map.name === 'san10-expanded' ? 'san10-expanded-portraits@2' : '191-map'),
+      ),
     ),
   };
 }

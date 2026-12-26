@@ -276,3 +276,11 @@ describe('수동·24개월 자동 해산과 통일', () => {
     expect(resolverForRuleFeatures(makeWorld())!.get('resettle')).toBeDefined();
   });
 });
+
+it('AC-INT-31-1 방랑 군주를 따라 옮긴 장수는 가던 길을 잇지 않는다', () => {
+  const world = wandering();
+  world.generals[3]!.movePath = [2];
+  const { state } = execute('move', { cityKey: 3 }, world);
+  expect(state.generals[3]).toMatchObject({ cityKey: state.generals[1]!.cityKey });
+  expect(state.generals[3]).not.toHaveProperty('movePath');
+});

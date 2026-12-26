@@ -42,7 +42,7 @@ export function toTreatySettlementDate(startYear: number, endTick: number) {
 }
 
 function invalid(): never {
-  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '저장된 조약을 확인하지 못했습니다.' });
+  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '저장된 조약을 불러오지 못했습니다.' });
 }
 
 export function requireTreatyWorld(world: StoredWorld): void {

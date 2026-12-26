@@ -57,7 +57,7 @@ describe('INT-22 병종 조건의 공통 모집 경계', () => {
     const before = structuredClone(world);
     deepFreeze(world);
     const args = { amount: 1, crewType: 1100 };
-    const failure = { code: 'BAD_STATE', message: `현재 선택할 수 없는 병종입니다. ${reason}` };
+    const failure = { code: 'BAD_STATE', message: `지금은 고를 수 없는 병종입니다. ${reason}` };
     for (const key of ['recruit', 'conscript'] as const) {
       const command = militaryCommands.find((row) => row.key === key)!;
       expect(command.precheck(world, actor, args)).toEqual(failure);
@@ -75,6 +75,7 @@ describe('INT-22 병종 조건의 공통 모집 경계', () => {
     const legacy = structuredClone(world);
     Object.assign(legacy.logistics!.cities['1']!, { iron: 1000, wood: 1000, horses: 1000 });
     legacy.generals[1]!.userId = null;
+    Object.assign(legacy.cities[1]!, { population: 200000, populationMax: 400000 });
     const recruit = chooseGeneralTurn(legacy, legacy.generals[1]!, rngFor('crew-choice', 1), {
       unitSet,
       tick: 0,
@@ -141,12 +142,12 @@ describe('INT-22 병종 조건의 공통 모집 경계', () => {
     expect(crewTypeFailure({ requirements }, context)).toBeNull();
     expect(crewTypeFailure({ requirements }, { ...context, nation: { id: 1, tech: 999 }, isChief: false })).toEqual({
       code: 'BAD_STATE',
-      message: '현재 선택할 수 없는 병종입니다. 기술 1000이 필요합니다.',
+      message: '지금은 고를 수 없는 병종입니다. 기술 1000이 필요합니다.',
     });
     expect(
       crewTypeFailure({ requirements: [...requirements].reverse() }, { ...context, nation: null, isChief: false })
         ?.message,
-    ).toBe('현재 선택할 수 없는 병종입니다. 수뇌만 모집할 수 있습니다.');
+    ).toBe('지금은 고를 수 없는 병종입니다. 수뇌만 모집할 수 있습니다.');
   });
 
   it('서버 행위자의 국가·자기 도시·연도·직책과 국가별 확장 표식을 읽는다', () => {

@@ -39,6 +39,7 @@ export const adviceRouter = router({
         const { preset, resolver } = worldResolver(world);
         const result = adviseGeneral(view, general.id, {
           tick: general.nextTurnTick,
+          worldSeed: world.seed,
           unitSet: unitSetSchema.parse(world.unitSet),
           resolver,
           operations: await adviceOperationTurns(tx, { ...world, tick }, general, view),

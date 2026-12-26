@@ -18,6 +18,7 @@ import { PgHeritageRepository } from '../heritage/repository';
 import { refundHeritageCreations } from '../heritage/service';
 import { readCreationWorld } from './settingsHistory';
 import { cancelTacticalBattles } from '../tacticalBattle';
+import { persistContestClose } from '../contest/state';
 
 export function checkedAdminEndResult(
   world: Prisma.WorldGetPayload<Record<string, never>>,
@@ -108,6 +109,9 @@ export async function processAdminEnd(
   }
   const status = code ? ('REJECTED' as const) : ('APPLIED' as const);
   if (!code && world.campaignState) await cancelTacticalBattles(tx, world, now, '관리자 월드 종료');
+  // 종료 기록과 환불이 같은 번호를 쓰도록 번호를 먼저 받는다.
+  const sequence = await nextActionSequence(tx, world.id);
+  if (!code && world.contestState) await persistContestClose(tx, world.id, { tick: world.clockTick, sequence });
   const result = code
     ? { code, message: adminEndRejectMessages[code] }
     : {
@@ -117,7 +121,6 @@ export async function processAdminEnd(
         at: now.toISOString(),
         finalStateHash: hashState(await loadReplayState(tx, world.id)),
       };
-  const sequence = await nextActionSequence(tx, world.id);
   validateAdminEndRecord({
     sequence,
     tick: world.clockTick,

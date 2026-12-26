@@ -31,6 +31,8 @@ export function storedFixture(initial: WorldInit, turnTermMinutes = 60) {
     governanceState: state.governance,
     lineageState: state.lineage,
     stratagemCardsState: state.stratagemCards,
+    contestState: state.contest,
+    eventState: state.events,
     relationsState: state.relations,
     turnTermMinutes,
   };
@@ -95,6 +97,9 @@ export function storedReaders(initial: WorldInit, worldId: string) {
     logisticsMovement: { groupBy: async () => [] },
     reputationEvent: { findMany: async () => [] },
     monthlyReview: { findMany: async () => [] },
-    $queryRaw: async () => [{ key: 'intel', value: {} }],
+    $queryRaw: async () => [
+      { key: 'intel', value: {} },
+      { key: 'troop', value: { troops: {} } },
+    ],
   };
 }

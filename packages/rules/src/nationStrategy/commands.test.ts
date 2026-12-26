@@ -1,3 +1,4 @@
+import { initialBasicLedger } from '../basicCommands/state';
 import { providedRuleData } from '../providedRuleData';
 import { describe, expect, it } from 'vitest';
 import type { Rng } from '@opensamguk/shared';
@@ -46,7 +47,8 @@ describe('AC-P2-04 D-074 전략 3종', () => {
   it('최초 상태는 비어 있고 기능을 끈 생성과 clone에는 새 키가 없다', () => {
     const initial = commandInitial();
     for (const general of initial.generals) general.crew = 0;
-    expect(initialReplayState(initial).state.nationStrategy).toEqual(initialNationStrategy());
+    const created = { ...initialNationStrategy(), basic: initialBasicLedger() };
+    expect(initialReplayState(initial).state.nationStrategy).toEqual(created);
     for (const general of initial.generals) general.userId = null;
     const origin = {
       version: 3 as const,
@@ -56,7 +58,10 @@ describe('AC-P2-04 D-074 전략 3종', () => {
       featureData: providedRuleData(initial, 60),
     };
     expect(() => checkReplayOrigin(origin)).not.toThrow();
-    expect(initialReplayState(initial).state.nationStrategy).toEqual(initialNationStrategy());
+    expect(initialReplayState(initial).state.nationStrategy).toEqual(created);
+    const old = { ...origin.featureData };
+    delete old['turn-commands-v1'];
+    expect(initialReplayState(initial, old).state.nationStrategy).toEqual(initialNationStrategy());
     const stored = {
       replayFormat: 3,
       replayOrigin: origin,
@@ -110,7 +115,7 @@ describe('AC-P2-04 D-074 전략 3종', () => {
     expect(state.nationStrategy!.nations[1]).toEqual({ strategicUntil: 9, commands: { nation_mobilize: 63 } });
     expect(run('nation_rivalry', { nationId: 2 }, state, 9 * TICKS_PER_MONTH - 1)).toMatchObject({
       code: 'BAD_STATE',
-      message: '전략 기한이 남았습니다.',
+      message: '다음 전략을 쓰려면 더 기다려야 합니다.',
     });
     expect(run('nation_rivalry', { nationId: 2 }, state, 9 * TICKS_PER_MONTH)).toHaveProperty('effects');
     expect(run('nation_mobilize', { cityKey: 1 }, state, 62 * TICKS_PER_MONTH)).toMatchObject({

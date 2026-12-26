@@ -33,7 +33,10 @@ export const releaseStatusInput = z.strictObject({ expectedUserId: z.uuid() });
 
 export async function getReleaseStatus(ctx: Context, expectedUserId: string) {
   if (ctx.user?.id !== expectedUserId)
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인한 계정이 바뀌었습니다. 다시 확인하세요.' });
+    throw new TRPCError({
+      code: 'UNAUTHORIZED',
+      message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.',
+    });
   return ctx.db.$transaction(async (tx) => {
     await requireCurrentAdmin(tx, ctx, false);
     const control = await currentControl(tx);
@@ -66,7 +69,10 @@ async function currentControl(tx: Prisma.TransactionClient) {
 
 export async function requestRelease(ctx: Context, input: z.infer<typeof releaseRequestInput>) {
   if (ctx.user?.id !== input.expectedUserId)
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인한 계정이 바뀌었습니다. 다시 확인하세요.' });
+    throw new TRPCError({
+      code: 'UNAUTHORIZED',
+      message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.',
+    });
   return ctx.db.$transaction(async (tx) => {
     const actorUserId = await requireCurrentAdmin(tx, ctx, true);
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended('release:control', 0))`;
@@ -81,7 +87,7 @@ export async function requestRelease(ctx: Context, input: z.infer<typeof release
         prior.manifestSha256 !== input.manifestSha256 ||
         audit?.reason !== input.reason
       )
-        throw new TRPCError({ code: 'CONFLICT', message: '이 요청 번호는 다른 내용에 썼습니다.' });
+        throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 요청에 쓴 번호입니다.' });
       return { id: prior.id, status: prior.status };
     }
     const control = await currentControl(tx);
@@ -97,7 +103,7 @@ export async function requestRelease(ctx: Context, input: z.infer<typeof release
           candidate.manifestSha256 === input.manifestSha256,
       )
     )
-      throw new TRPCError({ code: 'CONFLICT', message: '현재 버전 또는 승인 목록이 바뀌었습니다. 새로 확인하세요.' });
+      throw new TRPCError({ code: 'CONFLICT', message: '현재 버전이나 승인 목록이 바뀌었습니다. 새로 불러와 주세요.' });
     const active = await tx.releaseRequest.findFirst({
       where: { status: { in: ['QUEUED', 'RUNNING', 'NEEDS_OWNER'] } },
       select: { id: true },

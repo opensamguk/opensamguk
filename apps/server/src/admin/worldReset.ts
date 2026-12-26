@@ -20,7 +20,10 @@ import { requireCurrentAdmin } from './access';
 
 function expectedActor(ctx: Context, expectedUserId: string) {
   if (!ctx.user || ctx.user.id !== expectedUserId)
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인한 계정이 바뀌었습니다. 다시 확인하세요.' });
+    throw new TRPCError({
+      code: 'UNAUTHORIZED',
+      message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.',
+    });
 }
 type Event = Prisma.InputEventGetPayload<Record<string, never>>;
 function response(event: Event) {
@@ -63,73 +66,78 @@ function response(event: Event) {
 }
 function publicError(error: unknown): never {
   if (error instanceof TRPCError) throw error;
-  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '월드 초기화 요청을 처리하지 못했습니다.' });
+  throw new TRPCError({
+    code: 'INTERNAL_SERVER_ERROR',
+    message: '월드 초기화 요청을 처리하지 못했습니다.',
+    cause: error,
+  });
 }
 export async function requestWorldReset(ctx: Context, input: z.infer<typeof requestWorldResetInput>) {
   expectedActor(ctx, input.expectedUserId);
   const intent = adminResetIntent(input);
   try {
-    return await ctx.db.$transaction(
-      async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "World" WHERE id=${input.worldId} FOR UPDATE`;
-        const userId = await requireCurrentAdmin(tx, ctx, true),
-          key = { worldId: input.worldId, userId, idempotencyKey: input.idempotencyKey };
-        const prior = await tx.inputEvent.findUnique({ where: { worldId_userId_idempotencyKey: key } });
-        if (prior) {
-          const payload = adminResetPayloadSchema.safeParse(prior.payload);
-          if (
-            prior.kind !== ADMIN_RESET_KIND ||
-            !payload.success ||
-            payload.data.sourceWorldId !== input.worldId ||
-            hashState(payload.data.intent) !== hashState(intent)
-          )
-            throw new TRPCError({ code: 'CONFLICT', message: '이 요청 번호는 다른 내용에 썼습니다.' });
-          return response(prior);
-        }
-        const world = await tx.world.findUnique({ where: { id: input.worldId }, include: { result: true } });
-        if (!world) throw new TRPCError({ code: 'NOT_FOUND', message: '월드를 찾을 수 없습니다.' });
-        try {
-          checkAdminEndOrigin(world, checkReplayOrigin, hashState);
-        } catch {
-          throw new TRPCError({ code: 'BAD_REQUEST', message: '이 월드의 재생 형식에서는 사용할 수 없습니다.' });
-        }
+    return await ctx.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "World" WHERE id=${input.worldId} FOR UPDATE`;
+      const userId = await requireCurrentAdmin(tx, ctx, true),
+        key = { worldId: input.worldId, userId, idempotencyKey: input.idempotencyKey };
+      const prior = await tx.inputEvent.findUnique({ where: { worldId_userId_idempotencyKey: key } });
+      if (prior) {
+        const payload = adminResetPayloadSchema.safeParse(prior.payload);
         if (
-          world.status !== 'PAUSED' ||
-          world.name !== intent.confirmName ||
-          world.clockRevision !== intent.expectedRevision ||
-          world.result ||
-          world.endedAt
+          prior.kind !== ADMIN_RESET_KIND ||
+          !payload.success ||
+          payload.data.sourceWorldId !== input.worldId ||
+          hashState(payload.data.intent) !== hashState(intent)
         )
-          throw new TRPCError({ code: 'CONFLICT', message: '확인한 월드 상태가 달라졌습니다. 다시 조회하세요.' });
-        const payload = adminResetPayloadSchema.parse({
-          version: 1,
-          sourceWorldId: input.worldId,
-          intent,
-          plannedNewWorldId: randomUUID(),
-          effectiveSeed: intent.requestedSeed ?? randomBytes(16).toString('hex'),
+          throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 요청에 쓴 번호입니다.' });
+        return response(prior);
+      }
+      const world = await tx.world.findUnique({ where: { id: input.worldId }, include: { result: true } });
+      if (!world) throw new TRPCError({ code: 'NOT_FOUND', message: '월드를 찾을 수 없습니다.' });
+      try {
+        checkAdminEndOrigin(world, checkReplayOrigin, hashState);
+      } catch (error) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: '이 월드의 재생 형식에서는 사용할 수 없습니다.',
+          cause: error,
         });
-        const event = await tx.inputEvent.create({ data: { ...key, kind: ADMIN_RESET_KIND, payload } });
-        await tx.auditLog.create({
-          data: {
-            actorKind: 'ADMIN',
-            actorUserId: userId,
-            action: 'world.reset.requested',
-            targetType: 'World',
-            targetId: world.id,
-            worldId: world.id,
-            reason: intent.reason,
-            inputEventId: event.id,
-            payload: {
-              requestId: String(event.id),
-              idempotencyKey: input.idempotencyKey,
-              plannedNewWorldId: payload.plannedNewWorldId,
-            },
+      }
+      if (
+        world.status !== 'PAUSED' ||
+        world.name !== intent.confirmName ||
+        world.clockRevision !== intent.expectedRevision ||
+        world.result ||
+        world.endedAt
+      )
+        throw new TRPCError({ code: 'CONFLICT', message: '확인할 때와 월드 상태가 달라졌습니다. 새로 불러와 주세요.' });
+      const payload = adminResetPayloadSchema.parse({
+        version: 1,
+        sourceWorldId: input.worldId,
+        intent,
+        plannedNewWorldId: randomUUID(),
+        effectiveSeed: intent.requestedSeed ?? randomBytes(16).toString('hex'),
+      });
+      const event = await tx.inputEvent.create({ data: { ...key, kind: ADMIN_RESET_KIND, payload } });
+      await tx.auditLog.create({
+        data: {
+          actorKind: 'ADMIN',
+          actorUserId: userId,
+          action: 'world.reset.requested',
+          targetType: 'World',
+          targetId: world.id,
+          worldId: world.id,
+          reason: intent.reason,
+          inputEventId: event.id,
+          payload: {
+            requestId: String(event.id),
+            idempotencyKey: input.idempotencyKey,
+            plannedNewWorldId: payload.plannedNewWorldId,
           },
-        });
-        return response(event);
-      },
-      { timeout: 30000 },
-    );
+        },
+      });
+      return response(event);
+    });
   } catch (error) {
     publicError(error);
   }

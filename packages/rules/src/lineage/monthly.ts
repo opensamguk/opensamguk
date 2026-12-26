@@ -2,6 +2,8 @@ import { rngFor } from '@opensamguk/shared';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { monthlyDate } from '../monthly';
 import type { WorldView } from '../model/world';
+import { isWandering } from '../nationLifecycle/state';
+import { isTroopLeader } from '../worldEvents/state';
 import { generateLineageChild, lineageBirthEligibility, type LineageResources } from './birth';
 import { LINEAGE_MAX } from './config';
 import { heirEligibility, lineageActive, lineageAlive, lineageDescendants, marriageEligibility } from './eligibility';
@@ -64,7 +66,9 @@ export function settleLineageMonthly(world: WorldView, tick: number, resources: 
     effects.deaths.push({ generalId: id, successorId: heir ?? null, loss: outcome.loss });
   }
   for (const nation of Object.values(state.nations).sort((a, b) => a.id - b.id)) {
+    // 방랑군은 도시가 없어도 군주를 잇는다. 잇지 않으면 군주 없는 무리가 남는다.
     if (
+      !isWandering(state, nation.id) &&
       !Object.values(state.cities).some(
         (city) => city.nationId === nation.id && city.kind !== 'PASS' && city.kind !== 'FIELD',
       )
@@ -73,9 +77,16 @@ export function settleLineageMonthly(world: WorldView, tick: number, resources: 
     const active = Object.values(state.generals).filter(
       (general) => general.nationId === nation.id && lineageActive(state, general.id, eligibilityTick),
     );
-    if (active.some((general) => general.officerLevel === 12)) continue;
+    // 아직 활동하지 않는 군주도 자리를 지킨다. 여기서 한 명을 더 세우면 군주가 둘이 된다.
+    if (
+      Object.values(state.generals).some(
+        (general) => general.nationId === nation.id && general.officerLevel === 12 && lineageAlive(state, general.id),
+      )
+    )
+      continue;
     const ruler = active
-      .filter((general) => general.userId === null)
+      // 사건이 붙인 부대장은 원작처럼 군주를 잇지 않는다.
+      .filter((general) => general.userId === null && !isTroopLeader(state, general.id))
       .sort((a, b) => b.officerLevel - a.officerLevel || a.id - b.id)[0];
     if (ruler) {
       ruler.officerLevel = 12;

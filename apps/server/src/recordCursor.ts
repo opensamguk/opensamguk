@@ -19,6 +19,6 @@ export function decodeRecordCursor<T>(value: string, schema: z.ZodType<T>): T {
     if (JSON.stringify(result) !== bytes.toString('utf8')) throw Error();
     return result;
   } catch {
-    throw new TRPCError({ code: 'BAD_REQUEST', message: '기록의 이전 페이지 번호를 확인하세요.' });
+    throw new TRPCError({ code: 'BAD_REQUEST', message: '기록을 처음부터 다시 불러와 주세요.' });
   }
 }

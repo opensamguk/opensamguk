@@ -39,7 +39,7 @@ export const auditListInput = z
     worldId: z.uuid().optional(),
   })
   .refine((input) => !input.from || !input.to || Date.parse(input.from) <= Date.parse(input.to), {
-    message: '기간 순서를 확인하세요.',
+    message: '시작 시각이 끝 시각보다 늦습니다.',
   });
 
 async function readAsAdmin<T>(db: PrismaClient, actorId: string, read: (tx: Prisma.TransactionClient) => Promise<T>) {
@@ -60,7 +60,7 @@ async function readAsAdmin<T>(db: PrismaClient, actorId: string, read: (tx: Pris
   } catch (error) {
     if (error instanceof TRPCError) throw error;
     // DB 오류의 쿼리·검색어·이메일을 오류 응답이나 로그로 넘기지 않는다.
-    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '관리자 정보를 확인하지 못했습니다.' });
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '관리자 정보를 불러오지 못했습니다.', cause: error });
   }
 }
 

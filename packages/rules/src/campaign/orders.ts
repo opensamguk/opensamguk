@@ -76,9 +76,9 @@ export function applyCampaignOrder(
   const deny = (code: string, message: string): Outcome => ({ ok: false, code, message });
   const parsed = campaignOrderInputSchema.safeParse(value),
     actor = world.generals[actorId];
-  if (!parsed.success) return deny('BAD_ARGS', '휘하 지시 입력을 확인하세요.');
+  if (!parsed.success) return deny('BAD_ARGS', '지시에 넣은 값을 다시 봐 주세요.');
   if (!actor || actor.userId !== context.userId || !context.userActive)
-    return deny('NOT_ALLOWED', '자신의 활성 장수로 요청하세요.');
+    return deny('NOT_ALLOWED', '활동 중인 자기 장수로만 할 수 있습니다.');
   const campaign = readCampaignState(world.campaign, world),
     input = parsed.data;
   if (input.revision !== campaign.revision) return deny('STALE', '휘하 현황이 바뀌었습니다.');
@@ -88,15 +88,15 @@ export function applyCampaignOrder(
   if (input.type === 'respond') {
     const found = orders.items.find((item) => item.id === input.orderId);
     if (!found || found.recipientId !== actorId || found.status !== 'PENDING')
-      return deny('NOT_ALLOWED', '자신에게 온 미처리 지시만 응답하세요.');
+      return deny('NOT_ALLOWED', '자신이 받고 아직 답하지 않은 지시에만 응답할 수 있습니다.');
     order = found;
     if (input.accept) {
-      if (!currentOrderAuthority(world, order)) return deny('NOT_ALLOWED', '현재 지시 권한이 없습니다.');
+      if (!currentOrderAuthority(world, order)) return deny('NOT_ALLOWED', '지시한 사람에게 이제 권한이 없습니다.');
       if (
         context.revisions[actorId] !== input.expectedTurnRevision ||
         !sameOrderValue(context.turns[actorId]?.[0], input.expectedFirstSlot)
       )
-        return deny('STALE', '다음 예약이 바뀌었습니다. 다시 확인하세요.');
+        return deny('STALE', '그사이 다음 예턴이 바뀌었습니다. 다시 확인하세요.');
       order.turnRevision = input.expectedTurnRevision;
       order.firstSlot = input.expectedFirstSlot;
       order.status = 'READY';
@@ -109,7 +109,7 @@ export function applyCampaignOrder(
     const recipientId = input.type === 'issue' ? input.recipientId : actorId;
     const issuerId = input.type === 'issue' ? actorId : campaignNpcSuperior(world, actorId);
     if (issuerId === null || !canIssueCampaignOrder(world, issuerId, recipientId))
-      return deny('NOT_ALLOWED', '현재 상관 또는 군주만 지시할 수 있습니다.');
+      return deny('NOT_ALLOWED', '지금의 상관이나 군주만 지시할 수 있습니다.');
     if (orders.items.some((item) => item.recipientId === recipientId && ['PENDING', 'READY'].includes(item.status)))
       return deny('PENDING', '아직 처리하지 않은 지시가 있습니다.');
     if (orders.nextId === 2_147_483_647) return deny('AT_MAX', '지시 번호 한도입니다.');
@@ -129,14 +129,14 @@ export function applyCampaignOrder(
             ).chosen;
             return selected ? { commandKey: selected.key, args: selected.args } : null;
           })();
-    if (!chosen) return deny('BAD_STATE', '현재 수행할 지시가 없습니다.');
+    if (!chosen) return deny('BAD_STATE', '지금 수행할 지시가 없습니다.');
     const definition = context.resolver.get(chosen.commandKey);
     if (!definition || definition.target !== 'general' || !definition.args.safeParse(chosen.args).success)
-      return deny('BAD_ARGS', '이 월드의 장수 명령과 인자를 선택하세요.');
+      return deny('BAD_ARGS', '이 월드에서 쓸 수 있는 장수 명령과 값을 고르세요.');
     // 본인 동의 없이 바로 실행되는 NPC 지시는 내정·이동·귀환·자기 부곡과 개인 명령으로 한정한다.
     // 소속 변경·등용·계략(strategy)은 지시로 시키지 않는다.
     if (recipient.userId === null && !NPC_ORDER_CATEGORIES.has(definition.category))
-      return deny('NOT_ALLOWED', 'NPC에게는 내정·이동·귀환·부곡 명령만 지시할 수 있습니다.');
+      return deny('NOT_ALLOWED', 'NPC에게는 내정, 이동, 귀환, 부곡 명령만 지시할 수 있습니다.');
     order = {
       id: orders.nextId++,
       issuerId,
@@ -156,7 +156,7 @@ export function applyCampaignOrder(
     if (order.status === 'READY') {
       const first = campaignOrderSlotSchema.safeParse(context.turns[recipientId]?.[0]);
       if (!first.success || !Number.isInteger(context.revisions[recipientId]))
-        return deny('BAD_STATE', '수신 장수의30칸 예약을 확인하세요.');
+        return deny('BAD_STATE', '지시받을 장수의 예턴 30칸을 확인하지 못했습니다.');
       order.firstSlot = first.data;
       order.turnRevision = context.revisions[recipientId]!;
     }

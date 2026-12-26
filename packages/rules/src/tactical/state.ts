@@ -12,6 +12,7 @@ import {
   tacticalEventSchema,
   type TacticalBattle,
 } from '@opensamguk/shared';
+import { combatTraitsSchema } from './traits';
 
 const n = z.number().int().nonnegative();
 const side = z.enum(['attack', 'defend']);
@@ -47,7 +48,21 @@ export const tacticalUnitSchema = z.object({
   role: z.enum(['commander', 'strategist']).nullable(),
   cursor: n,
   plan: battlePlanSchema.nullable(),
-  combat: z.object({ tech: n, dealt: z.array(modifier), taken: z.array(modifier) }),
+  combat: z.object({
+    tech: n,
+    dealt: z.array(modifier),
+    taken: z.array(modifier),
+    traits: combatTraitsSchema.optional(),
+  }),
+  // 상대 병력과 성벽에 준 피해다. 정산 때 병종 숙련과 공성 기여가 된다.
+  inflicted: n.optional(),
+  siegeDamage: n.optional(),
+  // 이 전투에서 맞붙은 상대 부대다(성벽은 0). 저격과 부상 판정은 상대마다 처음 한 번만 한다.
+  met: z.array(z.number().int()).optional(),
+  // 치료로 전투 전의 부상까지 나았다.
+  healed: z.literal(true).optional(),
+  // 한 번 쓰면 없어지는 저격 도구를 썼다.
+  snipeToolUsed: z.literal(true).optional(),
 });
 const army = z.object({
   nationId: n.nullable(),

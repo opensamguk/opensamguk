@@ -48,7 +48,7 @@ function fixture(status: World['status'] = 'PAUSED', caps = false, beforeCommit?
       trace.push('lease-lock', 'fence');
       return ++fenceChecks === failFence ? [] : [{}];
     }
-    if (sql.startsWith('SELECT 1 FROM "EngineLease"')) {
+    if (sql.includes('FROM "EngineLease"')) {
       trace.push('fence');
       return ++fenceChecks === failFence ? [] : [{}];
     }
@@ -60,7 +60,10 @@ function fixture(status: World['status'] = 'PAUSED', caps = false, beforeCommit?
     }
     if (sql.includes('FROM "WorldExtSlice"')) {
       trace.push('ext-read');
-      return [{ key: 'intel', value: {} }];
+      return [
+        { key: 'intel', value: {} },
+        { key: 'troop', value: { troops: {} } },
+      ];
     }
     if (sql.startsWith('SELECT clock_timestamp()')) return [{ now: new Date(0) }];
     throw new Error(`예상하지 않은 단위 조회: ${sql}`);

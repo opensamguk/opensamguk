@@ -50,7 +50,7 @@ export async function listTradeTargets(
   const treaties = rows.map((row) => {
     const checked = checkTreatyRow(world, row);
     if (checked.status !== 'ACTIVE' || (checked.fromNationId !== nationId && checked.toNationId !== nationId))
-      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '교역 조약을 확인하지 못했습니다.' });
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '교역 조약을 불러오지 못했습니다.' });
     return checked;
   });
   const refs = new Map(nations.map((nation) => [nation.id, { id: nation.id, name: nation.name, color: nation.color }]));
@@ -93,6 +93,6 @@ export async function listTradeTargets(
   return {
     fromCityKey: home.cityKey,
     items,
-    blocked: items.length ? null : '교역할 수 있는 조약과 연결 도시가 없습니다.',
+    blocked: items.length ? null : '교역할 조약이 있는 연결 도시가 없습니다.',
   };
 }

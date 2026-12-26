@@ -11,6 +11,10 @@ export interface Actor {
   unitSet?: DeepReadonly<UnitSetResource> | undefined;
   authority?: 'office';
   campaignOrderId?: number;
+  recordBattleStats?: true;
+  worldSeed?: string | undefined;
+  // 원작 NPC능동의 순간이동이다. 엔진이 NPC 판단을 실행할 때만 켜며 사람의 입력에는 없다.
+  warp?: true;
 }
 export interface Failure {
   clearPreparation?: boolean;
@@ -52,13 +56,31 @@ export interface CommandResult {
   effects: Effect[];
   cityResize?: import('../cityUpgrade/upgrade').CityResize;
   logs: LogEntry[];
-  reports?: { generalId: number; text: string; parts?: LogPart[]; defenderId?: number; cityKey?: number }[];
+  reports?: {
+    generalId: number;
+    text: string;
+    parts?: LogPart[];
+    defenderId?: number;
+    cityKey?: number;
+    phases?: import('../battle/simulate').BattlePhase[];
+  }[];
   // 실제로 해결한 공격의 점령 전 대상이다. 알림·보고용이며 상태에는 넣지 않는다.
   attackTarget?: { cityKey: number; defendingNationId: number | null };
+  cityTransfer?: { cityKey: number; fromNationId: number; toNationId: number };
   history?: { nationId: number; text: string; parts?: LogPart[]; kind?: 'intel' }[];
-  // 순위용 집계 이벤트이며 재생 상태에는 넣지 않는다.
+  // 순위용 집계 이벤트다. 승리 수는 무쌍 특기가 쓰므로 장수 상태의 battleWins에도 함께 쌓인다.
   battleAwards?: { generalId: number; wins: number; captures: number }[];
+  stratagemSucceeded?: true;
+  // NPC 군주가 정한 불가침 제의. 엔진이 조약 입력으로 이어서 넣는다.
+  pactOffer?: { toNationId: number; months: number };
   battleOutcomes?: { winnerId: number; loserId: number }[];
+  generalEngagements?: {
+    attackerId: number;
+    defenderId: number;
+    attackerLoss: number;
+    defenderLoss: number;
+    winnerId: number | null;
+  }[];
 }
 export const COMMAND_CATEGORIES = ['domestic', 'military', 'strategy', 'personal', 'nation'] as const;
 export type CommandCategory = (typeof COMMAND_CATEGORIES)[number];

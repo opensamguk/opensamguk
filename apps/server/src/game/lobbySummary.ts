@@ -41,7 +41,7 @@ export function lobbySettings(
     `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
   return [
     { name: '시나리오 모드', value: fiction === 0 ? '역사' : fiction === 1 ? '가상' : '미지정' },
-    { name: '능력치', value: `${5}종 · 기본 총합 ${stat.total}` },
+    { name: '능력치', value: `${5}종, 기본 총합 ${stat.total}` },
     { name: 'NPC 공격성', value: options.presetRules ? String(options.presetRules.npc.aggression) : '기본' },
     { name: 'NPC 장수 맡기', value: options.entry.npcPlay === 'on' ? '허용' : '닫힘' },
     { name: '장수 생성', value: options.entry.generalCreation === 'open' ? '허용' : '닫힘' },

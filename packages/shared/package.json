@@ -8,8 +8,11 @@
     "./resource-root": "./src/node/resourceRoot.ts",
     "./request-policy": "./src/http/requestPolicy.ts",
     "./notifications": "./src/notifications.ts",
+    "./lore": "./src/lore.ts",
     "./public-images": "./src/publicImages.ts",
     "./tool-images": "./src/toolImageCatalog.json",
+    "./public-image-catalog": "./src/publicImageCatalog.json",
+    "./public-image-paths": "./src/publicImagePaths.ts",
     "./public-map-images": "./src/publicMapImages.ts"
   },
   "scripts": {

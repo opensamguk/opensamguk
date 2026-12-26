@@ -18,6 +18,6 @@ export function disbandCityGarrison(view: WorldView, cityKey: number) {
   return {
     state,
     troops,
-    text: `${city.name} 수비병 해산 ${troops}명: 민간 복귀 ${returned}명, 인구 상한 밖 ${overflow}명`,
+    text: `${city.name} 수비병 해산 ${troops}명: 백성으로 돌아간 병사 ${returned}명, 인구 상한을 넘은 병사 ${overflow}명`,
   };
 }

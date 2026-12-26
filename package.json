@@ -64,6 +64,8 @@
     "world:accelerate": "pnpm --filter @opensamguk/engine world:accelerate",
     "world:realtime": "pnpm --filter @opensamguk/engine world:realtime",
     "portraits:map": "tsx --env-file-if-exists=.env tools/portrait-map/generate.ts",
+    "clash:score": "tsx tools/sim/clash-score.ts",
+    "clash:signature": "tsx tools/sim/clash-signature.ts",
     "sim": "tsx --env-file-if-exists=.env tools/sim/cli.ts",
     "build:public": "pnpm --filter @opensamguk/web exec vite build --mode public && pnpm assets:check",
     "assets:check": "tsx tools/public-assets/check.ts",

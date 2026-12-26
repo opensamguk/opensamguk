@@ -17,7 +17,7 @@ import { worldResolver } from './resolver';
 export const commandInput = { commandKey: z.string().min(1).max(64), args: z.unknown().optional() };
 export const slotInput = z.strictObject(commandInput).nullable();
 export function invalidSlot(): never {
-  throw new TRPCError({ code: 'BAD_REQUEST', message: '명령과 인자를 확인하세요.' });
+  throw new TRPCError({ code: 'BAD_REQUEST', message: '명령과 고른 값을 다시 봐 주세요.' });
 }
 export function parseSlot(
   input: { commandKey: string; args?: unknown } | null,

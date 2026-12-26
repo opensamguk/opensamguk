@@ -104,7 +104,10 @@ function transaction(rows: unknown[] = [], storedWorld = world()) {
     nationOfficeTurn: { findMany: async () => [] },
     assignmentOffer: { findMany: async () => [] },
     nationTrust: { findMany: async () => [] },
-    $queryRaw: vi.fn().mockResolvedValue([{ key: 'intel', value: {} }]),
+    $queryRaw: vi.fn().mockResolvedValue([
+      { key: 'intel', value: {} },
+      { key: 'troop', value: { troops: {} } },
+    ]),
     $executeRaw: write,
   };
   return { tx: tx as unknown as Prisma.TransactionClient, findMany, city, write };

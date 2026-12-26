@@ -50,7 +50,8 @@ describe('T2-03·T4-77 / AC-M2-02·AC-P2-26 로비 시나리오 이름', () => {
       const error = await scenarioTitle(key, db).catch((failure: unknown) => failure);
       expect(error).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', message: 'INTERNAL_SERVER_ERROR' });
       expect(String(error)).not.toContain(key);
-      expect(error).toHaveProperty('cause', undefined);
+      // 원인은 서버 기록에만 쓰도록 이어 두고 응답 메시지에는 넣지 않는다.
+      expect((error as Error).cause).toBeInstanceOf(Error);
     }
     expect(findMany).toHaveBeenCalledTimes(2);
     expect(readFile).not.toHaveBeenCalled();

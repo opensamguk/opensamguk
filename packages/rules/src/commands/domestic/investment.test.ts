@@ -3,6 +3,8 @@ import { expect, it } from 'vitest';
 import { commandWorld } from '../../../test/commandFixture';
 import { applyEffects } from '../effects';
 import { DOMESTIC_SPECS, makeInvestment } from './investment';
+import { initialEquipment } from '../../equipment/state';
+import { TEST_EQUIPMENT_CONFIG } from '../../equipment/testFixture';
 
 // 기준 09604e71806b1f22012ab6df9026e02085d80a38을 git archive로 풀어 hook 구현 전에 실측했다.
 it('T4-18 투자 8종의 여섯 경계 결과·적용 상태·RNG 소비를 보존한다', async () => {
@@ -10,6 +12,8 @@ it('T4-18 투자 8종의 여섯 경계 결과·적용 상태·RNG 소비를 보�
   for (const spec of DOMESTIC_SPECS) {
     for (const name of ['일반', '전선', '치명 성공', '치명 실패', '민심 0', '최대치 직전']) {
       const state = commandWorld();
+      // 추가 명령 원장이 없는 기존 월드의 값이 그대로여야 한다.
+      delete state.nationStrategy!.basic;
       Object.assign(state.logistics!.cities['1']!, { iron: 1000, wood: 1000, horses: 1000 });
       if (name !== '전선') state.diplomacies = [];
       if (name === '민심 0') state.cities[1]!.trust = 0;
@@ -48,337 +52,366 @@ it('T4-18 투자 8종의 여섯 경계 결과·적용 상태·RNG 소비를 보�
         "key": "farm",
         "name": "일반",
         "next": 0.11434290511533618,
-        "sha256": "713d27e47c7adc3355f1eb0b760308c87785d0d0c08bf786e89fd9bca7e5f555",
+        "sha256": "a632a57fe6a53090fea9465c89aec00b868daa52bbb23c240a8f960dd3f89f57",
       },
       {
         "calls": 2,
         "key": "farm",
         "name": "전선",
         "next": 0.11434290511533618,
-        "sha256": "3c02c7bb97585ae1de249e2b84a73ad2ef122ad7288eaa0b70d52a273e108a95",
+        "sha256": "445c6fd3ea154c49c3cf74bcd4b5e1b0b0b1dff8bd523d27bce600a83b873f00",
       },
       {
         "calls": 3,
         "key": "farm",
         "name": "치명 성공",
         "next": 0.939941311487928,
-        "sha256": "f3567443e4e2b50179f7c50390a7fd2cd007f5f7f89769ccf2c532647a1f157f",
+        "sha256": "bc4567fe590f2f5ddbe10f5cf1ecd2a2bb73206451547444eb6f7c0588582e19",
       },
       {
         "calls": 3,
         "key": "farm",
         "name": "치명 실패",
         "next": 0.9854359365999699,
-        "sha256": "ec34dda9003a125a92336b1ad57db241a930727667c4c72fa5b26ea226cc75c8",
+        "sha256": "c95c8c9b3147b7ef6f24ce92bb7fedb4f4dce5d48376de381feb2771af4b1d84",
       },
       {
         "calls": 2,
         "key": "farm",
         "name": "민심 0",
         "next": 0.11434290511533618,
-        "sha256": "f5dab19a2ae4d7115e0a54eba87cab6e42f78a229b3ac42adda9cbd039006e01",
+        "sha256": "56bf8c03038a27d088c45bc83a8c7bd9d8218f93ae7797e0dc39f2f528cab0a2",
       },
       {
         "calls": 2,
         "key": "farm",
         "name": "최대치 직전",
         "next": 0.11434290511533618,
-        "sha256": "67ef3dcc132c98a598757fd9cd41e592630e0ffa5b840f96f45617c6189c4bd0",
+        "sha256": "5605f8b8bc9ff352ceea9d62c46e929c159246ff14433ae049a5aca529e2a2c7",
       },
       {
         "calls": 2,
         "key": "commerce",
         "name": "일반",
         "next": 0.11434290511533618,
-        "sha256": "4c308d405acd43f5e7ff8b7f35b1f402ebac268742011e41687fa7718553658f",
+        "sha256": "3a17deaa4d63f1be77454c6e9cdf2c534cd8b473a434c279e0836981f1589534",
       },
       {
         "calls": 2,
         "key": "commerce",
         "name": "전선",
         "next": 0.11434290511533618,
-        "sha256": "709994adc7107a47cc61850682698522ca2a5eff9f1ae62c0aebc6dff60e83d7",
+        "sha256": "05ef11b48f33178db4aa1ff84c4bfbfd64b328eeebd7197e3fd73ad34bb0a306",
       },
       {
         "calls": 3,
         "key": "commerce",
         "name": "치명 성공",
         "next": 0.939941311487928,
-        "sha256": "336d27257bc98be9e23b084114e75e5c969bf8624f2dbe097d585fc7f67ceb9d",
+        "sha256": "a0e1a72280ad53d5e481684e5d134971904f47e2588180fbb4231e1418d5ab4a",
       },
       {
         "calls": 3,
         "key": "commerce",
         "name": "치명 실패",
         "next": 0.9854359365999699,
-        "sha256": "974f71902e5890815b04336d23d8f3318ea6eeb4570fd80b021b514ce044a6d3",
+        "sha256": "60e25f4f61a0538c9bb7c32a61eb4ce073c805246b1049f85d3eceee96a6de70",
       },
       {
         "calls": 2,
         "key": "commerce",
         "name": "민심 0",
         "next": 0.11434290511533618,
-        "sha256": "a61d0d46304373179a430e3e8f12b81dd16bbe1fe1bba0f6e317224577bb7dcf",
+        "sha256": "2cf4622cbbf59413fe8af4cd6994f35397e260bb930520d0b9df3164be6eeae3",
       },
       {
         "calls": 2,
         "key": "commerce",
         "name": "최대치 직전",
         "next": 0.11434290511533618,
-        "sha256": "86eee2cd3d26d460e2172d74f12c40e55d487ce8d75e2ca570aeed5fd84df53f",
+        "sha256": "3ccfe40c1c798d8cd2564b9a6fbff5a63952a7475b7d365ae7f9208518b01488",
       },
       {
         "calls": 2,
         "key": "security",
         "name": "일반",
         "next": 0.11434290511533618,
-        "sha256": "44bd0a98459d210f43c607cc761b4abde0ef7e08f4b25a2ca4f797c4de4cc832",
+        "sha256": "9f49b9566a97823a451a241d27dc01e81c77f6911a77ccc41b5c39281ba2e027",
       },
       {
         "calls": 2,
         "key": "security",
         "name": "전선",
         "next": 0.11434290511533618,
-        "sha256": "0a2b06cfc03a2a4049fa2739d214c165e28ab0157258559b17e7d160449572f3",
+        "sha256": "605d0230496b0a1e0a3a85fe9589a950d79ae7c3fa9defb088a77440e929f6b6",
       },
       {
         "calls": 3,
         "key": "security",
         "name": "치명 성공",
         "next": 0.939941311487928,
-        "sha256": "2d09b3b1928e19e71483d0abc8b14a28951f7f3d208837c417cccc33fd577cec",
+        "sha256": "dea475ca91c63a22506a2839855afbdb7c4ecd3fadee7e5a28a36c779e285257",
       },
       {
         "calls": 3,
         "key": "security",
         "name": "치명 실패",
         "next": 0.9854359365999699,
-        "sha256": "a95b642c9676a5f089e1939a3d4cb5811ae14aa4eaa31e1217cca2c600261a03",
+        "sha256": "6e55354eff17640d0b3cfa33fc4aee9e63b0a735b8c7301c2ed6849a0937e493",
       },
       {
         "calls": 2,
         "key": "security",
         "name": "민심 0",
         "next": 0.11434290511533618,
-        "sha256": "c6fcfc5ffa12c677057cd8207fcd0293c164bb19d126846fc98fec6904983555",
+        "sha256": "e461b164f162934d128079b1cd80dbce1718e53772243083be92aa6b15e013e0",
       },
       {
         "calls": 2,
         "key": "security",
         "name": "최대치 직전",
         "next": 0.11434290511533618,
-        "sha256": "81c5249f1c8eb463b6b2bbed99b3bcb7ad697510ef784b2f0c9579ff767818be",
+        "sha256": "a058ead5309b52daf6198f3cbf9fcc8b05c5b80c3ddabd9145f623f07044ae9f",
       },
       {
         "calls": 2,
         "key": "settle",
         "name": "일반",
         "next": 0.11434290511533618,
-        "sha256": "57ed6774a7d8b1497a2b3bc0181699a248b85a8bdbcccbdd4ec61af85f6c79a9",
+        "sha256": "8640562d64027642b67516e0961d3093884e23d29cf473290a8db2813528756a",
       },
       {
         "calls": 2,
         "key": "settle",
         "name": "전선",
         "next": 0.11434290511533618,
-        "sha256": "68a5754de9bfab85a92129740122c680227b17ee74e3f6606af79f62219cdb08",
+        "sha256": "d5cab3b8f97e563b25688bf346a8b8ad6966f862e77f0a17db1a83a2ae55a125",
       },
       {
         "calls": 3,
         "key": "settle",
         "name": "치명 성공",
         "next": 0.939941311487928,
-        "sha256": "c076d086164b7f44bfab41494624db872f0cf2924fd9cc7e244f7a5356083f58",
+        "sha256": "090f0fc6f8eecb4839a5f98a0712aea680ccae2f503bdcd2cd6f0848fa39dd15",
       },
       {
         "calls": 3,
         "key": "settle",
         "name": "치명 실패",
         "next": 0.9854359365999699,
-        "sha256": "9fab8fa702b1cd7031a027681f036580a852cfc9892c029573e61e6c4879b7be",
+        "sha256": "35da35d36dd808dbee40fc3dae7175f6bd12b164abdbfe5a4059b76687b553df",
       },
       {
         "calls": 2,
         "key": "settle",
         "name": "민심 0",
         "next": 0.11434290511533618,
-        "sha256": "43692a3fe40a6267594145648c012538bad27142dffd3902b06fbf331d317eb6",
+        "sha256": "68b306a26f3064da917181dff3e29bcbd4addbfe60192c5a2ed477a0a9996cef",
       },
       {
         "calls": 2,
         "key": "settle",
         "name": "최대치 직전",
         "next": 0.11434290511533618,
-        "sha256": "24c72007795d25f2a37b165240a33fcef496923fc5d35a04125060f3cad2eb20",
+        "sha256": "8f67776067c5edb3c86da7149a4789465b30e5d8cea2016afb0c146f5be3521b",
       },
       {
         "calls": 2,
         "key": "goodwill",
         "name": "일반",
         "next": 0.11434290511533618,
-        "sha256": "1fcc27c610514dc4809b63bfb82b7d4d1ea0e0a63e081cde36111af04e1d2222",
+        "sha256": "4ba59f50308910e8ac36bb5955ce171f22d1443bbdf375265c323c62a5aa5b9f",
       },
       {
         "calls": 2,
         "key": "goodwill",
         "name": "전선",
         "next": 0.11434290511533618,
-        "sha256": "c6e9012ef72b64f564a2225f3db3349b0155e976eb5f0a74c6ea5362e0842877",
+        "sha256": "57cc31d4b272f066c92e2d896ff69f2c8a288d1eebb8587110a783b7a839c89d",
       },
       {
         "calls": 3,
         "key": "goodwill",
         "name": "치명 성공",
         "next": 0.939941311487928,
-        "sha256": "af5e0900ed5e434f5ed1265e971efb1c74722d310ddb38a4d10f748c13860410",
+        "sha256": "0c2631ef61e1d23d910c6cdbf9e00ca5e0f339470e768f8bb1a0dcae7d8763cc",
       },
       {
         "calls": 3,
         "key": "goodwill",
         "name": "치명 실패",
         "next": 0.9854359365999699,
-        "sha256": "32156840f9e00bb3ca062c51e2e8d4b2f98164e6fa56864b4b3696d753e5043f",
+        "sha256": "9c1e636f9fc0087466b236db0e2e0a026d517c2b9edc338581882b1b14e0d184",
       },
       {
         "calls": 2,
         "key": "goodwill",
         "name": "민심 0",
         "next": 0.11434290511533618,
-        "sha256": "3e60788dd218723d18ad32675ed5f9c1dfa8390c1c67afa10fc6cd188a42a298",
+        "sha256": "0da76318b7b3095a2a433ab40431ee844f04ed6ac1865c3a1dfedf53b7a3381e",
       },
       {
         "calls": 2,
         "key": "goodwill",
         "name": "최대치 직전",
         "next": 0.11434290511533618,
-        "sha256": "f4de6dfe493b7085bb24e6238cbb88be05adbe7bca667fc379a3a6c9d90b75cd",
+        "sha256": "7bbfd76075204f0f83090a716073c12d5e1f2eaa781e7f4be9447ceb37ac9301",
       },
       {
         "calls": 2,
         "key": "defence",
         "name": "일반",
         "next": 0.11434290511533618,
-        "sha256": "f8c09b81a2a7db41070de143356e25a454825453f9c8ac3457bf65fe3ad724d1",
+        "sha256": "3bf66f549b055a858d5420b57f342756d028bb1c5f998a1b6e8291d2f1e5185b",
       },
       {
         "calls": 2,
         "key": "defence",
         "name": "전선",
         "next": 0.11434290511533618,
-        "sha256": "1bcff56261f4deff248c3b04f6008db7f5abcb984fde119c0c3eacb7ad7bd1ff",
+        "sha256": "7e68b79a6641d2ebc1d407a6526c7f631d09bac3dfe83d157cce6bc312df1c63",
       },
       {
         "calls": 3,
         "key": "defence",
         "name": "치명 성공",
         "next": 0.939941311487928,
-        "sha256": "f433c3af0321c6e1d3053033445123df044980373edc65eecd8d86fa68b49f43",
+        "sha256": "d95b9ce890484f44b460e9e729c6d1de0efea1a6f5848730abe4915a556f0756",
       },
       {
         "calls": 3,
         "key": "defence",
         "name": "치명 실패",
         "next": 0.9854359365999699,
-        "sha256": "6d79c4337f8b4bb22dcc6dc52cc32056d24d68cdb0d55e5e00551bc525f67a1a",
+        "sha256": "c0070b0df748117d6589ab4b906d50e668828d3fe20313b586ca459ef3b03b89",
       },
       {
         "calls": 2,
         "key": "defence",
         "name": "민심 0",
         "next": 0.11434290511533618,
-        "sha256": "f35779aa8d7f4af6a1dd3ee1507dcc0dea789044441f6717dc17c268534966de",
+        "sha256": "f00fef5e3b8e30aeb3153e37ebae7c5d31a2cff697080408c02a36d61e5aea71",
       },
       {
         "calls": 2,
         "key": "defence",
         "name": "최대치 직전",
         "next": 0.11434290511533618,
-        "sha256": "c710703b44270cd03c5a06c1e8c7a43fa13465d995459273ab46f40910725844",
+        "sha256": "30017679f54779d8e0ea69d6f0d37f5e1ded8e7ac1ad166b053a553d9373a7e9",
       },
       {
         "calls": 2,
         "key": "wall",
         "name": "일반",
         "next": 0.11434290511533618,
-        "sha256": "89d572cc48ef8dde34106a1de9bdd0fbd4157d520e061014aa2fd0aa04aa23a7",
+        "sha256": "2fa6e60983d4916d1fb75c31a455ff2063cd484a598dd890417954cff9c794b8",
       },
       {
         "calls": 2,
         "key": "wall",
         "name": "전선",
         "next": 0.11434290511533618,
-        "sha256": "3d58f79b436ebc018cbb6c1e190add3c3fd1ea98f6c33da7aea901d67f533dc2",
+        "sha256": "334ad632d6e7937b339092cf86fff845a8a55190962c7941aa573f4ef9aa3540",
       },
       {
         "calls": 3,
         "key": "wall",
         "name": "치명 성공",
         "next": 0.939941311487928,
-        "sha256": "cc36de25d973ba81c8cce5383a2b0d9fea2ed70823e9a0116a132ac278b6c7d7",
+        "sha256": "3f5f481df2112fcd3a4225ab06122ae6a737e5dbf33c9a244a349c025d811f36",
       },
       {
         "calls": 3,
         "key": "wall",
         "name": "치명 실패",
         "next": 0.9854359365999699,
-        "sha256": "faaaaab1f831fb93cb61fc4166839c74dbe7b04e1e0808372688f6d9e586caa4",
+        "sha256": "3b62f1531ae5b158dffc5c629609ebcf090338b278213eeb071c3566c753f408",
       },
       {
         "calls": 2,
         "key": "wall",
         "name": "민심 0",
         "next": 0.11434290511533618,
-        "sha256": "51875f59fa9d518edc179d661220d7a814e10877e72fe482b5b7ef837aa3d934",
+        "sha256": "1ac5b1aea6eece2d1a4b32741e89e4a0bb55cb45b11f03e7ef489b3fffce77cf",
       },
       {
         "calls": 2,
         "key": "wall",
         "name": "최대치 직전",
         "next": 0.11434290511533618,
-        "sha256": "fd0da8af64edc2f88ee37abb57e8db663185b0cba7cbdff2738fe48a9f920c31",
+        "sha256": "8a40b5ebc8aaf2250b4346ad9b74ef3bd643de84e9beb672e1a56625f5e908db",
       },
       {
         "calls": 2,
         "key": "research",
         "name": "일반",
         "next": 0.11434290511533618,
-        "sha256": "2ef07c118a20c25b4250de5537b0e60ed76ad5d27632936f6b0c90a9bb15ee36",
+        "sha256": "0c954d3f8eb95efed516ac75c71080fa0c352b7cb2f99ec9dbcb111617a528dd",
       },
       {
         "calls": 2,
         "key": "research",
         "name": "전선",
         "next": 0.11434290511533618,
-        "sha256": "784f891b39d57cb3fb414065c5557cf7e54d9615ef50c5ec3756e0ec45f4a373",
+        "sha256": "cde789ebc5473fe1b5c82c55775353f8698ea5a07ff54761e85f4d8b1a0ea1b6",
       },
       {
         "calls": 3,
         "key": "research",
         "name": "치명 성공",
         "next": 0.939941311487928,
-        "sha256": "e22ccad64cbe052334c7bc5246c5c851fb582cfd21d33f982b4f7f26c661a445",
+        "sha256": "58a3b09ac8b5fbdb852d9950fcf686edb8522ad5966374ce9e63f673603fea31",
       },
       {
         "calls": 3,
         "key": "research",
         "name": "치명 실패",
         "next": 0.9854359365999699,
-        "sha256": "bda437de7f69c7439147e53281678b5b482eda669e1a7430f2baf51a85060bbd",
+        "sha256": "86cc6d41aff9dad1daf24526861faa3c3d80ba60acdb02b789c985c467fc22fc",
       },
       {
         "calls": 2,
         "key": "research",
         "name": "민심 0",
         "next": 0.11434290511533618,
-        "sha256": "9249710198ffb700ce34129df561c24871f535d6b0b57f7d1a06f7ddb7e9e9e4",
+        "sha256": "b9b8cac917c2e93232ef7530e2d384142cfdb55f18b8dbd98e5edbc9754fbafb",
       },
       {
         "calls": 2,
         "key": "research",
         "name": "최대치 직전",
         "next": 0.11434290511533618,
-        "sha256": "21fa0efb8530ba289f464858ed2f11304ffa39f4f7a33e7648e5545c15bd4dd0",
+        "sha256": "81565bed08765e64bc09ef73f78c0f01639603cd234a2a8c940754bf9420e51a",
       },
     ]
   `);
+});
+
+it('INT-26 납금박산로는 내정 대성공 구간을 15%p 넓히고 소모되지 않는다', () => {
+  const state = commandWorld();
+  state.cities[1]!.trust = 100;
+  state.equipment = initialEquipment({
+    ...TEST_EQUIPMENT_CONFIG,
+    treatmentTool: true,
+    moraleTool: true,
+    rareEquipment: true,
+    fullRareEquipment: true,
+    rareTools: true,
+  });
+  const farm = makeInvestment(DOMESTIC_SPECS.find(({ key }) => key === 'farm')!);
+  const run = () => {
+    const rolls = [0.5, 0.23, 0.5];
+    return farm.execute(
+      state,
+      { generalId: 1 },
+      {},
+      { ...createRng('rare-domestic-tool'), next: () => rolls.shift()! },
+    );
+  };
+  const without = run();
+  state.equipment.generals[1] = { tool: { key: 'tool_08', charges: 1 } };
+  const withTool = run();
+  const agriculture = (output: ReturnType<typeof run>) => applyEffects(state, output.effects).cities[1]!.agriculture;
+  expect(agriculture(withTool)).toBeGreaterThan(agriculture(without));
+  expect(applyEffects(state, withTool.effects).equipment?.generals[1]?.tool).toEqual({ key: 'tool_08', charges: 1 });
 });

@@ -91,16 +91,16 @@ describe('AC-INT-09 기존 명령의 부곡 실행 연결', () => {
     expect(state.generals[4]!.cityKey).toBe(1);
     expect(state.campaign!.units).toEqual(world.campaign!.units);
   });
-  it('거병의 병력 조건은 General.crew를 채우지 않고 자기 부곡으로 검사한다', () => {
+  it('거병은 병력을 요구하지 않고 자기 부곡을 그대로 데려간다', () => {
     const world = fixture();
     Object.assign(world.generals[1]!, { nationId: null, officerLevel: 0, cityKey: 3 });
     world.campaign!.units = [{ id: 1, ownerId: 1, commanderId: 1, troops: 100, crewType: 1100, train: 50, atmos: 50 }];
     world.campaign!.nextUnitId = 2;
-    const { state, result } = run(world, 'uprising', { name: '새 나라', color: '#123456' });
+    const { state, result } = run(world, 'uprising', {});
     expect(state.generals[1]!.nationId).not.toBeNull();
     expect(state.generals[1]!.crew).toBe(0);
     expect(state.campaign!.units[0]!.troops).toBe(100);
-    expect(result.logs[0]!.text).toBe('새 나라 거병');
+    expect(result.logs[0]!.text).toBe(`${world.cities[3]!.name}에서 거병했습니다.`);
   });
   it('계략은 기존 부상 RNG를 유지하며 실제 지휘 부곡에만 병력·훈련·사기 피해를 준다', () => {
     const world = fixture();

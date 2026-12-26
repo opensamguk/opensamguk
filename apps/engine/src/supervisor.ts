@@ -1,22 +1,31 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import type { Prisma, PrismaClient } from '@opensamguk/db';
+import { isDatabaseUnavailable, type Prisma, type PrismaClient } from '@opensamguk/db';
 import { errorDiagnostic } from '@opensamguk/shared/node';
-import { ADMIN_CLOCK_KINDS, POSSESSION_KIND } from '@opensamguk/rules';
 import { stopOwnedChild } from './process-lifecycle';
 import { processWorldCreateRequest } from './admin/createRequests';
+import { DATABASE_UNAVAILABLE_EXIT_CODE } from './main';
 
 export const DISCOVERY_MS = 10_000;
 export const CRASH_WINDOW_MS = 5 * 60_000;
 export const CRASH_LIMIT = 5;
 export const CRASH_MESSAGE =
   '엔진이 5분 안에 5회 종료되어 자동 재시작을 멈췄습니다. 원인을 확인한 뒤 감독을 다시 시작하세요.';
+export const DATABASE_UNAVAILABLE_MESSAGE =
+  '데이터베이스에 연결하지 못해 엔진이 종료됐습니다. 연결이 돌아오면 자동으로 다시 시작합니다.';
+/**
+ * PREOPEN 월드에서 대기하면 엔진을 띄우지 않는 입력. 여기 없는 종류는 모두 엔진을 띄워 끝낸다.
+ * - system.policy.enable: 엔진도 월드가 시작될 때까지 처리하지 않고 남겨 둔다.
+ * - general.active: 로그인 기록이라 답을 기다리는 사람이 없다. 다음 실행 때 함께 처리한다.
+ */
+export const PREOPEN_IDLE_KINDS = ['system.policy.enable', 'general.active'];
 export type SupervisorEvent = {
   worldId?: string;
   kind: 'started' | 'retry' | 'halted' | 'removed' | 'discovery-error' | 'record-error' | 'creation-error';
   pid?: number;
   delayMs?: number;
+  cause?: 'database';
   diagnostic?: object;
   exitCode?: number | null;
   signal?: NodeJS.Signals | null;
@@ -36,6 +45,8 @@ type ManagedWorld = {
   stopping: boolean;
   crashes: number[];
   consecutive: number;
+  // 이어서 DB 연결 실패로 끝난 횟수. 정지 판정에는 쓰지 않는다.
+  unavailable: number;
   restartAt: number;
   halted: boolean;
 };
@@ -97,7 +108,7 @@ export async function runSupervisor(
     void work.then(finished, finished);
   }
 
-  function recordFailure(worldId: string, halted: boolean) {
+  function recordFailure(worldId: string, lastError: string) {
     // 한 월드의 쓰기 실패를 다른 월드의 발견·재시작 경로에서 기다리지 않는다.
     const work = db
       .$transaction(
@@ -108,12 +119,12 @@ export async function runSupervisor(
             at: new Date(),
             lastTick: world.clockTick,
             lagMs: 0,
-            lastError: halted ? CRASH_MESSAGE : '엔진이 종료되어 재시작을 기다립니다.',
+            lastError,
           };
           await tx.engineHeartbeat.upsert({
             where: { worldId },
             create: { worldId, ...data },
-            update: { lastError: data.lastError },
+            update: { lastError },
           });
         },
         { timeout: 5000, maxWait: 5000 },
@@ -128,10 +139,20 @@ export async function runSupervisor(
   function start(worldId: string, state: ManagedWorld) {
     let child: ChildProcess;
     const startedAt = now();
-    const failed = (details: Pick<SupervisorEvent, 'diagnostic' | 'exitCode' | 'signal'> = {}) => {
+    const failed = (details: Pick<SupervisorEvent, 'diagnostic' | 'exitCode' | 'signal'> = {}, database = false) => {
       delete state.child;
       if (state.stopping || options.signal.aborted) return;
       const at = now();
+      if (database) {
+        // DB가 돌아오면 저절로 낫는 종료다. 횟수 제한 없이 간격만 늘려 다시 시도한다.
+        state.unavailable = at - startedAt >= CRASH_WINDOW_MS ? 1 : state.unavailable + 1;
+        const delayMs = restartDelay(state.unavailable);
+        state.restartAt = at + delayMs;
+        emit({ worldId, kind: 'retry', delayMs, cause: 'database', ...details });
+        recordFailure(worldId, DATABASE_UNAVAILABLE_MESSAGE);
+        return;
+      }
+      state.unavailable = 0;
       state.crashes = recentCrashes(state.crashes, at);
       state.crashes.push(at);
       // 5분 이상 살아 있던 자식은 백오프 단계를 초기화한다.
@@ -140,7 +161,7 @@ export async function runSupervisor(
       const delayMs = restartDelay(state.consecutive);
       state.restartAt = at + delayMs;
       emit({ worldId, kind: state.halted ? 'halted' : 'retry', delayMs, ...details });
-      recordFailure(worldId, state.halted);
+      recordFailure(worldId, state.halted ? CRASH_MESSAGE : '엔진이 종료되어 재시작을 기다립니다.');
     };
     try {
       child = spawnChild(worldId);
@@ -154,6 +175,8 @@ export async function runSupervisor(
       const finish = async (code?: number | null, signal?: NodeJS.Signals | null, error?: Error) => {
         if (finished) return;
         finished = true;
+        let database = code === DATABASE_UNAVAILABLE_EXIT_CODE;
+        let diagnostic = error;
         if (code === 0) {
           try {
             const world = await db.world.findUnique({ where: { id: worldId }, select: { status: true } });
@@ -163,15 +186,20 @@ export async function runSupervisor(
               resolve();
               return;
             }
-          } catch {
-            /* DB 오류는 기존 재시작 경로에서 다룬다. */
+          } catch (failure) {
+            // 종료 여부를 못 읽었을 뿐이다. 연결 실패면 코드 오류로 세지 않는다.
+            database = isDatabaseUnavailable(failure);
+            if (failure instanceof Error) diagnostic = failure;
           }
         }
-        failed({
-          ...(code === undefined ? {} : { exitCode: code }),
-          ...(signal === undefined ? {} : { signal }),
-          ...(error ? { diagnostic: errorDiagnostic(error) } : {}),
-        });
+        failed(
+          {
+            ...(code === undefined ? {} : { exitCode: code }),
+            ...(signal === undefined ? {} : { signal }),
+            ...(diagnostic ? { diagnostic: errorDiagnostic(diagnostic) } : {}),
+          },
+          database,
+        );
         resolve();
       };
       child.once('error', (error) => void finish(undefined, undefined, error));
@@ -203,7 +231,7 @@ export async function runSupervisor(
                   inputEvents: {
                     some: {
                       status: 'PENDING',
-                      kind: { in: [...ADMIN_CLOCK_KINDS, 'admin.world.setOption', POSSESSION_KIND] },
+                      kind: { notIn: PREOPEN_IDLE_KINDS },
                     },
                   },
                 },
@@ -230,8 +258,17 @@ export async function runSupervisor(
             void work.finally(() => pending.delete(work));
           }
           for (const worldId of ids) {
-            if (!worlds.has(worldId)) {
-              worlds.set(worldId, { stopping: false, crashes: [], consecutive: 0, restartAt: 0, halted: false });
+            const known = worlds.get(worldId);
+            // 끝난 월드의 엔진이 내려간 뒤에 입력이 새로 오면 다시 띄운다.
+            if (!known || (known.stopping && !known.child)) {
+              worlds.set(worldId, {
+                stopping: false,
+                crashes: [],
+                consecutive: 0,
+                unavailable: 0,
+                restartAt: 0,
+                halted: false,
+              });
             }
           }
           discoverCreation();

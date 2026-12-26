@@ -40,6 +40,7 @@ describe('AC-M3-13 군사 조언', () => {
 
   it('작전은 시각·ID 순이며 같은 지시는 첫 출처만 남기고 공지 뒤 AI로 세 개를 채운다', () => {
     const view = commandWorld();
+    view.generals[1]!.injury = 20;
     const operations = [operation('z', 200, 'rest'), operation('a', 100, 'heal')];
     const result = adviseGeneral(view, 1, { ...context, operations, directive: suggestion('heal') });
     expect(result.items.slice(0, 2).map((item) => [item.source, item.commandKey])).toEqual([
@@ -92,15 +93,18 @@ describe('AC-M3-13 군사 조언', () => {
 
   it('인자 키 순서가 다른 같은 명령도 작전 한 번만 추천한다', () => {
     const view = commandWorld();
+    // 군량매매에는 상인이 있는 도시가 필요하다.
+    view.cities[1]!.level = 8;
     const result = adviseGeneral(view, 1, {
       ...context,
+      worldSeed: 'advice',
       operations: [
         { id: 'a', targetTick: 100, commandKey: 'trade_rice', args: { amount: 10, buy: true }, reason: '작전' },
       ],
       directive: { commandKey: 'trade_rice', args: { buy: true, amount: 10 }, reason: '공지' },
     });
     expect(result.items.filter((item) => item.commandKey === 'trade_rice')).toEqual([
-      expect.objectContaining({ source: 'operation', argsLabel: '수량 10 · 쌀 사기' }),
+      expect.objectContaining({ source: 'operation', argsLabel: '수량 10, 쌀 사기' }),
     ]);
   });
 

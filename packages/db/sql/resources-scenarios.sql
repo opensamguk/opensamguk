@@ -181,6 +181,10 @@
 --
 -- `packages/rules/src/monthly/disaster.ts`의 분기·확률·배율·문구·부상은 사용자 제공 core2026 `81e101f`의 `app/game-engine/src/turn/monthlyDisasterAction.ts`를 옮겼다. 계략 상태32와 출병 상태43은 같은 판의 `che_선동.ts`, `che_탈취.ts`, `che_파괴.ts`, `che_출병.ts`를 참고했다. 위 devsam MIT 고지를 유지한다.
 --
+-- ## INT-31 추가 턴 명령
+--
+-- `packages/rules/src/basicCommands/`는 사용자 제공 core2026 `81e101f`의 `packages/logic/src/actions/turn/general/`과 `nation/`에 있는 강행, 물자조달, 인재탐색, 증여, 장수대상임관, 은퇴, 내정특기초기화, 전투특기초기화, 단련, 견문, 필사즉생, 수몰, 허보, 의병모집, 피장파장, 초토화, 국호변경, 국기변경의 조건, 비용, 턴, 효과, 문구를 우리 월드에 맞춰 옮겼다. 특기 이름과 획득 나이, 병종 숙련 단계는 같은 판의 특기와 숙련 규칙을 참고했다. 위 devsam MIT 고지를 유지한다.
+--
 
 DO $t4_46_init$
 DECLARE

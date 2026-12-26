@@ -1,16 +1,20 @@
 import type { WorldState } from './model/world';
 import { isWandering } from './nationLifecycle/state';
 
+// 지역 구분 province-191의 동이(15)와 이민족(16) 땅. 이 구분이 아닌 지도는 지역 번호가 14를 넘지 않는다.
+const OUTER_REGIONS: readonly number[] = [15, 16];
+
+// D-096: 13주와 남중의 큰 도시(크기 단계 5~9)만 센다. 그 밖의 땅에 세력이 남아 있어도 통일이다.
 export function unifiedNation(state: WorldState): number | null {
   const nations = Object.values(state.nations).filter((nation) => !isWandering(state, nation.id));
-  const cities = Object.values(state.cities).filter(
-    (city) => city.kind !== 'PASS' && city.kind !== 'FIELD' && (city.state == null || city.level >= 5),
-  );
-  if (Object.values(state.cities).some((city) => city.state != null)) {
-    const owner = cities[0]?.nationId;
+  const all = Object.values(state.cities);
+  const cities = all.filter((city) => city.kind !== 'PASS' && city.kind !== 'FIELD');
+  if (all.some((city) => city.state != null || OUTER_REGIONS.includes(city.region))) {
+    const counted = cities.filter((city) => city.level >= 5 && !OUTER_REGIONS.includes(city.region));
+    const owner = counted[0]?.nationId;
     return owner != null &&
       nations.some((nation) => nation.id === owner) &&
-      cities.every((city) => city.nationId === owner)
+      counted.every((city) => city.nationId === owner)
       ? owner
       : null;
   }

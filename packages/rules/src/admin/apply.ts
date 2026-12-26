@@ -1,4 +1,5 @@
 import { isLocalOffice } from '../personnel/residentOffice';
+import { cleanTroops } from '../commands/ext/troop/state';
 import { z } from 'zod';
 import type { JsonValue } from '../model/world';
 import type { RecordedInput, ReplayState } from '../replay';
@@ -9,6 +10,7 @@ import { emptyQueue } from '../policy';
 import { emptyTurns } from '../replayInputs';
 import { removeAdminGeneral } from './remove';
 import { applyAdminNation } from './nation';
+import { relocateGeneral } from '../general/relocate';
 import {
   adminGamePayloadSchema,
   adminGameRejectMessages,
@@ -266,11 +268,15 @@ export function decideAdminGameAction(
       }
       before = Object.fromEntries(changed.map(([field]) => [field, values[field]!]));
       after = Object.fromEntries(changed.map(([field, value]) => [field, value.value]));
-      if (action.kind === 'admin.general.adjust') Object.assign(next.state.generals[action.generalId]!, after);
-      else if (action.kind === 'admin.city.adjust') Object.assign(next.state.cities[action.cityKey]!, after);
+      if (action.kind === 'admin.general.adjust') {
+        const adjusted = next.state.generals[action.generalId]!;
+        Object.assign(adjusted, after);
+        if (action.changes.cityKey) relocateGeneral(adjusted, action.changes.cityKey.value);
+      } else if (action.kind === 'admin.city.adjust') Object.assign(next.state.cities[action.cityKey]!, after);
       else Object.assign(next.state.nations[action.nationId]!, after);
     }
   }
+  cleanTroops(next.state);
   return {
     status: 'APPLIED',
     result: adminGameAppliedSchema(action).parse({ version: 1, before, after }),

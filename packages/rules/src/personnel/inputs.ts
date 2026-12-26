@@ -1,10 +1,22 @@
+import { basicNationCommands, canExecuteBasicNationCommand } from '../basicCommands/nation';
 import { canExecuteCityUpgradeCommand } from '../cityUpgrade/upgrade';
 import { cityUpgradeCommands } from '../cityUpgrade/commands';
+import { troopExpel } from '../commands/ext/troop/expel';
 import { z } from 'zod';
 import { commandRegistry } from '../commands/registry';
 import type { DeepReadonly } from '../model/world';
+import {
+  actOnCityOfficeVolunteer,
+  cityOfficeVolunteerAction,
+  cityOfficeVolunteerResult,
+  settleCityOfficeVolunteers,
+  syncCityOfficeVolunteers,
+} from './cityOfficeVolunteers';
+import { formerOfficeTitle } from './officeNames';
 import { clearLostCityOffices } from './residentOffice';
+import { clearLostStaffOffices } from './staffOffices';
 import { appointOfficer, dismissOfficer } from './appointments';
+import { expelGeneral } from './expulsion';
 import { closeInvalidOffersInPlace, respondAssignment } from './assignments';
 import { syncOffices, type OfficeRevisions, type OfficeState, type OfficeView } from './offices';
 import { canExecuteNationCommand, canUseNationTurns } from './permissions';
@@ -52,6 +64,7 @@ const dismissResult = z.strictObject({
   officerLevel: z.literal(1),
   title: z.string().min(1),
 });
+const expelResult = dismissResult.extend({ officerLevel: z.literal(0) });
 const respondResult = z.strictObject({
   ...tickResult,
   offerStatus: z.enum(['ACCEPTED', 'REJECTED']),
@@ -61,7 +74,9 @@ const respondResult = z.strictObject({
 const commonCodes = ['WORLD_CLOSED', 'ACTOR_INACTIVE', 'NO_GENERAL', 'GENERAL_REMOVED'] as const;
 const appointCodes = [...commonCodes, 'NOT_NATION', 'NOT_RULER', 'BAD_ARGS', 'BAD_TARGET', 'BAD_STATE'] as const;
 const dismissCodes = [...commonCodes, 'NOT_NATION', 'NOT_RULER', 'BAD_TARGET'] as const;
+const expelCodes = [...dismissCodes, 'BAD_STATE'] as const;
 const respondCodes = [...commonCodes, 'OFFER_CLOSED', 'BATTLE_BUSY'] as const;
+const volunteerCodes = [...commonCodes, 'BAD_STATE'] as const;
 export const PERSONNEL_INPUTS = Object.freeze({
   'personnel.appoint': Object.freeze({
     payloadSchema: appointPayload,
@@ -73,10 +88,20 @@ export const PERSONNEL_INPUTS = Object.freeze({
     appliedResultSchema: dismissResult,
     rejectedCodes: Object.freeze(dismissCodes),
   }),
+  'personnel.expel': Object.freeze({
+    payloadSchema: dismissPayload,
+    appliedResultSchema: expelResult,
+    rejectedCodes: Object.freeze(expelCodes),
+  }),
   'offer.respond': Object.freeze({
     payloadSchema: respondPayload,
     appliedResultSchema: respondResult,
     rejectedCodes: Object.freeze(respondCodes),
+  }),
+  'personnel.volunteer': Object.freeze({
+    payloadSchema: cityOfficeVolunteerAction,
+    appliedResultSchema: cityOfficeVolunteerResult,
+    rejectedCodes: Object.freeze(volunteerCodes),
   }),
   'nationTurns.set': Object.freeze({
     payloadSchema: turnsPayload,
@@ -84,10 +109,21 @@ export const PERSONNEL_INPUTS = Object.freeze({
     rejectedCodes: Object.freeze([]),
   }),
 });
-export type PersonnelInputKind = 'personnel.appoint' | 'personnel.dismiss' | 'offer.respond';
+export const PERSONNEL_QUEUED_KINDS = [
+  'personnel.appoint',
+  'personnel.dismiss',
+  'personnel.expel',
+  'offer.respond',
+  'personnel.volunteer',
+] as const;
+export type PersonnelInputKind = (typeof PERSONNEL_QUEUED_KINDS)[number];
 export type PersonnelRecordKind = keyof typeof PERSONNEL_INPUTS;
 export type PersonnelRejectCode =
-  (typeof appointCodes)[number] | (typeof dismissCodes)[number] | (typeof respondCodes)[number];
+  | (typeof appointCodes)[number]
+  | (typeof dismissCodes)[number]
+  | (typeof expelCodes)[number]
+  | (typeof respondCodes)[number]
+  | (typeof volunteerCodes)[number];
 const envelope = { sequence: positive.max(2_147_483_647), generalId: positive };
 const rejected = <T extends readonly [string, ...string[]]>(codes: T) =>
   z.strictObject({ ...tickResult, code: z.enum(codes), message: z.string().min(1) });
@@ -122,6 +158,20 @@ const recordSchema = z.union([
   }),
   z.strictObject({
     ...envelope,
+    kind: z.literal('personnel.expel'),
+    status: z.literal('APPLIED'),
+    payload: dismissPayload,
+    result: expelResult,
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('personnel.expel'),
+    status: z.literal('REJECTED'),
+    payload: dismissPayload,
+    result: rejected(expelCodes),
+  }),
+  z.strictObject({
+    ...envelope,
     kind: z.literal('offer.respond'),
     status: z.literal('APPLIED'),
     payload: respondPayload,
@@ -133,6 +183,20 @@ const recordSchema = z.union([
     status: z.literal('REJECTED'),
     payload: respondPayload,
     result: rejected(respondCodes),
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('personnel.volunteer'),
+    status: z.literal('APPLIED'),
+    payload: cityOfficeVolunteerAction,
+    result: cityOfficeVolunteerResult,
+  }),
+  z.strictObject({
+    ...envelope,
+    kind: z.literal('personnel.volunteer'),
+    status: z.literal('REJECTED'),
+    payload: cityOfficeVolunteerAction,
+    result: rejected(volunteerCodes),
   }),
   z.strictObject({
     ...envelope,
@@ -168,7 +232,7 @@ export type PersonnelStepResult = {
 };
 export type PersonnelRecordContext = Readonly<{ monthlyTick: number; endTick?: number }>;
 const pendingSchema = z.strictObject({
-  kind: z.enum(['personnel.appoint', 'personnel.dismiss', 'offer.respond']),
+  kind: z.enum(PERSONNEL_QUEUED_KINDS),
   userId: z.string().min(1),
   generalId: positive,
   idempotencyKey: z
@@ -193,6 +257,20 @@ function applyDomain(view: OfficeView, generalId: number, kind: PersonnelInputKi
     }
     case 'personnel.dismiss':
       return dismissOfficer(view, generalId, dismissPayload.parse(payload).generalId);
+    case 'personnel.expel':
+      return expelGeneral(view, generalId, dismissPayload.parse(payload).generalId, tick);
+    case 'personnel.volunteer': {
+      const outcome = actOnCityOfficeVolunteer(view, generalId, cityOfficeVolunteerAction.parse(payload), tick);
+      if (!outcome.ok) return { ...outcome, code: 'BAD_STATE' as const };
+      const { generalId: applicant, quarter, status } = outcome.request;
+      return {
+        ok: true as const,
+        state: outcome.state,
+        result: { generalId: applicant, quarter, status },
+        logs: [],
+        closedOffers: [],
+      };
+    }
     case 'offer.respond': {
       const args = respondPayload.parse(payload);
       return respondAssignment(view, generalId, args.offerId, args.accept, tick);
@@ -254,7 +332,14 @@ export function replayPersonnelInput(
   if (!outcome.ok) invariant('인사 입력을 재생할 수 없습니다.');
   const actual = { ...outcome.result, tick: record.result.tick };
   const schema = PERSONNEL_INPUTS[record.kind].appliedResultSchema;
-  if (JSON.stringify(schema.parse(actual)) !== JSON.stringify(schema.parse(record.result)))
+  let recorded: unknown = record.result;
+  if (record.kind === 'personnel.appoint') {
+    // 관직 이름을 바꾸기 전에 남긴 기록은 그때 이름으로 견준다 (D-119).
+    const nation = view.nations[view.generals[record.generalId]!.nationId!]!;
+    if (record.result.title === formerOfficeTitle(nation.level, record.result.officerLevel))
+      recorded = { ...record.result, title: (outcome.result as { title: string }).title };
+  }
+  if (JSON.stringify(schema.parse(actual)) !== JSON.stringify(schema.parse(recorded)))
     invariant('인사 입력 결과가 기록과 다릅니다.');
   return outcome;
 }
@@ -276,6 +361,9 @@ export function finishPersonnelStep(
   );
   const synced = syncOffices(before, change.state, offices, ownedAfter);
   clearLostCityOffices(before, synced.state);
+  clearLostStaffOffices(synced.state);
+  syncCityOfficeVolunteers(before, synced.state, tick);
+  settleCityOfficeVolunteers(synced.state, tick, false);
   const cancelled = closeInvalidOffersInPlace(synced.state, tick);
   const closedOffers = [...change.closedOffers, ...cancelled.closedOffers];
   const remaining = new Set(Object.values(cancelled.state.assignmentOffers ?? {}).map((offer) => offer.id));
@@ -314,6 +402,8 @@ export function applyNationTurnsRecord(
     const command =
       commandRegistry.get(turn.commandKey) ??
       cityUpgradeCommands.find((definition) => definition.key === turn.commandKey) ??
+      (turn.commandKey === troopExpel.key ? troopExpel : undefined) ??
+      basicNationCommands.find((definition) => definition.key === turn.commandKey) ??
       nationStrategyCommands.find((definition) => definition.key === turn.commandKey) ??
       (canExecuteResearchNationCommand(view, actor.officerLevel, turn.commandKey)
         ? nationResearchCommands.find((definition) => definition.key === turn.commandKey)
@@ -324,6 +414,7 @@ export function applyNationTurnsRecord(
       !(
         canExecuteNationCommand(actor.officerLevel, turn.commandKey) ||
         canExecuteCityUpgradeCommand(view, actor.officerLevel, turn.commandKey) ||
+        canExecuteBasicNationCommand(view, actor.officerLevel, turn.commandKey) ||
         canExecuteResearchNationCommand(view, actor.officerLevel, turn.commandKey)
       ) ||
       !command.args.safeParse(turn.args).success

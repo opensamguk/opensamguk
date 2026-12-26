@@ -1,6 +1,8 @@
+import { cloneState } from '../campaign/clone';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import type { DeepReadonly } from '../model/world';
 import { monthlyDate } from '../monthly/index';
+import { suppliedFront, warFront } from '../npc/war';
 import { assignGeneral } from './assignments';
 import type { OfficeState, OfficeView } from './offices';
 import type { PersonnelRawStep } from './step';
@@ -35,16 +37,16 @@ export const NPC_REWARD_THRESHOLD_GOLD = 10_000;
 export const NPC_REWARD_MAX_RECIPIENTS = 3;
 export const NPC_REWARD_GOLD = 1_000;
 
-// M1의 전선 판정과 같다. 타국과 무주 도시를 모두 센다.
-function frontier(view: OfficeView, nationId: number, cityKey: number): boolean {
-  return view.cities[cityKey]!.connections.some((key) => view.cities[key]?.nationId !== nationId);
-}
-
-function nearestFrontier(view: OfficeView, nationId: number, start: number): number | undefined {
+function nearestFrontier(
+  view: OfficeView,
+  nationId: number,
+  start: number,
+  front: ReadonlySet<number>,
+): number | undefined {
   const seen = new Set([start]);
   let layer = [start];
   while (layer.length) {
-    const target = layer.filter((key) => frontier(view, nationId, key)).sort((a, b) => a - b)[0];
+    const target = layer.filter((key) => front.has(key)).sort((a, b) => a - b)[0];
     if (target !== undefined) return target;
     const next: number[] = [];
     for (const key of layer) {
@@ -76,7 +78,7 @@ export function runNpcPersonnelMonth(input: NpcPersonnelInput): NpcPersonnelResu
   const date = monthlyDate(before.startYear, tick);
   if (before.startYear !== input.raw.state.startYear)
     throw new PersonnelInvariantError('월간 인사 시작 연도가 서로 다릅니다.');
-  let state = structuredClone(input.raw.state) as OfficeState;
+  let state = cloneState(input.raw.state) as OfficeState;
   const offices = structuredClone(input.raw.offices);
   const closedOffers = [...structuredClone(input.raw.closedOffers)];
   const logs = [...structuredClone(input.raw.logs)];
@@ -101,18 +103,20 @@ export function runNpcPersonnelMonth(input: NpcPersonnelInput): NpcPersonnelResu
       .sort((a, b) => a.id - b.id);
     const anchors = new Map(people.map((general) => [general.id, effectiveAnchor(input, general.id)]));
     const appeared = people.filter((general) => general.activeFromYear <= date.year);
+    // 원작 전방 발령처럼 싸우거나 곧 싸울 상대와 맞닿은 보급 도시만 전선으로 본다. NPC 장수의 판단과 같다.
+    const front = new Set(suppliedFront(state, warFront(state, nationId, tick)));
     const candidates = appeared
       .filter(
         (general) =>
           !state.assignmentOffers?.[general.id] &&
           state.cities[general.cityKey]?.nationId === nationId &&
-          !frontier(state, nationId, general.cityKey) &&
+          !front.has(general.cityKey) &&
           tick - anchors.get(general.id)! > NPC_RESIDENCE_TICKS,
       )
       .sort((a, b) => anchors.get(a.id)! - anchors.get(b.id)! || a.id - b.id);
 
     for (const general of candidates) {
-      const cityKey = nearestFrontier(state, nationId, general.cityKey);
+      const cityKey = nearestFrontier(state, nationId, general.cityKey, front);
       if (cityKey === undefined) continue;
       // N1: 이번 step에 만든 제안을 다시 바꾸지 않는다.
       const current = state.assignmentOffers?.[general.id];
@@ -133,7 +137,7 @@ export function runNpcPersonnelMonth(input: NpcPersonnelInput): NpcPersonnelResu
       });
       history.push({
         nationId,
-        text: `${general.name}의 ${state.cities[cityKey]!.name} 발령을 제안했습니다. 같은 도시에 6개월 넘게 머물렀고 현재 후방에 있습니다.`,
+        text: `${general.name}의 ${state.cities[cityKey]!.name} 발령을 제안했습니다. 6개월 넘게 같은 도시에 머물렀고 그곳이 지금은 후방입니다.`,
       });
       break;
     }

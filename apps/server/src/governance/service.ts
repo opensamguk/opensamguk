@@ -27,14 +27,14 @@ function fail(code: FailureCode, message: string): never {
 }
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
-  if (!result.success) fail('BAD_REQUEST', '황실 요청 인자가 잘못되었습니다.');
+  if (!result.success) fail('BAD_REQUEST', '황실에서 고른 값이 맞지 않습니다.');
   return result.data;
 }
 function ready(snapshot: GovernanceSnapshot) {
   if (!snapshot.authenticated) fail('UNAUTHORIZED', '로그인이 필요합니다.');
   const world = snapshot.world;
   if (!world) fail('NOT_FOUND', '월드가 없습니다.');
-  if (world.replayFormat !== 3) fail('PRECONDITION_FAILED', '황실 기능을 켠 새 월드가 아닙니다.');
+  if (world.replayFormat !== 3) fail('PRECONDITION_FAILED', '이 월드에서는 황실 기능을 쓸 수 없습니다.');
   const origin = world.replayOrigin;
   checkReplayOrigin(origin);
   if (origin.version !== 3 || !true || !isDeepStrictEqual(world.unitSet, origin.initial.unitSet))
@@ -102,22 +102,23 @@ export async function readGovernanceRequest(store: GovernanceStore, identity: Go
 }
 export async function submitGovernanceRequest(store: GovernanceStore, identity: GovernanceIdentity, value: unknown) {
   const input = parse(governanceSubmitInput, value);
-  if (input.expectedUserId !== identity.userId) fail('CONFLICT', '로그인 계정이 바뀌었습니다. 화면을 다시 불러오세요.');
+  if (input.expectedUserId !== identity.userId)
+    fail('CONFLICT', '로그인한 계정이 바뀌었습니다. 화면을 새로 고쳐 주세요.');
   const event = await store.submit(identity, input.worldId, input.requestId, (snapshot) => {
     const world = ready(snapshot);
     if (snapshot.sanctioned) fail('FORBIDDEN', '이 월드의 이용이 제한됐습니다.');
     if (snapshot.previous) {
       if (snapshot.previous.kind !== 'governance.act' || !isDeepStrictEqual(snapshot.previous.payload, input.payload))
-        fail('CONFLICT', '같은 요청 번호로 다른 내용을 보냈습니다.');
+        fail('CONFLICT', '이미 다른 내용으로 보낸 요청입니다.');
       return { enqueue: false };
     }
     if (world.status !== 'RUNNING') fail('PRECONDITION_FAILED', '실행 중인 월드가 아닙니다.');
     if (world.clockTick >= world.monthlyTick + TICKS_PER_MONTH)
-      fail('CONFLICT', '월 정산이 진행 중입니다. 완료 뒤 다시 보내세요.');
+      fail('CONFLICT', '지금 월 정산 중입니다. 끝나면 다시 보내세요.');
     const actorId = viewer(snapshot, identity.userId);
     if (actorId === null) fail('NOT_FOUND', '장수가 없습니다.');
     if (input.expectedGeneralId !== undefined && actorId !== input.expectedGeneralId)
-      fail('CONFLICT', '조작 장수가 바뀌었습니다. 화면을 다시 불러오세요.');
+      fail('CONFLICT', '맡은 장수가 바뀌었습니다. 화면을 새로 고쳐 주세요.');
     const outcome = decideGovernanceAction(snapshot.state!, actorId, input.payload, world.clockTick);
     if (!outcome.ok)
       fail(

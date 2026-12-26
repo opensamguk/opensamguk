@@ -62,6 +62,7 @@ describe('AC-INT-28 전체 규칙 저장 계약', () => {
             if (table === 'general') {
               delete result.defaultPolicy;
               delete result.lastActiveTick;
+              delete result.nationJoinedTick;
             }
             return result;
           }),
@@ -99,6 +100,8 @@ describe('AC-INT-28 전체 규칙 저장 계약', () => {
       lineage: 'lineageState',
       equipment: 'equipmentState',
       stratagemCards: 'stratagemCardsState',
+      contest: 'contestState',
+      events: 'eventState',
       nationLifecycle: 'nationLifecycleState',
       nationResearch: 'nationResearchState',
       nationStrategy: 'nationStrategyState',
@@ -107,13 +110,16 @@ describe('AC-INT-28 전체 규칙 저장 계약', () => {
     };
     for (const [state, field] of Object.entries(fields))
       expect(stored[field]).toEqual(replay.state[state as keyof typeof replay.state]);
-    expect(rows.worldExtSlice).toEqual([{ worldId: 'always-on', key: 'intel', value: {} }]);
+    expect(rows.worldExtSlice).toEqual([
+      { worldId: 'always-on', key: 'intel', value: {} },
+      { worldId: 'always-on', key: 'troop', value: { troops: {} } },
+    ]);
     expect(runReplayAction(replay, initial.seed, initial.unitSet).state.fogOfWar).toBe(fogOfWar);
     const db = { $transaction: async (read: (tx: unknown) => unknown) => read(tx) } as unknown as PrismaClient;
     const restored = await readWorldState(db, 'always-on');
     expect(restored).toEqual(origin.initial);
     expect(hashState(restored)).toBe(prepared.stateHash);
-    expect(providedRuleKeys).toHaveLength(34);
+    expect(providedRuleKeys).toHaveLength(48);
     const payload = {
       name: '새사람',
       leadership: 55,

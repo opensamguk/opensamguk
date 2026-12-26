@@ -1,6 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { nextActionSequence, type Prisma, type PrismaClient } from '@opensamguk/db';
 import { cancelTacticalBattles } from '../tacticalBattle';
+import { persistContestClose } from '../contest/state';
 import { PgHeritageRepository } from '../heritage/repository';
 import { refundHeritageCreations } from '../heritage/service';
 import { readCreationWorld } from './settingsHistory';
@@ -262,10 +263,13 @@ export async function processAdminReset(
     }
   }
   signal?.throwIfAborted();
+  // 종료 기록과 환불이 같은 번호를 쓰도록 번호를 먼저 받는다.
+  const sequence = await nextActionSequence(tx, world.id);
   let result: Prisma.InputJsonValue;
   if (code) result = { code, message: adminResetRejectMessages[code] };
   else {
     if (world.campaignState) await cancelTacticalBattles(tx, world, now, '관리자 월드 초기화');
+    if (world.contestState) await persistContestClose(tx, world.id, { tick: world.clockTick, sequence });
     const candidate = preparation!.candidate!,
       finalStateHash = hashState(await loadReplayState(tx, world.id));
     signal?.throwIfAborted();
@@ -313,8 +317,7 @@ export async function processAdminReset(
       newWorldId: payload.plannedNewWorldId,
     });
   }
-  const sequence = await nextActionSequence(tx, world.id),
-    status = code ? ('REJECTED' as const) : ('APPLIED' as const);
+  const status = code ? ('REJECTED' as const) : ('APPLIED' as const);
   validateAdminResetRecord(
     { sequence, tick: world.clockTick, generalId: null, kind: event.kind, status, payload, result },
     world.id,

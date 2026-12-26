@@ -29,10 +29,10 @@ export const relationsRouter = router({
           select: { id: true, name: true },
         });
         const visible = new Map(generals.map((general) => [general.id, general]));
-        const items = relations.pairs.flatMap(({ a, b, kind }) => {
+        const items = relations.pairs.flatMap(({ a, b, kind, parent, feud }) => {
           const first = visible.get(a.id);
           const second = visible.get(b.id);
-          return first && second ? [{ a: first, b: second, kind }] : [];
+          return first && second ? [{ a: first, b: second, kind, parent, feud }] : [];
         });
         return { items };
       },

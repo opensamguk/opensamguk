@@ -1,3 +1,4 @@
+import { cloneState } from '../campaign/clone';
 import type { DeepReadonly, WorldView, OfficeRevisions } from '../model/world';
 import { canUseNationTurns } from './permissions';
 import { PersonnelInvariantError, type PersonnelState } from './types';
@@ -41,7 +42,7 @@ export function syncOffices(
     throw new PersonnelInvariantError('Owned personnel state must be the detached result.');
   const previous = occupants(before);
   const current = occupants(after);
-  const next = ownedAfter ?? (structuredClone(after) as OfficeState);
+  const next = ownedAfter ?? (cloneState(after) as OfficeState);
   const revisions = structuredClone(offices) as OfficeRevisions;
 
   for (const nationId of Object.keys(revisions).map(Number)) {

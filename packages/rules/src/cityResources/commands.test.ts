@@ -84,6 +84,7 @@ describe('AC-INT-18A/B 도시 명령 연결과 실제 NPC 의사결정', () => {
   });
   it('NPC는 같은 비용 함수로 모집→빈 부곡→도시 준비→국가 배속→출병까지 이어 간다', () => {
     let world = fixture();
+    Object.assign(world.cities[1]!, { population: 200000, populationMax: 400000 });
     const chosen: string[] = [];
     const context = { tick: 100, unitSet: testUnits, resolver, convergence: false };
     const initialPopulation = world.cities[1]!.population,

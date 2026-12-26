@@ -109,7 +109,7 @@ describe('작전 타임라인 0단계', () => {
       input({ turns: turns(attack(3), drill('train'), attack(), recruit(100), attack()) }),
     );
     expect(result.sortie).toBe(result.cells[2]);
-    expect(result.expected).toEqual({ crew: 100, train: 80, atmos: 80 });
+    expect(result.expected).toEqual({ crew: 100, train: 100, atmos: 80 });
   });
 
   it.each(
@@ -128,7 +128,7 @@ describe('작전 타임라인 0단계', () => {
   it('출병이 없으면 마지막 칸의 준비까지 예상값에 넣는다', () => {
     const queued = emptyTurns();
     queued[29] = drill('morale');
-    expect(calculateOperationTimeline(input({ turns: queued })).expected.atmos).toBe(90);
+    expect(calculateOperationTimeline(input({ turns: queued })).expected.atmos).toBe(100);
   });
 
   it('30칸의 마지막 tick보다 마감이 뒤일 때만 beyondWindow다', () => {
@@ -168,7 +168,7 @@ describe('작전 타임라인 0단계', () => {
     expect(result.sortie).toMatchObject({ slot: 29, tick: 290000, date: { year: 193, month: 6 } });
   });
 
-  it.each(['recruit', 'conscript'])('%s의 희석을 실제 명령 실행과 대조한다', (key) => {
+  it.each(['recruit', 'conscript'])('%s 뒤의 평균을 실제 명령 실행과 대조한다', (key) => {
     let state = commandWorld();
     Object.assign(state.campaign!.units[0]!, { troops: 137, train: 91, atmos: 87 });
     const initial = { crew: 137, train: 91, atmos: 87 };
@@ -192,14 +192,16 @@ describe('작전 타임라인 0단계', () => {
       train: state.campaign!.units[0]!.train,
       atmos: state.campaign!.units[0]!.atmos,
     });
-    expect(result.expected).toEqual({ crew: 365, train: 44, atmos: 42 });
+    expect(result.expected).toEqual(
+      key === 'recruit' ? { crew: 365, train: 99, atmos: 99 } : { crew: 365, train: 97, atmos: 97 },
+    );
   });
 
-  it('병력이 없을 때 모병하면 훈련과 사기는 0으로 희석된다', () => {
+  it('병력이 없을 때 모병하면 새 병사의 훈련과 사기 70에서 시작한다', () => {
     const result = calculateOperationTimeline(
       input({ current: { crew: 0, train: 90, atmos: 80 }, turns: turns(recruit(100), attack()) }),
     );
-    expect(result.expected).toEqual({ crew: 100, train: 0, atmos: 0 });
+    expect(result.expected).toEqual({ crew: 100, train: 70, atmos: 70 });
   });
 
   it('훈련과 사기 증가는 실제 명령과 같이 100에서 멈춘다', () => {
@@ -237,7 +239,7 @@ describe('작전 타임라인 0단계', () => {
     const result = calculateOperationTimeline(
       input({ turns: turns({ commandKey: 'dismiss', args: {} }, recruit(1000000), drill('train')) }),
     );
-    expect(result.expected).toEqual({ crew: 1000100, train: 10, atmos: 0 });
+    expect(result.expected).toEqual({ crew: 1000100, train: 100, atmos: 70 });
   });
 
   it('빈칸은 휴식으로 읽고 입력과 반환값 사이에 참조를 공유하지 않는다', () => {

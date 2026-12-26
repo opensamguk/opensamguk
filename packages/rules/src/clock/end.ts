@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { RecordedInput, ReplayState } from '../replay';
 import type { ReplayOriginV1, ReplayOriginV3 } from '../ruleRegistry';
+import { closeReplayContests } from '../contest/feature';
 import { adminClockPayloadSchema } from './admin';
 
 export const ADMIN_END_KIND = 'admin.world.end' as const;
@@ -89,5 +90,5 @@ export function validateAdminEndRecord(input: RecordedInput): void {
 
 export function applyAdminEndRecord(replay: ReplayState, input: RecordedInput): ReplayState {
   validateAdminEndRecord(input);
-  return replay;
+  return input.status === 'APPLIED' ? closeReplayContests(replay) : replay;
 }

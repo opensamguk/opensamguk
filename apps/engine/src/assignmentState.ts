@@ -125,7 +125,8 @@ export async function persistAssignmentState(
     all.set(id, entry);
   }
   for (const [id, entry] of final)
-    if (!isDeepStrictEqual(witness.get(id), entry)) throw new Error('최종 발령 제안이 마무리 전 증인과 다릅니다.');
+    if (!isDeepStrictEqual(witness.get(id), entry))
+      throw new Error('최종 발령 제안이 마무리 전에 적은 내용과 다릅니다.');
 
   if (!Array.isArray(delta.closedOffers)) throw new Error('발령 제안 종료 목록이 올바르지 않습니다.');
   const closed = new Map<string, ClosedOffer>();
@@ -140,7 +141,7 @@ export async function persistAssignmentState(
   if (closed.size !== all.size - final.size) throw new Error('발령 제안 종료 기록이 빠졌습니다.');
 
   if (!isDeepStrictEqual(before, descriptors(loadedBefore ?? (await loadAssignmentState(tx, worldId)))))
-    throw new Error('저장된 발령 제안과 before가 다릅니다.');
+    throw new Error('저장된 발령 제안이 처리하기 전 상태와 다릅니다.');
 
   async function close(offer: ClosedOffer) {
     const { id, status, resolvedBy, cancelReason, resolvedTick } = offer;

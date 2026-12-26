@@ -13,9 +13,13 @@ it.each(['recruit', 'conscript', 'train', 'morale', 'dismiss'])(
   (key) => {
     const args = key === 'recruit' || key === 'conscript' ? { amount: 10, crewType: 1100, unitId: 2 } : { unitId: 2 };
     expect(parseSlot({ commandKey: key, args }, true, resolver)).toEqual({ commandKey: key, args, explicit: true });
-    expect(() => parseSlot({ commandKey: key, args }, true)).toThrow('명령과 인자');
-    expect(() => parseSlot({ commandKey: key, args: { ...args, unitId: 0 } }, true, resolver)).toThrow('명령과 인자');
-    expect(() => parseSlot({ commandKey: key, args: { ...args, ownerId: 99 } }, true, resolver)).toThrow('명령과 인자');
+    expect(() => parseSlot({ commandKey: key, args }, true)).toThrow('명령과 고른 값');
+    expect(() => parseSlot({ commandKey: key, args: { ...args, unitId: 0 } }, true, resolver)).toThrow(
+      '명령과 고른 값',
+    );
+    expect(() => parseSlot({ commandKey: key, args: { ...args, ownerId: 99 } }, true, resolver)).toThrow(
+      '명령과 고른 값',
+    );
   },
 );
 

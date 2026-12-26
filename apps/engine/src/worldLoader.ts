@@ -7,17 +7,31 @@ import {
   OFFICE_EFFECTS_FEATURE,
   officeEffectsSchema,
   statRulesSchema,
+  readCityOfficeVolunteers,
+  storedHeritageSpecialty,
+  storedHeritageTurnTime,
   readOperationalMap,
   attachOperationalKinds,
   readStoredGovernance,
   storedGeneralSex,
   storedGeneralRemoval,
   readStoredLineage,
+  readStoredContest,
+  readStoredWorldEvents,
   readStoredStratagemCards,
   readStoredEquipment,
   readStoredNationLifecycle,
   readStoredRelations,
   assertNationLifecycle,
+  storedCityConflict,
+  storedStatExperience,
+  storedBattleWins,
+  storedDefenseStance,
+  storedGeneralProficiency,
+  storedHeritageBenefits,
+  storedNpcNationPolicy,
+  storedFinanceRates,
+  storedNationRestrictions,
   type WorldState,
 } from '@opensamguk/rules';
 import { engineFeatures, type WorldLoadContext } from './features';
@@ -66,11 +80,18 @@ export async function loadWorldAfterCapabilityCheck(
   const operationalMap = readOperationalMap(world.operationalMap, world.replayOrigin);
   const nations = await tx.nation.findMany({
     where: { worldId },
-    omit: { notice: true, noticeDirective: true, noticeRevision: true, noticeUpdatedAt: true, noticeUpdatedBy: true },
+    omit: {
+      notice: true,
+      recruitmentNotice: true,
+      noticeDirective: true,
+      noticeRevision: true,
+      noticeUpdatedAt: true,
+      noticeUpdatedBy: true,
+    },
   });
   const generals = await tx.general.findMany({
     where: { worldId },
-    omit: { noticeSeen: true, lastActiveAt: true },
+    omit: { noticeSeen: true, lastActiveAt: true, nationJoinedTick: true },
   });
   if (context) context.generals = generals;
   const diplomacies = await tx.diplomacy.findMany({
@@ -100,14 +121,29 @@ export async function loadWorldAfterCapabilityCheck(
     fogOfWar: world.fogOfWar,
     startYear: world.startYear,
     cities: Object.fromEntries(
-      attachOperationalKinds(cities.map(stripWorldId), operationalMap, world.campaignState).map((city) => [
-        city.cityKey,
-        city,
-      ]),
+      attachOperationalKinds(
+        cities.map(({ warCasualties, conflict, conflictOrder, ...city }) => ({
+          ...stripWorldId(city),
+          ...storedCityConflict(conflict, conflictOrder),
+          ...(warCasualties == null ? {} : { warCasualties }),
+        })),
+        operationalMap,
+        world.campaignState,
+      ).map((city) => [city.cityKey, city]),
     ),
     nations: Object.fromEntries(
-      nations.map((nation) => {
-        return [nation.id, { ...stripWorldId(nation), capitalCityKey: nation.capitalCityKey }];
+      nations.map(({ diplomaticAidUntilMonth, npcSettings, restrictions, financeRates, ...nation }) => {
+        const rates = storedFinanceRates(financeRates);
+        return [
+          nation.id,
+          {
+            ...stripWorldId(nation),
+            ...(diplomaticAidUntilMonth != null ? { diplomaticAidUntilMonth } : {}),
+            ...storedNpcNationPolicy(npcSettings),
+            ...(rates === undefined ? {} : { financeRates: rates }),
+            ...storedNationRestrictions(restrictions),
+          },
+        ];
       }),
     ),
     generals: Object.fromEntries(
@@ -154,6 +190,16 @@ export async function loadWorldAfterCapabilityCheck(
             world.replayFormat,
           ),
           ...(row.officerCityKey == null ? {} : { officerCityKey: row.officerCityKey }),
+          // 순위용 누계(captures, stratagemSuccesses)는 규칙 입력이 아니어서 넣지 않는다.
+          ...storedBattleWins(row.battleWins),
+          ...storedHeritageSpecialty(row.heritageSpecialty),
+          ...(row.heritageSpecialty == null ? {} : { combatSpecial: row.combatSpecial }),
+          ...storedHeritageTurnTime(row.heritageTurnTime),
+          ...(row.heritageStatReset === true ? { heritageStatReset: true as const } : {}),
+          ...storedHeritageBenefits(row.heritageBenefits),
+          ...storedGeneralProficiency(row.proficiency),
+          ...storedStatExperience(row.statExperience),
+          ...storedDefenseStance(row.defenseThreshold),
         },
       ]),
     ),
@@ -161,6 +207,8 @@ export async function loadWorldAfterCapabilityCheck(
     ...(await loadCommandState(tx, worldId, world, context?.rows?.nationTurns)),
     ...(capabilities.kind === 'caps' && 'treaty' in capabilities.selection ? await loadTreaties(tx, worldId) : {}),
   };
+  const volunteers = readCityOfficeVolunteers(world.cityOfficeVolunteers);
+  state.cityOfficeVolunteers = volunteers;
   const campaign = readStoredCampaign(world.campaignState, state, world.seed);
   verifySupplyLedger(campaign?.supplyLedger, operationalMap, true);
   if (campaign) state.campaign = campaign;
@@ -191,6 +239,10 @@ export async function loadWorldAfterCapabilityCheck(
   if (equipment) state.equipment = equipment;
   const cards = readStoredStratagemCards(world, state);
   if (cards) state.stratagemCards = cards;
+  const contest = readStoredContest(world);
+  if (contest) state.contest = contest;
+  const events = readStoredWorldEvents(world);
+  if (events) state.events = events;
   for (const feature of [...engineFeatures].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)))
     state = (await feature.loadWorld?.(tx, worldId, state, context)) ?? state;
   return state;

@@ -32,8 +32,8 @@ export const publicGeographySchema = z
     version: z.literal(3),
     canvas: z.object({ width: z.number().int().min(1).max(4096), height: z.number().int().min(1).max(4096) }),
     basemap: z.object({
-      source: z.literal('natural-earth-5.1.2'),
-      projection: z.literal('WGS84 plate carree'),
+      source: z.enum(['natural-earth-5.1.2', 'hsg11-terrain']),
+      projection: z.enum(['WGS84 plate carree', 'hsg11-hex']),
       sha256: z.string().regex(/^[a-f0-9]{64}$/),
       bounds: z.tuple([z.number().finite(), z.number().finite(), z.number().finite(), z.number().finite()]),
     }),
@@ -49,6 +49,12 @@ export const publicGeographySchema = z
           enabled: z.boolean(),
           via: z.array(id).max(200).optional(),
           portIds: z.tuple([id, id]).optional(),
+          /** 가도와 물길의 실제 굽이(D-124). 출발 거점에서 도착 거점까지의 꺾은 점이다. */
+          path: z
+            .array(z.tuple([z.number().finite(), z.number().finite()]))
+            .min(2)
+            .max(200)
+            .optional(),
         }),
       )
       .max(2000),

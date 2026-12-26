@@ -1,10 +1,12 @@
 import { expect, it } from 'vitest';
+import { creationHeritageRecord } from './creation';
 import { creationRefunds, type HeritageCreationSpend } from './refund';
 
-const spend = (sequence: number, userId = 'account-a', delta = -3): HeritageCreationSpend => ({
+const spend = (sequence: number, userId = 'account-a', strength = 0): HeritageCreationSpend => ({
   userId,
   sequence,
-  delta,
+  delta: -3000 - strength * 1000,
+  allocation: creationHeritageRecord({ leadership: 3, ...(strength ? { strength } : {}) })!,
   key: `spend:old-world:${sequence}`,
 });
 const input = (spends: HeritageCreationSpend[]) => ({
@@ -15,13 +17,13 @@ const input = (spends: HeritageCreationSpend[]) => ({
   withdrawnUserIds: new Set<string>(),
 });
 it.each(['ADMIN_END', 'ADMIN_RESET'] as const)('AC-P2-33 %s는 원본 월드의 각 사용 금액 전액만 반환한다', (reason) => {
-  const source = { ...input([spend(10, 'account-z', -6), spend(3), spend(1)]), reason },
+  const source = { ...input([spend(10, 'account-z', 3), spend(3), spend(1)]), reason },
     before = structuredClone(source);
   const result = creationRefunds(source);
   expect(result.map(({ userId, key, delta, kind }) => ({ userId, key, delta, kind }))).toEqual([
-    { userId: 'account-a', key: 'refund:old-world:1', delta: 3, kind: 'CREATION_REFUND' },
-    { userId: 'account-a', key: 'refund:old-world:3', delta: 3, kind: 'CREATION_REFUND' },
-    { userId: 'account-z', key: 'refund:old-world:10', delta: 6, kind: 'CREATION_REFUND' },
+    { userId: 'account-a', key: 'refund:old-world:1', delta: 3000, kind: 'CREATION_REFUND' },
+    { userId: 'account-a', key: 'refund:old-world:3', delta: 3000, kind: 'CREATION_REFUND' },
+    { userId: 'account-z', key: 'refund:old-world:10', delta: 6000, kind: 'CREATION_REFUND' },
   ]);
   expect(source).toEqual(before);
   expect(creationRefunds(source)).toEqual(result);
@@ -36,16 +38,16 @@ it('AC-P2-33 탈퇴 뒤 반환은 같은 크기의 몰수와 짝지어 잔액을
   source.withdrawnUserIds.add('account-a');
   const entries = creationRefunds(source);
   expect(entries).toMatchObject([
-    { key: 'refund:old-world:1', kind: 'CREATION_REFUND', delta: 3 },
-    { key: 'forfeit:refund:old-world:1', kind: 'FORFEIT', delta: -3 },
+    { key: 'refund:old-world:1', kind: 'CREATION_REFUND', delta: 3000 },
+    { key: 'forfeit:refund:old-world:1', kind: 'FORFEIT', delta: -3000 },
   ]);
   expect(entries.reduce((sum, row) => sum + row.delta, 0)).toBe(0);
   expect(creationRefunds({ ...source, existingKeys: new Set(entries.map((row) => row.key)) })).toEqual([]);
 });
 it.each([
   { ...spend(1), delta: 0 },
-  { ...spend(1), delta: -7 },
-  { ...spend(1), delta: -1.5 },
+  { ...spend(1), delta: -7000 },
+  { ...spend(1), delta: -3 },
   { ...spend(1), key: 'spend:new-world:1' },
   spend(0),
 ])('AC-P2-33 잘못된 사용 원장으로 반환하지 않는다: %j', (row) => {

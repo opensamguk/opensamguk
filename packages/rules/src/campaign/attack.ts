@@ -2,12 +2,16 @@ import { logPartsToText, type LogPart } from '@opensamguk/shared';
 import { commandLog } from '../commands/support';
 import { logSentence, nationPart, generalPart, cityPart, numPart, textPart } from '../commands/logging';
 import { commandAttackTargets } from '../commandPaths';
-import { captureCounties } from '../cityAffiliation';
+import { captureCounties, damageDomestic, restoreFortification } from '../cityAffiliation';
 import { marchSupplyArgs, previewMarchSupply, applyMarchSupply, marchForce } from './supply';
 import { z } from 'zod';
 import type { Rng } from '@opensamguk/shared';
+import { addBattleWin } from '../general/combatSpecialty';
+import { addGeneralProficiency } from '../general/proficiency';
+import { nationRestrictions } from '../personnel/nationRestrictions';
 import { BALANCE } from '../balance';
 import { canDefend } from '../battle/defenders';
+import type { BattlePhase } from '../battle/simulate';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { fail, positive, relation, removeNation, success } from '../commands/support';
 import type { Actor, CommandDef, CommandResult } from '../commands/types';
@@ -15,12 +19,16 @@ import { cloneWorld } from '../model/clone';
 import type { WorldView } from '../model/world';
 import { refreshSupply } from '../supply';
 import { followCampaignCommanders } from './movement';
+import { relocateGeneral } from '../general/relocate';
+import { endExpeditionAtHome } from './expedition';
 import { fightCampaignCityGarrison, fightCampaignUnits, fightCampaignWall } from './skirmish';
 import { readCampaignState, type CampaignUnitState } from './state';
 import { readCityResourcesState } from '../cityResources/state';
 import { disbandCityGarrison } from '../cityResources/ownership';
-import { battleBusy, openTacticalBattle } from '../tactical/world';
+import { BattleOpenError, battleBusy, openTacticalBattle } from '../tactical/world';
 import { reputationBattleEvents } from '../review/events';
+import { recordWarCasualties } from '../monthly/warIncome';
+import { recordSiegeContribution, settleCityConflict } from '../battle/cityConflict';
 
 const argsSchema = z.strictObject({ cityKey: positive, ...marchSupplyArgs });
 const year = (view: WorldView, tick: number) => view.startYear + Math.floor(tick / (12 * TICKS_PER_MONTH));
@@ -50,29 +58,37 @@ export function campaignDefenders(view: WorldView, tick: number, cityKey: number
         owner.nationId === city.nationId &&
         commander.cityKey === cityKey &&
         commander.activeFromYear <= year(view, tick) &&
-        canDefend(unit.troops, unit.train, unit.atmos)
+        canDefend(unit.troops, unit.train, unit.atmos, commander.defenseThreshold)
       );
     })
     .sort((a, b) => b.troops - a.troops || a.id - b.id);
 }
+// 전투를 열지 못한 까닭을 거절 코드와 문구로 가른다.
+function battleOpenFailure(error: unknown) {
+  if (error instanceof BattleOpenError && error.code === 'BATTLE_BUSY')
+    return fail('BATTLE_BUSY', '수비 부곡이나 장수가 다른 전투를 치르고 있습니다.');
+  if (error instanceof BattleOpenError && error.code === 'NO_UNIT_SET') return fail('NO_UNIT_SET', error.message);
+  return fail('BAD_TARGET', `전투를 시작할 수 없습니다. ${(error as Error).message}`);
+}
 function check(view: WorldView, actor: Actor, raw: unknown) {
   const parsed = argsSchema.safeParse(raw);
-  if (!parsed.success) return fail('BAD_ARGS', '출병 목적지를 확인하세요.');
+  if (!parsed.success) return fail('BAD_ARGS', '출병할 곳을 다시 골라 주세요.');
   const owner = view.generals[actor.generalId];
   if (!owner) return fail('NO_ACTOR', '장수가 없습니다.');
   if (Math.floor((actor.tick ?? 0) / TICKS_PER_MONTH) < (view.presetRules?.protection.peaceMonths ?? 0))
     return fail('PROTECTED', '초반 보호 기간에는 출병할 수 없습니다.');
   if (owner.nationId === null) return fail('NOT_NATION', '국가에 소속되어야 합니다.');
+  if (nationRestrictions(view.nations[owner.nationId]).warBlocked)
+    return fail('PROTECTED', '국가가 출병을 금지했습니다.');
   const from = view.cities[owner.cityKey],
     target = view.cities[parsed.data.cityKey];
-  if (!target || target.nationId === owner.nationId)
-    return fail('BAD_TARGET', '자기 국가 도시에는 출병할 수 없습니다.');
-  if (from?.nationId !== owner.nationId) return fail('NOT_OWN_CITY', '자기 국가 도시에서 출병해야 합니다.');
+  if (!target || target.nationId === owner.nationId) return fail('BAD_TARGET', '자국 도시에는 출병할 수 없습니다.');
+  if (from?.nationId !== owner.nationId) return fail('NOT_OWN_CITY', '자국 도시에서 출병해야 합니다.');
   if (!from.supplied) return fail('NO_SUPPLY', '보급이 끊긴 도시입니다.');
   const path = commandAttackTargets(view, owner.id).find((row) => row.cityKey === target.cityKey);
-  if (!path) return fail('NOT_ADJACENT', '연결된 도시가 아닙니다.');
+  if (!path) return fail('NOT_ADJACENT', '길이 이어진 도시가 아닙니다.');
   if (path.blockedBy !== null)
-    return fail('BLOCKED_BY_COUNTY', `${view.cities[path.blockedBy]!.name}: 수비 있는 현이 길을 막습니다.`);
+    return fail('BLOCKED_BY_COUNTY', `${view.cities[path.blockedBy]!.name}의 수비대가 길을 막고 있습니다.`);
   if (target.nationId !== null && relation(view, owner.nationId, target.nationId)?.state !== 'WAR')
     return fail('NOT_WAR', '교전 중인 국가가 아닙니다.');
   if (Object.values(view.generals).some((general) => general.crew !== 0))
@@ -80,7 +96,7 @@ function check(view: WorldView, actor: Actor, raw: unknown) {
   const force = campaignAttackingUnits(view, actor);
   if (battleBusy(view, { cityKeys: [parsed.data.cityKey], generalIds: [owner.id], unitIds: force.map((u) => u.id) }))
     return fail('BATTLE_BUSY', '전투 중');
-  if (!force.length) return fail('NO_CREW', '같은 거점에 집결한 부곡 병력이나 사기가 부족합니다.');
+  if (!force.length) return fail('NO_CREW', '같은 거점에 모인 부곡의 병력이나 사기가 부족합니다.');
   if (force.some((unit) => unit.supply) && force.some((unit) => !unit.supply))
     return fail('BAD_STATE', '귀환을 마친 뒤 새 부곡과 함께 출병하세요.');
   const all = [...force, ...campaignDefenders(view, actor.tick ?? 0, target.cityKey)];
@@ -106,22 +122,22 @@ function check(view: WorldView, actor: Actor, raw: unknown) {
         actor.unitSet!,
         parsed.data,
       );
-    } catch {
-      return fail('BAD_TARGET', '전장 지도·배치·병종을 사용할 수 없습니다.');
+    } catch (error) {
+      return battleOpenFailure(error);
     }
     let preview;
     const army = marchForce(force);
     try {
       preview = previewMarchSupply(view, army, parsed.data.cityKey, parsed.data);
-    } catch {
-      return fail('BAD_TARGET', '행군 경로를 사용할 수 없습니다.');
+    } catch (error) {
+      return fail('BAD_TARGET', `이 길로는 행군할 수 없습니다. ${(error as Error).message}`);
     }
     if (preview) {
       if (army.supply && parsed.data.supplyLoad !== undefined)
-        return fail('BAD_ARGS', '행군 중에는 보급을 다시 적재할 수 없습니다.');
+        return fail('BAD_ARGS', '행군 중에는 보급을 다시 실을 수 없습니다.');
       for (const key of ['routeRevision', 'ownershipRevision', 'diplomacyRevision'] as const)
         if (parsed.data[key] !== undefined && parsed.data[key] !== preview[key])
-          return fail('STALE_SUPPLY_PREVIEW', '보급 미리보기가 오래됐습니다. 다시 확인하세요.');
+          return fail('STALE_SUPPLY_PREVIEW', '그사이 보급 계산이 달라졌습니다. 다시 확인하세요.');
       if ((view.cityResources?.cities[String(owner.cityKey)]?.rice ?? 0) < preview.riceCost)
         return fail('NO_RICE', '출병 도시의 쌀이 부족합니다.');
     }
@@ -133,13 +149,14 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
   if (failure) throw new Error(failure.message);
   const { cityKey } = argsSchema.parse(raw),
     ownerId = actor.generalId;
+  const sourceCityKey = view.generals[ownerId]!.cityKey;
   let state = cloneWorld(view);
   const nationId = state.generals[ownerId]!.nationId!,
     defendingNation = state.cities[cityKey]!.nationId;
   const force = campaignAttackingUnits(state, actor);
   const marchLogs: string[] = [];
   if (!applyMarchSupply(state, force, cityKey, argsSchema.parse(raw)))
-    marchLogs.push('보급 고갈: 원정 병력을 해산하고 장수들이 복귀했습니다.');
+    marchLogs.push('보급이 떨어져 원정 병력을 해산하고 장수들이 돌아왔습니다.');
   const attackingIds = force
     .map((unit) => unit.id)
     .filter((id) => state.campaign!.units.some((unit) => unit.id === id));
@@ -187,16 +204,28 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
     reports: NonNullable<CommandResult['reports']> = [];
   const battleAwards: NonNullable<CommandResult['battleAwards']> = [];
   const battleOutcomes: NonNullable<CommandResult['battleOutcomes']> = [];
+  const generalEngagements: NonNullable<CommandResult['generalEngagements']> = [];
+  const attackPhases: BattlePhase[] = [];
   for (const attackerId of attackingIds) {
     let attackerFirstVolleyUsed = false;
     const fightWall = (openingSkirmish = false) => {
+      const priorWall = state.cities[cityKey]!.wall;
+      const priorTroops = get(attackerId).troops;
       const outcome = fightCampaignWall(state, attackerId, cityKey, actor.unitSet!, rng, {
         openingSkirmish,
         attackerFirstVolleyUsed,
+        recordPhases: actor.recordBattleStats === true,
       });
       state = outcome.state;
       attackerFirstVolleyUsed ||= outcome.attackerFirstVolleyFired === true;
+      const unit = get(attackerId);
+      recordWarCasualties(state, sourceCityKey, cityKey, priorTroops - unit.troops);
+      const city = state.cities[cityKey]!;
+      const wallDamage = priorWall - city.wall;
+      addGeneralProficiency(state.generals[unit.commanderId]!, 5, wallDamage);
+      recordSiegeContribution(city, nationId, wallDamage);
       const name = openingSkirmish ? '성벽 선제 교전' : '성벽 교전';
+      for (const phase of outcome.phases ?? []) attackPhases.push({ ...phase, opponent: '성벽' });
       rounds.push([
         textPart(`부곡${attackerId} ${name}: 공격 `),
         numPart(get(attackerId).troops),
@@ -217,16 +246,47 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
       if (!alive(get(defenderId))) continue;
       const attackerCommander = get(attackerId).commanderId,
         defenderCommander = get(defenderId).commanderId;
-      const outcome = fightCampaignUnits(state, attackerId, defenderId, actor.unitSet!, rng, attackerFirstVolleyUsed);
+      const attackerTroops = get(attackerId).troops;
+      const defenderTroops = get(defenderId).troops;
+      const outcome = fightCampaignUnits(
+        state,
+        attackerId,
+        defenderId,
+        actor.unitSet!,
+        rng,
+        attackerFirstVolleyUsed,
+        actor.recordBattleStats === true,
+      );
       state = outcome.state;
       attackerFirstVolleyUsed ||= outcome.attackerFirstVolleyFired === true;
       const a = get(attackerId),
         d = get(defenderId);
+      recordWarCasualties(state, sourceCityKey, cityKey, attackerTroops - a.troops + defenderTroops - d.troops);
+      const arms = actor.unitSet!.crewTypes;
+      addGeneralProficiency(
+        state.generals[attackerCommander]!,
+        arms.find((type) => type.id === a.crewType)!.armType,
+        defenderTroops - d.troops,
+      );
+      addGeneralProficiency(
+        state.generals[defenderCommander]!,
+        arms.find((type) => type.id === d.crewType)!.armType,
+        (attackerTroops - a.troops) * 0.8,
+      );
+      generalEngagements.push({
+        attackerId: attackerCommander,
+        defenderId: defenderCommander,
+        attackerLoss: attackerTroops - a.troops,
+        defenderLoss: defenderTroops - d.troops,
+        winnerId: alive(a) === alive(d) ? null : alive(a) ? attackerCommander : defenderCommander,
+      });
       if (alive(a) && !alive(d)) {
         battleAwards.push({ generalId: attackerCommander, wins: 1, captures: 0 });
+        addBattleWin(state.generals[attackerCommander]!);
         battleOutcomes.push({ winnerId: attackerCommander, loserId: defenderCommander });
       } else if (!alive(a) && alive(d)) {
         battleAwards.push({ generalId: defenderCommander, wins: 1, captures: 0 });
+        addBattleWin(state.generals[defenderCommander]!);
         battleOutcomes.push({ winnerId: defenderCommander, loserId: attackerCommander });
       }
       const parts: LogPart[] = [
@@ -237,20 +297,24 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
         numPart(a.troops),
         textPart('명, 수비 '),
         numPart(d.troops),
-        textPart('명'),
+        textPart(`명${outcome.loot ? `, ${outcome.loot}` : ''}`),
       ];
       rounds.push(parts);
+      const opponent = `${state.generals[defenderCommander]!.name} 부곡${defenderId}`;
+      for (const phase of outcome.phases ?? []) attackPhases.push({ ...phase, opponent });
       // BattleLog의 (worldId,tick,attackerId,generalId) 키당 한 행으로 저장한다.
       const report = reports.find((row) => row.generalId === defenderCommander);
       if (report) {
         report.parts!.push(textPart('; '), ...parts);
         report.text = logPartsToText(report.parts!);
+        if (outcome.phases?.length) (report.phases ??= []).push(...outcome.phases);
       } else
         reports.push({
           generalId: defenderCommander,
           defenderId: defenderCommander,
           cityKey,
           ...logSentence([...parts]),
+          ...(outcome.phases?.length ? { phases: outcome.phases } : {}),
         });
       if (alive(d)) break;
     }
@@ -259,6 +323,8 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
       .map((row) => row.crewType)
       .sort((a, b) => a - b)) {
       if (!alive(get(attackerId))) break;
+      const prior = cityDefense().find((row) => row.crewType === crewType)?.troops ?? 0;
+      const priorTroops = get(attackerId).troops;
       const outcome = fightCampaignCityGarrison(
         state,
         attackerId,
@@ -267,10 +333,17 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
         actor.unitSet!,
         rng,
         attackerFirstVolleyUsed,
+        actor.recordBattleStats === true,
       );
       state = outcome.state;
       attackerFirstVolleyUsed ||= outcome.attackerFirstVolleyFired === true;
+      const unit = get(attackerId);
+      const remaining = cityDefense().find((row) => row.crewType === crewType)?.troops ?? 0;
+      recordWarCasualties(state, sourceCityKey, cityKey, priorTroops - unit.troops + prior - remaining);
+      const armType = actor.unitSet!.crewTypes.find((type) => type.id === unit.crewType)!.armType;
+      addGeneralProficiency(state.generals[unit.commanderId]!, armType, prior - remaining);
       rounds.push([textPart(outcome.text)]);
+      for (const phase of outcome.phases ?? []) attackPhases.push({ ...phase, opponent: `도시 병종${crewType}` });
       if (cityDefense().some((row) => row.crewType === crewType && row.troops > 0 && row.atmos > 0)) break;
     }
     if (cityDefense().some((row) => row.troops > 0 && row.atmos > 0)) continue;
@@ -292,12 +365,12 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
     }
     battleAwards.push({ generalId: ownerId, wins: 0, captures: 1 });
     const city = state.cities[cityKey]!;
-    city.nationId = nationId;
+    city.nationId = settleCityConflict(state, city, nationId, history);
     captureCounties(state, city.cityKey);
-    city.defence = 0;
-    city.security = Math.round(city.security * BALANCE.CAPTURE_SECURITY_FACTOR);
+    restoreFortification(city);
+    damageDomestic(city);
     city.trust = Math.max(0, city.trust - BALANCE.CAPTURE_TRUST_LOSS);
-    state.generals[ownerId]!.cityKey = cityKey;
+    if (city.nationId === nationId) relocateGeneral(state.generals[ownerId]!, cityKey);
     if (defendingNation !== null) {
       const nation = state.nations[defendingNation]!;
       const remaining = Object.values(state.cities)
@@ -314,7 +387,7 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
         removeNation(state, defendingNation);
         history.push({
           nationId: defendingNation,
-          ...logSentence([nationPart(nation), textPart(' 멸망, 소속 장수 재야')]),
+          ...logSentence([nationPart(nation), textPart(' 멸망, 소속 장수는 재야가 됨')]),
         });
       } else if (nation.capitalCityKey === cityKey) {
         nation.capitalCityKey = remaining[0]!.cityKey;
@@ -327,6 +400,11 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
     refreshSupply(state);
     state = followCampaignCommanders(view, state);
   }
+  endExpeditionAtHome(
+    state,
+    attackingIds.map((id) => get(id).commanderId),
+    false,
+  );
   const troops = attackingIds.reduce((sum, id) => sum + get(id).troops, 0);
   const summaryParts: LogPart[] = [
     generalPart(state.generals[ownerId]!),
@@ -341,6 +419,13 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
     report.parts!.push(textPart(`, ${captured ? '점령' : '수비 유지'}`));
     report.text = logPartsToText(report.parts!);
   }
+  if (actor.recordBattleStats)
+    reports.push({
+      generalId: ownerId,
+      cityKey,
+      ...logSentence([...summaryParts]),
+      ...(attackPhases.length ? { phases: attackPhases } : {}),
+    });
   history.push({ nationId, ...logSentence([...rounds.flatMap((line) => [...line, textPart('; ')]), ...summaryParts]) });
   if (defendingNation !== null) history.push({ nationId: defendingNation, ...logSentence(summaryParts) });
   state.campaign!.units = state.campaign!.units.filter((unit) => unit.troops > 0);
@@ -351,8 +436,12 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
     reports,
     history,
     battleAwards,
+    ...(actor.recordBattleStats ? { generalEngagements } : {}),
     attackTarget: { cityKey, defendingNationId: defendingNation },
-    ...{ battleOutcomes },
+    ...(captured && state.cities[cityKey]!.nationId !== nationId
+      ? { cityTransfer: { cityKey, fromNationId: nationId, toNationId: state.cities[cityKey]!.nationId! } }
+      : {}),
+    battleOutcomes,
   };
 }
 
@@ -373,7 +462,19 @@ export function tacticalBattleReports(
   const target = before.cities[battle.targetCityKey]!;
   const captured =
     battle.result === 'attack' && after.cities[target.cityKey]?.nationId === battle.sides.attack.nationId;
-  const summary = `${before.generals[attackerId]!.name} ${target.name} ${captured ? '점령' : '점령 실패'}: ${battle.reason ?? ''}`;
+  const receiver = after.cities[target.cityKey]?.nationId ?? null;
+  const ceded =
+    battle.result === 'attack' && !captured && receiver !== null && receiver !== target.nationId
+      ? after.nations[receiver]!.name
+      : null;
+  const outcome = captured ? '점령' : ceded ? `점령, 공성 기여가 앞선 ${ceded}에 넘어감` : '점령 실패';
+  if (ceded && battle.sides.attack.nationId !== null)
+    result.cityTransfer = {
+      cityKey: target.cityKey,
+      fromNationId: battle.sides.attack.nationId,
+      toNationId: receiver!,
+    };
+  const summary = `${before.generals[attackerId]!.name} ${target.name} ${outcome}: ${battle.reason ?? ''}`;
   const defenders = [
     ...new Set(battle.units.filter((u) => u.side === 'defend' && u.commanderId !== null).map((u) => u.commanderId!)),
   ];
@@ -388,12 +489,16 @@ export function tacticalBattleReports(
     if (event.kind === 'victory') result.battleAwards!.push({ generalId: event.generalId, wins: 1, captures: 0 });
     if (event.kind === 'conquest') result.battleAwards!.push({ generalId: attackerId, wins: 0, captures: 1 });
   }
-  for (const nationId of new Set([battle.sides.attack.nationId, battle.sides.defend.nationId])) {
+  for (const nationId of new Set([
+    battle.sides.attack.nationId,
+    battle.sides.defend.nationId,
+    ...(ceded ? [receiver] : []),
+  ])) {
     if (nationId === null) continue;
     const destroyed = before.nations[nationId] && !after.nations[nationId];
     result.history!.push({
       nationId,
-      text: destroyed ? `${before.nations[nationId]!.name} 멸망, 소속 장수 재야; ${summary}` : summary,
+      text: destroyed ? `${before.nations[nationId]!.name} 멸망, 소속 장수는 재야가 됨; ${summary}` : summary,
     });
   }
   return result;

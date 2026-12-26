@@ -53,12 +53,12 @@ function appoint(state: WorldState, generalId: number, officerLevel: number, cit
 }
 
 describe('AC-M3-12 1030 고정 시드 관직 주재 골든', () => {
-  it('AC-INT-26 새 월드는 종사를 임명하고 기존 월드는 예전 규칙을 적용한다', async () => {
+  it('AC-INT-26 새 월드는 공조를 임명하고 기존 월드는 예전 규칙을 적용한다', async () => {
     const before = await source();
     before.generals[3]!.strength = 20;
     before.generals[3]!.intel = 20;
     const result = appointOfficer(before, 1, 3, 2, 1, null);
-    expect(result).toMatchObject({ ok: true, result: { officerLevel: 2, title: '종사', officerCityKey: 1 } });
+    expect(result).toMatchObject({ ok: true, result: { officerLevel: 2, title: '공조', officerCityKey: 1 } });
     if (!result.ok) throw Error(result.message);
     expect(residentOfficeBonuses(result.state, before.startYear)).toEqual(
       residentOfficeBonuses(before, before.startYear),
@@ -66,7 +66,7 @@ describe('AC-M3-12 1030 고정 시드 관직 주재 골든', () => {
     const { version, minimumAbility, tax, supplyLoss } = before.officeEffects!;
     expect(() => officeEffectsSchema.parse({ version, minimumAbility, tax, supplyLoss })).toThrow();
   });
-  it('태수와 군사 보정은 각각 10%이고 참모가 함께 있어도 가장 큰 한 번만 붙는다', async () => {
+  it('태수와 군승 보정은 각각 10%이고 참모가 함께 있어도 가장 큰 한 번만 붙는다', async () => {
     const before = await source();
     const disabled = structuredClone(before);
     delete disabled.officeEffects;
@@ -82,7 +82,7 @@ describe('AC-M3-12 1030 고정 시드 관직 주재 골든', () => {
       gold(settle(military, 1).state) - gold(comparison),
       gold(settle(both, 1).state) - gold(comparison),
     ]).toEqual([200, 400, 400, 400]);
-    expect(settle(both, 1).officeTaxLogs).toEqual([{ generalId: 3, text: '도시1 주재로 세수 10% 보정' }]);
+    expect(settle(both, 1).officeTaxLogs).toEqual([{ generalId: 3, text: '도시1 주재로 세수가 10% 늘었습니다.' }]);
     expect(settle(both, 2).officeTaxLogs).toEqual([]);
     expect(both.generals[3]).toMatchObject({ officerLevel: 3, officerCityKey: 1 });
 

@@ -7,13 +7,16 @@ import {
   type TacticalEvent,
 } from '@opensamguk/shared';
 import { visionRange, movementCost, ignite, updateWeather, resolveFire, terrainDefense } from './environment';
-import { simulateBattle } from '../battle/simulate';
+import { fortificationTrain, simulateBattle } from '../battle/simulate';
 import { BALANCE } from '../balance';
 import type { DeepReadonly } from '../model/world';
 import type { UnitSetResource } from '../world/resources';
 import { battleHash, type BattleState, type BattleUnitState, type BattleOrder } from './state';
+import { attackingForce, defendingForce, recordEncounter, recordInflicted } from './traits';
 
 const sides = ['attack', 'defend'] as const;
+// 성벽과 성문은 부대가 아니어서 맞붙은 상대를 적을 때 0으로 적는다. 부대 번호에는 0이 없다.
+const FORTIFICATION = 0;
 const enemy = (s: BattleSide): BattleSide => (s === 'attack' ? 'defend' : 'attack');
 const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
   Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
@@ -250,7 +253,7 @@ function move(
     if (u.sp !== null && u.sp < sp) {
       u.troops = 0;
       u.status = 'routed';
-      events.push({ kind: 'retreat', actorId: u.id, text: '보급 고갈: 병력 해산' });
+      events.push({ kind: 'retreat', actorId: u.id, text: '보급이 바닥나 병력 해산' });
       break;
     }
     if (u.sp !== null) u.sp -= sp;
@@ -292,33 +295,42 @@ function siegeExchange(
   if (fortification === 0) return;
   const result = simulateBattle(
     {
-      attacker: { crew: u.troops, crewType: u.crewType, train: u.train, atmos: b.sides.attack.morale },
-      defender: { crew: fortification, crewType: 1000, train: 100, atmos: b.sides.defend.morale },
+      ...attackingForce(u, FORTIFICATION, b.sides.attack.morale),
+      defender: {
+        crew: fortification,
+        crewType: 1000,
+        train: fortificationTrain(b.tick),
+        atmos: b.sides.defend.morale,
+      },
       attackerTech: u.combat.tech,
       defenderTech: 0,
       defence: b.fortificationDefence,
       siege: true,
+      defenderIsStructure: true,
       attackerFirstVolleyUsed: u.volley,
       attackerModifiers: u.combat,
       coefMode: 'multiply',
       unitSet,
+      recordPhases: true,
     },
     rngFor(b.seed, 'tactical', b.rulesVersion, b.id, b.turn, u.id, 'siege'),
   );
   const damage = fortification - result.defender.crew;
   u.troops = result.attacker.crew;
+  recordInflicted(u, damage, true);
+  const notes = recordEncounter(u, 'attacker', FORTIFICATION, result);
   u.volley = true;
   siege.defense = Math.max(0, siege.defense - damage);
   siege.gate = Math.max(0, siege.gate - damage);
   events.push({
     kind: 'siege',
     actorId: u.id,
-    text: `성벽 ${siege.defense}, 성문 ${siege.gate}`,
+    text: [`성벽 ${siege.defense}, 성문 ${siege.gate}`, ...notes].join(', '),
     exchange: {
       attacker: u.generalName,
       attackerBefore: beforeA,
       attackerAfter: u.troops,
-      defender: '성벽·성문',
+      defender: '성벽, 성문',
       defenderBefore: fortification,
       defenderAfter: result.defender.crew,
     },
@@ -333,7 +345,7 @@ function defeat(b: BattleState, events: TacticalEvent[]) {
   }
   if (defeated('defend')) {
     if (b.phase === 'field' && b.siege && (b.siege.defense > 0 || b.siege.gate > 0) && b.turn === 30) {
-      finish(b, 'defend', '30턴 야전 종료: 공성 시간 부족', events);
+      finish(b, 'defend', '야전에 30턴을 다 써 공성 시간 부족', events);
       return true;
     }
     if (b.phase === 'field' && b.siege && (b.siege.defense > 0 || b.siege.gate > 0) && b.turn < 30) {
@@ -341,9 +353,14 @@ function defeat(b: BattleState, events: TacticalEvent[]) {
       b.sides.attack.morale = 100;
       b.sides.defend.morale = 70;
       for (const u of b.units.filter((u) => u.side === 'defend' && u.troops > 0)) u.status = 'normal';
-      events.push({ kind: 'siege', text: '야전 승리, 공성전 전환' });
-    } else if (b.phase === 'siege' && b.siege && (b.siege.defense > 0 || b.siege.gate > 0)) return false;
-    else {
+      events.push({ kind: 'siege', text: '야전에서 이겨 공성전으로 전환' });
+    } else if (b.phase === 'siege' && b.siege && (b.siege.defense > 0 || b.siege.gate > 0)) {
+      // 사기가 무너진 수비군은 싸우지 못한 채 성문 앞을 막지 않고 물러난다. 성벽은 부서질 때까지 버틴다.
+      const broken = b.units.filter((u) => u.side === 'defend' && alive(u));
+      for (const u of broken) u.status = 'routed';
+      if (broken.length) events.push({ kind: 'morale', text: '수비군 사기가 무너져 성벽만 남음' });
+      return false;
+    } else {
       finish(b, 'attack', '거점 점령', events);
       return true;
     }
@@ -429,13 +446,8 @@ export function resolveBattleTurn(
           beforeD = target.troops;
         const result = simulateBattle(
           {
-            attacker: { crew: u.troops, crewType: u.crewType, train: u.train, atmos: b.sides[u.side].morale },
-            defender: {
-              crew: target.troops,
-              crewType: target.crewType,
-              train: target.train,
-              atmos: b.sides[target.side].morale,
-            },
+            ...attackingForce(u, target.id, b.sides[u.side].morale),
+            ...defendingForce(target, u.id, b.sides[target.side].morale),
             attackerTech: u.combat.tech,
             defenderTech: target.combat.tech,
             unitSet,
@@ -453,18 +465,25 @@ export function resolveBattleTurn(
               ],
             },
             coefMode: 'multiply',
+            recordPhases: true,
           },
           rngFor(b.seed, 'tactical', b.rulesVersion, b.id, b.turn, u.id, 'exchange'),
         );
         u.troops = result.attacker.crew;
         target.troops = result.defender.crew;
+        recordInflicted(u, beforeD - target.troops);
+        recordInflicted(target, beforeA - u.troops);
+        const notes = [
+          ...recordEncounter(u, 'attacker', target.id, result),
+          ...recordEncounter(target, 'defender', u.id, result),
+        ];
         u.volley = true;
         target.volley = true;
         events.push({
           kind: 'attack',
           actorId: u.id,
           targetId: target.id,
-          text: '교전',
+          text: ['교전', ...notes].join(', '),
           exchange: {
             attacker: u.generalName,
             attackerBefore: beforeA,
@@ -538,7 +557,11 @@ export function resolveBattleTurn(
     for (const s of sides) {
       let need = b.units
         .filter((u) => u.side === s && alive(u))
-        .reduce((n, u) => n + Math.ceil(u.troops * BALANCE.BATTLE_RICE_PER_CREW), 0);
+        .reduce(
+          (n, u) =>
+            n + Math.ceil(u.troops * BALANCE.BATTLE_RICE_PER_CREW * (u.combat.traits?.equipment?.riceFactor ?? 1)),
+          0,
+        );
       const shortage = need > b.sides[s].rice;
       for (const owner of b.sides[s].riceOwners) {
         const paid = Math.min(owner.remaining, need);
@@ -549,7 +572,7 @@ export function resolveBattleTurn(
       if (shortage || b.sides[s].rice === 0) morale(b, s, -10);
     }
     defeat(b, events);
-    if (b.result === null && b.turn === 30) finish(b, 'defend', '30턴 상한: 공격 철수', events);
+    if (b.result === null && b.turn === 30) finish(b, 'defend', '30턴이 다 지나 공격군 철수', events);
   }
   b.revision++;
   b.windowNo++;

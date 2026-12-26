@@ -45,7 +45,7 @@ const statRulesValueSchema = z
       value.min <= value.max &&
       value.total >= (value.count ?? 3) * value.min &&
       value.total <= (value.count ?? 3) * value.max,
-    '능력치 합계·최소·최대가 맞지 않습니다.',
+    '능력치 합계, 최소, 최대가 맞지 않습니다.',
   );
 
 export const scenarioIdentitySchema = z.object({

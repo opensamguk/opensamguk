@@ -16,6 +16,7 @@ import { readWorldState } from './world/persistence';
 import { controlClock } from './world/clock';
 import { runEngine } from './main';
 import { requestShutdown } from './process-lifecycle';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -28,7 +29,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await db.world.deleteMany();
-  await db.user.deleteMany({ where: { id: humanId } });
+  await deleteTestUsers(db, [humanId]);
   await db.$disconnect();
 });
 
@@ -214,7 +215,9 @@ describe('AC-M1-10 턴 실행, 실제 PostgreSQL', () => {
     expect(turns).toHaveLength(30);
     expect(turns.every((turn, slot) => turn.slot === slot && turn.commandKey === 'rest')).toBe(true);
     expect(await loop.advanceTo(10_000)).toEqual([]);
-    expect(await loop.advanceTo(10_500)).toHaveLength(1);
+    // 월 정산 뒤에 생긴 부대장의 턴은 뺀다.
+    const executions = await loop.advanceTo(10_500);
+    expect(executions.filter(({ generalId }) => generalId === 1)).toHaveLength(1);
     expect(await general(worldId)).toMatchObject({ injury: 2, turnRevision: 3 });
     // 1월 세입·봉급은 10,000 tick에서 별도로 반영된다.
     expect((await general(worldId)).gold).toBeGreaterThan(900);
@@ -224,7 +227,8 @@ describe('AC-M1-10 턴 실행, 실제 PostgreSQL', () => {
     const { worldId } = await create(3);
     await db.general.update({ where: { worldId_id: { worldId, id: 3 } }, data: { nextTurnTick: 100 } });
     const loop = await engine(worldId);
-    const executions = await loop.advanceTo(10_500);
+    // 월 정산 뒤에 생긴 부대장의 턴은 뺀다.
+    const executions = (await loop.advanceTo(10_500)).filter(({ generalId }) => generalId <= 3);
     expect(executions.map(({ generalId, tick }) => [generalId, tick])).toEqual([
       [3, 100],
       [1, 500],
@@ -360,6 +364,77 @@ describe('AC-M1-10 턴 실행, 실제 PostgreSQL', () => {
       load.mockRestore();
       checkedLoad.mockRestore();
     }
+  });
+
+  it('AC-INT-31-11 쉬는 월드는 전체 단계를 되풀이하지 않고, 할 일이 생기면 바로 깬다', async () => {
+    const { worldId } = await create();
+    await db.general.updateMany({ where: { worldId }, data: { nextTurnTick: 10_000 } });
+    let elapsed = 0;
+    const lease = (await acquireLease(db, worldId))!;
+    // Prisma 클라이언트는 Proxy라 spyOn이 닿지 않는다. 트랜잭션 횟수를 세는 껍데기를 씌운다.
+    const step = vi.fn((...args: unknown[]) => (db.$transaction as (...args: unknown[]) => unknown)(...args));
+    const counted = new Proxy(db, {
+      get: (client, key) => (key === '$transaction' ? step : Reflect.get(client, key)),
+    });
+    const loop = new TurnLoop(counted, lease, { elapsedNow: () => elapsed });
+    const steps = async (polls = 1) => {
+      step.mockClear();
+      for (let i = 0; i < polls; i++) await loop.poll();
+      return step.mock.calls.length;
+    };
+    expect(await steps(1)).toBe(1);
+    expect(await steps(20)).toBe(0);
+
+    // 월드 행이 바뀌면 다시 본다.
+    await db.world.update({ where: { id: worldId }, data: { name: '이름 바꿈' } });
+    expect(await steps(5)).toBe(1);
+
+    // 시계 저장은 5초마다 그대로 한다. 저장으로 행이 바뀌므로 다음 폴링이 한 번 더 확인한다.
+    elapsed = CLOCK_CHECKPOINT_MS;
+    expect(await steps(5)).toBe(2);
+
+    // 대기 입력이 있으면 전체 단계로 간다.
+    const event = await db.inputEvent.create({
+      data: { worldId, userId: humanId, kind: 'unknown', idempotencyKey: randomUUID(), payload: {} },
+    });
+    step.mockClear();
+    await expect(loop.poll()).rejects.toThrow();
+    await expect(loop.poll()).rejects.toThrow();
+    expect(step).toHaveBeenCalledTimes(2);
+    await db.inputEvent.delete({ where: { id: event.id } });
+    expect(await steps(5)).toBe(0);
+
+    // 장수 턴이 오면 실행한다. 월드 행을 건드려 기준 시각만 과거로 옮긴다.
+    await db.world.update({ where: { id: worldId }, data: { clockAnchorAt: new Date(Date.now() - 24 * 3_600_000) } });
+    expect((await loop.poll()).executions.map(({ tick }) => tick)).toContain(10_000);
+  });
+
+  it('AC-INT-31-11 쉬는 중에 시간만 흘러도 다음 장수 턴을 실행한다', async () => {
+    const { worldId } = await create();
+    // 10분 턴이라 1초가 100틱이다. 지금부터 약 1.5초 뒤에 첫 턴이 온다.
+    await db.general.updateMany({ where: { worldId }, data: { nextTurnTick: 100_000 } });
+    const loop = await engine(worldId);
+    await loop.poll();
+    const { clockTick, clockAnchorAt, turnTermMinutes } = await db.world.findUniqueOrThrow({ where: { id: worldId } });
+    const perMs = TICKS_PER_MONTH / (turnTermMinutes * 60_000);
+    const due = Math.ceil(clockTick + (Date.now() + 1_500 - clockAnchorAt!.getTime()) * perMs);
+    await db.general.updateMany({ where: { worldId }, data: { nextTurnTick: due } });
+    await db.world.update({ where: { id: worldId }, data: { name: '다시 보기' } });
+    expect((await loop.poll()).executions).toEqual([]);
+    await vi.waitFor(async () => expect((await loop.poll()).executions).toHaveLength(1), {
+      timeout: 4_000,
+      interval: 100,
+    });
+  });
+
+  it('AC-INT-31-11 쉬는 중에 실행권을 잃으면 바로 멈춘다', async () => {
+    const { worldId } = await create();
+    await db.general.updateMany({ where: { worldId }, data: { nextTurnTick: 100_000 } });
+    const loop = await engine(worldId);
+    await loop.poll();
+    await loop.poll();
+    await db.engineLease.update({ where: { worldId }, data: { fencingToken: { increment: 1 } } });
+    await expect(loop.poll()).rejects.toBeInstanceOf(LeaseLostError);
   });
 
   it('운영 명령은 진행 중인 시계 쓰기를 기다린 뒤 최신 revision으로 저장한다', async () => {
@@ -532,6 +607,27 @@ describe('AC-M1-11 리스·재시작·펜싱, 실제 PostgreSQL', () => {
       }),
     ).toBe(0);
   });
+
+  it('AC-INT-31-3 리스 만료 시간보다 긴 턴도 저장하고 실행권을 이어 간다', async () => {
+    const { worldId } = await create(1, true);
+    await queue(worldId);
+    // 15초 리스와 15초 넘는 턴을 3초 리스와 4.5초 턴으로 줄였다.
+    const lease = (await acquireLease(db, worldId, undefined, 3000))!;
+    const loop = new TurnLoop(db, lease, {
+      beforeCommit: async () => {
+        // 행이 잠긴 동안에는 만료 시각이 지나도 다른 엔진이 가져가지 못한다.
+        await delay(4500);
+      },
+    });
+    const turn = loop.advanceTo(500);
+    await delay(3500);
+    const rival = acquireLease(db, worldId);
+    await turn;
+    expect(await rival).toBeNull();
+    await renewLease(db, lease);
+    expect(await db.generalLog.count({ where: { worldId, generalId: 1, commandKey: 'farm' } })).toBe(1);
+    await releaseLease(db, lease);
+  }, 30_000);
 
   it('종료 신호가 처리 중 들어오면 현재 트랜잭션을 취소한다', async () => {
     const { worldId } = await create();

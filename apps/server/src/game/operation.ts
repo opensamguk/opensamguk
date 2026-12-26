@@ -17,7 +17,7 @@ import {
 import { TRPCError } from '@trpc/server';
 import type { Context } from '../context';
 import { nextTurnAt, readWorld, requireGeneral, worldClock, type ClockWorld } from '../queries';
-import { publicNationDisplaySelect } from '../visibility';
+import { logInfo, logSelect, publicNationDisplaySelect } from '../visibility';
 import { readView } from './queries';
 import { displaySlots, readSlots } from './slots';
 
@@ -65,7 +65,7 @@ const canSuggest = (operation: Operation, actor: Actor) =>
       : allowed;
 const canClose = (operation: Operation, actor: Actor) =>
   operation.createdById !== actor.id && actor.officerLevel !== 12
-    ? denied('NO_PERMISSION', '만든 장수나 군주만 작전을 닫을 수 있습니다.')
+    ? denied('NO_PERMISSION', '작전을 만든 장수나 군주만 닫을 수 있습니다.')
     : operation.status !== 'OPEN'
       ? denied('WRONG_STATUS', '닫힌 작전입니다.')
       : allowed;
@@ -357,19 +357,20 @@ export function createOperation(ctx: OperationContext, input: CreateOperationInp
       if (isPastOperationTarget(world.startYear, world.tick, input.targetYear, input.targetMonth)) throw new Error();
       targetTick = operationTargetTick(world.startYear, input.targetYear, input.targetMonth);
     } catch {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '작전 목표 연월을 확인하세요.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '작전 목표 연월이 이미 지났거나 맞지 않습니다.' });
     }
     const target = await tx.city.findUnique({
       where: { worldId_cityKey: { worldId: input.worldId, cityKey: input.targetCityKey } },
       select: { cityKey: true },
     });
-    if (!target) throw new TRPCError({ code: 'BAD_REQUEST', message: '목표 도시를 확인하세요.' });
+    if (!target)
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '목표 도시를 찾을 수 없습니다. 다시 골라 주세요.' });
     const members = await tx.general.findMany({
       where: { worldId: input.worldId, nationId: actor.nationId, removedAt: null, id: { in: input.memberIds } },
       select: { id: true },
     });
     if (new Set(input.memberIds).size !== input.memberIds.length || members.length !== input.memberIds.length)
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '참여 장수를 확인하세요.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '참여할 수 없는 장수가 있습니다. 다시 골라 주세요.' });
     const operation = await tx.operation.create({
       data: {
         worldId: input.worldId,
@@ -414,6 +415,36 @@ export function closeOperation(ctx: OperationContext, input: { worldId: string; 
     );
   });
 }
+export function inspectMemberRecords(ctx: OperationContext, worldId: string, generalId: number) {
+  return readOperation(ctx, worldId, async (tx, world, actor) => {
+    if (!officer(actor)) throw new TRPCError({ code: 'FORBIDDEN', message: '직책자만 감찰할 수 있습니다.' });
+    const member = await tx.general.findFirst({
+      where: { worldId, id: generalId, nationId: actor.nationId, removedAt: null },
+      select: { id: true },
+    });
+    if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: '소속 장수를 찾을 수 없습니다.' });
+    const [logs, battles] = await Promise.all([
+      tx.generalLog.findMany({
+        where: { worldId, generalId },
+        orderBy: [{ tick: 'desc' }, { id: 'desc' }],
+        take: 10,
+        select: logSelect,
+      }),
+      tx.battleLog.findMany({
+        where: { worldId, generalId },
+        orderBy: [{ tick: 'desc' }, { attackerId: 'desc' }],
+        take: 10,
+        select: { tick: true, attackerId: true, text: true },
+      }),
+    ]);
+    const date = (tick: number) => toGameDate(world.startYear, tick);
+    return {
+      logs: logs.map((log) => ({ ...logInfo(log), gameDate: date(log.tick) })),
+      battles: battles.map((battle) => ({ ...battle, gameDate: date(battle.tick) })),
+    };
+  });
+}
+
 export function inspectMembers(ctx: OperationContext, worldId: string) {
   return readOperation(ctx, worldId, async (tx, world, actor) => {
     if (!officer(actor)) throw new TRPCError({ code: 'FORBIDDEN', message: '직책자만 감찰할 수 있습니다.' });
@@ -423,6 +454,11 @@ export function inspectMembers(ctx: OperationContext, worldId: string) {
       orderBy: [{ officerLevel: 'desc' }, { id: 'asc' }],
     });
     const view = await readView(tx, worldId);
+    const battles = await tx.generalBattleStats.findMany({
+      where: { worldId, generalId: { in: rows.map(({ id }) => id) } },
+      select: { generalId: true, lastTick: true, engagements: true },
+    });
+    const byGeneral = new Map(battles.map(({ generalId, ...stats }) => [generalId, stats]));
     return {
       items: await Promise.all(
         rows.map(async (general) => ({
@@ -434,6 +470,8 @@ export function inspectMembers(ctx: OperationContext, worldId: string) {
           cityName: general.city?.name ?? '',
           isHuman: general.userId !== null,
           ...operationReadiness(view, general.id),
+          stratagemSuccesses: general.stratagemSuccesses,
+          battle: byGeneral.get(general.id) ?? null,
           turns: displaySlots(await readSlots(tx, worldId, general.id)).slice(0, 5),
           nextTurnAt: nextTurnAt(world, general.nextTurnTick),
           lastActiveAt: general.lastActiveAt?.toISOString() ?? null,

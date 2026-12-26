@@ -46,11 +46,14 @@ it('등록된 무상태 계략도 1a-off 생성·적재 대상으로 받지 않�
   expect(write).not.toHaveBeenCalled();
 });
 
-it('AC-INT-28 필수 intel 조각을 복원하고 누락·고아 조각은 거부한다', async () => {
+it('AC-INT-28 필수 intel과 troop 조각을 복원하고 누락과 고아 조각은 거부한다', async () => {
   const empty = transaction();
   await expect(loadExt(empty.tx, 'ext')).rejects.toThrow('ext');
-  const stored = transaction([{ key: 'intel', value: {} }]);
-  expect(await loadExt(stored.tx, 'ext')).toEqual({ intel: {} });
+  const stored = transaction([
+    { key: 'intel', value: {} },
+    { key: 'troop', value: { troops: {} } },
+  ]);
+  expect(await loadExt(stored.tx, 'ext')).toEqual({ intel: {}, troop: { troops: {} } });
   const orphan = transaction([{ key: 'orphan', value: null }]);
   await expect(loadExt(orphan.tx, 'ext')).rejects.toThrow();
   expect(orphan.write).not.toHaveBeenCalled();
@@ -96,7 +99,7 @@ it.each([true, false])('기존 options와 explicit=%s에서 resolver 추가 전�
   expect(resolved).toEqual(direct);
   expect(hashState(resolved.state)).toBe(hashState(direct.state));
   expect(resolved.commandKey).toBe(explicit ? 'rest' : 'farm');
-  expect(resolved.state.ext).toEqual({ intel: {} });
+  expect(resolved.state.ext).toEqual({ intel: {}, troop: { troops: {} } });
   expect(state).toEqual(before);
 });
 
@@ -109,6 +112,6 @@ it('기존 재생의 넷째 resolver 자리는 상태·RNG 결과를 보존한�
     resolved = runReplayAction(resolved, initial.seed, initial.unitSet, resolver);
     expect(resolved).toEqual(direct);
     expect(hashState(resolved)).toBe(hashState(direct));
-    expect(resolved.state.ext).toEqual({ intel: {} });
+    expect(resolved.state.ext).toEqual({ intel: {}, troop: { troops: {} } });
   }
 });

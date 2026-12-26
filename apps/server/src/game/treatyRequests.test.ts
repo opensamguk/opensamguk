@@ -66,7 +66,9 @@ describe('T2-07 / AC-M2-06 요청의 JSON 저장 표현', () => {
     { toNationId: 2, clauses: [{ kind: 'peace' }], cost: 0 },
     { toNationId: NaN, clauses: [{ kind: 'peace' }] },
   ])('추가 actor·비용과 파손된 구조는 고정 오류로 낸다 (%j)', (payload) => {
-    expect(() => normalizeTreatyRequestPayload('treaty.propose', payload)).toThrow('조약 요청 내용을 확인하세요.');
+    expect(() => normalizeTreatyRequestPayload('treaty.propose', payload)).toThrow(
+      '조약에 넣은 내용을 다시 봐 주세요.',
+    );
   });
 
   it('구조를 지난 조항의 게임 판정을 API가 대신하지 않는다', () => {
@@ -79,7 +81,9 @@ describe('T2-07 / AC-M2-06 요청의 JSON 저장 표현', () => {
     { treatyId: '10', accept: 'yes' },
     { treatyId: '10', accept: false, userId: '다른 사용자' },
   ])('응답의 정확한 저장 구조를 쓴다 (%j)', (payload) => {
-    expect(() => normalizeTreatyRequestPayload('treaty.respond', payload)).toThrow('조약 요청 내용을 확인하세요.');
+    expect(() => normalizeTreatyRequestPayload('treaty.respond', payload)).toThrow(
+      '조약에 넣은 내용을 다시 봐 주세요.',
+    );
   });
 });
 

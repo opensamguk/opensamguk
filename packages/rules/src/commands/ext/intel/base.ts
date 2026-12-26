@@ -3,14 +3,16 @@
 import { z } from 'zod';
 import { toGameDate } from '../../../clock/clock';
 import type { WorldView } from '../../../model/world';
+import { developmentCost, DEVELOPMENT_FACTORS } from '../../developmentCost';
 import { fail, positive } from '../../support';
 import type { Actor, Failure } from '../../types';
 import type { IntelRecord, IntelTech } from './record';
 
-// I1: 연도와 무관하게 금·쌀 각 60. I2: 대상 국가에 실행 국가를 밝히지 않고 알린다.
+// I1: 금과 쌀 각각 개발비의 3배(첫해 60, D-113). I2: 대상 국가에 실행 국가를 밝히지 않고 알린다.
 // I3: 원작의 기술 비교 다섯 단계를 쓴다. I4: 재야는 거부한다.
 // 통솔 경험, 지도 실시간 열람과 월간 감소, 전체 공지는 옮기지 않는다.
-export const INTEL = { COST_GOLD: 60, COST_RICE: 60 } as const;
+export const spyCost = (view: WorldView, actor: Actor) =>
+  developmentCost(view, actor.tick ?? 0) * DEVELOPMENT_FACTORS.spy;
 export const spyArgs = z.strictObject({ cityKey: positive });
 
 export function intelDistance(view: WorldView, from: number, to: number): number {
@@ -51,12 +53,13 @@ export function checkSpy(view: WorldView, actor: Actor, raw: unknown): Failure |
   if (general.nationId === null || !view.nations[general.nationId])
     return fail('NOT_NATION', '국가에 소속되어야 합니다.');
   const parsed = spyArgs.safeParse(raw);
-  if (!parsed.success) return fail('BAD_ARGS', '명령 인자가 잘못되었습니다.');
+  if (!parsed.success) return fail('BAD_ARGS', '명령에 넣은 값이 맞지 않습니다.');
   const city = view.cities[parsed.data.cityKey];
   if (!city) return fail('BAD_TARGET', '없는 도시입니다.');
-  if (city.nationId === general.nationId) return fail('BAD_TARGET', '자기 국가 도시는 첩보할 수 없습니다.');
-  if (general.gold < INTEL.COST_GOLD) return fail('NO_GOLD', '금이 부족합니다.');
-  if (general.rice < INTEL.COST_RICE) return fail('NO_RICE', '쌀이 부족합니다.');
+  if (city.nationId === general.nationId) return fail('BAD_TARGET', '자국 도시는 첩보할 수 없습니다.');
+  const cost = spyCost(view, actor);
+  if (general.gold < cost) return fail('NO_GOLD', '금이 부족합니다.');
+  if (general.rice < cost) return fail('NO_RICE', '쌀이 부족합니다.');
   return null;
 }
 

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { loadWorld } from './worldLoader';
+import { loadReplayState } from './monthly';
 import type { PrismaClient } from '@opensamguk/db';
 import {
   applyRecordedInput,
@@ -7,6 +8,10 @@ import {
   initialReplayStateWithRegistry,
   checkReplayOrigin,
   replayResourceHashInput,
+  closeReplayContests,
+  CONTEST_STEP_KIND,
+  EVENTS_STEP_KIND,
+  INVASION_KIND,
   readStoredNationStrategy,
   readStoredPreparedTurns,
   readStoredNationResearch,
@@ -113,6 +118,15 @@ export interface ReplayArchiveV3 extends Omit<ReplayArchiveV2, 'version' | 'orig
   inputs: (RecordedInput & { tick: number | null })[];
   afterEnd: (RecordedInput & { tick: number | null })[];
   end: ReplayEnd | AdminReplayEnd | null;
+  /** 통일한 뒤 이민족을 부른 월드에만 있다. end까지의 기록은 이민족을 부르기 전과 같다. */
+  epilogue?: ReplayEpilogue;
+}
+/** 확정된 결과 뒤에 이어진 이민족과의 싸움이다. through 번호까지 처리한 상태의 해시를 함께 적는다. */
+export interface ReplayEpilogue {
+  through: number;
+  stateHash: string;
+  inputs: (RecordedInput & { tick: number | null })[];
+  months: ReplayArchive['months'];
 }
 type Archive = ReplayArchive | ReplayArchiveV2 | ReplayArchiveV3 | ReplayArchiveV5;
 export function resourceHash(initial: WorldInit) {
@@ -191,6 +205,10 @@ export async function exportReplay(
           });
       const inputs: RecordedInput[] = [];
       const afterEnd: RecordedInput[] = [];
+      const invadedAt = result
+        ? events.find((event) => event.kind === INVASION_KIND && event.status === 'APPLIED')?.sequence
+        : undefined;
+      const later: RecordedInput[] = [];
       for (const event of events) {
         if (event.status === 'PENDING' || event.sequence === null) throw new Error('완료되지 않은 입력 기록입니다.');
         const input: RecordedInput = {
@@ -203,22 +221,24 @@ export async function exportReplay(
           ...(v3 ? { tick: event.tick } : {}),
         };
         if (input.sequence <= lastSequence) inputs.push(input);
+        else if (invadedAt != null && input.sequence >= invadedAt) later.push(input);
         else {
           if (input.status !== 'REJECTED') throw new Error('종료 뒤 적용된 입력 기록이 있습니다.');
           afterEnd.push(input);
         }
       }
+      const monthly = months.map(({ tick, year, month, sequence, stateHash, data }) => ({
+        tick,
+        year,
+        month,
+        sequence,
+        stateHash,
+        data: data as unknown as Yearbook,
+      }));
       const common = {
         origin: world.replayOrigin as unknown as ReplayOrigin,
         inputs,
-        months: months.map(({ tick, year, month, sequence, stateHash, data }) => ({
-          tick,
-          year,
-          month,
-          sequence,
-          stateHash,
-          data: data as unknown as Yearbook,
-        })),
+        months: invadedAt == null ? monthly : monthly.filter((month) => month.sequence <= lastSequence),
         end: result
           ? {
               sequence: result.endedSequence,
@@ -234,10 +254,24 @@ export async function exportReplay(
       };
       const config = { endYear: world.endYear, outcomeFromSequence: world.outcomeFromSequence };
       if (v3) {
-        const archive = { ...common, end: common.end ?? adminEnd, version: 3, config };
+        const epilogue =
+          invadedAt == null
+            ? {}
+            : {
+                epilogue: {
+                  through: world.actionSequence,
+                  stateHash: hashState(await loadReplayState(tx, worldId)),
+                  inputs: later,
+                  months: monthly.filter((month) => month.sequence > lastSequence),
+                },
+              };
+        const archive = { ...common, end: common.end ?? adminEnd, version: 3, config, ...epilogue };
         readArchive(archive);
         {
-          ledger = await readGovernanceLedger(tx, worldId);
+          // 이민족을 부른 뒤의 달은 본문 재생이 만들지 않는다.
+          ledger = (await readGovernanceLedger(tx, worldId)).filter(
+            (row) => invadedAt == null || row.sequence <= lastSequence,
+          );
         }
         return archive as unknown as ReplayArchiveV3;
       }
@@ -399,7 +433,42 @@ export function readArchive(value: unknown, registry: RuleRegistry = ruleRegistr
         inputs: allInputs.sort((a, b) => a.sequence - b.sequence),
         end: archive.end,
       });
+  if (archive.version === 3 && archive.epilogue !== undefined) checkEpilogue(archive, archive.epilogue, registry);
+  else if (allInputs.some((input) => input.kind === INVASION_KIND && input.status === 'APPLIED'))
+    throw new Error('이민족을 부른 기록은 결과 뒤에만 이어질 수 있습니다.');
   return archive;
+}
+
+function checkEpilogue(archive: ReplayArchiveV3, epilogue: ReplayEpilogue, registry: RuleRegistry): void {
+  const { end } = archive;
+  const first = epilogue.inputs?.[0];
+  if (
+    end?.reason !== 'UNIFIED' ||
+    !exactKeys(epilogue, ['through', 'stateHash', 'inputs', 'months']) ||
+    !Array.isArray(epilogue.months) ||
+    !validSequence(epilogue.through, MAX_ACTION_SEQUENCE) ||
+    first?.kind !== INVASION_KIND ||
+    first.status !== 'APPLIED' ||
+    (first.result as { winnerNationId?: unknown }).winnerNationId !== end.winnerNationId
+  )
+    throw new Error('이민족을 부른 뒤의 기록이 올바르지 않습니다.');
+  let previous = archive.afterEnd.at(-1)?.sequence ?? end.sequence;
+  for (const input of epilogue.inputs) {
+    if (
+      !Number.isSafeInteger(input.sequence) ||
+      input.sequence <= previous ||
+      input.sequence > epilogue.through ||
+      !['APPLIED', 'REJECTED'].includes(input.status)
+    )
+      throw new Error('이민족을 부른 뒤 입력의 순서와 상태가 올바르지 않습니다.');
+    if (!registry.inputKinds.some((kind) => kind.kind === input.kind))
+      throw new Error('등록되지 않은 입력 종류입니다.');
+    if (input !== first && input.kind === INVASION_KIND && input.status === 'APPLIED')
+      throw new Error('이민족은 한 번만 부를 수 있습니다.');
+    previous = input.sequence;
+  }
+  for (const feature of registry.features)
+    feature.checkArchive?.({ origin: archive.origin, inputs: [...archive.inputs, ...epilogue.inputs], end: null });
 }
 
 function exactKeys(value: object, keys: string[]) {
@@ -507,7 +576,12 @@ function applyArchiveInput(
   if (
     archive.version === 3 &&
     registry.inputKinds.some(
-      (kind) => kind.kind === input.kind && (kind.route === 'queued' || kind.kind === 'battle.step'),
+      (kind) =>
+        kind.kind === input.kind &&
+        (kind.route === 'queued' ||
+          kind.kind === 'battle.step' ||
+          kind.kind === CONTEST_STEP_KIND ||
+          kind.kind === EVENTS_STEP_KIND),
     ) &&
     (input.tick! < replay.monthlyTick || input.tick! >= replay.monthlyTick + TICKS_PER_MONTH)
   )
@@ -536,7 +610,11 @@ function applyArchiveInput(
   }
   if (input.status === 'APPLIED' && input.kind === 'turns.set' && input.generalId !== null)
     untouched.delete(input.generalId);
-  return applyRecordedInput(replay, input, registry, { unitSet: archive.origin.initial.unitSet });
+  return applyRecordedInput(replay, input, registry, {
+    unitSet: archive.origin.initial.unitSet,
+    seed: archive.origin.initial.seed,
+    statRules: archive.origin.initial.statRules,
+  });
 }
 
 function validSequence(sequence: number, maximum = 10_000_000): boolean {
@@ -574,7 +652,8 @@ function checkOutcome(
     (end.reason === 'END_YEAR' && action.kind !== 'monthly') ||
     date.year !== end.year ||
     date.month !== end.month ||
-    hashState(replay) !== end.finalStateHash
+    // 맡아 둔 금과 쌀을 돌려준 뒤의 상태로 견준다. 월 해시는 돌려주기 전 상태다.
+    hashState(closeReplayContests(replay)) !== end.finalStateHash
   ) {
     throw new Error('종료 사건의 tick·사유·승자·연월·해시가 다릅니다.');
   }
@@ -678,8 +757,47 @@ function replayArchiveWithLedger(
 }
 
 export function replayToEnd(value: unknown, registry: RuleRegistry = ruleRegistry): ReplayEnd | AdminReplayEnd {
+  return replayUntilEnd(value, registry).end;
+}
+
+/** 통일까지 재생한 뒤 이민족과의 싸움을 이어서 재생하고, 달마다의 해시와 마지막 상태를 견준다. */
+export function replayEpilogue(
+  value: unknown,
+  registry: RuleRegistry = ruleRegistry,
+): { months: number; hash: string } {
+  const { archive, replay: ended } = replayUntilEnd(value, registry);
+  if (archive?.version !== 3 || !archive.epilogue) throw new Error('이민족을 부른 기록이 없습니다.');
+  const { epilogue } = archive;
+  const { seed, unitSet } = archive.origin.initial;
+  const inputs = new Map(epilogue.inputs.map((input) => [input.sequence, input]));
+  let replay = closeReplayContests(ended!);
+  let month = 0;
+  for (let sequence = epilogue.inputs[0]!.sequence; sequence <= epilogue.through; sequence++) {
+    const input = inputs.get(sequence);
+    if (input) {
+      replay = applyArchiveInput(archive, replay, input, new Set(), 0, registry);
+      continue;
+    }
+    const action = nextGameAction(replay);
+    replay = runArchiveReplayAction(replay, seed, unitSet, registry);
+    if (action.kind !== 'monthly') continue;
+    const expected = epilogue.months[month++];
+    checkMonthBoundary(expected, replay, action.tick, sequence - 1, MAX_ACTION_SEQUENCE);
+    if (expected.sequence !== sequence) throw new Error(`정산 순서가 다릅니다: ${action.tick}`);
+    checkMonth(replay, expected);
+  }
+  if (month !== epilogue.months.length) throw new Error('이민족을 부른 뒤 월간 기록의 수가 다릅니다.');
+  const hash = hashState(replay);
+  if (hash !== epilogue.stateHash) throw new Error('이민족을 부른 뒤 마지막 상태의 해시가 다릅니다.');
+  return { months: month, hash };
+}
+
+function replayUntilEnd(
+  value: unknown,
+  registry: RuleRegistry,
+): { end: ReplayEnd | AdminReplayEnd; archive?: Exclude<Archive, ReplayArchive>; replay?: ReplayState } {
   if (value !== null && typeof value === 'object' && 'version' in value && value.version === 6)
-    return replayCapsToEnd(value);
+    return { end: replayCapsToEnd(value) };
   const archive = readArchive(value, registry);
   if (archive.version === 1 || !archive.end) throw new Error('종료 기록이 있는 v2 보관 파일이 필요합니다.');
   const { origin, end } = archive;
@@ -722,5 +840,5 @@ export function replayToEnd(value: unknown, registry: RuleRegistry = ruleRegistr
   if (monthIndex !== archive.months.length) throw new Error('종료 뒤 월간 기록이 있습니다.');
   if ((end.reason === 'ADMIN_END' || end.reason === 'ADMIN_RESET') && hashState(replay) !== end.finalStateHash)
     throw new Error('관리자 종료 최종 해시가 다릅니다.');
-  return { ...end, finalStateHash: hashState(replay) };
+  return { end: { ...end, finalStateHash: hashState(closeReplayContests(replay)) }, archive, replay };
 }

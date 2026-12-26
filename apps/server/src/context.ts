@@ -8,6 +8,7 @@ import type { LegalPolicy } from './legal/policy';
 import type { WithdrawalPolicy } from './auth/withdrawalPolicy';
 import type { LoginAuditRequest } from './auth/loginAudit';
 import type { DiscordWebhookTransport } from './notifications/discordWebhook';
+import type { WebPushService } from './notifications/webPush';
 
 export interface Context {
   db: PrismaClient;
@@ -26,6 +27,9 @@ export interface Context {
   legalPolicyRequired?: boolean | undefined;
   withdrawalPolicy?: WithdrawalPolicy | null | undefined;
   closeSession?: ((sessionId: string) => void) | undefined;
+  connectedSessions?: ((worldId: string) => readonly string[]) | undefined;
   loginAudit?: LoginAuditRequest | undefined;
   notificationTransport?: DiscordWebhookTransport | undefined;
+  /** 웹 푸시 열쇠가 없으면 null이다. */
+  webPush: WebPushService | null;
 }

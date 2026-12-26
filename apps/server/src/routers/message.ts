@@ -1,9 +1,11 @@
 import { readTransactionOptions } from '../readTransaction';
+import { enqueueNotifications } from '@opensamguk/db';
 import { TRPCError } from '@trpc/server';
 import { nowTick, toGameDate, LINEAGE_EXITED_YEAR } from '@opensamguk/rules';
 import { z } from 'zod';
 import { protectedProcedure, router, worldVerifiedProcedure } from '../trpc';
 import { entityKey, worldInput, worldClock } from '../queries';
+import { requestIdInput, requestRowId } from '../game/requestId';
 import {
   databaseTime,
   decodeMessageCursor,
@@ -11,6 +13,7 @@ import {
   isLeader,
   messageBody,
   messageItem,
+  MESSAGE_RETRACTION_MS,
   messageScope,
   messagingActor,
   nationTagSelect,
@@ -68,6 +71,7 @@ export const messageRouter = router({
           toGeneralId: entityKey.optional(),
           toNationId: entityKey.optional(),
           body: messageBody,
+          ...requestIdInput,
         })
         .strict(),
     )
@@ -80,7 +84,26 @@ export const messageRouter = router({
           ((input.scope === 'NATION' || input.scope === 'WORLD') &&
             (input.toNationId !== undefined || input.toGeneralId !== undefined))
         )
-          throw new TRPCError({ code: 'BAD_REQUEST', message: '받는 사람과 메시지 범위를 확인하세요.' });
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: '받는 사람과 메시지 범위가 맞지 않습니다. 다시 골라 주세요.',
+          });
+        const id =
+          input.requestId === undefined ? undefined : requestRowId(input.worldId, ctx.user.id, input.requestId);
+        // 응답을 잃고 다시 온 요청이면 이미 보낸 서신을 돌려준다. 장수를 잠근 뒤라 앞 요청의 commit이 보인다.
+        const previous =
+          id === undefined ? null : await tx.message.findUnique({ where: { id }, include: { reads: true } });
+        if (previous) {
+          if (
+            previous.senderId !== g.id ||
+            previous.scope !== input.scope ||
+            previous.body !== input.body ||
+            (input.scope === 'PRIVATE' && previous.recipientId !== input.toGeneralId) ||
+            (input.scope === 'DIPLOMACY' && previous.recipientNationId !== input.toNationId)
+          )
+            throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 서신에 쓴 요청 번호입니다.' });
+          return { item: messageItem(previous, g.id) };
+        }
         visibleMessages(g, input.scope);
         const ownNation =
           g.nationId === null
@@ -125,6 +148,7 @@ export const messageRouter = router({
         const date = toGameDate(world.startYear, nowTick(worldClock(world), now.getTime()));
         const row = await tx.message.create({
           data: {
+            ...(id === undefined ? {} : { id }),
             worldId: input.worldId,
             scope: input.scope,
             senderId: g.id,
@@ -149,6 +173,21 @@ export const messageRouter = router({
           },
           include: { reads: true },
         });
+        if (recipient?.userId)
+          await enqueueNotifications(tx, [
+            {
+              worldId: input.worldId,
+              userId: recipient.userId,
+              event: 'message.private',
+              dedupeKey: `message-private:${row.id}`,
+              payload: {
+                worldId: input.worldId,
+                worldName: world.name.slice(0, 200),
+                ...date,
+                text: '새 개인 서신이 왔습니다.',
+              },
+            },
+          ]);
         notify(input.worldId, {
           kind: 'message.new',
           scope: input.scope,
@@ -164,6 +203,34 @@ export const messageRouter = router({
         return { item: messageItem(row, g.id) };
       }),
     ),
+  retract: worldVerifiedProcedure.input(worldInput.extend({ id: z.uuid() }).strict()).mutation(({ ctx, input }) =>
+    writeMessaging(ctx, async (tx, notify) => {
+      const actor = await messagingActor(tx, ctx, input.worldId, true);
+      const row = await tx.message.findFirst({
+        where: { worldId: input.worldId, id: input.id, senderId: actor.id },
+      });
+      if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: '내가 보낸 메시지를 찾을 수 없습니다.' });
+      visibleMessages(actor, row.scope);
+      if (row.deletedAt) return { id: row.id };
+      const now = await databaseTime(tx);
+      if (now.getTime() >= row.sentAt.getTime() + MESSAGE_RETRACTION_MS)
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '메시지는 보낸 뒤 5분 안에만 지울 수 있습니다.' });
+      await tx.message.update({
+        where: { worldId_id: { worldId: input.worldId, id: input.id } },
+        data: { deletedAt: now, body: '' },
+      });
+      const target =
+        row.scope === 'PRIVATE'
+          ? { generalId: row.recipientId! }
+          : row.scope === 'NATION'
+            ? { nationId: row.recipientNationId! }
+            : row.scope === 'WORLD'
+              ? 'world'
+              : { nationIds: [row.senderNationId!, row.recipientNationId!], leadersOnly: true as const };
+      notify(input.worldId, { kind: 'message.new', scope: row.scope, target });
+      return { id: row.id };
+    }),
+  ),
   unread: protectedProcedure
     .input(worldInput)
     .query(({ ctx, input }) =>
@@ -209,7 +276,14 @@ export const messageRouter = router({
             removedAt: null,
             activeFromYear: { not: LINEAGE_EXITED_YEAR },
           },
-          select: { id: true, name: true, portraitId: true, nation: { select: nationTagSelect } },
+          select: {
+            id: true,
+            name: true,
+            portraitId: true,
+            officerLevel: true,
+            nation: { select: nationTagSelect },
+            diplomaticDelegate: { select: { nationId: true, role: true } },
+          },
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
         });
         const nations = await tx.nation.findMany({
@@ -217,7 +291,14 @@ export const messageRouter = router({
           select: nationTagSelect,
           orderBy: [{ name: 'asc' }, { id: 'asc' }],
         });
-        return { generals, nations };
+        return {
+          generals: generals.map(({ diplomaticDelegate, ...general }) => ({
+            ...general,
+            isAmbassador:
+              diplomaticDelegate?.role === 'AMBASSADOR' && diplomaticDelegate.nationId === general.nation?.id,
+          })),
+          nations,
+        };
       },
       { ...readTransactionOptions },
     ),

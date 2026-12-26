@@ -8,6 +8,7 @@ import {
 } from '@opensamguk/rules';
 import { hashState } from '@opensamguk/shared/node';
 import { databaseNow } from '../lease';
+import { enqueueWorldOpened } from '../notifications';
 import {
   composeInitialWorld,
   readInitialResources,
@@ -286,6 +287,11 @@ export async function processWorldCreateRequest(db: PrismaClient, signal: AbortS
           return true;
         }
         const saved = await savePreparedInitialWorld(tx, resolved.prepared, current.plannedWorldId);
+        const opened = await tx.world.findUniqueOrThrow({
+          where: { id: saved.worldId },
+          select: { id: true, name: true, startYear: true },
+        });
+        await enqueueWorldOpened(tx, opened);
         const now = await databaseNow(tx);
         await tx.worldCreateRequest.update({
           where: { id: current.id },

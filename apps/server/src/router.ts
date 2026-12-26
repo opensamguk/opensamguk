@@ -16,6 +16,8 @@ import { commandsRouter } from './routers/commands';
 import { homeRouter } from './routers/home';
 import { cityRouter } from './routers/city';
 import { nationRouter } from './routers/nation';
+import { worldProposalRouter } from './routers/worldProposal';
+import { nationBoardRouter } from './routers/nationBoard';
 import { recordsRouter } from './routers/records';
 import { reviewRouter } from './routers/review';
 import { rankingRouter } from './routers/ranking';
@@ -26,6 +28,7 @@ import { lobbyRouter } from './routers/lobby';
 import { operationRouter } from './routers/operation';
 import { inspectionRouter } from './routers/inspection';
 import { treatyRouter } from './routers/treaty';
+import { diplomaticDocumentsRouter } from './routers/diplomaticDocuments';
 import { personnelRouter } from './routers/personnel';
 import { offersRouter } from './routers/offers';
 import { nationTurnsRouter } from './routers/nationTurns';
@@ -36,9 +39,15 @@ import { campaignRouter } from './routers/campaign';
 import { cityResourcesRouter } from './routers/cityResources';
 import { logisticsRouter } from './routers/logistics';
 import { equipmentRouter } from './routers/equipment';
+import { troopRouter } from './routers/troop';
 import { governanceRouter } from './routers/governance';
 import { lineageRouter } from './routers/lineage';
 import { stratagemCardsRouter } from './routers/stratagemCards';
+import { tournamentRouter } from './routers/tournament';
+import { bettingRouter } from './routers/betting';
+import { auctionRouter } from './routers/auction';
+import { affairRouter } from './routers/affair';
+import { surveyRouter } from './routers/survey';
 import { heritageRouter } from './routers/heritage';
 import { notificationRouter } from './routers/notification';
 import { intelRouter } from './routers/intel';
@@ -52,6 +61,7 @@ export const appRouter = router({
   resourceAdmin: resourceAdminRouter,
   sanction: sanctionRouter,
   world: worldRouter,
+  worldProposal: worldProposalRouter,
   resources: resourcesRouter,
   general: generalRouter,
   entry: entryRouter,
@@ -61,6 +71,7 @@ export const appRouter = router({
   home: homeRouter,
   city: cityRouter,
   nation: nationRouter,
+  nationBoard: nationBoardRouter,
   records: recordsRouter,
   review: reviewRouter,
   ranking: rankingRouter,
@@ -71,6 +82,7 @@ export const appRouter = router({
   operation: operationRouter,
   inspection: inspectionRouter,
   treaty: treatyRouter,
+  diplomaticDocuments: diplomaticDocumentsRouter,
   personnel: personnelRouter,
   offers: offersRouter,
   nationTurns: nationTurnsRouter,
@@ -82,8 +94,14 @@ export const appRouter = router({
   logistics: logisticsRouter,
   equipment: equipmentRouter,
   governance: governanceRouter,
+  troop: troopRouter,
   lineage: lineageRouter,
   stratagemCards: stratagemCardsRouter,
+  tournament: tournamentRouter,
+  betting: bettingRouter,
+  auction: auctionRouter,
+  affair: affairRouter,
+  survey: surveyRouter,
   heritage: heritageRouter,
   notification: notificationRouter,
   intel: intelRouter,

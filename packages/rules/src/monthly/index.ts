@@ -1,13 +1,21 @@
 import { settleDisaster, expireCityStates } from './disaster';
 import type { GameDate, Rng } from '@opensamguk/shared';
+import { promoteNationCourts } from '../personnel/nationRank';
+import { nationPhilosophy } from '../personnel/nationPhilosophy';
+import { discoverRareEquipment } from '../equipment/rare';
+import { settleHeritageSpecialties } from '../heritage/specialty';
 import { BALANCE } from '../balance';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import type { WorldState, WorldView } from '../model/world';
 import { refreshSupply } from '../supply';
+import { isTroopLeader } from '../worldEvents/state';
 import { readCampaignState } from '../campaign/state';
 import { restoreReservedMilitary } from '../tactical/world';
 import { residentOfficeBonuses, type OfficeBonuses } from '../personnel/residentOffice';
 import { applyCityResourceIncome } from '../cityResourceIncome';
+import { settleHalfYear } from './halfYear';
+import { settleWarIncome } from './warIncome';
+import { financeRates, rankedPayroll, wallRiceIncome } from '../personnel/financeRates';
 
 export const MONTHLY_STAGES = ['income', 'population', 'supply', 'diplomacy', 'yearbook'] as const;
 export interface NationSummary {
@@ -36,26 +44,74 @@ const generalsById = (state: WorldView) =>
     .sort((a, b) => a.id - b.id);
 const nationsById = (state: WorldView) => Object.values(state.nations).sort((a, b) => a.id - b.id);
 
+function byNation<T extends { nationId: number | null }>(rows: readonly T[]) {
+  const groups = new Map<number, T[]>();
+  for (const row of rows) {
+    if (row.nationId === null) continue;
+    const members = groups.get(row.nationId) ?? [];
+    members.push(row);
+    groups.set(row.nationId, members);
+  }
+  return groups;
+}
+
+export type TaxCity = Parameters<typeof wallRiceIncome>[0] & {
+  cityKey: number;
+  commerce: number;
+  agriculture: number;
+  population: number;
+};
+
 export function estimateTaxIncome(
-  cities: readonly { cityKey: number; commerce: number; agriculture: number; population: number }[],
+  cities: readonly TaxCity[],
   memberCount: number,
   resource: 'gold' | 'rice',
   bonuses?: ReturnType<typeof residentOfficeBonuses>,
+  incomeMultiplier = 1,
+  rates = financeRates(),
+  reserves = 0,
+  wallIncome?: { capitalCityKey: number | null; level: number },
 ) {
-  const gross = Math.round(
-    cities.reduce(
-      (sum, city) =>
-        sum +
-        city[resource === 'gold' ? 'commerce' : 'agriculture'] *
-          (city.population / BALANCE.MONTHLY_POPULATION_UNIT) *
-          BALANCE.MONTHLY_TAX_RATE *
-          (1 + (bonuses?.get(city.cityKey)?.tax?.percent ?? 0) / 100),
-      0,
-    ),
+  const tax = Math.round(
+    incomeMultiplier *
+      cities.reduce(
+        (sum, city) =>
+          sum +
+          city[resource === 'gold' ? 'commerce' : 'agriculture'] *
+            (city.population / BALANCE.MONTHLY_POPULATION_UNIT) *
+            rates.taxRate *
+            (1 + (bonuses?.get(city.cityKey)?.tax?.percent ?? 0) / 100),
+        0,
+      ),
   );
-  const perGeneral = memberCount ? Math.floor(Math.round(gross * BALANCE.MONTHLY_SALARY_RATE) / memberCount) : 0;
+  const wall =
+    resource === 'rice' && wallIncome
+      ? Math.round(
+          cities.reduce(
+            (sum, city) =>
+              sum +
+              wallRiceIncome(
+                city,
+                rates.taxRate,
+                incomeMultiplier,
+                1 + (bonuses?.get(city.cityKey)?.tax?.percent ?? 0) / 100,
+                city.cityKey === wallIncome.capitalCityKey ? wallIncome.level : 0,
+              ),
+            0,
+          ),
+        )
+      : 0;
+  const gross = tax + wall;
+  const payrollBudget = Math.min(gross + reserves, Math.round(gross * rates.salaryRate));
+  const perGeneral = memberCount ? Math.floor(payrollBudget / memberCount) : 0;
   const payroll = perGeneral * memberCount;
-  return { gross, perGeneral, payroll, net: gross - payroll };
+  return {
+    gross,
+    perGeneral,
+    payroll,
+    net: gross - payroll,
+    wallIncome: wall,
+  };
 }
 
 export function settleIncome(
@@ -66,16 +122,21 @@ export function settleIncome(
   const next = structuredClone(state) as WorldState;
   const resource = [1, 7].includes(date.month) ? 'gold' : [4, 10].includes(date.month) ? 'rice' : null;
   if (!resource) return next;
+  const cityGroups = byNation(citiesById(next).filter((city) => city.kind !== 'PASS' && city.kind !== 'FIELD'));
+  // 사건이 붙인 부대장은 원작처럼 봉급을 받지 않는다.
+  const generalGroups = byNation(
+    generalsById(next).filter((general) => general.activeFromYear <= date.year && !isTroopLeader(next, general.id)),
+  );
   for (const nation of nationsById(next)) {
-    const cities = citiesById(next).filter(
-      (city) => city.nationId === nation.id && city.kind !== 'PASS' && city.kind !== 'FIELD',
-    );
-    const members = generalsById(next).filter(
-      (general) => general.nationId === nation.id && general.activeFromYear <= date.year,
-    );
-    const { net, perGeneral } = estimateTaxIncome(cities, members.length, resource, bonuses);
-    next.nations[nation.id]![resource] += net;
-    for (const general of members) next.generals[general.id]![resource] += perGeneral;
+    const cities = cityGroups.get(nation.id) ?? [];
+    const members = generalGroups.get(nation.id) ?? [];
+    const multiplier = nationPhilosophy(nation.philosophy)?.[resource];
+    const reserves = next.cityResources ? 0 : nation[resource];
+    const rates = financeRates(nation.financeRates);
+    const { gross } = estimateTaxIncome(cities, members.length, resource, bonuses, multiplier, rates, reserves, nation);
+    const payments = rankedPayroll(members, rates.salaryRate, gross + reserves);
+    next.nations[nation.id]![resource] += gross - payments.reduce((sum, payment) => sum + payment, 0);
+    members.forEach((general, index) => (next.generals[general.id]![resource] += payments[index]!));
   }
   return next;
 }
@@ -85,18 +146,25 @@ export function settlePopulation(state: WorldView, taxRate: number = BALANCE.MON
   for (const city of citiesById(next)) {
     if (city.kind === 'PASS' || city.kind === 'FIELD') continue;
     const target = next.cities[city.cityKey]!;
+    const nation = city.nationId === null ? undefined : state.nations[city.nationId];
+    const growth = nationPhilosophy(nation?.philosophy)?.population ?? 1;
     target.population = Math.max(
       0,
       Math.min(
         city.populationMax,
-        Math.round(city.population + BALANCE.MONTHLY_SETTLEMENT_RATE * (city.populationMax - city.population)),
+        Math.round(city.population + BALANCE.MONTHLY_SETTLEMENT_RATE * (city.populationMax - city.population) * growth),
       ),
     );
     target.trust = Math.max(
       0,
       Math.min(
         BALANCE.MAX_TRUST,
-        Math.round(city.trust + (BALANCE.MONTHLY_TRUST_BASE - taxRate) * BALANCE.MONTHLY_TRUST_FACTOR),
+        Math.round(
+          city.trust +
+            (BALANCE.MONTHLY_TRUST_BASE -
+              (nation?.financeRates ? financeRates(nation.financeRates).taxRate : taxRate)) *
+              BALANCE.MONTHLY_TRUST_FACTOR,
+        ),
       ),
     );
   }
@@ -156,14 +224,27 @@ export function settleDiplomacy(state: WorldView, tick: number): WorldState {
 
 export function buildYearbook(state: WorldView, year: number): Yearbook {
   const campaign = readCampaignState(state.campaign, state);
+  const cities = citiesById(state);
+  const cityGroups = byNation(cities.filter((city) => city.kind !== 'PASS' && city.kind !== 'FIELD'));
+  const generalGroups = byNation(generalsById(state).filter((general) => general.activeFromYear <= year));
+  const campaignTroops = new Map<number, number>();
+  if (campaign) {
+    for (const unit of campaign.units) {
+      const owner = state.generals[unit.ownerId]!;
+      if (
+        owner.nationId === null ||
+        owner.removedAt !== undefined ||
+        owner.activeFromYear > year ||
+        state.generals[unit.commanderId]!.activeFromYear > year
+      )
+        continue;
+      campaignTroops.set(owner.nationId, (campaignTroops.get(owner.nationId) ?? 0) + unit.troops);
+    }
+  }
   return {
     nations: nationsById(state).map((nation) => {
-      const cities = citiesById(state).filter(
-        (city) => city.nationId === nation.id && city.kind !== 'PASS' && city.kind !== 'FIELD',
-      );
-      const generals = generalsById(state).filter(
-        (general) => general.nationId === nation.id && general.activeFromYear <= year,
-      );
+      const cities = cityGroups.get(nation.id) ?? [];
+      const generals = generalGroups.get(nation.id) ?? [];
       return {
         nationId: nation.id,
         cities: cities.length,
@@ -173,20 +254,14 @@ export function buildYearbook(state: WorldView, year: number): Yearbook {
             nation.rice +
             cities.reduce((sum, city) => sum + city.population, 0) +
             (campaign
-              ? campaign.units
-                  .filter(
-                    (unit) =>
-                      generals.some((general) => general.id === unit.ownerId) &&
-                      state.generals[unit.commanderId]!.activeFromYear <= year,
-                  )
-                  .reduce((sum, unit) => sum + unit.troops, 0)
+              ? (campaignTroops.get(nation.id) ?? 0)
               : generals.reduce((sum, general) => sum + general.crew, 0)),
         ),
         gold: nation.gold,
         rice: nation.rice,
       };
     }),
-    cities: citiesById(state).map(({ cityKey, nationId }) => ({ cityKey, nationId })),
+    cities: cities.map(({ cityKey, nationId }) => ({ cityKey, nationId })),
   };
 }
 
@@ -198,9 +273,14 @@ export function runMonthly(state: WorldView, tick: number, rng: Rng, disasterRng
   next = applyCityResourceIncome(state, next, date, bonuses);
   next = settlePopulation(next);
   next = settleSupply(next, bonuses);
+  settleHalfYear(next, date);
+  settleWarIncome(next);
   next = settleDiplomacy(next, tick);
   expireCityStates(next);
   const disasterLogs = disasterRng ? settleDisaster(next, date, disasterRng) : [];
+  const specialtyGrowthLogs = settleHeritageSpecialties(next, date, rng);
+  promoteNationCourts(next);
+  const rareEquipmentLogs = discoverRareEquipment(next, date.year, rng);
   // 미등장 장수는 턴을 쌓지 않는다. 등장 연도 1월에는 원래 offset부터 실행한다.
   for (const general of generalsById(next)) {
     if (general.activeFromYear > date.year) {
@@ -218,7 +298,10 @@ export function runMonthly(state: WorldView, tick: number, rng: Rng, disasterRng
       if (!tax) continue;
       const city = state.cities[cityKey]!;
       if (city[field] > 0 && city.population > 0)
-        officeTaxLogs.push({ generalId: tax.generalId, text: `${city.name} 주재로 세수 ${tax.percent}% 보정` });
+        officeTaxLogs.push({
+          generalId: tax.generalId,
+          text: `${city.name} 주재로 세수가 ${tax.percent}% 늘었습니다.`,
+        });
     }
   }
   return {
@@ -226,6 +309,8 @@ export function runMonthly(state: WorldView, tick: number, rng: Rng, disasterRng
     date,
     disasterLogs,
     officeTaxLogs,
+    rareEquipmentLogs,
+    specialtyGrowthLogs,
     stages: [...MONTHLY_STAGES],
     yearbook: buildYearbook(next, date.year),
   };

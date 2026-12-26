@@ -6,6 +6,10 @@ export * from './world/bootstrap';
 export * from './world/preset';
 export * from './world/options';
 export * from './world/resources';
+export * from './personnel/financeRates';
+export { DEPARTURE, betrayals, formerNations } from './personnel/departure';
+export { EXPULSION, expelFailure, expelledLine } from './personnel/expulsion';
+export * from './general/statGrowth';
 export {
   checkInitialNpcStatLimits,
   MAX_LEGACY_STARTING_NPC_STAT,
@@ -21,7 +25,15 @@ export {
 export { checkOperationalProfile } from './world/map/profile';
 export type { OperationalMapResource } from './world/map/operational';
 export * from './clock/constants';
-export { canDefend } from './battle/defenders';
+export {
+  canDefend,
+  defenseRequirements,
+  DEFENSE_STANCES,
+  DEFENSE_STANCE_FEATURE,
+  DEFENSE_STANCE_KIND,
+  defenseStanceInput,
+  storedDefenseStance,
+} from './battle/defenders';
 export * from './clock/clock';
 export * from './clock/admin';
 export * from './admin/game';
@@ -42,6 +54,18 @@ export * from './commands/types';
 export * from './commands/effects';
 export * from './commands/registry';
 export { commandPlayerDocs } from './commands/playerDoc';
+export {
+  HERITAGE_BENEFITS_FEATURE,
+  HERITAGE_BENEFIT_KIND,
+  heritageBenefitInput,
+  heritageBenefitNames,
+  heritageBenefitCosts,
+  battleHeritageBenefits,
+  heritagePurchase,
+  storedHeritageBenefits,
+} from './heritage/benefits';
+export { TROOP_FEATURE, readTroops } from './commands/ext/troop/state';
+export { TROOP_ACTION_KIND, troopActionSchema, changeTroop, troopOf } from './commands/ext/troop/actions';
 export { extSliceKeys, restoreExtState } from './commands/ext/state';
 export { INTEL_FEATURE, intelRecordSchema, getIntelSliceSchema } from './commands/ext/intel/record';
 export * from './monthly/index';
@@ -64,6 +88,8 @@ export {
 export { selectWorldCapabilities, projectTreatyRows, type WorldCapabilities } from './capsWorld';
 export * from './general/create';
 export * from './general/fiveStats';
+export * from './general/condition';
+export * from './world/riceMarket';
 export { commanderBattleModifiers, type CommanderBattleStats } from './general/fiveStatsBattle';
 export * from './general/creationBlock';
 export * from './supply';
@@ -72,6 +98,8 @@ export * from './ranking';
 export * from './npc';
 export * from './advice/general';
 export * from './policy';
+export * from './monthly/warIncome';
+export * from './battle/cityConflict';
 export * from './policy/replay';
 export * from './operation/calendar';
 export * from './operation/timeline';
@@ -96,6 +124,7 @@ export {
   treatyClauseEndTick,
   type TreatyOptions,
   treatyOptions,
+  rankedAidLimit,
   applyTreatyInput,
   settleTreaties,
   treatyClosures,
@@ -143,6 +172,7 @@ export {
 } from './personnel/permissions';
 export {
   PERSONNEL_INPUTS,
+  PERSONNEL_QUEUED_KINDS,
   appointOfficer,
   applyPersonnelInput,
   validatePersonnelRecord,
@@ -175,6 +205,32 @@ export type {
 } from './personnel';
 export * from './tournament/bracket';
 export * from './tournament/match';
+export * from './tournament/season';
+export { capitalNote, capitalPlan, CAPITAL_RULES } from './commands/capital';
+export { developmentCost, developmentCostText, DEVELOPMENT_FACTORS } from './commands/developmentCost';
+export * from './betting/payout';
+export * from './betting/nation';
+export * from './auction/resource';
+export * from './auction/unique';
+export * from './auction/uniqueSale';
+export * from './contest/config';
+export * from './contest/state';
+export * from './contest/records';
+export * from './contest/effects';
+export * from './contest/text';
+export * from './contest/actions';
+export * from './contest/purse';
+export * from './contest/settle';
+export * from './contest/feature';
+export * from './worldEvents/state';
+export * from './worldEvents/scenario';
+export * from './worldEvents/invasion';
+export * from './worldEvents/feature';
+export * from './affairs/candidateChoice';
+export * from './affairs/candidates';
+export * from './affairs/effects';
+export * from './affairs/lottery';
+export * from './affairs/input';
 export {
   createCommandResolver,
   extensionCommands,
@@ -195,7 +251,7 @@ export {
 } from './modifiers';
 
 export * from './ruleRegistry';
-export { createRelationsData, RELATIONS_FEATURE } from './relations/data';
+export { createRelationsData, readRelationsData, RELATIONS_FEATURE } from './relations/data';
 export { readStoredRelations } from './relations/origin';
 export { applyPersonnelInputStep } from './personnel/inputStep';
 export { completePersonnelStep } from './personnel/step';
@@ -228,6 +284,19 @@ export * from './equipment/config';
 export * from './equipment/state';
 export * from './equipment/origin';
 export * from './equipment/stats';
+export {
+  TREATMENT_TOOL,
+  MORALE_TOOL,
+  availableEquipmentTools,
+  availableRareEquipmentTools,
+  allEquipmentTools,
+  hasTreatmentTool,
+  hasMoraleTool,
+  hasRareEquipment,
+  rareEquipment,
+  equipmentTools,
+  toolSaleProceeds,
+} from './equipment/config';
 export { STANDARD_EQUIPMENT_CONFIG } from './equipment/catalog';
 export * from './logistics/ledger';
 export * from './logistics/consumption';
@@ -264,6 +333,12 @@ export * from './lineage/visibility';
 export * from './lineage/history';
 export * from './personnel/assignmentRows';
 export * from './personnel/residentOffice';
+export * from './personnel/staffOffices';
+export * from './personnel/cityOfficeVolunteers';
+export * from './heritage/specialty';
+export { openCombatTrait } from './basicCommands/growth';
+export * from './heritage/turnTime';
+export * from './heritage/statReset';
 export * from './lineage/control';
 export { reconcileLineage } from './lineage/reconcile';
 export * from './lineage/monthly';
@@ -274,6 +349,7 @@ export * from './heritage/activity';
 export * from './heritage/awards';
 export * from './heritage/refund';
 export * from './heritage/creation';
+export * from './heritage/birth';
 export { heritageFeatureDataSchema } from './heritage/feature';
 export * from './clock/featureProfile';
 export * from './entry/possess';
@@ -305,6 +381,23 @@ export {
   type NationStrategyState,
 } from './nationStrategy/state';
 export { readStoredNationStrategy } from './nationStrategy/origin';
+export { diplomaticAidMonths } from './diplomacy/cooldown';
+export {
+  basicCommandsConfigSchema,
+  basicEnabled,
+  basicLedgerPart,
+  BASIC_COMMANDS_FEATURE,
+  diplomacyBlockedMonths,
+} from './basicCommands/state';
+export { basicGeneralCommands, BASIC_GENERAL_RULES } from './basicCommands/general';
+export {
+  basicNationCommands,
+  BASIC_NATION_KEYS,
+  BASIC_NATION_RULES,
+  canExecuteBasicNationCommand,
+  COUNTER_TARGETS,
+  NATION_COLORS,
+} from './basicCommands/nation';
 export {
   readPreparedTurns,
   initialPreparedTurns,
@@ -321,7 +414,17 @@ export {
 export { readStoredNationResearch } from './nationResearch/origin';
 export { canExecuteResearchNationCommand } from './nationResearch/commands';
 
-export { COURT_RANK_FEATURE, courtOfficeTitle, nationRank } from './personnel/nationRank';
+export { COURT_RANK_FEATURE, courtAbilityRequirement, nationRank } from './personnel/nationRank';
+export {
+  courtOfficeTitle,
+  localOfficeTitle,
+  officeNote,
+  seatTitle,
+  staffOfficeInfo,
+  type LocalOfficeLevel,
+  type OfficeNote,
+  type StaffOfficeKey,
+} from './personnel/officeNames';
 
 export { previewMarchSupply, buildSupplyLedger, supplyCellCost, marchForce } from './campaign/supply';
 
@@ -358,3 +461,59 @@ export {
 } from './cityUpgrade/upgrade';
 
 export { cityUpgradeCommands } from './cityUpgrade/commands';
+export { nationPhilosophy, nationPhilosophyEffects } from './personnel/nationPhilosophy';
+export { researchEra } from './nationResearch/era';
+
+export {
+  NPC_NATION_POLICY_FEATURE,
+  NPC_NATION_POLICY_KIND,
+  npcNationPolicy,
+  npcGeneralCommands,
+  npcNationCommands,
+  npcNationPolicyInput,
+  npcNationPolicySchema,
+  npcPolicyLimits,
+  storedNpcNationPolicy,
+} from './npc/policy';
+export {
+  NATION_DELEGATION_KIND,
+  nationDelegation,
+  nationDelegationInput,
+  DEFAULT_NATION_DELEGATION,
+} from './npc/delegation';
+export { isAffairsMonth } from './npc/affairs';
+export type { NationDelegation } from './basicCommands/state';
+
+export {
+  NATION_RESTRICTIONS_FEATURE,
+  NATION_RESTRICTIONS_KIND,
+  NATION_RESTRICTIONS_MIN_OFFICE,
+  nationRestrictions,
+  nationRestrictionsInput,
+  storedNationRestrictions,
+  changeNationRestrictions,
+} from './personnel/nationRestrictions';
+
+export { INACTIVE_REMOVAL_FEATURE, inactiveRemovalTick } from './policy/inactiveRemoval';
+
+export { generalPersonalityChoices, personalityEffects } from './general/personality';
+export { equipmentBattleEffects, regularEquipmentBattleDescription } from './equipment/battle';
+
+export {
+  GENERAL_PROFICIENCY_FEATURE,
+  proficiencyByArmType,
+  proficiencyGrade,
+  storedGeneralProficiency,
+} from './general/proficiency';
+
+export {
+  combatSpecialty,
+  combatSpecialtyKey,
+  combatSpecialtyNames,
+  commandLeadership,
+  fightingSpecialty,
+  storedBattleWins,
+} from './general/combatSpecialty';
+export { domesticSpecialty } from './general/domesticSpecialty';
+
+export * from './clash/index';

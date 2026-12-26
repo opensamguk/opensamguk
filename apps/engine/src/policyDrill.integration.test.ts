@@ -4,8 +4,10 @@ import { nextGameAction, runReplayAction } from '@opensamguk/rules';
 import { hashState } from '@opensamguk/shared/node';
 import { prepareBattleFixture } from '../test/battleFixture';
 import { warFixture } from '../test/warFixture';
+import { recordTestTurns } from '../test/seasonFixture';
 import { releaseLease, renewLease } from './lease';
 import { loadReplayState } from './monthly';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -31,6 +33,13 @@ it('AC-M2-17 / AC-INT-28 훈련 방침의 부곡 훈련·사기 전환은 실제
     });
     await loop.advanceTo(100_000);
     expect((await db.inputEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('APPLIED');
+    // 고정물의 부곡은 이미 훈련과 사기가 가득 찼다. 새 병사를 섞어 가다듬을 여지를 만든다.
+    const { crewType, id: unitId } = (await db.$transaction((tx) => loadReplayState(tx, worldId))).state.campaign!
+      .units[0]!;
+    await recordTestTurns(db, worldId, 1, 'recruit', { amount: 100, crewType, unitId });
+    await loop.advanceTo(
+      (await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } })).nextTurnTick,
+    );
     const commands = new Set<string>();
     for (let turn = 0; turn < 20 && !commands.has('morale'); turn++) {
       await renewLease(db, lease);
@@ -54,6 +63,6 @@ it('AC-M2-17 / AC-INT-28 훈련 방침의 부곡 훈련·사기 전환은 실제
   } finally {
     await releaseLease(db, lease);
     await db.world.delete({ where: { id: worldId } });
-    await db.user.deleteMany({ where: { id: { in: users } } });
+    await deleteTestUsers(db, users);
   }
 }, 30_000);

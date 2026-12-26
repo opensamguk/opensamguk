@@ -2,7 +2,8 @@ import { BALANCE } from '../balance';
 import { toGameDate } from '../clock/clock';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { campaignDrillArgs, campaignRecruitArgs } from '../campaign/preparation';
-import { drillGain } from '../commands/statScores';
+import { drillGain, mixDrill } from '../commands/statScores';
+import { recruitedForce } from '../general/combatSpecialty';
 import type { WorldView, WorldState } from '../model/world';
 import type { QueuedTurn } from '../replay';
 
@@ -55,8 +56,10 @@ function prepare(expected: Readiness, turn: QueuedTurn, context?: Pick<Operation
   if (turn.commandKey === 'recruit' || turn.commandKey === 'conscript') {
     const amount = (parsed.data as { amount: number }).amount;
     const crew = expected.crew + amount;
-    expected.train = Math.floor((expected.train * expected.crew) / crew);
-    expected.atmos = Math.floor((expected.atmos * expected.crew) / crew);
+    const owner = context?.view?.generals[context.generalId ?? -1];
+    const { drill } = recruitedForce(owner ?? { special: null }, turn.commandKey === 'conscript');
+    for (const field of ['train', 'atmos'] as const)
+      expected[field] = mixDrill(expected.crew, expected[field], amount, drill);
     expected.crew = crew;
   } else if (turn.commandKey === 'train' || turn.commandKey === 'morale') {
     const morale = turn.commandKey === 'morale';
@@ -64,7 +67,8 @@ function prepare(expected: Readiness, turn: QueuedTurn, context?: Pick<Operation
     const view = context?.view;
     const general = view?.generals[context?.generalId ?? -1];
     if (view && !general) throw new Error('작전 예상의 장수가 없습니다.');
-    const gain = view && general ? drillGain(view, general, morale) : morale ? BALANCE.ATMOS_GAIN : BALANCE.TRAIN_GAIN;
+    // 장수를 모르면 통솔만큼 가득 채운 병력으로 본다.
+    const gain = view && general ? drillGain(view, general, morale, expected.crew) : BALANCE.DRILL_DELTA;
     expected[field] = Math.min(100, expected[field] + gain);
   }
 }
@@ -111,15 +115,17 @@ export function operationPreparation(expected: Readiness, input: Pick<OperationT
           campaign.units.push(unit);
         }
         if (!unit || (unit.troops > 0 && unit.crewType !== args.crewType)) return;
+        const owner = view!.generals[input.generalId] ?? { special: null };
+        const { drill } = recruitedForce(owner, turn.commandKey === 'conscript');
         for (const field of ['train', 'atmos'] as const)
-          unit[field] = Math.floor((unit[field] * unit.troops) / (unit.troops + args.amount));
+          unit[field] = mixDrill(unit.troops, unit[field], args.amount, drill);
         unit.troops += args.amount;
       } else {
         if (!unit || unit.troops <= 0) return;
         const commander = view!.generals[unit.commanderId];
         if (!commander) throw Error('작전 예상의 지휘관이 없습니다.');
         const field = turn.commandKey === 'morale' ? 'atmos' : 'train';
-        unit[field] = Math.min(100, unit[field] + drillGain(view!, commander, field === 'atmos'));
+        unit[field] = Math.min(100, unit[field] + drillGain(view!, commander, field === 'atmos', unit.troops));
       }
       update();
     },

@@ -6,6 +6,7 @@ import { storedFixture, storedReaders } from '../test/storedFixture';
 import { monthlyFixture } from '../test/monthlyFixture';
 import { type Lease } from './lease';
 import * as monthly from './monthly';
+import * as eventsStep from './worldEvents/step';
 import { persistEffects, shiftTurns } from './persist';
 import { TurnLoop } from './turnLoop';
 import { loadWorld, loadWorldAfterCapabilityCheck } from './worldLoader';
@@ -84,6 +85,7 @@ async function fixture(caps = true, modern = false) {
     defaultPolicy: 'none',
     lastActiveTick: 0,
     lastActiveAt: null,
+    stratagemSuccesses: 0,
     battleWins: 0,
     captures: 0,
   });
@@ -113,6 +115,7 @@ async function fixture(caps = true, modern = false) {
     user: { findUnique: async () => ({ status: 'ACTIVE' }) },
     heritageEntry: { createMany: async () => ({ count: 1 }) },
     heritageAccount: { upsert: async () => ({}) },
+    notificationDate: { findMany: vi.fn().mockResolvedValue([]) },
     inputEvent: { findFirst: vi.fn().mockResolvedValue(null), findMany: vi.fn().mockResolvedValue([]) },
     general: {
       ...storedReaders(initial, world.id).general,
@@ -145,13 +148,17 @@ async function fixture(caps = true, modern = false) {
     }),
     $queryRaw: vi.fn(async (strings: TemplateStringsArray) => {
       const sql = strings.join('?').trim().replace(/\s+/g, ' ');
-      if (sql.startsWith('WITH locked AS MATERIALIZED') || sql.startsWith('SELECT 1 FROM "EngineLease"')) return [{}];
+      if (sql.startsWith('WITH locked AS MATERIALIZED') || sql.includes('FROM "EngineLease"')) return [{}];
       if (sql.startsWith('SELECT * FROM "World"')) return [{ ...world }];
       if (sql.startsWith('SELECT * FROM "General"')) return [rawGeneral()];
       if (sql.startsWith('SELECT g.id, g."defaultPolicy"'))
         return [{ id: 1, defaultPolicy: 'none', userId: 'human', lastActiveTick: 0, validSlots: true }];
       if (sql.startsWith('SELECT clock_timestamp()')) return [{ now: new Date(0) }];
-      if (sql.includes('FROM "WorldExtSlice"')) return [{ key: 'intel', value: {} }];
+      if (sql.includes('FROM "WorldExtSlice"'))
+        return [
+          { key: 'intel', value: {} },
+          { key: 'troop', value: { troops: {} } },
+        ];
       if (sql.includes('FOR SHARE')) return [];
       if (sql.includes('FOR UPDATE')) return [];
       throw new Error(`예상하지 않은 단위 조회: ${sql}`);
@@ -162,6 +169,7 @@ async function fixture(caps = true, modern = false) {
   vi.mocked(persistEffects).mockImplementation(async (_tx, _worldId, next, _effects, _at, before) => {
     expect(before).toEqual(state);
     state = structuredClone(next);
+    if (next.contest) world.contestState = structuredClone(next.contest);
   });
   vi.mocked(shiftTurns).mockResolvedValue(undefined);
   const transaction = vi.fn(async (run: (value: Prisma.TransactionClient) => Promise<unknown>) =>
@@ -197,7 +205,11 @@ it.each([false, true])(
     const args = run.mock.calls[0]!;
     expect(args).toHaveLength(7);
     // AC-INT-19B: 저장 지시의 예약 변경 번호 대조에 쓰는 현재 turnRevision을 함께 넘긴다.
-    expect(args[4]).toEqual({ policy: 'none', turnRevision: 0 });
+    expect(args[4]).toEqual({
+      policy: 'none',
+      activity: { lastActiveTick: 0, turnTermMinutes: 30 },
+      turnRevision: 0,
+    });
     expect(args[5]!.list('general').map(({ key }) => key)).toEqual(
       rules
         .resolverForRuleFeatures({})!
@@ -300,7 +312,13 @@ it('월간 뒤 기수 종료는 정산된 상태의 실제 loadReplayState 해�
   const f = await fixture();
   f.world.actionSequence = 2;
   f.world.monthlyTick = 110000;
-  for (const field of ['logisticsState', 'governanceState', 'lineageState', 'stratagemCardsState'] as const)
+  for (const field of [
+    'logisticsState',
+    'governanceState',
+    'lineageState',
+    'stratagemCardsState',
+    'contestState',
+  ] as const)
     (f.world[field] as { monthlyTick: number }).monthlyTick = 110000;
   f.world.endYear = f.world.startYear;
   const state = f.state();
@@ -309,11 +327,19 @@ it('월간 뒤 기수 종료는 정산된 상태의 실제 loadReplayState 해�
   state.treaties![0]!.endTick = 120000;
   f.setState(state);
   Object.assign(f.rows[0]!, structuredClone(state.treaties![0]));
+  // 이 시험의 DB 흉내는 새 장수를 저장하지 않는다. 사건 단계는 worldEvents 시험이 따로 본다.
+  vi.spyOn(eventsStep, 'processWorldEventsStep').mockResolvedValueOnce(null);
   vi.spyOn(monthly, 'persistMonthly').mockImplementationOnce(async (_tx, _id, _seed, tick) => {
     const settled = rules.settleTreaties(f.state(), tick);
     f.setState(settled);
     f.world.monthlyTick = tick;
-    for (const field of ['logisticsState', 'governanceState', 'lineageState', 'stratagemCardsState'] as const)
+    for (const field of [
+      'logisticsState',
+      'governanceState',
+      'lineageState',
+      'stratagemCardsState',
+      'contestState',
+    ] as const)
       (f.world[field] as { monthlyTick: number }).monthlyTick = tick;
     Object.assign(f.rows[0]!, { status: 'ENDED', closedSequence: 3 });
     return settled;

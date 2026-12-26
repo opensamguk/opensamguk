@@ -1,6 +1,7 @@
 import { readTransactionOptions } from '../readTransaction';
 import { providedRuleKeys } from '@opensamguk/rules';
-import { readPublishedResources, type Prisma } from '@opensamguk/db';
+import { isDatabaseUnavailable, readPublishedResources, type Prisma } from '@opensamguk/db';
+import { errorDiagnostic } from '@opensamguk/shared/node';
 import { TRPCError } from '@trpc/server';
 import {
   creationBlock,
@@ -10,7 +11,7 @@ import {
   isLocalOffice,
   localOfficeTitle,
   officerTitle,
-  nationRank,
+  courtOfficeTitle,
   scenarioIdentitySchema,
   toGameDate,
   parseResourceKey,
@@ -35,8 +36,14 @@ async function scenarioDetails(key: string, db: Pick<Prisma.TransactionClient, '
       .parse(resource!.content);
     if (value.id !== ref.name) throw new Error();
     return value;
-  } catch {
-    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+  } catch (error) {
+    // DB 오류는 이 시나리오의 문제가 아니므로 그대로 올린다.
+    if (
+      isDatabaseUnavailable(error) ||
+      (error instanceof Error && 'code' in error && /^P\d{4}$/.test(String(error.code)))
+    )
+      throw error;
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'INTERNAL_SERVER_ERROR', cause: error });
   }
 }
 
@@ -104,7 +111,8 @@ export const lobbyRouter = router({
                   intel: true,
                   politics: true,
                   charm: true,
-                  nation: { select: { name: true, color: true, level: true } },
+                  nation: { select: { name: true, color: true, level: true, capitalCityKey: true } },
+                  officerCityKey: true,
                   city: { select: { name: true } },
                 },
               })
@@ -116,12 +124,29 @@ export const lobbyRouter = router({
                 distinct: ['worldId'],
               })
             : [];
+          const offices = mine.flatMap((general) =>
+            general.officerCityKey === null ? [] : [{ worldId: general.worldId, cityKey: general.officerCityKey }],
+          );
+          const officeCities = offices.length
+            ? await tx.city.findMany({
+                where: { OR: offices },
+                select: { worldId: true, cityKey: true, name: true, level: true, region: true },
+              })
+            : [];
           const byWorld = new Map(mine.map((general) => [general.worldId, general]));
           const pendingWorlds = new Set(pending.map((event) => event.worldId));
           const scenarioTitles = new Map(
             await Promise.all(
               [...new Set(worlds.map((world) => world.scenarioKey))].map(
-                async (key) => [key, await scenarioDetails(key, tx)] as const,
+                async (key) =>
+                  [
+                    key,
+                    // 못 읽은 시나리오는 그 시나리오를 쓰는 월드만 실패시킨다.
+                    await scenarioDetails(key, tx).catch((error: unknown) => {
+                      if (error instanceof TRPCError) return error;
+                      throw error;
+                    }),
+                  ] as const,
               ),
             ),
           );
@@ -131,8 +156,10 @@ export const lobbyRouter = router({
               (b.startedAt ?? b.createdAt).getTime() - (a.startedAt ?? a.createdAt).getTime() ||
               (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
           );
-          return worlds.map((world) => {
+          const summarize = (world: (typeof worlds)[number]) => {
             const general = byWorld.get(world.id);
+            const scenario = scenarioTitles.get(world.scenarioKey)!;
+            if (scenario instanceof TRPCError) throw scenario;
             const options = effectiveWorldOptions(
               world.preset === null ? null : parsePreset(world.preset),
               world.runtimeOptions,
@@ -140,13 +167,13 @@ export const lobbyRouter = router({
             const npcGenerals = counts.find((row) => row.worldId === world.id)?._count ?? 0;
             const joinModes = lobbyEntry(world, options, world._count.generals, npcGenerals);
             const preset = world.preset === null ? null : presetNameSchema.safeParse(world.preset);
-            if (preset && !preset.success) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+            if (preset && !preset.success) throw preset.error;
             return {
               id: world.id,
               name: world.name,
               status: world.status,
               presetName: preset?.success ? preset.data.name : null,
-              scenarioTitle: scenarioTitles.get(world.scenarioKey)!.title,
+              scenarioTitle: scenario.title,
               startYear: world.startYear,
               gameDate:
                 world.status === 'ENDED' && world.result
@@ -159,18 +186,13 @@ export const lobbyRouter = router({
               registrationClosed: joinModes.length === 0,
               npcGenerals,
               nations: nationCounts.find((row) => row.worldId === world.id)?._count ?? 0,
-              settingsSummary: lobbySettings(
-                providedRuleKeys,
-                options,
-                world.statRules,
-                scenarioTitles.get(world.scenarioKey)!.fiction,
-              ),
+              settingsSummary: lobbySettings(providedRuleKeys, options, world.statRules, scenario.fiction),
               upcomingPreopen:
                 world.status === 'PREOPEN'
                   ? {
                       preopenAt: world.createdAt.toISOString(),
                       openAt: null,
-                      scenarioTitle: scenarioTitles.get(world.scenarioKey)!.title,
+                      scenarioTitle: scenario.title,
                       turnTermMinutes: world.turnTermMinutes,
                       startYear: world.startYear,
                     }
@@ -193,12 +215,14 @@ export const lobbyRouter = router({
                     nationColor: general.nation?.color ?? null,
                     portraitId: general.portraitId,
                     officerTitle: isLocalOffice(general.officerLevel)
-                      ? localOfficeTitle(general.officerLevel)
+                      ? localOfficeTitle(
+                          general.officerLevel,
+                          officeCities.find((city) => city.worldId === general.worldId),
+                          general.nation,
+                        )
                       : (officerTitle(general.officerLevel) ?? (general.nation ? '장수' : '재야')),
                     courtTitle: general.nation
-                      ? (nationRank(general.nation.level)?.offices.find(
-                          (office) => office.officerLevel === general.officerLevel,
-                        )?.title ?? null)
+                      ? courtOfficeTitle(general.nation.level, general.officerLevel, general.nation.name)
                       : null,
                     cityName: general.city?.name ?? '',
                     stats: {
@@ -222,11 +246,95 @@ export const lobbyRouter = router({
                     ).entry.generalCreation === 'open',
                 })?.reason ?? null,
             };
+          };
+          return worlds.map((world) => {
+            try {
+              return summarize(world);
+            } catch (error) {
+              // 월드 하나의 자료가 깨져도 다른 월드에는 들어갈 수 있어야 한다.
+              ctx.reply.log.warn(
+                { worldId: world.id, diagnostic: errorDiagnostic(error) },
+                '로비 월드 상태를 확인하지 못했습니다.',
+              );
+              return {
+                id: world.id,
+                name: world.name,
+                status: 'UNKNOWN' as const,
+                hasGeneral: byWorld.has(world.id),
+                createBlockedReason: '월드 상태를 불러오지 못했습니다. 잠시 뒤 다시 봐 주세요.',
+              };
+            }
           });
         },
         { ...readTransactionOptions },
       ),
     ),
+  hallOfFame: publicProcedure
+    .input(
+      z.strictObject({
+        by: z.enum(['dedication', 'experience', 'merit']).default('merit'),
+        worldId: z.string().min(1).max(64).optional(),
+        scenarioTitle: z.string().trim().min(1).max(160).optional(),
+      }),
+    )
+    .query(async ({ ctx, input }) => {
+      const scenarioKeys = input.scenarioTitle
+        ? (
+            await ctx.db.world.findMany({
+              where: { status: 'ENDED', ...(input.worldId ? { id: input.worldId } : {}) },
+              distinct: ['scenarioKey'],
+              select: { scenarioKey: true },
+            })
+          ).map(({ scenarioKey }) => scenarioKey)
+        : [];
+      const titles = new Map(
+        await Promise.all(scenarioKeys.map(async (key) => [key, await scenarioTitle(key, ctx.db)] as const)),
+      );
+      const filter = input.scenarioTitle ? scenarioKeys.filter((key) => titles.get(key) === input.scenarioTitle) : null;
+      if (filter?.length === 0) return [];
+      const rows = await ctx.db.$queryRaw<
+        {
+          generalId: number;
+          name: string;
+          nationName: string | null;
+          value: bigint;
+          worldId: string;
+          worldName: string;
+          scenarioKey: string;
+          startedAt: Date | null;
+          endedAt: Date;
+          winnerName: string | null;
+        }[]
+      >`
+        SELECT g."generalId", g.name, g."nationName", w.id AS "worldId", w.name AS "worldName", w."scenarioKey",
+               w."startedAt", r."endedAt", r."winnerName",
+               CASE ${input.by}
+                 WHEN 'dedication' THEN g.dedication::bigint
+                 WHEN 'experience' THEN g.experience::bigint
+                 ELSE g.wins::bigint + g.captures::bigint
+               END AS value
+        FROM "SeasonGeneral" g
+        JOIN "World" w ON w.id = g."worldId" AND w.status = 'ENDED'
+        JOIN "WorldResult" r ON r."worldId" = w.id
+        WHERE (${input.worldId ?? null}::text IS NULL OR w.id = ${input.worldId ?? null})
+          AND (${filter === null} OR w."scenarioKey" = ANY(${filter ?? []}::text[]))
+        ORDER BY value DESC, r."endedAt" DESC, w.id ASC, g."generalId" ASC
+        LIMIT 20
+      `;
+      await Promise.all(
+        [...new Set(rows.map((row) => row.scenarioKey))]
+          .filter((key) => !titles.has(key))
+          .map(async (key) => titles.set(key, await scenarioTitle(key, ctx.db))),
+      );
+      return rows.map(({ scenarioKey, startedAt, endedAt, value, ...row }, index) => ({
+        ...row,
+        rank: index + 1,
+        value: Number(value),
+        scenarioTitle: titles.get(scenarioKey)!,
+        startedAt: startedAt?.toISOString() ?? null,
+        endedAt: endedAt.toISOString(),
+      }));
+    }),
   notices: publicProcedure.input(z.undefined()).query(async ({ ctx }) => {
     const rows = await ctx.db.notice.findMany({
       where: { scope: 'LOBBY', worldId: null, hiddenAt: null },

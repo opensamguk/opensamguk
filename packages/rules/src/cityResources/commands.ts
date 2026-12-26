@@ -90,9 +90,12 @@ export function createCityResourceCommandResolver(base: CommandResolver): Comman
   function prepare(actor: Actor, key: string, value: unknown) {
     const def = definition(key);
     if (!def) return { failure: fail('UNKNOWN_COMMAND', '없는 명령입니다.') };
-    if (def.target !== (actor.target ?? 'general')) return { failure: fail('BAD_ARGS', '명령 대상이 다릅니다.') };
+    if (def.target !== (actor.target ?? 'general'))
+      return { failure: fail('BAD_ARGS', '여기서는 쓸 수 없는 명령입니다.') };
     const parsed = def.args.safeParse(value);
-    return parsed.success ? { def, args: parsed.data } : { failure: fail('BAD_ARGS', '명령 인자가 잘못되었습니다.') };
+    return parsed.success
+      ? { def, args: parsed.data }
+      : { failure: fail('BAD_ARGS', '명령에 넣은 값이 맞지 않습니다.') };
   }
   return {
     get: definition,

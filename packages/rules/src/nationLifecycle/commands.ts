@@ -1,3 +1,4 @@
+import { startJoinWait } from '../basicCommands/state';
 import { z } from 'zod';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { toGameDate } from '../clock/clock';
@@ -5,6 +6,7 @@ import { defineCommand, fail, noArgs, positive, ruler, success, targetGeneral } 
 import type { Actor, CommandDef } from '../commands/types';
 import type { WorldView } from '../model/world';
 import { refreshSupply } from '../supply';
+import { foundableCity, isUprising } from './founding';
 import { dissolveNation, transferRulership } from './operations';
 import { assertNationLifecycle, isWandering } from './state';
 
@@ -54,7 +56,7 @@ export const nationLifecycleCommands: readonly CommandDef[] = [
       return world.diplomacies.some(
         (row) => (row.nationA === nationId || row.nationB === nationId) && ['WAR', 'DECLARED'].includes(row.state),
       )
-        ? fail('BAD_STATE', '전쟁·선포 중에는 방랑할 수 없습니다.')
+        ? fail('BAD_STATE', '전쟁이나 선포 중에는 방랑할 수 없습니다.')
         : null;
     },
     change(state, actor) {
@@ -76,15 +78,9 @@ export const nationLifecycleCommands: readonly CommandDef[] = [
       if (denied) return denied;
       const general = world.generals[actor.generalId]!;
       if (!isWandering(world, general.nationId)) return fail('BAD_STATE', '방랑 국가만 재정착할 수 있습니다.');
-      const city = world.cities[general.cityKey];
-      if (
-        !city ||
-        city.kind === 'PASS' ||
-        city.kind === 'FIELD' ||
-        city.nationId !== null ||
-        ![5, 6].includes(city.level)
-      )
-        return fail('BAD_TARGET', '소·중 규모의 빈 도시에서만 재정착할 수 있습니다.');
+      if (isUprising(world, general.nationId)) return fail('BAD_STATE', '거병한 방랑군은 재정착 대신 건국해야 합니다.');
+      if (!foundableCity(world, general.cityKey))
+        return fail('BAD_TARGET', '빈 소도시나 중도시에서만 재정착할 수 있습니다.');
       return Object.values(world.generals).filter((row) => row.nationId === general.nationId).length < 2
         ? fail('BAD_STATE', '소속 장수가 2명 이상이어야 합니다.')
         : null;
@@ -114,6 +110,7 @@ export const nationLifecycleCommands: readonly CommandDef[] = [
     },
     change(state, actor) {
       const effects = dissolveNation(state, state.generals[actor.generalId]!.nationId!);
+      startJoinWait(state, actor.generalId, actor.tick ?? 0);
       return {
         ...success(effects.history[0]!.text),
         ...effects,

@@ -5,6 +5,7 @@ import { applySuccession, retireNpcWithoutHeir } from '../lineage/succession';
 import { successionPreview } from '../lineage/preview';
 import { decideLineageAction } from '../lineage/actions';
 import { initialEquipment, readEquipmentState } from './state';
+import { rareEquipmentCatalog } from './config';
 import { STANDARD_EQUIPMENT_CONFIG } from './catalog';
 
 function family() {
@@ -80,4 +81,29 @@ it('AC-P2-12·32 미리보기 뒤 장착을 바꾸면 계승 동의를 다시 �
   expect(
     decideLineageAction(world, from, { type: 'succession.confirm', heirGeneralId: heir, expected: preview.value }, 100),
   ).toMatchObject({ ok: false, code: 'PREVIEW_CHANGED' });
+});
+it('AC-INT-32-8 명품을 여럿 지닌 후계자는 제 것을 모두 지키고 부모의 명품만 놓는다', () => {
+  const { world, from, heir } = family();
+  world.generals[from]!.userId = null;
+  world.equipment = initialEquipment({
+    ...STANDARD_EQUIPMENT_CONFIG,
+    treatmentTool: true,
+    moraleTool: true,
+    rareEquipment: true,
+    fullRareEquipment: true,
+  });
+  const rare = rareEquipmentCatalog(world.equipment!.config);
+  const pick = (slot: string) => rare.find((row) => row.slot === slot)!.key;
+  world.equipment!.generals[String(from)] = { horse: pick('horse'), book: 'book_03' };
+  world.equipment!.generals[String(heir)] = { weapon: pick('weapon') };
+  const one = applySuccession(world, from, heir, 'NPC_DEATH', 100);
+  if (!one.ok) throw new Error(one.message);
+  expect(one.world.equipment!.generals).toEqual({ [heir]: { weapon: pick('weapon'), book: 'book_03' } });
+  world.equipment!.generals[String(from)] = { horse: 'horse_02' };
+  world.equipment!.generals[String(heir)] = { weapon: pick('weapon'), book: pick('book') };
+  const many = applySuccession(world, from, heir, 'NPC_DEATH', 100);
+  if (!many.ok) throw new Error(many.message);
+  expect(many.world.equipment!.generals).toEqual({
+    [heir]: { weapon: pick('weapon'), book: pick('book'), horse: 'horse_02' },
+  });
 });

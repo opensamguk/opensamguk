@@ -115,6 +115,36 @@ describe('AC-INT-28 전술 전투·번들 잠금', () => {
     for (let i = 0; i < 8 && next.phase !== 'ended'; i++) next = resolveBattleTurn(next, [], testUnits);
     expect(next.siege!.gate).toBeLessThan(battle.siege!.gate);
   });
+  it('AC-INT-31-1 수비 사기가 0이어도 성문과 성벽이 깎여 함락된다', () => {
+    const { battle } = tacticalFixture(8);
+    battle.units = battle.units.filter((u) => u.side === 'attack');
+    battle.defense = 'hold';
+    battle.siege = { defense: 3000, defenseMax: 3000, gate: 3000, gateMax: 3000 };
+    closeCouncil(battle);
+    battle.sides.defend.morale = 0;
+    battle.units[0]!.troops = battle.units[0]!.troopsMax = 5000;
+    battle.units[0]!.x = 6;
+    let next = resolveBattleTurn(battle, [], testUnits);
+    expect(next.siege!.gate).toBeLessThan(3000);
+    // 지킬 사기가 없는 성벽은 반격하지 못한다.
+    expect(next.units[0]!.troops).toBe(5000);
+    for (let i = 0; i < 30 && next.phase !== 'ended'; i++) next = resolveBattleTurn(next, [], testUnits);
+    expect(next).toMatchObject({ result: 'attack', reason: '거점 점령' });
+  });
+  it('AC-INT-31-1 사기가 무너진 수비군은 성문 앞을 막지 않고 물러난다', () => {
+    const { battle } = tacticalFixture(8);
+    battle.defense = 'hold';
+    battle.siege = { defense: 1000, defenseMax: 1000, gate: 1000, gateMax: 1000 };
+    closeCouncil(battle);
+    battle.units[0]!.troops = battle.units[0]!.troopsMax = 5000;
+    battle.units[0]!.x = 5;
+    battle.units[1]!.x = 6;
+    battle.sides.defend.morale = 0;
+    let next = resolveBattleTurn(battle, [{ unitId: 2, action: { kind: 'hold' } }], testUnits);
+    expect(next.units[1]).toMatchObject({ status: 'routed', troops: battle.units[1]!.troops });
+    for (let i = 0; i < 30 && next.phase !== 'ended'; i++) next = resolveBattleTurn(next, [], testUnits);
+    expect(next).toMatchObject({ result: 'attack', reason: '거점 점령' });
+  });
   it('전술 시스템 기록도 인사 외 상태 후처리와 같은 재생 경계를 쓴다', () => {
     expect(tacticalInputKinds.find((kind) => kind.kind === 'battle.step')).toMatchObject({ directTick: true });
     const { world, battle } = tacticalFixture();

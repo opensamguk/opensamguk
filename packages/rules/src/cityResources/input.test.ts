@@ -98,9 +98,11 @@ describe('AC-INT-18B 도시 배속 입력·재생과 월 세수 연결', () => {
     const expected = applyCityResourceIncome(world, settleIncome(world, date), date);
     const result = runMonthly(deepFreeze(world), month * TICKS_PER_MONTH, rngFor('city-month', month));
     expect(result.state.cityResources).toEqual(expected.cityResources);
-    expect(result.state.generals[1]!.gold).toBe(expected.generals[1]!.gold);
-    expect(result.state.generals[1]!.rice).toBe(expected.generals[1]!.rice);
-    expect(result.state.nations[1]!.gold).toBe(world.nations[1]!.gold);
-    expect(result.state.nations[1]!.rice).toBe(world.nations[1]!.rice);
+    // 1월에는 금, 7월에는 쌀이 쌓아 둔 만큼 반년치로 줄어든다(10,000을 넘으면 3%).
+    const kept = (amount: number, halfYear: number) => (month === halfYear ? Math.round(amount * 0.97) : amount);
+    expect(result.state.generals[1]!.gold).toBe(kept(expected.generals[1]!.gold, 1));
+    expect(result.state.generals[1]!.rice).toBe(kept(expected.generals[1]!.rice, 7));
+    expect(result.state.nations[1]!.gold).toBe(kept(world.nations[1]!.gold, 1));
+    expect(result.state.nations[1]!.rice).toBe(kept(world.nations[1]!.rice, 7));
   });
 });

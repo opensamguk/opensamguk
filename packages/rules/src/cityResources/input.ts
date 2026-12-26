@@ -20,11 +20,11 @@ export function applyCityResourceInput(
   integer.parse(context.tick);
   const actor = world.generals[actorId];
   if (!context.userActive || !actor || !context.userId || actor.userId !== context.userId)
-    return deny('ACTOR_INACTIVE', '활성 계정의 자기 장수만 배속할 수 있습니다.');
+    return deny('ACTOR_INACTIVE', '활동 중인 계정의 자기 장수만 배속할 수 있습니다.');
   if (actor.activeFromYear > world.startYear + Math.floor(context.tick / (12 * TICKS_PER_MONTH)))
     return deny('ACTOR_INACTIVE', '아직 등장하지 않은 장수입니다.');
   const parsed = cityResourceInputSchema.safeParse(value);
-  if (!parsed.success) return deny('BAD_INPUT', '도시 병력 배속 입력을 확인하세요.');
+  if (!parsed.success) return deny('BAD_INPUT', '도시 병력 배속에 넣은 값을 다시 봐 주세요.');
   if (
     battleBusy(world, {
       cityKeys: [parsed.data.cityKey],

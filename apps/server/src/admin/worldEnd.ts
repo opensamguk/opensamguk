@@ -26,11 +26,14 @@ export const requestWorldEndInput = worldEndRequestInput.extend({
 });
 function expectedActor(ctx: Context, id: string) {
   if (!ctx.user || ctx.user.id !== id)
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인한 계정이 바뀌었습니다. 다시 확인하세요.' });
+    throw new TRPCError({
+      code: 'UNAUTHORIZED',
+      message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.',
+    });
 }
 function response(event: Prisma.InputEventGetPayload<Record<string, never>>) {
   if (event.kind !== ADMIN_END_KIND)
-    throw new TRPCError({ code: 'CONFLICT', message: '이 요청 번호는 다른 내용에 썼습니다.' });
+    throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 요청에 쓴 번호입니다.' });
   if (event.status === 'PENDING') {
     adminEndPayloadSchema.parse(event.payload);
     if (event.generalId !== null || event.sequence !== null || event.tick !== null || event.result !== null)
@@ -64,7 +67,11 @@ function response(event: Prisma.InputEventGetPayload<Record<string, never>>) {
 }
 function publicError(error: unknown): never {
   if (error instanceof TRPCError) throw error;
-  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '월드 종료 요청을 처리하지 못했습니다.' });
+  throw new TRPCError({
+    code: 'INTERNAL_SERVER_ERROR',
+    message: '월드 종료 요청을 처리하지 못했습니다.',
+    cause: error,
+  });
 }
 export async function requestWorldEnd(ctx: Context, input: z.infer<typeof requestWorldEndInput>) {
   expectedActor(ctx, input.expectedUserId);
@@ -89,15 +96,19 @@ export async function requestWorldEnd(ctx: Context, input: z.infer<typeof reques
           old.data.expectedRevision !== payload.expectedRevision ||
           old.data.reason !== payload.reason
         )
-          throw new TRPCError({ code: 'CONFLICT', message: '이 요청 번호는 다른 내용에 썼습니다.' });
+          throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 요청에 쓴 번호입니다.' });
         return response(prior);
       }
       const world = await tx.world.findUnique({ where: { id: input.worldId }, include: { result: true } });
       if (!world) throw new TRPCError({ code: 'NOT_FOUND', message: '월드를 찾을 수 없습니다.' });
       try {
         checkAdminEndOrigin(world, checkReplayOrigin, hashState);
-      } catch {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: '이 월드의 재생 형식에서는 사용할 수 없습니다.' });
+      } catch (error) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: '이 월드의 재생 형식에서는 사용할 수 없습니다.',
+          cause: error,
+        });
       }
       if (
         world.status !== 'PAUSED' ||
@@ -106,7 +117,7 @@ export async function requestWorldEnd(ctx: Context, input: z.infer<typeof reques
         world.result ||
         world.endedAt
       )
-        throw new TRPCError({ code: 'CONFLICT', message: '확인한 월드 상태가 달라졌습니다. 다시 조회하세요.' });
+        throw new TRPCError({ code: 'CONFLICT', message: '확인할 때와 월드 상태가 달라졌습니다. 새로 불러와 주세요.' });
       const event = await tx.inputEvent.create({ data: { ...key, kind: ADMIN_END_KIND, payload } });
       await tx.auditLog.create({
         data: {

@@ -21,13 +21,19 @@ import {
   policyMarkerResultSchema,
   assertSlotSet,
   validateGeneralCreation,
+  openCombatTrait,
+  storedAddedTraits,
   selectWorldCapabilities,
   type CreationCode,
+  chosenCandidate,
+  matchesCandidate,
+  statRulesSchema,
 } from '@opensamguk/rules';
 import { processTreatyInput } from './treatyInput';
 import { processPossession, appendPossessionLog } from './entryInput';
 import { loadReplayState } from './monthly';
 import { PgHeritageRepository } from './heritage/repository';
+import { loadWorld } from './worldLoader';
 
 import { engineRegistry, type EngineRegistry, type QueuedInputHandler } from './features';
 
@@ -156,7 +162,7 @@ export async function processPendingInput(
     const parsed = (event.kind === 'general.setPolicy' ? setPolicyPayloadSchema : activityPayloadSchema).safeParse(
       event.payload,
     );
-    if (!parsed.success) return rejectInput('BAD_POLICY', '활동·기본 방침 입력이 올바르지 않습니다.');
+    if (!parsed.success) return rejectInput('BAD_POLICY', '활동, 기본 방침 입력이 올바르지 않습니다.');
     const policy = event.kind === 'general.setPolicy' ? setPolicyPayloadSchema.parse(event.payload).policy : null;
     await tx.general.update({
       where: { worldId_id: { worldId: world.id, id: general.id } },
@@ -306,11 +312,26 @@ const processGeneralCreation: QueuedInputHandler = async (tx, world, event, { ti
   if (!parsed.ok) return reject(parsed.code);
   if (existing.length >= readLineageState(world.lineageState).config.limits.maxGenerals) return reject('WORLD_FULL');
   if (existing.some((g) => g.name.normalize('NFC').trim() === parsed.value.name)) return reject('NAME_TAKEN');
+  const choice = parsed.value.candidate;
+  const view = choice ? await loadWorld(tx, world.id) : null;
+  const candidate =
+    choice && view
+      ? chosenCandidate(view, statRulesSchema.parse({ stat: world.statRules }).stat, event.userId, choice, tick)
+      : null;
+  if (choice && (!candidate || !matchesCandidate(parsed.value, candidate))) return reject('BAD_CANDIDATE');
   const cities = await tx.city.findMany({
     where: { worldId: world.id, OR: [{ kind: null }, { kind: 'CITY' }] },
     select: { cityKey: true },
     orderBy: { cityKey: 'asc' },
   });
+  if (
+    parsed.value.heritageBirth?.cityKey !== undefined &&
+    !cities.some(({ cityKey }) => cityKey === parsed.value.heritageBirth?.cityKey)
+  )
+    return reject('BAD_HERITAGE');
+  const birthSpecialty = parsed.value.heritageBirth?.specialty;
+  if (birthSpecialty !== undefined && !openCombatTrait(storedAddedTraits(world.eventState), birthSpecialty))
+    return reject('BAD_HERITAGE');
   const preset = world.preset ? parsePreset(world.preset) : null;
   const lateJoin = effectiveWorldOptions(preset, world.runtimeOptions).presetRules?.boost.lateJoin;
   const bonus = lateJoin
@@ -325,6 +346,7 @@ const processGeneralCreation: QueuedInputHandler = async (tx, world, event, { ti
     : undefined;
   const general = buildCreatedGeneral({
     ...(bonus ? { bonus } : {}),
+    ...(candidate ? { candidate } : {}),
     payload: parsed.value,
     seed: world.seed,
     userId: event.userId,
@@ -335,7 +357,7 @@ const processGeneralCreation: QueuedInputHandler = async (tx, world, event, { ti
     cityKeys: cities.map((c) => c.cityKey),
     unitSet: world.unitSet,
   });
-  const heritage = creationHeritageRecord(parsed.value.heritage);
+  const heritage = creationHeritageRecord(parsed.value.heritage, parsed.value.heritageBirth);
   if (
     heritage &&
     !(await new PgHeritageRepository(tx).spend({

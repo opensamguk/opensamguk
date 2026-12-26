@@ -72,7 +72,7 @@ export function crewContext(view: WorldView, actor: Pick<Actor, 'generalId' | 't
     !Number.isSafeInteger(scorch) ||
     scorch < 0
   )
-    throw new Error('병종 조건의 국가 연구·초토화 상태를 확인하세요.');
+    throw new Error('병종 조건의 국가 연구, 초토화 상태를 확인하세요.');
   const cities = Object.values(view.cities);
   const city = general ? view.cities[general.cityKey] : undefined;
   const atCity = view.recruitmentLocation === 'city';
@@ -100,7 +100,7 @@ export function crewTypeFailure(
   unit: Pick<DeepReadonly<UnitSetResource['crewTypes'][number]>, 'requirements'>,
   context: CrewContext,
 ): (Failure & { code: 'BAD_STATE' }) | null {
-  const cityNames = (keys: readonly number[]) => keys.map((key) => context.cityNames[key] ?? `도시 ${key}`).join('·');
+  const cityNames = (keys: readonly number[]) => keys.map((key) => context.cityNames[key] ?? `도시 ${key}`).join(', ');
   for (const requirement of unit.requirements ?? []) {
     let reason: string | null = null;
     switch (requirement.kind) {
@@ -118,8 +118,8 @@ export function crewTypeFailure(
               ? requirement.regions.map((region) => LEGACY_CHE_REGION_NAMES[region])
               : (requirement.names ?? requirement.regions.map((region) => provinces[region]));
           reason = context.atCity
-            ? `${names.join('·')} 도시에서만 모집할 수 있습니다.`
-            : `${names.join('·')} 도시가 필요합니다.`;
+            ? `${names.join(', ')} 도시에서만 모집할 수 있습니다.`
+            : `${names.join(', ')} 도시가 필요합니다.`;
         }
         break;
       }
@@ -154,7 +154,7 @@ export function crewTypeFailure(
         if (!context.isChief) reason = '수뇌만 모집할 수 있습니다.';
         break;
     }
-    if (reason) return { code: 'BAD_STATE', message: `현재 선택할 수 없는 병종입니다. ${reason}` };
+    if (reason) return { code: 'BAD_STATE', message: `지금은 고를 수 없는 병종입니다. ${reason}` };
   }
   return null;
 }

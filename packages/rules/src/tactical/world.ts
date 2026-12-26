@@ -1,6 +1,6 @@
 import { rngFor, battleStructureSchema, type BattleSide } from '@opensamguk/shared';
 import { BALANCE } from '../balance';
-import { captureCounties } from '../cityAffiliation';
+import { captureCounties, damageDomestic, restoreFortification } from '../cityAffiliation';
 import { removeNation } from '../commands/support';
 import { applyLastNationRecruitmentLock } from '../commands/recruitmentLock';
 import { refreshSupply } from '../supply';
@@ -10,11 +10,17 @@ import type { UnitSetResource } from '../world/resources';
 import { battleHash, type BattleState, type BattleUnitState } from './state';
 import { recordBattleFrame, canEnter, canBattleStep } from './battle';
 import { tacticalMap } from './map';
+import { widenTacticalMap } from './widen';
+import { endExpeditionAtHome } from '../campaign/expedition';
+import { relocateGeneral } from '../general/relocate';
 import { rollEnvironment } from './environment';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { collectModifiers } from '../modifiers';
-import { commanderBattleModifiers } from '../general/fiveStatsBattle';
-import { equipmentBonus } from '../equipment/stats';
+import { battleModifiersForEffectiveStats } from '../general/fiveStatsBattle';
+import { commandConditionStats } from '../general/condition';
+import { settleCityConflict } from '../battle/cityConflict';
+import { addBattleWin } from '../general/combatSpecialty';
+import { combatTraits, settleBattleGrowth, settleBattleItems } from './traits';
 import { resolveMarchRoute } from '../campaign/supply';
 import { disbandCityGarrison } from '../cityResources/ownership';
 
@@ -50,6 +56,10 @@ export function battleCommandBusy(view: WorldView, actorId: number, key: string,
     'dismiss',
     'leave',
     'resign',
+    'accept_invite',
+    'forced_march',
+    'join_general',
+    'retire',
   ];
   const ids = ['generalId', 'targetId', 'recipientId', 'commanderId'].flatMap((k) =>
     typeof args[k] === 'number' ? [args[k] as number] : [],
@@ -61,6 +71,70 @@ export function battleCommandBusy(view: WorldView, actorId: number, key: string,
     }) ||
     (moving.some((k) => key.includes(k)) && battleBusy(view, { generalIds: [actorId, ...ids] }))
   );
+}
+// 전투를 열지 못한 까닭. 출병 거절 문구가 이 까닭을 그대로 알린다.
+export class BattleOpenError extends Error {
+  constructor(
+    readonly code: 'BATTLE_BUSY' | 'NO_ROUTE' | 'NO_UNIT_SET' | 'NO_SPACE',
+    message: string,
+  ) {
+    super(message);
+  }
+}
+const UNIT_LIMIT = 40;
+// 한 전장의 부대 상한(40)을 넘으면 병력이 많은 부대부터 세운다. 상대가 적게 남긴 자리는 더 쓸 수 있다.
+function fieldedUnits(units: BattleUnitState[]): BattleUnitState[] {
+  if (units.length <= UNIT_LIMIT) return units;
+  const count = (side: BattleSide) => units.filter((u) => u.side === side).length;
+  const attack = Math.min(count('attack'), Math.max(UNIT_LIMIT / 2, UNIT_LIMIT - count('defend')));
+  const room = { attack, defend: UNIT_LIMIT - attack };
+  const chosen = new Set(
+    (['attack', 'defend'] as const).flatMap((side) =>
+      units
+        .filter((u) => u.side === side)
+        .sort((a, b) => b.troops - a.troops || a.id - b.id)
+        .slice(0, room[side]),
+    ),
+  );
+  return units.filter((u) => chosen.has(u));
+}
+type Deployment = Map<BattleUnitState, { x: number; y: number }>;
+// 모든 부대를 세울 수 있고 공격 부대가 거점까지 갈 수 있을 때만 배치를 돌려준다.
+function deployUnits(
+  b: BattleState,
+  map: ReturnType<typeof tacticalMap>,
+  spots: Record<BattleSide, readonly { x: number; y: number }[]>,
+): Deployment | null {
+  Object.assign(b, { board: map.board, cells: map.cells, edges: map.edges, exits: map.exits });
+  const placed: Deployment = new Map(),
+    occupied = new Set<string>();
+  for (const u of [...b.units.filter((u) => u.side === 'attack'), ...b.units.filter((u) => u.side === 'defend')]) {
+    const cell = spots[u.side].find((c) => !occupied.has(`${c.x}:${c.y}`) && canEnter(b, u, c.x, c.y));
+    if (!cell) return null;
+    placed.set(u, { x: cell.x, y: cell.y });
+    occupied.add(`${cell.x}:${cell.y}`);
+  }
+  for (const [u, start] of placed) {
+    if (u.side !== 'attack') continue;
+    const queue = [start],
+      seen = new Set([`${start.x}:${start.y}`]);
+    let reached = false;
+    for (let i = 0; i < queue.length; i++) {
+      const at = queue[i]!;
+      if (Math.max(Math.abs(at.x - b.exits.defend.x), Math.abs(at.y - b.exits.defend.y)) <= u.range) {
+        reached = true;
+        break;
+      }
+      for (let y = at.y - 1; y <= at.y + 1; y++)
+        for (let x = at.x - 1; x <= at.x + 1; x++)
+          if (!seen.has(`${x}:${y}`) && canBattleStep(b, u, at, { x, y })) {
+            seen.add(`${x}:${y}`);
+            queue.push({ x, y });
+          }
+    }
+    if (!reached) return null;
+  }
+  return placed;
 }
 export function openTacticalBattle(
   state: WorldState,
@@ -78,13 +152,14 @@ export function openTacticalBattle(
       cityKeys: [targetCityKey],
     })
   )
-    throw Error('BATTLE_BUSY');
+    throw new BattleOpenError('BATTLE_BUSY', 'BATTLE_BUSY');
   const originCityKey = state.generals[force[0]!.ownerId]!.cityKey;
   const route = resolveMarchRoute(state, force[0]!, targetCityKey, options);
-  if (!route) throw Error('전장 경로 원장이 없습니다.');
+  if (!route) throw new BattleOpenError('NO_ROUTE', '전장 경로 원장이 없습니다.');
   const nationId = state.generals[force[0]!.ownerId]!.nationId;
-  const map = tacticalMap(state, route, targetCityKey, nationId),
-    city = state.cities[targetCityKey]!;
+  let map = tacticalMap(state, route, targetCityKey, nationId);
+  const city = state.cities[targetCityKey]!,
+    routeTerrain = map.board.terrain;
   const makeArmy = (id: number | null): BattleState['sides']['attack'] => {
     const nation = id === null ? null : state.nations[id]!;
     return {
@@ -158,15 +233,8 @@ export function openTacticalBattle(
   };
   const category = (armType: number) => unitSet.armTypes[String(armType)] ?? '';
   const combat = (id: number) => {
-    const g = state.generals[id]!,
-      bonus = equipmentBonus(state, id);
-    const base = commanderBattleModifiers(
-      {
-        leadership: g.leadership,
-        strength: g.strength,
-      },
-      { leadership: bonus.leadership, strength: bonus.strength },
-    );
+    const g = state.generals[id]!;
+    const base = battleModifiersForEffectiveStats(commandConditionStats(state, g, g));
     return {
       tech: g.nationId === null ? 0 : state.nations[g.nationId]!.tech,
       dealt: [...collectModifiers(state, id, { stage: 'battle.dealt', commandKey: 'attack' }), ...base.dealt],
@@ -187,7 +255,7 @@ export function openTacticalBattle(
   ) {
     const general = row.commanderId === null ? null : state.generals[row.commanderId]!,
       crew = unitSet.crewTypes.find((c) => c.id === row.crewType);
-    if (!crew) throw Error('전장 병종이 없습니다.');
+    if (!crew) throw new BattleOpenError('NO_UNIT_SET', '전장 병종이 없습니다.');
     const type = category(crew.armType);
     const u: BattleUnitState = {
       id: row.id,
@@ -229,8 +297,13 @@ export function openTacticalBattle(
       cursor: 0,
       plan: null,
       combat: general
-        ? combat(general.id)
-        : { tech: city.nationId === null ? 0 : state.nations[city.nationId]!.tech, dealt: [], taken: [] },
+        ? { ...combat(general.id), traits: combatTraits(crew.armType, general, state) }
+        : {
+            tech: city.nationId === null ? 0 : state.nations[city.nationId]!.tech,
+            dealt: [],
+            taken: [],
+            traits: combatTraits(crew.armType, null, state),
+          },
     };
     b.units.push(u);
   }
@@ -238,6 +311,7 @@ export function openTacticalBattle(
   defenders.forEach((u) => add(u, 'defend'));
   for (const row of state.cityResources?.cities[String(targetCityKey)]?.garrison ?? [])
     if (row.troops > 0) add({ ...row, id: -row.crewType, ownerId: null, commanderId: null }, 'defend');
+  b.units = fieldedUnits(b.units);
   const defenseStock = state.cityResources?.cities[String(targetCityKey)];
   const unloaded = b.units.filter((u) => u.side === 'defend' && u.sp === null);
   if (defenseStock && unloaded.length) {
@@ -249,18 +323,34 @@ export function openTacticalBattle(
       u.loadedSp = loaded;
     }
   }
-  if (b.units.length > 40 || b.units.length > map.path.length) throw Error('전장 배치 공간이 부족합니다.');
+  let placed =
+    map.path.length >= Math.max(3, b.units.length)
+      ? deployUnits(b, map, { attack: map.path, defend: [...map.path].reverse() })
+      : null;
+  let objectives: { x: number; y: number }[] | undefined;
+  if (!placed) {
+    const from = state.cities[originCityKey]!,
+      heading = { x: Math.sign(from.x - city.x), y: Math.sign(from.y - city.y) };
+    const count = (side: BattleSide) => b.units.filter((u) => u.side === side).length;
+    const wide = widenTacticalMap(
+      map,
+      { attack: count('attack'), defend: count('defend') },
+      heading.x || heading.y ? heading : { x: -1, y: 0 },
+    );
+    map = wide.map;
+    // 넓힌 전장은 땅에서 싸운다.
+    for (const u of b.units) u.naval = false;
+    placed = deployUnits(b, map, wide);
+    if (!placed) throw new BattleOpenError('NO_SPACE', '전장 배치 공간이 부족합니다.');
+    objectives = [...map.path, ...wide.middle];
+  }
   const occupied = new Set<string>();
+  for (const [u, cell] of placed) {
+    Object.assign(u, cell);
+    occupied.add(`${cell.x}:${cell.y}`);
+  }
   for (const side of ['attack', 'defend'] as const) {
     const own = b.units.filter((u) => u.side === side);
-    for (const u of own) {
-      const options = side === 'attack' ? map.path : [...map.path].reverse();
-      const cell = options.find((c) => !occupied.has(`${c.x}:${c.y}`) && canEnter(b, u, c.x, c.y));
-      if (!cell) throw Error('병종이 통행할 수 있는 전장 배치 칸이 없습니다.');
-      u.x = cell.x;
-      u.y = cell.y;
-      occupied.add(`${u.x}:${u.y}`);
-    }
     const people = [...new Set(own.flatMap((u) => (u.commanderId === null ? [] : [u.commanderId])))].map(
       (id) => state.generals[id]!,
     );
@@ -305,27 +395,14 @@ export function openTacticalBattle(
       army.rice += loaded;
     }
   }
-  for (const u of b.units.filter((u) => u.side === 'attack')) {
-    const queue = [{ x: u.x, y: u.y }],
-      seen = new Set([`${u.x}:${u.y}`]);
-    let reached = false;
-    for (let i = 0; i < queue.length; i++) {
-      const at = queue[i]!;
-      if (Math.max(Math.abs(at.x - b.exits.defend.x), Math.abs(at.y - b.exits.defend.y)) <= u.range) {
-        reached = true;
-        break;
-      }
-      for (let y = at.y - 1; y <= at.y + 1; y++)
-        for (let x = at.x - 1; x <= at.x + 1; x++)
-          if (!seen.has(`${x}:${y}`) && canBattleStep(b, u, at, { x, y })) {
-            seen.add(`${x}:${y}`);
-            queue.push({ x, y });
-          }
-    }
-    if (!reached) throw Error('해당 병종의 검증된 도하·수상 전장이 없습니다.');
-  }
-  b.sides.attack.morale = map.board.terrain.includes('mountain') ? 70 : map.board.terrain.includes('sea') ? 80 : 100;
-  const objectives = map.path.filter((c) => !occupied.has(`${c.x}:${c.y}`));
+  b.sides.attack.morale = routeTerrain.includes('mountain') ? 70 : routeTerrain.includes('sea') ? 80 : 100;
+  const free = (cells: readonly { x: number; y: number }[]) => cells.filter((c) => !occupied.has(`${c.x}:${c.y}`));
+  const pathObjectives = free(map.path);
+  // 넓힌 전장은 길이 부대로 메워질 수 있어 가운데 빈 칸으로 거점 셋을 채운다.
+  objectives =
+    objectives && pathObjectives.length < 3
+      ? [...new Map(free(objectives).map((c) => [`${c.x}:${c.y}`, c])).values()].slice(0, 3)
+      : pathObjectives;
   for (let i = 1; i <= Math.min(5, objectives.length); i++) {
     const cell = objectives[Math.floor(((i - 0.5) * objectives.length) / Math.min(5, objectives.length))]!;
     const scenery = b.board.objects.find((o) => o.x === cell.x && o.y === cell.y);
@@ -367,7 +444,7 @@ export function openTacticalBattle(
 export function battleCancellation(view: WorldView, b: DeepReadonly<BattleState>) {
   if (b.sides.attack.nationId !== null && !view.nations[b.sides.attack.nationId]) return '공격 국가 멸망';
   if (b.sides.defend.nationId !== null && !view.nations[b.sides.defend.nationId]) return '수비 국가 멸망';
-  if (view.cities[b.targetCityKey]?.nationId !== b.sides.defend.nationId) return '대상 거점 소유 변경';
+  if (view.cities[b.targetCityKey]?.nationId !== b.sides.defend.nationId) return '노리던 거점의 주인이 바뀜';
   const a = b.sides.attack.nationId,
     d = b.sides.defend.nationId;
   if (
@@ -377,7 +454,7 @@ export function battleCancellation(view: WorldView, b: DeepReadonly<BattleState>
       (r) => r.state === 'WAR' && ((r.nationA === a && r.nationB === d) || (r.nationA === d && r.nationB === a)),
     )
   )
-    return '휴전 또는 동맹: 교전 종료';
+    return '휴전이나 동맹으로 교전 종료';
   if (
     b.units.some((u) =>
       [u.commanderId, u.ownerId].some(
@@ -389,19 +466,37 @@ export function battleCancellation(view: WorldView, b: DeepReadonly<BattleState>
       ),
     )
   )
-    return '참가 장수 사망·하야·소속 변경';
+    return '참가 장수가 죽거나 하야하거나 소속을 바꿈';
   return null;
 }
-export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b.tick) {
+// 총대장끼리 겨뤄 이겼으면 전공 기록(reputationBattleEvents)과 같은 조건으로 승리를 센다.
+function countVictory(state: WorldState, b: BattleState) {
+  if (!b.result || battleCancellation(state, b)) return;
+  const winner = b.sides[b.result].commanderId;
+  const loser = b.sides[b.result === 'attack' ? 'defend' : 'attack'].commanderId;
+  if (winner !== null && loser !== null && state.generals[winner]) addBattleWin(state.generals[winner]!);
+}
+
+export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b.tick, cancelled = false) {
   if (b.settled) return;
   if (b.phase !== 'ended') throw Error('끝나지 않은 전투입니다.');
+  if (!cancelled) countVictory(state, b);
+  const loot = settleBattleItems(state, b);
+  if (loot.length)
+    recordBattleFrame(
+      b,
+      loot.map((text) => ({ kind: 'end', text })),
+    );
   const injuries = new Map<number, number>();
   for (const u of b.units)
     if (u.commanderId !== null) injuries.set(u.commanderId, Math.max(injuries.get(u.commanderId) ?? 0, u.injury));
+  const healed = new Set(b.units.filter((u) => u.healed).map((u) => u.commanderId));
   for (const [id, injury] of injuries) {
     const general = state.generals[id];
     if (general && general.removedAt === undefined)
-      general.injury = Math.max(general.injury, Math.min(80, general.injury + injury));
+      general.injury = healed.has(id)
+        ? Math.min(80, injury)
+        : Math.max(general.injury, Math.min(80, general.injury + injury));
   }
   for (const u of b.units) {
     if (u.sourceId !== null) {
@@ -414,6 +509,7 @@ export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b
       if (row) row.troops = Math.max(0, row.troops - (u.troopsMax - u.troops));
     }
   }
+  settleBattleGrowth(state, b);
   const city = state.cities[b.targetCityKey]!;
   const disband = (cityKey: number) => {
     if (!state.cityResources) return;
@@ -421,7 +517,12 @@ export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b
     state.cityResources = ended.state.cityResources!;
     state.cities[cityKey]!.population = ended.state.cities[cityKey]!.population;
   };
-  if (b.siege) city.wall = Math.max(0, city.wall - (b.siege.defenseMax - b.siege.defense));
+  if (b.siege) {
+    const damage = b.siege.defenseMax - b.siege.defense;
+    city.wall = Math.max(0, city.wall - damage);
+    // 원작 도시 공격은 수비와 성벽을 함께 깎는다. 체력으로 쓰는 쪽이 온전히, 다른 쪽이 절반 줄어든다.
+    city.defence = Math.max(0, city.defence - Math.round(damage / 2));
+  }
   for (const side of ['attack', 'defend'] as const)
     for (const owner of b.sides[side].riceOwners) {
       if (owner.kind === 'general') {
@@ -441,15 +542,16 @@ export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b
     state.nations[attackingNation] &&
     city.nationId === defendingNation
   ) {
-    city.nationId = attackingNation;
-    city.defence = 0;
-    city.security = Math.round(city.security * BALANCE.CAPTURE_SECURITY_FACTOR);
+    // 공성 기여가 가장 큰 국가가 도시를 받는다. 양도 기록은 tacticalBattleReports가 남긴다.
+    city.nationId = settleCityConflict(state, city, attackingNation, []);
+    restoreFortification(city);
+    damageDomestic(city);
     city.trust = Math.max(0, city.trust - BALANCE.CAPTURE_TRUST_LOSS);
     captureCounties(state, city.cityKey);
     disband(city.cityKey);
-    for (const u of b.units.filter((u) => u.side === 'attack' && u.troops > 0))
+    for (const u of b.units.filter((u) => u.side === 'attack' && u.troops > 0 && city.nationId === attackingNation))
       for (const id of new Set([u.ownerId, u.commanderId]))
-        if (id !== null && state.generals[id]) state.generals[id]!.cityKey = city.cityKey;
+        if (id !== null && state.generals[id]) relocateGeneral(state.generals[id]!, city.cityKey);
     if (defendingNation !== null && state.nations[defendingNation]) {
       const left = Object.values(state.cities)
         .filter((c) => c.nationId === defendingNation && c.kind !== 'PASS' && c.kind !== 'FIELD')
@@ -465,7 +567,7 @@ export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b
           other.result = 'defend';
           other.reason = '참가 국가 멸망';
           recordBattleFrame(other, [{ kind: 'end', text: other.reason }]);
-          settleTacticalBattle(state, other, tick);
+          settleTacticalBattle(state, other, tick, true);
         }
         for (const owned of Object.values(state.cities).filter((c) => c.nationId === defendingNation))
           disband(owned.cityKey);
@@ -477,6 +579,13 @@ export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b
     refreshSupply(state);
   }
   state.campaign!.units = state.campaign!.units.filter((u) => u.troops > 0);
+  // 떠나온 도시에 남은 원정군은 원정을 끝낸다. 점령한 도시에 들어갔으면 그곳이 수도와 이어졌을 때만 끝낸다.
+  const expedition = new Set(b.units.filter((u) => u.side === 'attack').map((u) => u.ownerId));
+  endExpeditionAtHome(
+    state,
+    state.campaign!.units.filter((u) => expedition.has(u.ownerId)).map((u) => u.commanderId),
+    false,
+  );
   if (state.cityResources)
     for (const resource of Object.values(state.cityResources.cities))
       resource.garrison = resource.garrison.filter((u) => u.troops > 0);

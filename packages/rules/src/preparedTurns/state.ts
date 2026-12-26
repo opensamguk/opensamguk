@@ -9,7 +9,7 @@ const storedString = z.string().refine(
       const code = character.charCodeAt(0);
       return character.length === 2 || code < 0xd800 || code > 0xdfff;
     }),
-  '저장할 문자열을 확인하세요.',
+  '쓸 수 없는 글자가 들어 있습니다.',
 );
 export const preparedArgsSchema: z.ZodType<JsonValue> = z.lazy(() =>
   z.union([

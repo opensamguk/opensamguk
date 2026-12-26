@@ -101,7 +101,7 @@ export function validateCampaignDraft(input: unknown): DraftIssue[] {
   if (isolated.length) issues.push({ severity: 'warning', message: `활성 경로가 없는 거점 ${isolated.length}곳` });
   issues.push({
     severity: 'warning',
-    message: '위치·지형·연결 검토용 초안입니다. 운영 지도 게시는 아직 연결하지 않았습니다.',
+    message: '위치와 지형, 연결을 검토하는 초안입니다. 아직 운영 지도로 게시할 수 없습니다.',
   });
   return issues;
 }

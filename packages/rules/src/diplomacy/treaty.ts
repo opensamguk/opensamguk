@@ -10,6 +10,9 @@ import {
   validTreatyTargets,
   type TreatyAidFailure,
 } from './treatyClauses';
+import { diplomaticAidMonths } from './cooldown';
+import { answerPact } from '../npc/pact';
+import { TREATY_RESPONSE_MONTHS as RESPONSE_MONTHS } from './responseMonths';
 import type {
   BrokenTreatyRow,
   ClosedTreatyRow,
@@ -27,6 +30,8 @@ import type {
   TreatyState,
 } from './treatyTypes';
 
+// core2026 c81d304, che_물자원조.ts. MIT (c) 2025 devsam.
+export const rankedAidLimit = (level: number) => Math.max(0, Math.min(7, level)) * 10_000;
 export type TreatyOptions = Readonly<{ tradeEnabled?: boolean; expandedEnabled?: boolean }>;
 
 export function treatyOptions(): TreatyOptions {
@@ -110,7 +115,6 @@ type TreatyView = DeepReadonly<TreatyWorldState>;
 const MAX_STORED_INT = 2_147_483_647;
 const MAX_ENGINE_TICK = MAX_STORED_INT - TICKS_PER_MONTH;
 const LAST_MONTHLY_TICK = Math.floor(MAX_ENGINE_TICK / TICKS_PER_MONTH) * TICKS_PER_MONTH;
-const RESPONSE_MONTHS = 6;
 const clauseKinds = ['peace', 'nonAggression', 'passage', 'tribute', 'trade', 'cityTransfer', 'note'] as const;
 const integer = z.number().int().min(-Number.MAX_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER);
 const positive = integer.min(1);
@@ -149,6 +153,7 @@ function clauseOrder(clause: TreatyClause): number {
 }
 
 const proposeRejectCodes = [
+  'DIPLOMATIC_COOLDOWN',
   'GENERAL_REMOVED',
   'WORLD_CLOSED',
   'ACTOR_INACTIVE',
@@ -173,6 +178,7 @@ const respondRejectCodes = [
   'TREATY_RELATION',
   'INSUFFICIENT_GOLD',
   'COUNTERPART_UNAVAILABLE',
+  'DIPLOMATIC_COOLDOWN',
 ] as const;
 const breakRejectCodes = [
   'GENERAL_REMOVED',
@@ -518,18 +524,19 @@ const rejectionMessages: Record<TreatyRejectCode, string> = {
   GENERAL_REMOVED: '내보낸 장수의 요청은 처리할 수 없습니다.',
   WORLD_CLOSED: '실행 중인 월드가 아닙니다.',
   ACTOR_INACTIVE: '행동할 수 없는 계정입니다.',
-  NO_GENERAL: '행위 장수가 없습니다.',
-  BAD_INPUT: '조약 조항을 확인하세요.',
-  CLAUSE_NOT_CONNECTED: '아직 연결하지 않은 조항입니다.',
+  NO_GENERAL: '행동할 장수가 없습니다.',
+  BAD_INPUT: '조약 조항에 넣은 값을 다시 봐 주세요.',
+  CLAUSE_NOT_CONNECTED: '아직 쓸 수 없는 조항입니다.',
   NO_PERMISSION: '조약을 처리할 권한이 없습니다.',
-  BAD_TARGET: '조약 상대 국가를 확인하세요.',
+  BAD_TARGET: '조약을 맺을 상대 국가를 다시 골라 주세요.',
   NOT_PARTY: '받은 조약에만 응답할 수 있습니다.',
   TREATY_NOT_PROPOSED: '응답을 기다리는 조약이 아닙니다.',
   TREATY_NOT_ACTIVE: '진행 중인 조약이 아닙니다.',
   EXPIRED: '조약 응답 기한이 지났습니다.',
-  TREATY_RELATION: '현재 외교 관계에서 맺을 수 없는 조항입니다.',
+  TREATY_RELATION: '지금 외교 관계로는 맺을 수 없는 조항입니다.',
   INSUFFICIENT_GOLD: '국고의 금이 부족합니다.',
   COUNTERPART_UNAVAILABLE: '상대 국가의 사정으로 수락하지 못했습니다.',
+  DIPLOMATIC_COOLDOWN: '원조 당사국의 외교 제한 기간이 남아 있습니다.',
 };
 
 function domainClauses(clauses: readonly TreatyClause[], options: TreatyOptions): TreatyRejectCode | null {
@@ -566,9 +573,9 @@ function domainClauses(clauses: readonly TreatyClause[], options: TreatyOptions)
         clause.months < 1 ||
         clause.months > 120 ||
         clause.gold < 0 ||
-        clause.gold > 10_000 ||
+        clause.gold > rankedAidLimit(7) ||
         clause.rice < 0 ||
-        clause.rice > 10_000 ||
+        clause.rice > rankedAidLimit(7) ||
         clause.gold + clause.rice === 0
       )
         return 'BAD_INPUT';
@@ -579,6 +586,13 @@ function domainClauses(clauses: readonly TreatyClause[], options: TreatyOptions)
 
 function isFirstClause(clause: TreatyClause): clause is FirstTreatyClause {
   return clause.kind === 'peace' || clause.kind === 'nonAggression' || clause.kind === 'note';
+}
+
+function exceedsRankedAid(state: TreatyView, clauses: readonly TreatyClause[]) {
+  const tribute = clauses.find((clause) => clause.kind === 'tribute');
+  if (!tribute) return false;
+  const limit = rankedAidLimit(state.nations[tribute.payerNationId]!.level);
+  return tribute.gold > limit || tribute.rice > limit;
 }
 
 function relationAllows(
@@ -616,6 +630,7 @@ export function quoteTreatyProposal(
     clauses: readonly TreatyClause[];
     fromCityCount: number;
     target: Readonly<{ relation: TreatyRelation; cityCount: number }> | null;
+    tributeLimits?: ReadonlyMap<number, number>;
   }>,
   options: TreatyOptions = {},
 ): TreatyQuoteResult {
@@ -634,6 +649,15 @@ export function quoteTreatyProposal(
   if (domain === 'BAD_INPUT' || domain === 'CLAUSE_NOT_CONNECTED') return problem(domain);
   if (domain !== null) throw new Error('조약 견적의 조항 판정을 확인하세요.');
   if (proposal.toNationId === proposal.fromNationId || proposal.target === null) return problem('BAD_TARGET');
+  const tribute = clauses.find((clause) => clause.kind === 'tribute');
+  if (tribute) {
+    const limit = proposal.tributeLimits?.get(tribute.payerNationId);
+    if (limit === undefined || tribute.gold > limit || tribute.rice > limit)
+      return {
+        cost: null,
+        problem: { code: 'BAD_INPUT', message: '주는 나라의 작위로 보낼 수 있는 원조 한도를 넘었습니다.' },
+      };
+  }
   const months = longestMonths(clauses);
   const cost = {
     from: calculateTreatyFee(proposal.fromCityCount, months),
@@ -703,7 +727,7 @@ export function applyTreatyInput(
       code,
       message:
         input.kind === 'treaty.break' && code === 'NOT_PARTY'
-          ? '당사국인 조약만 파기할 수 있습니다.'
+          ? '자국이 맺은 조약만 파기할 수 있습니다.'
           : rejectionMessages[code],
     },
   });
@@ -799,11 +823,21 @@ export function applyTreatyInput(
       next,
       (next.treaties ?? []).filter((entry) => entry.id !== treaty.id),
     );
+    if (treaty.clauses.some((clause) => clause.kind === 'nonAggression'))
+      answerPact(next, treaty.fromNationId, treaty.toNationId, false);
     return { ok: true, state: next, result: { outcome: 'DECLINED', by, tick, treatyId: resultId } };
   }
   if (input.kind === 'treaty.respond' && !relationAllows(state, treaty.fromNationId, treaty.toNationId, treaty.clauses))
     return reject('TREATY_RELATION');
   if (!validTreatyTargets(state, treaty.fromNationId, treaty.toNationId, treaty.clauses)) return reject('BAD_TARGET');
+  if (exceedsRankedAid(state, treaty.clauses)) return reject('BAD_INPUT');
+  const aid = treaty.clauses.find((clause) => clause.kind === 'tribute');
+  const currentMonth = Math.floor(tick / TICKS_PER_MONTH);
+  if (
+    aid &&
+    [treaty.fromNationId, treaty.toNationId].some((id) => diplomaticAidMonths(state.nations[id]!, currentMonth) > 0)
+  )
+    return reject('DIPLOMATIC_COOLDOWN');
   if (input.kind === 'treaty.propose' && !npc) {
     const next = structuredClone(state) as TreatyWorldState;
     putTreaties(next, [...(next.treaties ?? []), treaty]);
@@ -845,6 +879,7 @@ export function applyTreatyInput(
   const next = structuredClone(state) as TreatyWorldState;
   next.nations[treaty.fromNationId]!.gold = fees.gold.from;
   next.nations[treaty.toNationId]!.gold = fees.gold.to;
+  if (aid) next.nations[aid.payerNationId]!.diplomaticAidUntilMonth = currentMonth + 12;
   treaty.status = 'ACTIVE';
   treaty.startTick = tick;
   treaty.endTick = months === null ? null : checkedTickAdd(tick, months);
@@ -857,13 +892,15 @@ export function applyTreatyInput(
         ),
     );
     const nonAggressionMonths = treaty.clauses.find((c) => c.kind === 'nonAggression')?.months;
-    if (nonAggressionMonths !== undefined)
+    if (nonAggressionMonths !== undefined) {
+      answerPact(next, treaty.fromNationId, treaty.toNationId, true);
       next.diplomacies.push({
         nationA: Math.min(treaty.fromNationId, treaty.toNationId),
         nationB: Math.max(treaty.fromNationId, treaty.toNationId),
         state: 'NON_AGGRESSION',
         untilTick: checkedTickAdd(tick, nonAggressionMonths),
       });
+    }
     next.diplomacies.sort((a, b) => a.nationA - b.nationA || a.nationB - b.nationB);
   }
   putTreaties(next, [...(next.treaties ?? []).filter((entry) => entry.id !== treaty.id), treaty]);

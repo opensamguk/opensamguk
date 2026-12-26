@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { commandWorld } from '../../test/commandFixture';
-import { applyTreatyInput, settleMonthlyTreaties, validateTreatyState } from './treaty';
+import {
+  applyTreatyInput,
+  quoteTreatyProposal,
+  settleMonthlyTreaties,
+  treatyOptions,
+  validateTreatyState,
+} from './treaty';
 import { hasTreatyPassage } from './treatyClauses';
 import type { TreatyClause } from './treatyTypes';
 import type { WorldState } from '../model/world';
@@ -43,8 +49,48 @@ function accepted(state: WorldState, clauses: TreatyClause[]) {
 }
 
 describe('AC-M2-06 확장 조약', () => {
+  it('원조 수락 뒤 지급국은 12개월 대기하며 당사국에 남은 대기를 검사한다', () => {
+    const state = world();
+    state.nations[2]!.level = 1;
+    const clause: TreatyClause = { kind: 'tribute', payerNationId: 2, gold: 900, rice: 10, months: 2 };
+    const applied = accepted(state, [clause]);
+    expect(applied.state.nations[2]!.diplomaticAidUntilMonth).toBe(13);
+    expect(applied.state.nations[1]!.diplomaticAidUntilMonth).toBeUndefined();
+    const retry = (tick: number) =>
+      applyTreatyInput(
+        applied.state,
+        { kind: 'treaty.propose', generalId: 1, payload: { toNationId: 2, clauses: [clause] } },
+        { tick, sequence: 12 },
+      );
+    expect(retry(129999)).toMatchObject({ ok: false, result: { code: 'DIPLOMATIC_COOLDOWN' } });
+    expect(retry(130000)).toMatchObject({ ok: true });
+  });
+  it('INT-26 정기 원조는 지급국 작위 한도를 따른다', () => {
+    const state = world();
+    state.nations[2]!.level = 3;
+    const clause: TreatyClause = { kind: 'tribute', payerNationId: 2, gold: 30_000, rice: 1, months: 2 };
+    expect(propose(state, [clause])).toMatchObject({ ok: true });
+    const tooMuch = { ...clause, gold: 30_001 };
+    expect(propose(state, [tooMuch])).toMatchObject({ ok: false, result: { code: 'BAD_INPUT' } });
+    expect(
+      quoteTreatyProposal(
+        {
+          fromNationId: 1,
+          toNationId: 2,
+          fromCityCount: 2,
+          target: { cityCount: 1, relation: 'NONE' },
+          clauses: [tooMuch],
+          tributeLimits: new Map([[2, 30_000]]),
+        },
+        treatyOptions(),
+      ),
+    ).toMatchObject({ problem: { code: 'BAD_INPUT' } });
+  });
   it('가장 긴 기간으로 납부하고 통행은 지정 도시와 자기 종료 시각까지만 허용한다', () => {
-    const result = accepted(world(), [
+    const state = world();
+    // 원조 한도는 지급국 작위에 비례한다.
+    state.nations[1]!.level = 1;
+    const result = accepted(state, [
       { kind: 'passage', cityKeys: [2], months: 1 },
       { kind: 'tribute', payerNationId: 1, gold: 900, rice: 10, months: 2 },
       { kind: 'trade', months: 3 },
@@ -128,5 +174,21 @@ describe('AC-M2-06 확장 조약', () => {
       ok: false,
       result: { code: 'BAD_INPUT' },
     });
+  });
+
+  it('AC-INT-31-1 통행 종료와 이양으로 옮긴 장수는 가던 길을 잇지 않는다', () => {
+    const state = world();
+    state.generals[1]!.cityKey = 4;
+    state.generals[1]!.movePath = [3];
+    const moved = accepted(state, [{ kind: 'cityTransfer', cityKey: 4, giverNationId: 1 }]).state;
+    expect(moved.generals[1]).toMatchObject({ cityKey: 1 });
+    expect(moved.generals[1]).not.toHaveProperty('movePath');
+
+    const visiting = accepted(world(), [{ kind: 'passage', cityKeys: [2], months: 1 }]).state;
+    visiting.generals[1]!.cityKey = 2;
+    visiting.generals[1]!.movePath = [3];
+    const returned = settleMonthlyTreaties(settleMonthlyTreaties(visiting, 20000).state, 30000).state;
+    expect(returned.generals[1]).toMatchObject({ cityKey: 1 });
+    expect(returned.generals[1]).not.toHaveProperty('movePath');
   });
 });

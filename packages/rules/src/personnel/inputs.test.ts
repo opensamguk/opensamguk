@@ -356,7 +356,7 @@ describe('인사 기록과 직책 칸', () => {
       if (failure === 'tenure') record.payload.office.tenure = 1;
       if (failure === 'revision') record.result.revision = 2;
       if (failure === 'office') record.payload.office.officerLevel = 11;
-      if (failure === 'command') record.payload.turns[0]!.commandKey = 'nation_capital';
+      if (failure === 'command') record.payload.turns[0]!.commandKey = 'nation_declare';
       if (failure === 'args') record.payload.turns[0]!.args = { extra: true };
       if (failure === 'length') record.payload.turns.pop();
       expect(() => applyNationTurnsRecord(world(), {}, record)).toThrow();

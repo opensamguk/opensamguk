@@ -59,9 +59,19 @@ import {
   noticeHideInput,
 } from '../admin/notices';
 
+import { adminPortraitInput, adminPortraitListInput, listPortraits, managePortrait } from '../auth/profileStore';
+import { decideProposal, proposalDecideInput, proposalPolicyInput, setProposalPolicy } from '../admin/worldProposals';
 import { getReleaseStatus, releaseRequestInput, releaseStatusInput, requestRelease } from '../admin/releases';
 
 export const adminRouter = router({
+  worldProposal: router({
+    decide: adminProcedure.input(proposalDecideInput).mutation(({ ctx, input }) => decideProposal(ctx, input)),
+    setPolicy: adminProcedure.input(proposalPolicyInput).mutation(({ ctx, input }) => setProposalPolicy(ctx, input)),
+  }),
+  portrait: router({
+    list: adminProcedure.input(adminPortraitListInput).query(({ ctx, input }) => listPortraits(ctx, input)),
+    manage: adminProcedure.input(adminPortraitInput).mutation(({ ctx, input }) => managePortrait(ctx, input)),
+  }),
   release: router({
     status: adminProcedure
       .input(releaseStatusInput)

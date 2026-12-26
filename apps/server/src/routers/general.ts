@@ -5,6 +5,17 @@ import { TRPCError } from '@trpc/server';
 import {
   POSSESSION_KIND,
   CREATION_ERRORS,
+  DEFENSE_STANCE_KIND,
+  HERITAGE_BIRTH_ZONES,
+  heritageBirthCosts,
+  combatSpecialty,
+  combatSpecialtyNames,
+  openCombatTrait,
+  storedAddedTraits,
+  cityRegionName,
+  readOperationalMap,
+  generalPersonalityChoices,
+  defenseStanceInput,
   creationBlock,
   effectiveWorldOptions,
   parsePreset,
@@ -35,7 +46,9 @@ const codes = {
   BAD_STATS: 'BAD_REQUEST',
   BAD_PORTRAIT: 'BAD_REQUEST',
   BAD_SEX: 'BAD_REQUEST',
+  BAD_PERSONALITY: 'BAD_REQUEST',
   BAD_HERITAGE: 'BAD_REQUEST',
+  BAD_CANDIDATE: 'CONFLICT',
   HERITAGE_INSUFFICIENT: 'CONFLICT',
   WORLD_FULL: 'BAD_REQUEST',
   WORLD_CLOSED: 'PRECONDITION_FAILED',
@@ -45,7 +58,7 @@ const codes = {
 function rejection(result: unknown) {
   const code = (result as { code?: string } | null)?.code;
   if (!code || !Object.hasOwn(CREATION_ERRORS, code))
-    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '생성 결과를 확인하지 못했습니다.' });
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '생성 결과를 불러오지 못했습니다.' });
   const known = code as CreationCode;
   return { code: known, message: CREATION_ERRORS[known] };
 }
@@ -58,7 +71,10 @@ const creationEnvelope = worldInput.extend({
   politics: z.unknown().optional(),
   charm: z.unknown().optional(),
   sex: z.unknown().optional(),
+  personality: z.unknown().optional(),
   heritage: z.unknown().optional(),
+  heritageBirth: z.unknown().optional(),
+  candidate: z.unknown().optional(),
   expectedUserId: z.uuid().optional(),
   portraitId: z.unknown(),
 });
@@ -80,6 +96,38 @@ export const generalRouter = router({
       { ...readTransactionOptions },
     ),
   ),
+  setDefenseStance: worldVerifiedProcedure
+    .input(defenseStanceInput.extend(worldInput.shape))
+    .mutation(({ ctx, input }) =>
+      ctx.db.$transaction(async (tx) => {
+        const world = await requireWorld(tx, input.worldId, true);
+        if (world.status === 'ENDED')
+          throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '종료된 월드입니다.' });
+        const general = await requireGeneral(tx, input.worldId, ctx.user.id, true);
+        if (general.removedAt !== null)
+          throw new TRPCError({ code: 'FORBIDDEN', message: '은퇴한 장수의 수비 기준은 바꿀 수 없습니다.' });
+        const pending = await tx.inputEvent.findFirst({
+          where: { worldId: world.id, generalId: general.id, kind: DEFENSE_STANCE_KIND, status: 'PENDING' },
+          select: { payload: true },
+        });
+        if (pending) {
+          if (defenseStanceInput.parse(pending.payload).threshold !== input.threshold)
+            throw new TRPCError({ code: 'CONFLICT', message: '먼저 바꾼 수비 기준이 아직 반영되지 않았습니다.' });
+        } else {
+          await tx.inputEvent.create({
+            data: {
+              worldId: world.id,
+              userId: ctx.user.id,
+              generalId: general.id,
+              kind: DEFENSE_STANCE_KIND,
+              idempotencyKey: `${DEFENSE_STANCE_KIND}:${randomUUID()}`,
+              payload: { threshold: input.threshold },
+            },
+          });
+        }
+        return { status: 'pending' as const };
+      }),
+    ),
   setPolicy: worldVerifiedProcedure
     .input(worldInput.extend({ policy: policyKeySchema }))
     .mutation(async ({ ctx, input }) => {
@@ -97,7 +145,7 @@ export const generalRouter = router({
           orderBy: { id: 'asc' },
         });
         if ((event.payload as { policy: string }).policy !== input.policy)
-          throw new TRPCError({ code: 'CONFLICT', message: '다른 기본 방침 요청을 처리하고 있습니다.' });
+          throw new TRPCError({ code: 'CONFLICT', message: '먼저 바꾼 기본 방침이 아직 반영되지 않았습니다.' });
         return event.id;
       });
       const deadline = performance.now() + 5000;
@@ -140,7 +188,7 @@ export const generalRouter = router({
     const started = performance.now();
     const { worldId, expectedUserId, ...payload } = input;
     if (expectedUserId !== undefined && expectedUserId !== ctx.user.id)
-      throw new TRPCError({ code: 'CONFLICT', message: '계정이 바뀌었습니다. 현재 계정으로 다시 확인하세요.' });
+      throw new TRPCError({ code: 'CONFLICT', message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.' });
     const id = await ctx.db.$transaction(async (tx) => {
       const world = await requireWorld(tx, worldId, true);
       const existing = await tx.general.findUnique({ where: { worldId_userId: { worldId, userId: ctx.user.id } } });
@@ -149,7 +197,7 @@ export const generalRouter = router({
         orderBy: { id: 'asc' },
       });
       if (pending?.kind === POSSESSION_KIND)
-        throw new TRPCError({ code: 'CONFLICT', message: 'NPC 무장 맡기 요청을 처리하고 있습니다.' });
+        throw new TRPCError({ code: 'CONFLICT', message: 'NPC 무장 맡기가 아직 끝나지 않았습니다.' });
       const block = creationBlock({
         status: world.status,
         hasGeneral: existing !== null,
@@ -167,14 +215,27 @@ export const generalRouter = router({
           code: 'BAD_REQUEST',
           message: parsed.error.issues.some((issue) => issue.path[0] === 'sex')
             ? CREATION_ERRORS.BAD_SEX
-            : parsed.error.issues.some((issue) => issue.path[0] === 'heritage')
-              ? CREATION_ERRORS.BAD_HERITAGE
-              : parsed.error.message,
+            : parsed.error.issues.some((issue) => issue.path[0] === 'personality')
+              ? CREATION_ERRORS.BAD_PERSONALITY
+              : parsed.error.issues.some((issue) => issue.path[0] === 'heritage' || issue.path[0] === 'heritageBirth')
+                ? CREATION_ERRORS.BAD_HERITAGE
+                : parsed.error.message,
           cause: parsed.error,
         });
       const checked = validateGeneralCreation(payload, world.statRules, true, true);
       if (!checked.ok) throw new TRPCError({ code: 'BAD_REQUEST', message: checked.message });
-      const { portraitId } = checked.value;
+      const { portraitId, heritageBirth } = checked.value;
+      if (
+        heritageBirth?.cityKey !== undefined &&
+        !(await tx.city.findFirst({
+          where: { worldId, cityKey: heritageBirth.cityKey, OR: [{ kind: null }, { kind: 'CITY' }] },
+          select: { cityKey: true },
+        }))
+      )
+        throw new TRPCError({ code: 'BAD_REQUEST', message: CREATION_ERRORS.BAD_HERITAGE });
+      const added = storedAddedTraits(world.eventState);
+      if (heritageBirth?.specialty !== undefined && !openCombatTrait(added, heritageBirth.specialty))
+        throw new TRPCError({ code: 'BAD_REQUEST', message: CREATION_ERRORS.BAD_HERITAGE });
       if (
         portraitId !== null &&
         portraitId >= PLAYER_PORTRAIT_MIN_ID &&
@@ -184,7 +245,7 @@ export const generalRouter = router({
       if (pending) {
         // PostgreSQL jsonb의 키 순서는 입력 객체 순서와 다르다.
         const equal = hashState(checked.value) === hashState(pending.payload);
-        if (!equal) throw new TRPCError({ code: 'CONFLICT', message: '생성 요청이 진행 중입니다.' });
+        if (!equal) throw new TRPCError({ code: 'CONFLICT', message: '장수 생성이 아직 끝나지 않았습니다.' });
         return pending.id;
       }
       const event = await tx.inputEvent.create({
@@ -233,6 +294,7 @@ export const generalRouter = router({
       async (tx) => {
         const world = await requireWorld(tx, input.worldId);
         const statRules = statRulesSchema.parse({ stat: world.statRules }).stat;
+        const regionScheme = readOperationalMap(world.operationalMap, world.replayOrigin)?.regionScheme;
         const creationRules = {
           ...statRules,
           count: statRules.count ?? 3,
@@ -246,10 +308,25 @@ export const generalRouter = router({
             .npcPlay === 'on'
             ? { npcPlayEnabled: true as const }
             : {}),
-
-          ...{
-            heritage: await readCreationHeritage(new PgHeritageBalanceStore(tx), ctx.user.id),
+          personalities: generalPersonalityChoices,
+          heritageBirth: {
+            costs: heritageBirthCosts,
+            turnZones: HERITAGE_BIRTH_ZONES,
+            specialties: combatSpecialtyNames.flatMap((name) =>
+              openCombatTrait(storedAddedTraits(world.eventState), name) ? (combatSpecialty(name) ?? []) : [],
+            ),
+            cities: (
+              await tx.city.findMany({
+                where: { worldId: world.id, OR: [{ kind: null }, { kind: 'CITY' }] },
+                select: { cityKey: true, name: true, level: true, region: true },
+                orderBy: { cityKey: 'asc' },
+              })
+            ).map(({ region, ...city }) => ({
+              ...city,
+              regionName: cityRegionName(region, world.mapKey, regionScheme),
+            })),
           },
+          heritage: await readCreationHeritage(new PgHeritageBalanceStore(tx), ctx.user.id),
         };
         const general = await tx.general.findUnique({
           where: { worldId_userId: { worldId: input.worldId, userId: ctx.user.id } },
@@ -258,14 +335,14 @@ export const generalRouter = router({
           general?.nationId != null
             ? await tx.nation.findUniqueOrThrow({
                 where: { worldId_id: { worldId: input.worldId, id: general.nationId } },
-                select: { level: true },
+                select: { level: true, name: true },
               })
             : null;
         if (general)
           return {
             general: {
               ...ownGeneral(storedGeneralSex(general, true)),
-              courtTitle: nation ? courtOfficeTitle(nation.level, general.officerLevel) : null,
+              courtTitle: nation ? courtOfficeTitle(nation.level, general.officerLevel, nation.name) : null,
             },
             creation: null,
             creationRules,

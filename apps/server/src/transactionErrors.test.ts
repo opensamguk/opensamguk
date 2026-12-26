@@ -24,7 +24,15 @@ it.each([
   });
   try {
     const response = await app.inject({ method: 'GET', url: '/trpc/lobby.worlds' });
-    expect(response.statusCode).toBe(500);
+    // AC-INT-31-2: 시간 초과는 다시 시도할 수 있는 오류로 답하고 로그의 분류는 그대로 둔다.
+    expect(response.statusCode).toBe(503);
+    expect(response.headers['retry-after']).toBe('5');
+    expect(response.json()).toMatchObject({
+      error: {
+        message: '월드가 바빠 요청을 끝내지 못했습니다. 잠시 뒤 다시 시도하세요.',
+        data: { code: 'SERVICE_UNAVAILABLE', reason: null },
+      },
+    });
     const failure = logs
       .map((line) => JSON.parse(line) as Record<string, unknown>)
       .find((line) => line.msg === 'tRPC 요청 실패');

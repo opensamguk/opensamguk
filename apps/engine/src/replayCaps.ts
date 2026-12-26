@@ -409,7 +409,7 @@ export function readCapsArchive(value: unknown): CapsArchive {
   if (markers !== (from > 0 && from <= coverage ? 1 : 0)) throw new Error('방침 전환 표지 수를 확인하세요.');
   previous = coverage;
   for (const input of archive.afterEnd) {
-    if (!archive.end) throw new Error('종료 없는 뒤 입력 기록입니다.');
+    if (!archive.end) throw new Error('종료 기록이 없는데 종료 뒤 입력 기록이 있습니다.');
     const checked = validateCapsRecordedInput(input, {
       selection,
       monthlyTick: archive.months.at(-1)?.tick ?? 0,

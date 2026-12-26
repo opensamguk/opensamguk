@@ -12,7 +12,7 @@ describe('AC-INT-15 명령 미리보기', () => {
   it('상시 제공 내정 점수를 계산하고 알 수 없는 행위자·명령은 거부한다', () => {
     const state = commandWorld();
     for (const general of Object.values(state.generals)) general.crew = 0;
-    expect(commandStatPreview(state, { generalId: 1 }, 'farm', {})).toEqual({ statScore: 70, goldCost: 100 });
+    expect(commandStatPreview(state, { generalId: 1 }, 'farm', {})).toEqual({ statScore: 70, goldCost: 20 });
     expect(commandStatPreview(state, { generalId: 999 }, 'farm', {})).toBeNull();
     expect(commandStatPreview(state, { generalId: 1 }, 'rest', {})).toBeNull();
   });

@@ -90,7 +90,7 @@ describe('AC-INT-18A 도시 자원 정본', () => {
       { crewType: 1100, troops: CITY_RESOURCE_MAX, train: 0, atmos: 0 },
       { crewType: 1200, troops: 1, train: 0, atmos: 0 },
     ];
-    expect(() => readCityResourcesState(state, commandWorld())).toThrow('도시 전체 병력');
+    expect(() => readCityResourcesState(state, commandWorld())).toThrow('도시에 둘 수 있는 병력을 넘었습니다');
   });
 
   it('중복 병종을 합쳐서 읽지 않는다', () => {

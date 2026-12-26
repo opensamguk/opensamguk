@@ -13,5 +13,5 @@ it('AC-INT-23 같은 시각의 bigint 기록 커서는 정확하게 왕복하고
     encodeRecordCursor([0, '1', 2]),
     Buffer.from('[0, "1"]').toString('base64url'),
   ])
-    expect(() => decodeRecordCursor(value, generalLogCursor)).toThrow('이전 페이지');
+    expect(() => decodeRecordCursor(value, generalLogCursor)).toThrow('처음부터 다시');
 });

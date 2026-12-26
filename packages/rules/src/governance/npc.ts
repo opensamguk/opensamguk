@@ -1,6 +1,7 @@
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { cloneWorld } from '../model/clone';
 import type { WorldView } from '../model/world';
+import { isTroopLeader } from '../worldEvents/state';
 import { decideGovernanceAction, type GovernanceInput } from './actions';
 import { GOVERNANCE_OFFICES } from './config';
 import { governanceRealmIndex } from './realm';
@@ -98,6 +99,7 @@ export function proposeGovernanceNpcOffers(world: WorldView, tick: number) {
                 general.id !== actorId &&
                 general.nationId === nationId &&
                 general.userId === null &&
+                !isTroopLeader(state, general.id) &&
                 general.activeFromYear <= year &&
                 !GOVERNANCE_OFFICES.some((key) => gov.court[key]?.generalId === general.id) &&
                 !gov.offers.some((offer) => offer.kind === 'COURT' && offer.targetGeneralId === general.id),

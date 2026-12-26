@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { storedLog } from './logParts';
 import { logPartsRecord } from '@opensamguk/shared';
 import type { Prisma } from '@opensamguk/db';
@@ -13,6 +14,9 @@ import { persistGovernanceState } from './governance/repository';
 import { persistLineageState } from './lineage/repository';
 import { persistStratagemCardsState } from './stratagemCards/state';
 import { persistEquipmentState } from './equipmentState';
+import { persistRecruitedGenerals } from './basicCommandState';
+import { persistContestState } from './contest/state';
+import { persistWorldEvents } from './worldEvents/state';
 import { persistNationStrategy } from './nationStrategyState';
 import { persistPreparedTurns } from './preparedTurnsState';
 import { persistNationResearch } from './nationResearchState';
@@ -49,6 +53,7 @@ export async function persistCommandState(
   beforeNationRemoval?: () => Promise<void>,
   // 같은 트랜잭션에서 잠근 World 행의 원생성을 검증해 얻은 목록만 전달한다.
   knownCityArmyTypes?: readonly number[],
+  cityTransfer?: CommandResult['cityTransfer'],
 ) {
   // 같은 잠긴 트랜잭션에서 읽은 사본은 다시 조회하지 않는다.
   const before = previous ?? (await loadWorld(tx, worldId));
@@ -75,7 +80,11 @@ export async function persistCommandState(
   await persistGovernanceState(tx, worldId, before, state);
   await persistLineageState(tx, worldId, before, state);
   await persistEquipmentState(tx, worldId, before, state);
+  if (state.cityOfficeVolunteers && !isDeepStrictEqual(before.cityOfficeVolunteers, state.cityOfficeVolunteers))
+    await tx.world.update({ where: { id: worldId }, data: { cityOfficeVolunteers: state.cityOfficeVolunteers } });
   await persistStratagemCardsState(tx, worldId, before, state);
+  await persistContestState(tx, worldId, before, state);
+  await persistWorldEvents(tx, worldId, before, state);
   for (const nation of Object.values(state.nations)) {
     if (!before.nations[nation.id]) {
       await tx.nation.create({ data: { ...nation, worldId, capitalCityKey: null } });
@@ -89,7 +98,9 @@ export async function persistCommandState(
     if (JSON.stringify(nation) !== JSON.stringify(before.nations[nation.id]))
       await tx.nation.update({ where: { worldId_id: { worldId, id: nation.id } }, data: nation });
   }
-  const generals = Object.values(state.generals);
+  // 명령이 새로 만든 행은 여기서 끝값으로 저장하므로 아래 갱신에서 뺀다.
+  const recruited = await persistRecruitedGenerals(tx, worldId, before, state);
+  const generals = Object.values(state.generals).filter((general) => !recruited.has(general.id));
   if (before.officeEffects) {
     for (const general of generals) {
       const old = before.generals[general.id];
@@ -111,7 +122,13 @@ export async function persistCommandState(
       void nextTurnTick;
       await tx.general.update({
         where: { worldId_id: { worldId, id: general.id } },
-        data: { ...data, movePath: [...(general.movePath ?? [])] },
+        data: {
+          ...data,
+          movePath: [...(general.movePath ?? [])],
+          ...(general.nationId === before.generals[general.id]?.nationId
+            ? {}
+            : { nationJoinedTick: general.nationId === null ? null : at.tick }),
+        },
       });
     }
   }
@@ -136,7 +153,7 @@ export async function persistCommandState(
   await persistCommandMeta(tx, worldId, before, state);
   // 새 국가의 FK 대상은 생긴 뒤, 멸망 국가의 직책이 연쇄 삭제되기 전에 후속 상태를 저장한다.
   await beforeNationRemoval?.();
-  await persistPublicNationEvents(tx, worldId, before, state, at);
+  await persistPublicNationEvents(tx, worldId, before, state, at, cityTransfer);
   await persistRemovedNations(tx, worldId, before, state, at);
 }
 
@@ -163,11 +180,70 @@ export async function persistCommandReports(
   attackerId: number,
   result: CommandResult,
 ) {
+  if (result.stratagemSucceeded) {
+    await tx.general.update({
+      where: { worldId_id: { worldId, id: attackerId } },
+      data: { stratagemSuccesses: { increment: 1 } },
+    });
+  }
+  // 승리 수는 장수 상태에 있어 persistCommandState가 저장한다. 점령 수만 여기서 더한다.
   for (const award of result.battleAwards ?? []) {
+    if (!award.captures) continue;
     await tx.general.update({
       where: { worldId_id: { worldId, id: award.generalId } },
-      data: { battleWins: { increment: award.wins }, captures: { increment: award.captures } },
+      data: { captures: { increment: award.captures } },
     });
+  }
+  const engagements = result.generalEngagements ?? [];
+  const opponents = new Set(engagements.flatMap(({ attackerId, defenderId }) => [attackerId, defenderId]));
+  const humans = new Set(
+    opponents.size
+      ? (
+          await tx.general.findMany({
+            where: { worldId, id: { in: [...opponents] }, userId: { not: null } },
+            select: { id: true },
+          })
+        ).map(({ id }) => id)
+      : [],
+  );
+  for (const engagement of engagements) {
+    for (const [generalId, opponentId, kills, casualties] of [
+      [engagement.attackerId, engagement.defenderId, engagement.defenderLoss, engagement.attackerLoss],
+      [engagement.defenderId, engagement.attackerId, engagement.attackerLoss, engagement.defenderLoss],
+    ] as const) {
+      const wins = Number(engagement.winnerId === generalId);
+      const losses = Number(engagement.winnerId !== null && engagement.winnerId !== generalId);
+      const human = humans.has(opponentId);
+      await tx.generalBattleStats.upsert({
+        where: { worldId_generalId: { worldId, generalId } },
+        create: {
+          worldId,
+          generalId,
+          engagements: 1,
+          wins,
+          losses,
+          kills,
+          casualties,
+          lastTick: tick,
+          ...(human ? { humanEngagements: 1, humanKills: kills, humanCasualties: casualties } : {}),
+        },
+        update: {
+          engagements: { increment: 1 },
+          wins: { increment: wins },
+          losses: { increment: losses },
+          kills: { increment: kills },
+          casualties: { increment: casualties },
+          ...(human
+            ? {
+                humanEngagements: { increment: 1 },
+                humanKills: { increment: kills },
+                humanCasualties: { increment: casualties },
+              }
+            : {}),
+          lastTick: tick,
+        },
+      });
+    }
   }
   await tx.battleLog.createMany({
     data: (result.reports ?? []).map((report) => ({
@@ -175,6 +251,8 @@ export async function persistCommandReports(
       defenderId: report.defenderId ?? null,
       cityKey: report.cityKey ?? null,
       ...storedLog(report.text, report.parts),
+      // 재생하는 구간별 피해다. 화면이 전투 기록을 다시 그릴 때 쓴다.
+      ...(report.phases ? { phases: report.phases as unknown as Prisma.InputJsonValue } : {}),
       worldId,
       tick,
       attackerId,

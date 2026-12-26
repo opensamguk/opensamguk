@@ -5,8 +5,8 @@ import { hashPassword, verifyPassword } from './password';
 import { hasGlobalSanction } from './sanction';
 import { forfeitHeritageBalance } from '../heritage/pgStore';
 
-const denied = () => new TRPCError({ code: 'UNAUTHORIZED', message: '현재 계정과 비밀번호를 다시 확인하세요.' });
-const collision = () => new TRPCError({ code: 'CONFLICT', message: '계정 상태를 확인한 뒤 다시 요청하세요.' });
+const denied = () => new TRPCError({ code: 'UNAUTHORIZED', message: '지금 계정과 비밀번호가 맞는지 다시 봐 주세요.' });
+const collision = () => new TRPCError({ code: 'CONFLICT', message: '계정 상태를 확인한 뒤 다시 해 주세요.' });
 
 export async function withdrawAccount(
   db: PrismaClient,
@@ -49,7 +49,14 @@ export async function withdrawAccount(
       );
       await tx.user.update({
         where: { id: identity.userId },
-        data: { status: 'WITHDRAWN', email, passwordHash, emailVerifiedAt: null, withdrawnAt: clock.now },
+        data: {
+          status: 'WITHDRAWN',
+          email,
+          passwordHash,
+          emailVerifiedAt: null,
+          nickname: null,
+          withdrawnAt: clock.now,
+        },
       });
       await tx.accountPortrait.deleteMany({ where: { userId: identity.userId } });
       await tx.session.deleteMany({ where: { userId: identity.userId } });
@@ -58,6 +65,14 @@ export async function withdrawAccount(
       await tx.$executeRaw`DELETE FROM "LoginRecord" WHERE "userId"=${identity.userId}`;
       await tx.notificationOutbox.deleteMany({ where: { userId: identity.userId } });
       await tx.notificationTarget.deleteMany({ where: { userId: identity.userId } });
+      await tx.webPushSubscription.deleteMany({ where: { userId: identity.userId } });
+      await tx.webPushPreference.deleteMany({ where: { userId: identity.userId } });
+      await tx.notificationDate.deleteMany({ where: { userId: identity.userId } });
+      await tx.worldProposalEndorsement.deleteMany({ where: { userId: identity.userId } });
+      await tx.worldProposal.updateMany({
+        where: { requestedBy: identity.userId, status: 'PENDING' },
+        data: { status: 'WITHDRAWN', decidedAt: new Date() },
+      });
       return { sessionIds };
     });
   } catch (error) {

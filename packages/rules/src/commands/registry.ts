@@ -27,8 +27,9 @@ export function runCommand(
 ): CommandResult | Failure {
   const command = commandRegistry.get(key);
   if (!command) return { code: 'UNKNOWN_COMMAND', message: '없는 명령입니다.' };
-  if (command.target !== (actor.target ?? 'general')) return { code: 'BAD_ARGS', message: '명령 대상이 다릅니다.' };
+  if (command.target !== (actor.target ?? 'general'))
+    return { code: 'BAD_ARGS', message: '여기서는 쓸 수 없는 명령입니다.' };
   const parsed = command.args.safeParse(args);
-  if (!parsed.success) return { code: 'BAD_ARGS', message: '명령 인자가 잘못되었습니다.' };
+  if (!parsed.success) return { code: 'BAD_ARGS', message: '명령에 넣은 값이 맞지 않습니다.' };
   return command.check(view, actor, parsed.data) ?? command.execute(view, actor, parsed.data, rng);
 }

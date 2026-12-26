@@ -13,7 +13,7 @@ export async function processLineageOrder(repository: LineageRepository, order: 
   if (order.generalId === null) return reject('NO_GENERAL', '장수가 없습니다.');
   const before = await repository.loadForGeneral(order.worldId, order.generalId);
   if (before.state.generals[order.generalId]?.userId !== order.userId)
-    return reject('NOT_OWNER', '현재 사용자의 장수가 아닙니다.');
+    return reject('NOT_OWNER', '내가 맡은 장수가 아닙니다.');
   const outcome = decideLineageAction(before.state, order.generalId, order.payload, order.tick);
   if (!outcome.ok) return reject(outcome.code, outcome.message, outcome.reason);
   const at = { tick: order.tick, sequence: order.sequence };

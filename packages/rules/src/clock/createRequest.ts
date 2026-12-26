@@ -9,7 +9,7 @@ const storedString = z.string().refine(
       const code = character.charCodeAt(0);
       return character.length === 2 || code < 0xd800 || code > 0xdfff;
     }),
-  '저장할 문자열을 확인하세요.',
+  '쓸 수 없는 글자가 들어 있습니다.',
 );
 const seed = storedString.min(1);
 const key = z.string().regex(/^[A-Za-z0-9_-]+$/);
@@ -38,7 +38,7 @@ export const requestWorldCreateInput = z
   })
   .superRefine((value, ctx) => {
     if (!value.presetKey && (!value.scenarioKey || !value.mapKey || value.turnTermMinutes === undefined))
-      ctx.addIssue({ code: 'custom', message: '프리셋 또는 시나리오·지도·턴 간격이 필요합니다.' });
+      ctx.addIssue({ code: 'custom', message: '프리셋을 고르거나 시나리오, 지도, 턴 간격을 모두 정해야 합니다.' });
   });
 export const worldCreateIntentSchema = z.strictObject({
   version: z.literal(1),
@@ -93,6 +93,6 @@ export const worldCreateRejectMessages = {
   ADMIN_REQUIRED: '관리자 권한이 없습니다.',
   ACTOR_SANCTIONED: '이용이 제한된 계정입니다.',
   RESOURCE_INVALID: '고정한 생성 자원을 확인하지 못했습니다.',
-  INPUT_INVALID: '월드 생성 설정을 확인하세요.',
+  INPUT_INVALID: '월드 생성 설정을 다시 봐 주세요.',
 } as const;
 export type WorldCreateRejectCode = keyof typeof worldCreateRejectMessages;

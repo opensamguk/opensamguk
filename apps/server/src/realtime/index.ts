@@ -308,7 +308,8 @@ export function registerRealtime<L extends FastifyBaseLogger>(
       if (cancelled()) return;
       if (!identity) return reply.code(401).send({ error: '로그인이 필요합니다.' });
       const count = byAccount.get(identity.user.id) ?? 0;
-      if (count >= limits.perAccount) return reply.code(429).send({ error: '계정의 실시간 연결 한도에 도달했습니다.' });
+      if (count >= limits.perAccount)
+        return reply.code(429).send({ error: '한 계정에서 열 수 있는 실시간 연결을 다 썼습니다.' });
       account = identity.user.id;
       byAccount.set(account, count + 1);
       const general = await db.general.findUnique({
@@ -380,5 +381,10 @@ export function registerRealtime<L extends FastifyBaseLogger>(
     listener = null;
     if (active) await active.end().catch(() => {});
   });
-  return { closeSession };
+  return {
+    closeSession,
+    connectedSessions: (worldId: string) => [
+      ...new Set([...connections].filter((connection) => connection.worldId === worldId).map((c) => c.sessionId)),
+    ],
+  };
 }

@@ -1,5 +1,7 @@
 import { logSentence, actPart, cityPart, numPart, textPart } from '../../logging';
 import { commandLog } from '../../support';
+import { combatSpecialty, combatSpecialtyKey } from '../../../general/combatSpecialty';
+import { domesticSpecialtyFor } from '../../../general/domesticSpecialty';
 // core2026 df6c926 packages/logic/src/actions/turn/general/strategyCommand.ts의 계략 확률·피해 공식을 옮겼다.
 // MIT (c) 2025 devsam. resources/NOTICE.md.
 import { z } from 'zod';
@@ -8,18 +10,23 @@ import { toGameDate } from '../../../clock/clock';
 import type { WorldView } from '../../../model/world';
 import type { InitialGeneral } from '../../../world/bootstrap';
 import type { CityField, Effect } from '../../effects';
+import { applyEffects } from '../../effects';
+import { developmentCost, DEVELOPMENT_FACTORS } from '../../developmentCost';
 import { fail, ownCity, positive, relation } from '../../support';
 import type { Actor, CommandResult, Failure } from '../../types';
 import { fiveStatsSchema } from '../../../general/fiveStats';
-import { equipmentBonus, withEquipmentBonus } from '../../../equipment/stats';
+import { equipmentBonus } from '../../../equipment/stats';
+import { allEquipmentTools } from '../../../equipment/config';
+import { consumeBattleTool } from '../../../equipment/morale';
+import { commandConditionStats, generalCondition } from '../../../general/condition';
 
-// S1: 연도와 무관하게 금·쌀 각 100. S2: 부상으로 능력치를 줄이지 않는다.
+// S1: 금과 쌀 각각 개발비의 5배(첫해 100, D-113). S2: 부상은 devsam처럼 능력치를 줄인다(INT-32).
 // S3: 부상 80 이상은 유지. S4: 불탐 표시·성공 횟수·별도 능력치 경험은 생략한다.
-// S5: 탈취는 보급과 무관하게 대상 재고에서 뺀다. S6: 장비는 능력치에 합산하며 별도 특기 보정은 없다.
+// S5: 탈취는 보급과 무관하게 대상 재고에서 뺀다. S6: 장비는 능력치에 합산하고, 귀모와 신산은 성공 확률을 더한다.
 // S7: 장수 로그·다친 장수 보고·대상 국가 기록. 판정은 확률 0·0.5에도 next 한 번이다.
+import { nationPhilosophy } from '../../../personnel/nationPhilosophy';
+
 export const STRATAGEM = {
-  COST_GOLD: 100,
-  COST_RICE: 100,
   BASE_PROBABILITY: 0.35,
   STAT_COEFFICIENT: 300,
   MAX_STAT: 255,
@@ -29,6 +36,9 @@ export const STRATAGEM = {
   DAMAGE_MIN: 100,
   DAMAGE_MAX: 800,
 } as const;
+
+export const stratagemCost = (view: WorldView, actor: Actor) =>
+  developmentCost(view, actor.tick ?? 0) * DEVELOPMENT_FACTORS.stratagem;
 
 type Stat = 'leadership' | 'strength' | 'intel';
 type General = WorldView['generals'][number];
@@ -58,7 +68,8 @@ export function stratagemAttackScore(
     );
   const { leadership, strength, intel, politics, charm } = general;
   const base = fiveStatsSchema.parse({ leadership, strength, intel, politics, charm });
-  const stats = view ? withEquipmentBonus(view, general.id, base) : base;
+  const full = view?.generals[general.id];
+  const stats = view && full ? commandConditionStats(view, { ...full, ...general }, base) : base;
   if (commandKey === 'fire_attack' || commandKey === 'sabotage') return stats.intel;
   if (commandKey !== 'plunder' && commandKey !== 'incite') throw new Error('기본 계략의 명령 키를 확인하세요.');
   const primary = commandKey === 'plunder' ? stats.strength : stats.charm;
@@ -102,14 +113,27 @@ export function stratagemProbability(
   const defenders = stratagemDefenders(view, cityKey, year);
   const attack = stratagemAttackScore(general, commandKey ?? '', view) / STRATAGEM.STAT_COEFFICIENT;
   const defence =
-    Math.max(0, ...defenders.map((g) => g.intel + equipmentBonus(view, g.id).intel)) / STRATAGEM.STAT_COEFFICIENT +
+    Math.max(0, ...defenders.map((g) => generalCondition(g, 0).injuredStats.intel + equipmentBonus(view, g.id).intel)) /
+      STRATAGEM.STAT_COEFFICIENT +
     (Math.log2(defenders.length + 1) - 1.25) * 0.04 +
     developmentRatio(view, city.security, city.securityMax) / 5 +
     (city.supplied ? 0.1 : 0);
-  return Math.min(
-    STRATAGEM.MAX_PROBABILITY,
-    Math.max(0, (STRATAGEM.BASE_PROBABILITY + attack - defence) / stratagemDistance(view, general.cityKey, cityKey)),
-  );
+  const nation = general.nationId === null ? undefined : view.nations[general.nationId];
+  const bonus = nationPhilosophy(nation?.philosophy)?.stratagem ?? 0;
+  const base = (STRATAGEM.BASE_PROBABILITY + attack - defence) / stratagemDistance(view, general.cityKey, cityKey);
+  const specialty =
+    (domesticSpecialtyFor(general, 'stratagem')?.successBonus ?? 0) +
+    (combatSpecialty(combatSpecialtyKey(general))?.stratagemBonus ?? 0);
+  const normal = Math.min(STRATAGEM.MAX_PROBABILITY, Math.max(0, base + bonus + specialty));
+  return normal + (stratagemTool(view, general.id)?.stratagemBonus ?? 0);
+}
+
+function stratagemTool(view: WorldView, generalId: number) {
+  const equipment = view.equipment;
+  if (!equipment || !('fullRareEquipment' in equipment.config)) return undefined;
+  const key = equipment.generals[generalId]?.tool?.key;
+  const tool = key && allEquipmentTools[key];
+  return tool && 'stratagemBonus' in tool ? tool : undefined;
 }
 
 // 폐허의 내림으로 최대치가 0이 된 새 월드만 비율을 0으로 읽는다. 기존 공식은 보존한다.
@@ -125,18 +149,19 @@ export function checkStratagem(view: WorldView, actor: Actor, raw: unknown, key?
   const failure = ownCity(view, actor);
   if (failure) return failure;
   const parsed = stratagemArgs.safeParse(raw);
-  if (!parsed.success) return fail('BAD_ARGS', '명령 인자가 잘못되었습니다.');
+  if (!parsed.success) return fail('BAD_ARGS', '명령에 넣은 값이 맞지 않습니다.');
   const general = view.generals[actor.generalId]!;
   const city = view.cities[parsed.data.cityKey];
   if (!city) return fail('BAD_TARGET', '없는 도시입니다.');
   if (city.kind === 'FIELD' || (city.kind === 'PASS' && key !== 'sabotage'))
-    return fail('BAD_TARGET', '계략의 대상은 도시여야 합니다.');
-  if (city.nationId === general.nationId) return fail('BAD_TARGET', '자기 국가 도시에는 계략을 쓸 수 없습니다.');
+    return fail('BAD_TARGET', '계략은 도시에만 쓸 수 있습니다.');
+  if (city.nationId === general.nationId) return fail('BAD_TARGET', '자국 도시에는 계략을 쓸 수 없습니다.');
   if (city.nationId === null) return fail('BAD_TARGET', '공백지에는 계략을 쓸 수 없습니다.');
   if (relation(view, general.nationId!, city.nationId)?.state === 'NON_AGGRESSION')
     return fail('BAD_TARGET', '불가침 중인 국가입니다.');
-  if (general.gold < STRATAGEM.COST_GOLD) return fail('NO_GOLD', '금이 부족합니다.');
-  if (general.rice < STRATAGEM.COST_RICE) return fail('NO_RICE', '쌀이 부족합니다.');
+  const cost = stratagemCost(view, actor);
+  if (general.gold < cost) return fail('NO_GOLD', '금이 부족합니다.');
+  if (general.rice < cost) return fail('NO_RICE', '쌀이 부족합니다.');
   return null;
 }
 
@@ -222,9 +247,10 @@ export function executeStratagem(
   }
   const experience = success ? rng.int(201, 300) : rng.int(1, 100);
   const dedication = success ? rng.int(141, 210) : rng.int(1, 70);
+  const cost = stratagemCost(view, actor);
   const effects: Effect[] = [
-    { kind: 'general', id: general.id, field: 'gold', op: 'add', value: -STRATAGEM.COST_GOLD },
-    { kind: 'general', id: general.id, field: 'rice', op: 'add', value: -STRATAGEM.COST_RICE },
+    { kind: 'general', id: general.id, field: 'gold', op: 'add', value: -cost },
+    { kind: 'general', id: general.id, field: 'rice', op: 'add', value: -cost },
     { kind: 'general', id: general.id, field: 'experience', op: 'add', value: experience },
     { kind: 'general', id: general.id, field: 'dedication', op: 'add', value: dedication },
     ...(success && city.state != null
@@ -252,6 +278,12 @@ export function executeStratagem(
         ),
       ],
     };
+  const tool = stratagemTool(view, general.id);
+  if (tool) {
+    const state = applyEffects(view, effects);
+    consumeBattleTool(state, general.id);
+    effects.splice(0, effects.length, { kind: 'world', state });
+  }
   const amounts = spec.fields
     ? [
         textPart(`${spec.labels![0]} `),
@@ -262,6 +294,7 @@ export function executeStratagem(
       ]
     : [textPart('금 '), numPart(Math.round(primary)), textPart(', 쌀 '), numPart(Math.round(secondary))];
   return {
+    stratagemSucceeded: true,
     effects,
     logs: [
       {
@@ -287,6 +320,7 @@ export function executeStratagem(
                 numPart(Math.round(secondary)),
                 textPart(' 획득'),
               ]),
+          ...(tool ? [textPart(`, ${tool.name} 사용`)] : []),
         ]),
       },
     ],

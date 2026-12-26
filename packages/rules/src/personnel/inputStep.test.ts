@@ -11,6 +11,7 @@ import { assignGeneral } from './assignments';
 import type { OfficeRevisions, OfficeState } from './offices';
 import { applied, deepFreeze, personnelWorld } from './testFixture';
 import { PersonnelInvariantError } from './types';
+import { formerOfficeTitle } from './officeNames';
 
 const context = { tick: 100, worldStatus: 'RUNNING', userActive: true } as const;
 function world(): OfficeState {
@@ -168,6 +169,15 @@ describe('인사 입력 step의 live와 재생 조합', () => {
     expect(() =>
       applyPersonnelRecordStep(deepFreeze({ state: world(), offices: {} }), deepFreeze(record), 100),
     ).toThrow('인사 입력 결과가 기록과 다릅니다.');
+  });
+
+  it('관직 이름을 바꾸기 전 기록은 그때 이름으로 재생한다 (D-119)', () => {
+    const record = appointmentRecord();
+    if (record.kind !== 'personnel.appoint' || record.status !== 'APPLIED') throw new Error('임명 기록이 아닙니다.');
+    const state = world();
+    record.result.title = formerOfficeTitle(state.nations[1]!.level, record.result.officerLevel)!;
+    const step = applyPersonnelRecordStep(deepFreeze({ state, offices: {} }), deepFreeze(record), 100);
+    expect(step.state.generals[record.result.generalId]!.officerLevel).toBe(record.result.officerLevel);
   });
 
   it('직책 칸 편집도 packet으로 마무리하고 revision을 한 번만 올린다', () => {
