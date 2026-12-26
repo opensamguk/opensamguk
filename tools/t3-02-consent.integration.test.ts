@@ -43,8 +43,8 @@ adminUrl.pathname = '/postgres';
 target.pathname = '/' + name;
 const admin = new Client({ connectionString: adminUrl.href }),
   client = new Client({ connectionString: target.href });
+let now = Date.now();
 const db = createDb(target.href),
-  now = Date.now(),
   origin = 'http://127.0.0.1:5173';
 const policy: LegalPolicy = {
   terms: { version: 'test-terms-1', effectiveAt: '2026-10-01T00:00:00Z' },
@@ -556,7 +556,7 @@ it('두 정식 월드의 미동의 변경은 전부403·무변경이며 실제 �
   const paths = Object.entries(procedures)
     .filter(([, procedure]) => procedure._def.type === 'mutation' && procedure._def.meta?.accountAccess === 'verified')
     .map(([path]) => path);
-  expect(paths).toHaveLength(54);
+  expect(paths).toHaveLength(99);
   expect(paths).toContain('account.setPortrait');
   expect(paths).toContain('entry.possess');
   expect(paths).toContain('admin.game.request');
@@ -585,12 +585,15 @@ it('두 정식 월드의 미동의 변경은 전부403·무변경이며 실제 �
   expect(paths).toContain('admin.world.requestEnd');
   expect(paths).toContain('admin.world.requestReset');
   const before = await gameSnapshot(true);
-  for (const worldId of formalWorlds)
+  for (const worldId of formalWorlds) {
+    // 한 계정의 변경 요청은 1분에 120번까지다. 99개씩 두 월드를 보므로 월드마다 1분을 넘긴다.
+    now += 60_001;
     for (const path of paths) {
       const result = await call(path, { worldId, userId: actor.id, consentRequired: [] }, cookie);
       expect(result.status, path).toBe(403);
       expect(result.reason, path).toBe('CONSENT_REQUIRED');
     }
+  }
   expect(await gameSnapshot(true)).toBe(before);
   for (const docType of ['TERMS', 'PRIVACY'] as const)
     expect(

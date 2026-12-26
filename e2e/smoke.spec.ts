@@ -6,5 +6,5 @@ test('로그인 화면이 열리고 서버와 DB가 정상이다', async ({ page
   await expect(page.getByRole('heading', { name: '로그인' })).toBeVisible();
   await expect(page.getByLabel('이메일')).toBeVisible();
   await expect(page.getByLabel('비밀번호')).toBeVisible();
-  await expect(page.getByRole('status')).toHaveText('서버 정상 · DB 정상');
+  await expect(page.getByRole('status')).toHaveText('서버 정상, DB 정상');
 });

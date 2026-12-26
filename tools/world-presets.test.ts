@@ -10,10 +10,10 @@ describe('T2-02 배포 프리셋 파일', () => {
     expect(presets.map((p) => p.npc.fillRatio)).toEqual([1, 1, 1, 1]);
     expect(presets.map((p) => p.commands)).toEqual([null, null, null, null]);
     expect(presets.map((p) => p.protection)).toEqual([
-      { foundUntilMonths: 0, peaceMonths: 0, maxGeneralsPerNation: null },
-      { foundUntilMonths: 0, peaceMonths: 0, maxGeneralsPerNation: null },
-      { foundUntilMonths: 12, peaceMonths: 24, maxGeneralsPerNation: null },
-      { foundUntilMonths: 0, peaceMonths: 0, maxGeneralsPerNation: null },
+      { foundUntilMonths: 0, peaceMonths: 36, maxGeneralsPerNation: null },
+      { foundUntilMonths: 0, peaceMonths: 36, maxGeneralsPerNation: null },
+      { foundUntilMonths: 12, peaceMonths: 36, maxGeneralsPerNation: null },
+      { foundUntilMonths: 0, peaceMonths: 36, maxGeneralsPerNation: null },
     ]);
     expect(presets.map((p) => p.features.advisor)).toEqual([false, false, true, false]);
     expect(presets.map((p) => p.boost.smallWorld)).toEqual([null, null, [{ below: 300, multiplier: 1.2 }], null]);

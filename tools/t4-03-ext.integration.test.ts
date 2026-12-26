@@ -5,7 +5,13 @@ import { createRequire } from 'node:module';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createDb, type Prisma } from '../packages/db/src/index';
-import { commandPlayerDocs, resolverForRuleFeatures, parsePreset, type WorldPreset } from '../packages/rules/src/index';
+import {
+  commandPlayerDocs,
+  nationPhilosophyEffects,
+  resolverForRuleFeatures,
+  parsePreset,
+  type WorldPreset,
+} from '../packages/rules/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { commandInitial } from '../packages/rules/test/commandFixture';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
@@ -203,8 +209,8 @@ it.each([false, true])('현행 생성·적재·표시는 intel 조각을 보존�
   expect(state.generals[1]!.userId).toBe(f.alice.id);
   expect(state.generals[2]!.userId).toBe(f.bob.id);
   expect(saved).not.toHaveProperty('ext');
-  for (const value of [state, view]) expect(value.ext).toEqual({ intel: {} });
-  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(1);
+  for (const value of [state, view]) expect(value.ext).toEqual({ intel: {}, troop: { troops: {} } });
+  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(2);
   const list = await rpc('commands.list', { worldId: f.worldId }, f.alice.cookie);
   expect(list.status).toBe(200);
   expect(list.data).toEqual(
@@ -212,11 +218,16 @@ it.each([false, true])('현행 생성·적재·표시는 intel 조각을 보존�
       .list('general')
       .map((command) => {
         const doc = commandPlayerDocs[command.key]!;
+        const argsSchema = z.toJSONSchema(command.args, { io: 'input' });
+        // 건국은 고르는 성향의 효과를 함께 보인다.
+        const philosophy = argsSchema.properties?.philosophy;
+        if (typeof philosophy === 'object')
+          Object.assign(philosophy, { 'x-philosophy-effects': nationPhilosophyEffects() });
         return {
           key: command.key,
           name: command.name,
           category: command.category,
-          argsSchema: z.toJSONSchema(command.args, { io: 'input' }),
+          argsSchema,
           description: doc.summary,
           cost: doc.cost,
           requirements: doc.requires,
@@ -309,7 +320,7 @@ it.each(['PAUSED', 'RUNNING'] as const)(
     await db.worldExtSlice.deleteMany({ where: { worldId: f.worldId, key: 'orphan' } });
     await loop.advanceTo(1000);
     expect(await db.inputEvent.findUniqueOrThrow({ where: { id: input.id } })).toMatchObject({ status: 'APPLIED' });
-    expect((await db.$transaction((tx) => loadWorld(tx, f.worldId))).ext).toEqual({ intel: {} });
+    expect((await db.$transaction((tx) => loadWorld(tx, f.worldId))).ext).toEqual({ intel: {}, troop: { troops: {} } });
   },
 );
 
@@ -338,8 +349,8 @@ it('실제 턴·월간 저장은 방침 입력·intel 조각과 snapshot 해시�
     where: { worldId_tick: { worldId: f.worldId, tick: 10000 } },
   });
   expect(month.stateHash).toBe(hashState(await db.$transaction((tx) => loadReplayState(tx, f.worldId))));
-  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(1);
-  expect(loop.state!.ext).toEqual({ intel: {} });
+  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(2);
+  expect(loop.state!.ext).toEqual({ intel: {}, troop: { troops: {} } });
 });
 
 it('현행 형식3 12개월 골든은 적재 뒤에도 동일하다', async () => {
@@ -357,11 +368,14 @@ it('현행 형식3 12개월 골든은 적재 뒤에도 동일하다', async () =
   await loop.advanceTo(120000);
   const before = await exportReplay(db, worldId);
   expect(before.version).toBe(3);
-  expect(replayArchive(before, 12).at(-1)?.stateHash).toBe(archive.months.at(-1)!.stateHash);
+  // 고정물에는 월드 사건 기록이 없어 사건이 이어지기 전인 첫 달만 같다. 나머지 달은 재생이 대조한다.
+  const months = replayArchive(before, 12);
+  expect(months[0]!.stateHash).toBe(archive.months[0]!.stateHash);
+  expect(months).toEqual(before.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
   await readWorldState(db, worldId);
   await db.$transaction((tx) => readView(tx, worldId));
   expect(JSON.stringify(await exportReplay(db, worldId))).toBe(JSON.stringify(before));
-  expect(await db.worldExtSlice.count({ where: { worldId } })).toBe(1);
+  expect(await db.worldExtSlice.count({ where: { worldId } })).toBe(2);
 });
 
 for (const path of ['commands.list', 'turns.get', 'turns.set', 'turns.edit', 'turns.precheck'] as const)
@@ -413,7 +427,7 @@ it('save의 오류 순서·STALE·explicit·활동 tick과 응답 이름을 보�
   };
   expect(await rpc('turns.set', bad, f.alice.cookie, true)).toMatchObject({
     error: 'BAD_REQUEST',
-    message: '명령과 인자를 확인하세요.',
+    message: '명령과 고른 값을 다시 봐 주세요.',
   });
   expect((await rpc('turns.set', { ...bad, slots: slots() }, f.alice.cookie, true)).error).toBe('NOT_FOUND');
   await db.world.update({ where: { id: f.worldId }, data: { status: 'ENDED' } });

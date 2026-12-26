@@ -94,9 +94,9 @@ test('AC-M2-06 두 군주가 실제 통행·정기 원조·도시 이양 조약�
 
     await toPage.goto(`/w/${worldId}/diplomacy?tab=incoming`);
     const card = toPage.getByTestId('treaty-card');
-    await expect(card).toContainText(`통행 허용 6개월 · ${passage.name}`);
-    await expect(card).toContainText(`정기 원조 3개월 · ${to.name} → ${from.name} · 매달 금 300 · 쌀 500`);
-    await expect(card).toContainText(`도시 이양 · ${to.name}의 ${transfer.name} → ${from.name} · 수락 즉시`);
+    await expect(card).toContainText(`통행 허용 6개월, ${passage.name}`);
+    await expect(card).toContainText(`정기 원조 3개월, ${to.name} → ${from.name}, 매달 금 300, 쌀 500`);
+    await expect(card).toContainText(`도시 이양, ${to.name}의 ${transfer.name} → ${from.name}, 수락 즉시`);
     await card.getByRole('button', { name: '수락', exact: true }).click();
     await expect.poll(() => pending('treaty.respond')).toBe(1);
     await applyNextInput();

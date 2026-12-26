@@ -317,7 +317,7 @@ it('P13 빈 표는 첫 시나리오 누락 키와 초기화 안내로 실패하�
       expect(error).toBeInstanceOf(Error);
       const message = (error as Error).message;
       expect(message).toContain('SCENARIO/1030/1');
-      expect(message).toContain('pnpm db:init-resources');
+      expect(message).toContain('pnpm db:init-san10');
     });
   });
 });
@@ -723,7 +723,8 @@ it('T4-77 S5 로비는 누락 실패를 캐시하지 않고 잘못된 게시 내
       const error = await scenarioTitle(name, fixture.db).catch((failure: unknown) => failure);
       expect(error).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', message: 'INTERNAL_SERVER_ERROR' });
       expect(String(error)).not.toContain(name);
-      expect(error).toHaveProperty('cause', undefined);
+      // 원인은 서버 기록에만 쓰도록 이어 둔다.
+      expect((error as Error).cause).toBeInstanceOf(Error);
     }
   });
 });
@@ -1576,7 +1577,7 @@ it('A3 조회는 해시·깊이·compact 크기 오류에서 고정 내부 오�
           : RESOURCE_PAYLOAD_LIMITS;
       await expect(getResource(fixture.db, row.id, limits)).rejects.toMatchObject({
         code: 'INTERNAL_SERVER_ERROR',
-        message: '자원 판을 읽을 수 없습니다.',
+        message: '자원 판을 불러오지 못했습니다.',
       });
     }
     expect(await fixture.db.gameResource.findMany({ orderBy: { id: 'asc' } })).toEqual(before);
@@ -1641,7 +1642,7 @@ it('A3 조회는 거대한 메타데이터와 JSON 이스케이프·잘못된 �
       const page = await db.gameResource.findFirstOrThrow({ where: { name }, select: { id: true } });
       await expect(getResource(db, page.id, limits)).rejects.toMatchObject({
         code: 'INTERNAL_SERVER_ERROR',
-        message: '자원 판을 읽을 수 없습니다.',
+        message: '자원 판을 불러오지 못했습니다.',
       });
       await expect(listResources(db, { name }, limits)).rejects.toMatchObject({ code: 'INTERNAL_SERVER_ERROR' });
     }

@@ -103,7 +103,7 @@ test('로그인 → 로비 → 장수 만들기 → 메인 → 로비로 돌아�
     `턴 ${listed.turnTermMinutes}분`,
     `장수 ${listed.humanGenerals}`,
     `시작 ${startDate}`,
-  ].join(' · ');
+  ].join(', ');
   await expect(target.getByText(metadata, { exact: true })).toBeVisible();
   await expect(badge(target, '진행 중')).toBeVisible();
   await expect(badge(target, '진행 중')).toHaveAttribute('data-tone', 'accent');
@@ -122,7 +122,7 @@ test('로그인 → 로비 → 장수 만들기 → 메인 → 로비로 돌아�
   await expect(mine).toContainText(general.name);
   await expect(mine).toContainText('재야');
   await target.getByRole('link', { name: '들어가기' }).click();
-  await expect(page).toHaveURL(`/w/${world}`);
+  await expect(page).toHaveURL(`/w/${world}?ui=map`);
 });
 
 test('가오픈 월드는 승인 전이라 막힌 장수 만들기와 이유, 시작 전을 보인다', async ({ page }) => {

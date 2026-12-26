@@ -22,6 +22,8 @@ import { worldResolver } from '../apps/server/src/game/resolver';
 import { acquireLease, releaseLease, renewLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { loadInitialWorldFromDb, loadFeatureProfile } from '../apps/engine/src/world/resources';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { holdNpcDraft } from './npc-draft-fixture';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -64,10 +66,11 @@ async function call<T = unknown>(path: string, input: unknown, actor?: Actor) {
 function advice(worldId: string, actor: Actor) {
   return call<Outputs['advice']['get']>('advice.get', { worldId }, actor);
 }
-function setNotice(worldId: string, actor: Actor, body: string, directive?: unknown) {
+async function setNotice(worldId: string, actor: Actor, body: string, directive?: unknown) {
+  const notice = await call<Outputs['notice']['nation']['get']>('notice.nation.get', { worldId }, actor);
   return call<Outputs['notice']['nation']['set']>(
     'notice.nation.set',
-    { worldId, body, ...(directive === undefined ? {} : { directive }) },
+    { worldId, revision: notice.data?.revision ?? 0, body, ...(directive === undefined ? {} : { directive }) },
     actor,
   );
 }
@@ -152,6 +155,7 @@ async function possess(worldId: string, actor: Actor, generalId: number) {
     ).status,
   ).toBe(200);
   await advance(worldId);
+  await holdNpcDraft(db, worldId, actor.id, [generalId]);
   const waiting = call(
     'entry.possess',
     { worldId, expectedUserId: actor.id, generalId, idempotencyKey: randomUUID() },
@@ -194,7 +198,7 @@ afterAll(async () => {
     if (!failed) {
       await db.sanction.deleteMany({ where: { userId: { in: users } } });
       await db.world.deleteMany({ where: { id: { in: worlds } } });
-      await db.user.deleteMany({ where: { id: { in: users } } });
+      await deleteTestUsers(db, users);
     }
   } finally {
     await db.$disconnect();

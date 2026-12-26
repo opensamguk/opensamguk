@@ -47,7 +47,7 @@ async function member(browser: Browser, world: string, nationId: number, officer
   return { page, generalId: general.id, name: general.name };
 }
 
-// 새 장수는 병력·훈련·사기가 0이다. 기준 1000/60/60 제안은 모병 1·훈련 6·사기 6·출병 1의 14칸이 목표 전에 있어야 한다.
+// 새 장수는 병력, 훈련, 사기가 0이다. 모병한 병사는 훈련과 사기 70으로 시작하므로 기준 1000/60/60 제안은 모병과 출병 두 칸이면 된다.
 // 첫 칸이 다음 달 첫 tick이어도 준비가 index 2부터 들어가 STALE 시험의 index 1 farm과 겹치지 않도록 목표를 지금+17개월로 둔다.
 async function setup(page: Page) {
   await createAccount(page);

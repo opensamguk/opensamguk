@@ -79,7 +79,7 @@ async function capture(prepared: PreparedInitialWorld) {
       }),
     },
     publicMapSnapshot: { create: vi.fn(async () => ({})) },
-    worldExtSlice: { create: vi.fn(async () => ({})) },
+    worldExtSlice: { createMany: vi.fn(async () => ({})) },
     nation: { createMany, update: vi.fn(async () => ({})) },
     city: { createMany },
     general: { createMany },

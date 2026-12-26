@@ -90,13 +90,13 @@ test('T3-06 AC-M3-04 새 제재의 관리자·본인 거부와 만료·월드·�
       await actions.getByLabel('만료 시각 (한국)', { exact: true }).fill('2020-01-01T00:00');
       await confirm(actions, '과거 만료 거부');
       await actions.getByRole('button', { name: '제재 등록 확정', exact: true }).click();
-      await expect(actions.getByRole('alert')).toHaveText('만료 시각은 현재보다 뒤여야 합니다.');
+      await expect(actions.getByRole('alert')).toHaveText('만료 시각은 지금보다 뒤여야 합니다.');
       await actions.getByRole('checkbox', { name: '무기한', exact: true }).check();
       await actions.getByLabel('범위', { exact: true }).selectOption('WORLD');
       await actions.getByLabel('월드 UUID', { exact: true }).fill('missing');
       await confirm(actions, '잘못된 월드 거부');
       await actions.getByRole('button', { name: '제재 등록 확정', exact: true }).click();
-      await expect(actions.getByRole('alert')).toHaveText('월드 UUID를 확인하세요.');
+      await expect(actions.getByRole('alert')).toHaveText('월드 UUID를 다시 입력하세요.');
       await confirm(actions, '   ');
       await actions.getByRole('button', { name: '제재 등록 확정', exact: true }).click();
       await expect(actions.getByRole('alert')).toContainText('대상, 범위, 사유를 확인');

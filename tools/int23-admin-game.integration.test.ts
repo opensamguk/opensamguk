@@ -107,8 +107,13 @@ async function startPaused(worldId: string) {
   await controlClock(db, worldId, 'start', clockNow);
   await controlClock(db, worldId, 'pause', clockNow);
 }
-async function world(quietNpcs = false) {
+async function world(quietNpcs = false, foundable = false) {
   const initial = commandInitial();
+  // 건국은 소도시나 중도시에서만 한다.
+  if (foundable) {
+    initial.cities.find((city) => city.cityKey === 3)!.level = 5;
+    initial.operationalMap!.sites.find((site) => site.anchorKey === 3)!.level = 5;
+  }
   initial.generals[2]!.officerLevel = 11;
   if (quietNpcs) for (const general of initial.generals) general.activeFromYear = 192;
   const { worldId } = await saveInitialWorld(db, initial, {
@@ -905,14 +910,16 @@ it('AC-INT-23 퇴장 참모의 인사·조약 대기 입력도 조회·아카이
     kind: 'admin.general.adjust',
     generalId: commander.id,
     changes: {
-      cityKey: { expected: commander.cityKey, value: 3 },
+      cityKey: { expected: commander.cityKey, value: 1 },
       gold: { expected: commander.gold, value: 100000 },
     },
   });
   expect((await call('admin.game.request', adjustment, actor.cookie)).status).toBe(200);
   await advance(worldId);
   const founderSlots: ({ commandKey: string; args: unknown } | null)[] = Array.from({ length: 30 }, () => null);
-  founderSlots[0] = { commandKey: 'found', args: { name: '작전국가', color: '#123456' } };
+  // 거병하고 부하가 임관한 뒤 셋째 달에 건국한다.
+  founderSlots[0] = { commandKey: 'uprising', args: {} };
+  founderSlots[2] = { commandKey: 'found', args: { name: '작전국가', color: '#123456' } };
   const memberSlots: ({ commandKey: string; args: unknown } | null)[] = Array.from({ length: 30 }, () => null);
   memberSlots[1] = { commandKey: 'join', args: { nationId: 3 } };
   expect(
@@ -921,7 +928,22 @@ it('AC-INT-23 퇴장 참모의 인사·조약 대기 입력도 조회·아카이
   expect(
     (await call('turns.set', { worldId, revision: member.turnRevision, slots: memberSlots }, ordinary.cookie)).data,
   ).toMatchObject({ ok: true });
-  const tick = member.nextTurnTick + 10000;
+  const tick = commander.nextTurnTick + 20000;
+  // 임관한 부하는 군주의 도시에 있다. 군주만 빈 도시로 옮겨 건국하면 부하를 그 도시로 발령할 수 있다.
+  await advance(worldId, tick - 1);
+  expect(
+    (
+      await call(
+        'admin.game.request',
+        command(worldId, {
+          kind: 'admin.general.adjust',
+          generalId: commander.id,
+          changes: { cityKey: { expected: 1, value: 3 } },
+        }),
+        actor.cookie,
+      )
+    ).status,
+  ).toBe(200);
   await advance(worldId, tick);
   expect(await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: commander.id } } })).toMatchObject({
     nationId: 3,
@@ -962,7 +984,7 @@ it('AC-INT-23 퇴장 참모의 인사·조약 대기 입력도 조회·아카이
     worldId,
     targetCityKey: 1,
     targetYear: 191,
-    targetMonth: 4,
+    targetMonth: 6,
     min: { crew: 0, train: 0, atmos: 0 },
     memberIds: [commander.id, member.id],
   };

@@ -202,7 +202,7 @@ test('AC-M3-04 CH-03 실제 읽기 응답의 표식 변경 주입은 POST0으로
     async () => {
       await dialog.getByRole('button', { name: '개장 전 월드 생성 요청', exact: true }).click();
       await expect(
-        dialog.getByText('생성 설정이 바뀌었습니다. 현재 내용을 다시 확인하세요.', { exact: true }),
+        dialog.getByText('생성 설정이 바뀌었습니다. 바뀐 내용을 다시 봐 주세요.', { exact: true }),
       ).toBeVisible();
       await expect(dialog.getByRole('checkbox')).not.toBeChecked();
       expect(await legalStack.db.worldCreateRequest.count({ where: { requestedBy: actor.id } })).toBe(0);
@@ -217,7 +217,7 @@ test('AC-M3-04 CH-03 실제 읽기 응답의 표식 변경 주입은 POST0으로
 test('AC-M3-04 CH-04 실제 커밋 뒤 응답 유실과 수동 같은 요청은 한 번만 생성한다', async ({ page, legalStack }) => {
   const actor = await createActor(page, legalStack);
   await prepareCreation(page, legalStack);
-  // 요청 상태 확인 버튼은 POST 전에 추적 번호를 보관하는 순간 보인다. 커밋 신호로 쓰지 않는다.
+  // 요청 상태 보기 버튼은 POST 전에 추적 번호를 보관하는 순간 보인다. 커밋 신호로 쓰지 않는다.
   let intercepted!: (value: { work: Promise<void> }) => void;
   const lost = new Promise<{ work: Promise<void> }>((resolve) => {
     intercepted = resolve;
@@ -238,13 +238,13 @@ test('AC-M3-04 CH-04 실제 커밋 뒤 응답 유실과 수동 같은 요청은 
   await (
     await lost
   ).work;
-  await expect(page.getByRole('button', { name: '요청 상태 확인', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '요청 상태 보기', exact: true })).toBeVisible();
   const before = await createRequest(legalStack, actor.id);
-  await page.getByRole('button', { name: '요청 상태 확인', exact: true }).click();
-  await expect(page.getByText('접수됨 · 생성 대기', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '요청 상태 보기', exact: true }).click();
+  await expect(page.getByText('요청을 받음, 생성을 기다리는 중', { exact: true })).toBeVisible();
   const [resendResponse] = await Promise.all([
     page.waitForResponse((item) => sanctionCalls(item.request(), 'admin.world.create'), { timeout: 10_000 }),
-    page.getByRole('button', { name: '같은 요청 접수 확인', exact: true }).click(),
+    page.getByRole('button', { name: '같은 요청 다시 보내기', exact: true }).click(),
   ]);
   expect(resendResponse.status()).toBe(200);
   expect(await resendResponse.json()).toEqual([
@@ -261,8 +261,8 @@ test('AC-M3-04 CH-04 실제 커밋 뒤 응답 유실과 수동 같은 요청은 
       },
     },
   ]);
-  await expect(page.getByRole('button', { name: '같은 요청 접수 확인', exact: true })).toBeEnabled();
-  await expect(page.getByText('접수됨 · 생성 대기', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toBeEnabled();
+  await expect(page.getByText('요청을 받음, 생성을 기다리는 중', { exact: true })).toBeVisible();
   expect(await legalStack.db.worldCreateRequest.count({ where: { requestedBy: actor.id } })).toBe(1);
   expect((await createRequest(legalStack, actor.id)).effectiveSeed).toBe(before.effectiveSeed);
   const result = await applyCreation(legalStack, actor.id);
@@ -282,7 +282,7 @@ test('AC-M3-04 CH-05 중복 확정·대기 중 운영 조치와 focus의 자동 
       button.click();
       button.click();
     });
-  await expect(page.getByText('접수됨 · 생성 대기', { exact: true })).toBeVisible();
+  await expect(page.getByText('요청을 받음, 생성을 기다리는 중', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: '월드 조회', exact: true })).toBeDisabled();
   await page.evaluate(() => {
     window.dispatchEvent(new Event('focus'));
@@ -320,8 +320,8 @@ test('AC-M3-04 CH-07 접수 뒤 권한 회수는 엔진 거부이며 화면은 �
   const request = await applyCreation(legalStack, actor.id);
   expect(request.status).toBe('FAILED');
   expect(request.worldId).toBeNull();
-  await page.getByRole('button', { name: '요청 상태 확인', exact: true }).click();
-  await expect(page.getByText('생성 완료 · 개장 전', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: '요청 상태 보기', exact: true }).click();
+  await expect(page.getByText('생성 완료, 개장 전', { exact: true })).toHaveCount(0);
 });
 test('AC-M3-04 CH-08 호출 한정 자원 읽기 누락은 실제 엔진 FAILED와 고정 사유다', async ({ page, legalStack }) => {
   const actor = await createActor(page, legalStack);
@@ -364,9 +364,9 @@ test('AC-M3-04 CH-08 호출 한정 자원 읽기 누락은 실제 엔진 FAILED�
         worldId: null,
       });
       expect(await db.world.count({ where: { id: request.plannedWorldId } })).toBe(0);
-      await page.getByRole('button', { name: '요청 상태 확인', exact: true }).click();
+      await page.getByRole('button', { name: '요청 상태 보기', exact: true }).click();
       await expect(
-        page.getByText('생성하지 않음 · 고정한 생성 자원을 확인하지 못했습니다.', { exact: true }),
+        page.getByText('생성하지 않음: 고정한 생성 자원을 확인하지 못했습니다.', { exact: true }),
       ).toBeVisible();
     },
     async () => {
@@ -407,15 +407,15 @@ test('AC-M3-04 CH-09 실제429의 기한 뒤에도 자동 POST 없이 같은 요
   }
   await applyCreation(legalStack, actor.id);
   await dialog.getByRole('button', { name: '개장 전 월드 생성 요청', exact: true }).click();
-  await expect(page.getByText('요청이 많습니다. 잠시 뒤 같은 요청을 직접 확인하세요.', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '같은 요청 접수 확인', exact: true })).toBeDisabled();
+  await expect(page.getByText('요청이 많습니다. 잠시 뒤 요청 상태 보기를 누르세요.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toBeDisabled();
   await page.clock.install();
   rateServer.advance(61_000);
   await page.clock.fastForward(61_000);
   expect(await legalStack.db.worldCreateRequest.count({ where: { requestedBy: actor.id } })).toBe(1);
   const [resendResponse] = await Promise.all([
     page.waitForResponse((item) => sanctionCalls(item.request(), 'admin.world.create'), { timeout: 10_000 }),
-    page.getByRole('button', { name: '같은 요청 접수 확인', exact: true }).click(),
+    page.getByRole('button', { name: '같은 요청 다시 보내기', exact: true }).click(),
   ]);
   expect(resendResponse.status()).toBe(200);
   const resendRequest = await createRequest(legalStack, actor.id);
@@ -433,8 +433,8 @@ test('AC-M3-04 CH-09 실제429의 기한 뒤에도 자동 POST 없이 같은 요
       },
     },
   ]);
-  await expect(page.getByRole('button', { name: '같은 요청 접수 확인', exact: true })).toBeEnabled();
-  await expect(page.getByText('접수됨 · 생성 대기', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toBeEnabled();
+  await expect(page.getByText('요청을 받음, 생성을 기다리는 중', { exact: true })).toBeVisible();
   const result = await applyCreation(legalStack, actor.id);
   await createdResult(page, result);
 });
@@ -445,8 +445,8 @@ test('AC-M3-04 CH-10 reload는 본인 추적 번호로 수동 조회만 복구�
   const request = await createRequest(legalStack, actor.id);
   await page.reload();
   await page.getByRole('button', { name: '새 월드 생성 준비', exact: true }).click();
-  await expect(page.getByRole('button', { name: '요청 상태 확인', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: '같은 요청 접수 확인', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '요청 상태 보기', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toHaveCount(0);
   expect((await createRequest(legalStack, actor.id)).id).toBe(request.id);
   const result = await applyCreation(legalStack, actor.id);
   await createdResult(page, result);
@@ -460,7 +460,9 @@ test('AC-M3-04 CH-11 보관 정보 손상은 생성 폼을 막고 원문을 노�
   );
   await page.getByRole('button', { name: '새 월드 생성 준비', exact: true }).click();
   await expect(
-    page.getByText('보관한 요청 정보를 읽지 못했습니다. 관리자 기록에서 접수 여부를 먼저 확인하세요.', { exact: true }),
+    page.getByText('보관한 요청 정보를 읽지 못했습니다. 요청이 들어갔는지 관리자 기록에서 먼저 봐 주세요.', {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(page.getByLabel('월드 이름', { exact: true })).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('not-json-private-canary');

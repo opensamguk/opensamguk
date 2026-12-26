@@ -14,6 +14,7 @@ import { recordTestTurns } from '../apps/engine/test/seasonFixture';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { exportReplay, replayArchive } from '../apps/engine/src/replay';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-INT-15 산식 연결 검사. 정식 491명 한 기수 인수는 INT-12에서 별도로 한다.
 const url = process.env.TEST_DATABASE_URL;
@@ -113,7 +114,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 

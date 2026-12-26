@@ -55,7 +55,9 @@ const REGISTRY_FILES = [
   ['packages/rules/src/commands/attack.ts', 'general'],
   ['packages/rules/src/commands/personnel.ts', 'general'],
   ['packages/rules/src/commands/personal.ts', 'general'],
+  ['packages/rules/src/nationLifecycle/founding.ts', 'general'],
   ['packages/rules/src/commands/nation.ts', 'nation'],
+  ['packages/rules/src/commands/capital.ts', 'nation'],
 ];
 
 /** registry 원본 파일에서 `key:` 값만 읽는다. 결과는 vitest가 실제 `commands`와 대조한다. */
@@ -428,7 +430,7 @@ export function readExtensionRegistryKeys(root) {
       ts.isPropertyAccessExpression(node.expression) &&
       (closedMethods.has(node.expression.name.text) ||
         (node.expression.name.text === 'max' && intrinsic(file, node.expression.expression, 'Math', new Map())) ||
-        (['freeze', 'fromEntries'].includes(node.expression.name.text) &&
+        (['freeze', 'fromEntries', 'keys'].includes(node.expression.name.text) &&
           intrinsic(file, node.expression.expression, 'Object', new Map()))));
   const closedActive = new Set();
   const closedBinding = (file, name, visited, exported = false) => {
@@ -458,6 +460,8 @@ export function readExtensionRegistryKeys(root) {
       return read(node.expression);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
     if (ts.isNumericLiteral(node)) return Number(node.text);
+    if (ts.isTemplateExpression(node))
+      return node.head.text + node.templateSpans.map((span) => `${read(span.expression)}${span.literal.text}`).join('');
     if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
     if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
     if (node.kind === ts.SyntaxKind.NullKeyword) return null;
@@ -488,19 +492,26 @@ export function readExtensionRegistryKeys(root) {
       }
     }
     if (ts.isObjectLiteralExpression(node)) {
-      const entries = node.properties.map((property) => {
+      const entries = node.properties.flatMap((property) => {
+        if (ts.isSpreadAssignment(property)) {
+          const part = read(property.expression);
+          if (part === null || typeof part !== 'object' || Object.getPrototypeOf(part) !== Object.prototype)
+            fail(file, '닫힌 자료 객체 spread는 객체만 받는다');
+          return Object.entries(part);
+        }
         if (
           !ts.isPropertyAssignment(property) ||
           (!ts.isIdentifier(property.name) && !ts.isStringLiteral(property.name)) ||
           property.name.text === '__proto__'
         )
           fail(file, '닫힌 자료는 계산·메서드·접근자 없는 값 속성이어야 한다');
-        return [property.name.text, read(property.initializer)];
+        return [[property.name.text, read(property.initializer)]];
       });
       return Object.fromEntries(entries);
     }
     if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken)
       return !read(node.operand);
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) return -read(node.operand);
     if (ts.isBinaryExpression(node)) {
       const left = read(node.left);
       if (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
@@ -567,6 +578,12 @@ export function readExtensionRegistryKeys(root) {
       const method = node.expression.name.text;
       if (intrinsic(file, node.expression.expression, 'Object', scope)) {
         if (method === 'freeze') return Object.freeze(read(node.arguments[0]));
+        if (method === 'keys') {
+          const owner = read(node.arguments[0]);
+          if (owner === null || typeof owner !== 'object' || Object.getPrototypeOf(owner) !== Object.prototype)
+            fail(file, '닫힌 자료 keys는 객체만 받는다');
+          return Object.keys(owner);
+        }
         if (method === 'fromEntries') {
           const entries = read(node.arguments[0]);
           if (
@@ -640,11 +657,21 @@ export function readExtensionRegistryKeys(root) {
   // const 선언도 초기값을 실행한다. 참조하지 않은 선언까지 제한된 순수 구문인지 확인한다.
   // 함수 본문은 모듈 초기화 때 실행되지 않으므로 검사하지 않는다.
   const pureInitializer = (file, node) => {
+    // 인자 없는 빈 WeakSet은 만들 때 사용자 코드를 부르지 않는다.
+    if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'WeakSet' &&
+      !node.arguments?.length &&
+      !moduleAt(file).bindings.has('WeakSet')
+    )
+      return;
     if (
       ts.isIdentifier(node) ||
       ts.isStringLiteral(node) ||
       numericLiteral(node) ||
       ts.isBigIntLiteral(node) ||
+      ts.isRegularExpressionLiteral(node) ||
       ts.isNoSubstitutionTemplateLiteral(node) ||
       ts.isArrowFunction(node) ||
       ts.isFunctionExpression(node) ||
@@ -666,6 +693,8 @@ export function readExtensionRegistryKeys(root) {
     }
     if (ts.isObjectLiteralExpression(node)) {
       for (const property of node.properties) {
+        // 접근자 속성은 아래에서 거부하므로 const 객체를 펼쳐도 사용자 코드가 실행되지 않는다.
+        if (ts.isSpreadAssignment(property) && ts.isIdentifier(property.expression)) continue;
         if (!property.name || ts.isComputedPropertyName(property.name))
           fail(file, '초기값의 spread·계산 속성은 읽을 수 없다');
         if (ts.isPropertyAssignment(property)) pureInitializer(file, property.initializer);
@@ -691,7 +720,7 @@ export function readExtensionRegistryKeys(root) {
       node.arguments[0].elements.every((element) => ts.isStringLiteral(element))
     )
       return;
-    fail(file, `지원하지 않는 모듈 초기값 ${ts.SyntaxKind[node.kind]}`);
+    fail(file, `지원하지 않는 모듈 초기값 ${ts.SyntaxKind[node.kind]} (${node.getText().slice(0, 160)})`);
   };
   const object = (file, node, defaultTarget) => {
     const fields = new Map();

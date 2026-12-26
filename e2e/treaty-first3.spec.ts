@@ -23,7 +23,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NAP12: Clause[] = [{ kind: 'nonAggression', months: 12 }];
 const READ_ONLY = '이 직책은 외교 문서를 읽기만 합니다.';
 // 받은 제안 카드(TreatyCard)의 읽기 전용 안내. 조약서 쓰기 탭의 READ_ONLY와 문장이 다르다.
-const CARD_READ_ONLY = '외교 문서는 군주와 참모가 답합니다. 이 직책은 읽기만 합니다.';
+const CARD_READ_ONLY = '외교 문서에는 군주와 참모가 답합니다. 이 직책은 읽을 수만 있습니다.';
 const RECENT = 'section[aria-label="최근 처리된 내 요청"]';
 const won = (value: number) => value.toLocaleString('ko-KR');
 
@@ -166,7 +166,7 @@ test.describe('첫 세 조항 외교실', () => {
     expect(treaty?.endTick).toBe(treaty!.startTick! + 24 * 10_000);
     expect(await f.relation(PAIRS.P1.a, PAIRS.P1.b)).toEqual({ state: 'NON_AGGRESSION', untilTick: treaty!.endTick });
 
-    const paid = `${f.nationName(PAIRS.P1.a)} 금 ${won(cost.from)} · ${f.nationName(PAIRS.P1.b)} 금 ${won(cost.to)}`;
+    const paid = `${f.nationName(PAIRS.P1.a)} 금 ${won(cost.from)}, ${f.nationName(PAIRS.P1.b)} 금 ${won(cost.to)}`;
     for (const actor of [a, b]) {
       await actor.page.goto(`/w/${actor.worldId}/diplomacy?tab=active`);
       const active = card(actor.page, p1.treatyId);
@@ -186,7 +186,7 @@ test.describe('첫 세 조항 외교실', () => {
     const declined = finished(b.page, 'applied', 'DECLINED');
     await expect(declined).toContainText('제안을 거절했습니다');
     const requestId = await requestIdOf(declined);
-    await expect(recent(b.page, requestId)).toHaveText('응답 · 받은 제안을 거절함');
+    await expect(recent(b.page, requestId)).toHaveText('응답, 받은 제안을 거절함');
 
     const event = single(await f.eventsByKey(`treaty.respond:${requestId}`));
     expect(event).toMatchObject({
@@ -362,7 +362,7 @@ test.describe('첫 세 조항 외교실', () => {
     await openComposer(a, PAIRS.P7.b);
     await a.page.getByLabel('기록만 남길 약속', { exact: true }).check();
     await a.page.getByLabel(/^문장 \(/).fill(text);
-    await expect(a.page.getByTestId('treaty-cost')).toContainText('예상 비용 우리 금 0 · 상대 금 0');
+    await expect(a.page.getByTestId('treaty-cost')).toContainText('예상 비용 우리 금 0, 상대 금 0');
     await sendProposal(a);
     const proposed = finished(a.page, 'applied', 'PROPOSED');
     await expect(proposed).toContainText('제안을 보냈습니다');
@@ -433,7 +433,7 @@ test.describe('첫 세 조항 외교실', () => {
     const peace = a.page.getByLabel('종전', { exact: true });
     await expect(peace).toBeEnabled();
     await peace.check();
-    await expect(a.page.getByTestId('treaty-cost')).toContainText('예상 비용 우리 금 0 · 상대 금 0');
+    await expect(a.page.getByTestId('treaty-cost')).toContainText('예상 비용 우리 금 0, 상대 금 0');
     await sendProposal(a);
     const proposed = finished(a.page, 'applied', 'PROPOSED');
     await expect(proposed).toContainText('제안을 보냈습니다');
@@ -441,7 +441,7 @@ test.describe('첫 세 조항 외교실', () => {
 
     await w.page.goto(`/w/${w.worldId}/diplomacy?tab=incoming`);
     const incoming = card(w.page, treatyId);
-    await expect(incoming.getByTestId('treaty-estimate')).toContainText('우리 금 0 · 상대 금 0');
+    await expect(incoming.getByTestId('treaty-estimate')).toContainText('우리 금 0, 상대 금 0');
     await incoming.getByRole('button', { name: '수락', exact: true }).click();
     const accepted = finished(w.page, 'applied', 'ACCEPTED');
     await expect(accepted).toContainText('조약을 맺었습니다');
@@ -505,7 +505,7 @@ test.describe('첫 세 조항 외교실', () => {
     const declined = finished(a.page, 'applied', 'DECLINED');
     await expect(declined).toContainText('상대가 제안을 거절했습니다');
     const requestId = await requestIdOf(declined);
-    await expect(recent(a.page, requestId)).toHaveText('제안 · 상대가 거절함');
+    await expect(recent(a.page, requestId)).toHaveText('제안, 상대가 거절함');
 
     const event = single(await f.eventsByKey(`treaty.propose:${requestId}`));
     expect(event).toMatchObject({

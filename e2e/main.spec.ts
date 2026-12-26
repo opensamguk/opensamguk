@@ -304,7 +304,7 @@ test.describe('장수가 있는 계정', () => {
 
     await editor(other).getByRole('button', { name: '저장', exact: true }).click();
     const alert = editor(other).getByTestId('stale-alert');
-    await expect(alert).toContainText('다른 곳에서 먼저 바뀌었습니다. 최신 목록을 다시 불러왔습니다.');
+    await expect(alert).toContainText('다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.');
     await expect(alert).toContainText('내 편집 1건');
     await expect(row(other, 1)).toContainText('농지 개간');
     await expect(row(other, 2)).toContainText('휴식');
@@ -458,18 +458,18 @@ test.describe('장수가 있는 계정', () => {
     await shot(page, '05-map.png');
 
     await page.goto(`/w/${ctx.worldId}/city/${enemy.key}`);
-    await expect(page.getByRole('heading', { level: 1, name: `도시 정보 · ${enemy.name}` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: `도시 정보, ${enemy.name}` })).toBeVisible();
     await expect(page.locator('[data-visibility="public"]')).toBeVisible();
     await shot(page, '06-city.png');
 
     await page.goto(`/w/${ctx.worldId}/nation/${enemy.nationId}`);
-    await expect(page.getByRole('heading', { level: 1, name: /^국가 정보 · / })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^국가 정보, / })).toBeVisible();
     await expect(page.getByRole('note').first()).toContainText('타국 국고와 장수의 비공개 항목');
     await expect(page.locator('[title="다른 국가 정보"] dd').first()).toHaveText('—');
     await shot(page, '07-nation-other.png');
 
     await page.goto(`/w/${ctx.worldId}/records?tab=world`);
-    await expect(page.getByRole('heading', { level: 1, name: '기록 · 월드 정세' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '기록, 월드 정세' })).toBeVisible();
     await shot(page, '08-records.png');
 
     await page.goto(`/w/${ctx.worldId}/turns`);
@@ -492,7 +492,7 @@ test.describe('장수가 있는 계정', () => {
           .getByRole('navigation', { name: '공통 메뉴', exact: true })
           .getByRole('link', { name: '기록', exact: true })
           .click();
-        await expect(page.getByRole('heading', { level: 1, name: '기록 · 내 장수' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: '기록, 내 장수' })).toBeVisible();
       }
       const nav = page.getByRole('navigation', { name: '게임 메뉴' }).filter({ visible: true });
       await expect(nav).toHaveCount(1);
@@ -508,8 +508,8 @@ test.describe('장수가 있는 계정', () => {
         await expect(nav.locator('details')).not.toHaveAttribute('open');
         await summary.click();
       }
-      // 늘 켠 규칙에서 모든 월드가 휘하 원장(campaign)을 가지므로 휘하·부곡 앵커가 늘 있다(결정 19).
-      await expect(nav.getByRole('link', { name: '휘하·부곡', exact: true })).toHaveCount(1);
+      // 늘 켠 규칙에서 모든 월드가 휘하 원장(campaign)을 가지므로 휘하와 부곡 앵커가 늘 있다(결정 19).
+      await expect(nav.getByRole('link', { name: '휘하와 부곡', exact: true })).toHaveCount(1);
       const targets = await nav.locator('a:visible,summary:visible,button:visible').evaluateAll((nodes) =>
         nodes.map((node) => {
           const { width, height } = node.getBoundingClientRect();

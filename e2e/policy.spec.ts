@@ -6,6 +6,7 @@ import {
   closeWorldForRejection,
   expect,
   HUMAN_ID,
+  LUCKY_FIND,
   HUMAN_TURN,
   myCity,
   myGeneral,
@@ -51,7 +52,7 @@ const OPTIONS = [
 ];
 const INACTIVE_AFTER_DAYS = 14;
 const INACTIVE_TEXT =
-  '정지한 시간을 빼고 월드 시간으로 14일 넘게 들어오지 않아도 직접 넣은 명령과 휴식은 그대로 하고 빈 칸만 기본 방침대로 합니다.';
+  '14일 넘게 자리를 비워도 넣어 둔 명령과 휴식은 그대로 따릅니다. 빈 칸만 기본 방침대로 합니다. 월드가 멈춘 동안은 날수에 넣지 않습니다.';
 const REST = { commandKey: 'rest', args: {}, name: '휴식' };
 
 const policyState = (
@@ -70,7 +71,8 @@ const policyCell = (page: Page) =>
     .locator('[data-main-area="general"] dl > div')
     .filter({ has: page.locator('dt', { hasText: /^기본 방침$/ }) })
     .locator('dd');
-const records = (page: Page) => page.locator('[data-main-area="general-records"] [data-record-kind="general"] li');
+const records = (page: Page) =>
+  page.locator('[data-main-area="general-records"] [data-record-kind="general"] li').filter({ hasNotText: LUCKY_FIND });
 
 // httpBatchLink라 같은 때 보낸 요청이 한 주소로 묶여 올 수 있다. 주소의 경로 목록에서 순서를 찾는다.
 const pathsOf = (url: string) => new URL(url).pathname.split('/').pop()!.split(',');
@@ -211,7 +213,7 @@ test('2 엔진이 처리하기 전에는 처리 중이고 5초 뒤 pending을 �
   await expect(policyStatus(page)).toHaveText('처리 중');
   await expect(policySelect(page)).toBeDisabled();
   await expect(policySelect(page)).toHaveValue('drill');
-  await expect(sentence(page)).toHaveText('빈 칸은 휴식합니다. 처리되면 훈련으로 바뀝니다.');
+  await expect(sentence(page)).toHaveText('빈 칸은 휴식합니다. 적용되면 훈련으로 바뀝니다.');
   const outcome = await responded;
   evidence.setPolicy = outcome;
   expect(outcome).toEqual({ input: { worldId: world.id, policy: 'drill' }, data: { status: 'pending' } });
@@ -284,6 +286,8 @@ test('3 빈 칸과 직접 넣은 휴식은 저장과 새로고침을 거쳐도 �
   expect(set.input).toEqual({
     expectedUserId: world.userId,
     expectedActorId: world.generalId,
+    // 응답을 잃고 다시 보내도 한 번만 저장하게 하는 번호다(AC-INT-31-2).
+    requestId: expect.any(String),
     worldId: world.id,
     revision: before.revision,
     slots: [{ commandKey: 'rest', args: {} }, ...Array.from({ length: 29 }, () => null)],
@@ -443,26 +447,39 @@ test('6 재야 장수의 빈 칸은 방침 명령이 실패하면 휴식하고 �
   expect(first).toContainEqual({ generalId: HUMAN_ID, tick: HUMAN_TURN, commandKey: 'rest' });
   expect(afterFirst).toEqual([
     POSSESS_LOG,
-    { tick: HUMAN_TURN, commandKey: 'rest', kind: 'success', text: '기본 방침 실패: 국가에 소속되어야 합니다. → 휴식' },
+    {
+      tick: HUMAN_TURN,
+      commandKey: 'rest',
+      kind: 'success',
+      text: '기본 방침 실패: 국가에 소속되어야 합니다. 대신 휴식했습니다.',
+    },
   ]);
 
   const second = await advance(world, general.nextTurnTick + 10_000);
-  const afterSecond = await myLogs(world);
+  // 월 정산에서 명품을 찾는 일은 확률이라 명령 기록만 본다.
+  const allLogs = await myLogs(world);
+  const afterSecond = allLogs.filter((log) => log.commandKey !== 'equipment.discovery');
   evidence.second = { executions: second, logs: afterSecond, clock: await readWorld(world) };
   expect(second).toContainEqual({ generalId: HUMAN_ID, tick: HUMAN_TURN + 10_000, commandKey: 'rest' });
   expect(afterSecond).toEqual([
     POSSESS_LOG,
-    { tick: HUMAN_TURN, commandKey: 'rest', kind: 'success', text: '기본 방침 실패: 국가에 소속되어야 합니다. → 휴식' },
+    {
+      tick: HUMAN_TURN,
+      commandKey: 'rest',
+      kind: 'success',
+      text: '기본 방침 실패: 국가에 소속되어야 합니다. 대신 휴식했습니다.',
+    },
     { tick: HUMAN_TURN + 10_000, commandKey: 'rest', kind: 'success', text: '휴식했습니다.' },
   ]);
 
   await page.reload();
   // 최근 기록은 최신순이다. 직접 휴식 줄에는 기본 방침 문구가 없다.
-  await expect(records(page)).toHaveCount(3);
-  await expect(records(page).nth(0)).toContainText('휴식');
-  await expect(records(page).nth(0)).not.toContainText('기본 방침');
-  await expect(records(page).nth(1)).toContainText('기본 방침 실패: 국가에 소속되어야 합니다. → 휴식');
-  await expect(records(page).nth(2)).toContainText(POSSESS_LOG.text);
+  await expect(records(page)).toHaveCount(allLogs.length);
+  const commands = records(page).filter({ hasNotText: '명품' });
+  await expect(commands.nth(0)).toContainText('휴식');
+  await expect(commands.nth(0)).not.toContainText('기본 방침');
+  await expect(commands.nth(1)).toContainText('기본 방침 실패: 국가에 소속되어야 합니다. 대신 휴식했습니다.');
+  await expect(commands.nth(2)).toContainText(POSSESS_LOG.text);
   for (const slot of [1, 2, 30]) {
     await expect(row(page, slot)).toHaveAttribute('data-empty', 'true');
     await expect(row(page, slot)).toContainText('(권농) 농지 개간');

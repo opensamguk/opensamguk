@@ -53,7 +53,7 @@ test.afterEach(async ({ page }) => {
   }
   hold = undefined;
   ownWorld = ownEmail = undefined;
-  if (errors.length) throw new AggregateError(errors, '메인 영역 시험 본문·페이지·실행권·DB 정리 실패');
+  if (errors.length) throw new AggregateError(errors, '메인 영역 시험 본문, 페이지, 실행권, DB 정리 실패');
 });
 
 test('정식191년 메인·예턴 메뉴 이동·초점·375~1440px·30초 재조회 뒤 초안 보존', async ({ page }, info) => {
@@ -323,7 +323,7 @@ test('정식191년 메인·예턴 메뉴 이동·초점·375~1440px·30초 재�
           .filter({ visible: true })
           .click();
       }
-      await expect(page.getByRole('heading', { level: 1, name: '기록 · 내 장수', exact: true })).toBeVisible();
+      await expect(page.getByRole('heading', { level: 1, name: '기록, 내 장수', exact: true })).toBeVisible();
       const recordsUrl = page.url();
       expect(new URL(recordsUrl).searchParams.get('city')).toBe(String(enemy.key));
       const gameNav = page.getByRole('navigation', { name: '게임 메뉴', exact: true }).filter({ visible: true });

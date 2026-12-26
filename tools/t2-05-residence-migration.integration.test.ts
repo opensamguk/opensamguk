@@ -64,7 +64,7 @@ async function ownDatabase(
   }
   if (
     !['localhost', '127.0.0.1'].includes(source.hostname) ||
-    !['5432', '5433', '5561'].includes(source.port || '5432')
+    !['5432', '5433', '5561', '5571'].includes(source.port || '5432')
   )
     throw new Error('loopback 5432 또는 5433 시험 서버가 필요합니다.');
   for (const key of source.searchParams.keys())

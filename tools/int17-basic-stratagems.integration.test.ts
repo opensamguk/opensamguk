@@ -17,6 +17,7 @@ import { acquireLease, releaseLease, renewLease } from '../apps/engine/src/lease
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { exportReplay, replayArchive } from '../apps/engine/src/replay';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-INT-17 명령 어댑터 검사. 정식 시나리오·지도·한 기수 인수를 대신하지 않는다.
 const url = process.env.TEST_DATABASE_URL;
@@ -148,7 +149,7 @@ async function createHuman() {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 

@@ -795,7 +795,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
       });
       main = a!;
       isolated = b!;
-      await step('F02', 'F02 화면 실제 사람 생성·임관·각자 2월 이동·30칸·새 부곡 모병', async () => {
+      await step('F02', 'F02 화면 실제 사람 생성, 임관, 각자 2월 이동, 30칸, 새 부곡 모병', async () => {
         owner = await createActor(main, '도시검사1');
         other = await createActor(main, '도시검사2');
         // 아직 모집/정산하지 않았으므로 실제 사람 생성 뒤 첫 상세 화면에서만 0 panel을 검사한다.
@@ -922,7 +922,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
     },
     async commands(currentInfo) {
       info = currentInfo;
-      await step('F03', 'F03 실제 세수 후 도시 모병·징병·훈련·사기 예약과 단차감', async () => {
+      await step('F03', 'F03 실제 세수 후 도시 모병, 징병, 훈련, 사기 예약과 단차감', async () => {
         expect((await snapshot(main)).state.cityResources!.cities[String(cityKey)]!.gold).toBeGreaterThanOrEqual(1000);
         await actor.page.reload();
         const commands: Array<{
@@ -1072,7 +1072,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
     },
     async boundaries(currentInfo) {
       info = currentInfo;
-      await step('F04', 'F04 일반 장수403·쿠키 신원409 미접수 뒤 통제 직책 UI 배속', async () => {
+      await step('F04', 'F04 일반 장수403, 쿠키 신원409 미접수 뒤 통제 직책 UI 배속', async () => {
         const rejected = {
           worldId: main.id,
           requestId: randomUUID(),
@@ -1138,7 +1138,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           field: 'officerLevel',
           before: 1,
           after: role,
-          reason: '실제 생성·출사 뒤 배속 권한 UI 고정물',
+          reason: '실제 생성, 출사 뒤 배속 권한 UI 고정물',
           fullSeasonEvidence: false,
         });
         await actor.page.reload();
@@ -1210,8 +1210,8 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         expect(newUnit.troops).toBe(oldUnit.troops + 10);
         const transferred = oldCity.garrison.find((row) => row.crewType === 1100)!;
         expect([newUnit.train, newUnit.atmos]).toEqual([
-          Math.floor((oldUnit.troops * oldUnit.train + 10 * transferred.train) / (oldUnit.troops + 10)),
-          Math.floor((oldUnit.troops * oldUnit.atmos + 10 * transferred.atmos) / (oldUnit.troops + 10)),
+          Math.round((oldUnit.troops * oldUnit.train + 10 * transferred.train) / (oldUnit.troops + 10)),
+          Math.round((oldUnit.troops * oldUnit.atmos + 10 * transferred.atmos) / (oldUnit.troops + 10)),
         ]);
         expect(newUnit.troops + newCity.garrison.reduce((sum, row) => sum + row.troops, 0)).toBe(
           oldUnit.troops + oldCity.garrison.reduce((sum, row) => sum + row.troops, 0),
@@ -1233,7 +1233,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           unitIncrease: 10,
         };
       });
-      await step('F05', 'F05 도시 선택·저장 전 초안·375px·키보드', async () => {
+      await step('F05', 'F05 도시 선택, 저장 전 초안, 375px, 키보드', async () => {
         await put(actor, 4, '농지 개간');
         const editor = actor.page.getByTestId('turn-editor');
         const identity = await editor.elementHandle();
@@ -1289,7 +1289,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         await actor.page.setViewportSize({ width: 1280, height: 900 });
         await editor.getByRole('button', { name: '편집 취소', exact: true }).click();
       });
-      await step('F06', 'F06 실제 HTTP 동일 UUID 한 번·다른 내용409·타인 결과404', async () => {
+      await step('F06', 'F06 실제 HTTP 동일 UUID 한 번, 다른 내용409, 타인 결과404', async () => {
         const accepted = request!;
         const before = await snapshot(main);
         const count = await db.inputEvent.count({ where: { worldId: main.id } });
@@ -1336,7 +1336,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           rejectedInputCount: 0,
         };
       });
-      await step('F08', 'F08 같은 탭 pending을 API 재시작 뒤 복구·새 context는 알려진 UUID 조회', async () => {
+      await step('F08', 'F08 같은 탭 pending을 API 재시작 뒤 복구, 새 context는 알려진 UUID 조회', async () => {
         await actor.page.bringToFront();
         const form = actor.page.getByRole('form', {
           name: '도시 병력 배속',

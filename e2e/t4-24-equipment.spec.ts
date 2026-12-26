@@ -13,6 +13,7 @@ import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
+import { seatFoundedNation, takeFoundedNation } from '../tools/foundedNation';
 import { test, expect, type LegalStack } from './legalFixture';
 
 async function textContrast(locator: Locator) {
@@ -98,7 +99,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     };
   initial.generals = initial.generals.map((general) => ({ ...general, crew: 0, nextTurnTick: 1_000_000_000 }));
   initial.diplomacies = [{ nationA: 1, nationB: 2, state: 'NON_AGGRESSION', untilTick: 1_000_000 }];
-  let selected = false;
+  let selected: ReturnType<typeof buildCreatedGeneral> | undefined;
   for (let index = 0; index < 100; index++) {
     initial.seed = `equipment-browser-${index}`;
     const created = buildCreatedGeneral({
@@ -113,11 +114,12 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
       unitSet: initial.unitSet,
     });
     if (created.cityKey === 3 && created.nextTurnTick > 2 && created.nextTurnTick < 10000) {
-      selected = true;
+      selected = created;
       break;
     }
   }
-  expect(selected).toBe(true);
+  if (!selected) throw Error('장비도시에서 시작하는 시드가 없습니다.');
+  seatFoundedNation(initial, selected, { name: '장비국', color: '#334455' });
   const logistics = structuredClone(TEST_EQUIPMENT_LOGISTICS_CONFIG);
   logistics.capacity.base = 10000;
   logistics.specialties = [{ cityKey: 3, good: 'iron', perMonth: 500 }];
@@ -155,16 +157,8 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
   };
   try {
     await controlClock(stack.db, worldId, 'start');
-    const creation = page.request.post('/trpc/general.create', {
-      headers: { origin: stack.origin },
-      data: { worldId, ...payload },
-    });
-    await expect
-      .poll(() => stack.db.inputEvent.count({ where: { worldId, userId: player.id, status: 'PENDING' } }))
-      .toBe(1);
+    await takeFoundedNation(stack.db, worldId, player.id, selected.id);
     await advance(0);
-    expect((await creation).status()).toBe(200);
-    await order('found', { name: '장비국', color: '#334455' });
     await order('trade_rice', { amount: 1000, buy: false });
     // 성장 완료 고정물이다. 생성 상한90을 바꾸거나 성장 과정의 증거로 세지 않는다.
     await stack.db.general.update({
@@ -206,7 +200,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
       item = picker.getByRole('combobox', { name: '매매할 장비', exact: true });
     await slot.selectOption('weapon');
     await item.selectOption('weapon_01');
-    await expect(picker.getByText('금 1,000 · 무력 +1', { exact: false }).last()).toBeVisible();
+    await expect(picker.getByText('금 1,000, 무력 +1', { exact: false }).last()).toBeVisible();
     await expect(picker.getByText('철 5', { exact: false }).last()).toBeVisible();
     await slot.focus();
     await page.keyboard.press('Tab');
@@ -275,7 +269,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     // 지금 상태의 경고는 30칸 표의 사전 검사와 같은 말이고, 경고가 있어도 넣을 수 있다고 바로 이어 적는다.
     const condition = picker.getByRole('note').filter({ hasText: '사전 검사 경고:' });
     await expect(picker.getByText(/경고가 있어도 넣을 수 있고 실행할 때/)).toBeVisible();
-    const replacement = picker.getByRole('note').filter({ hasText: '교체하면 기존 장비 금액은 돌려받지 않습니다.' });
+    const replacement = picker.getByRole('note').filter({ hasText: '교체하면 지금 낀 장비 값은 돌려받지 못합니다.' });
     await expect(condition).toBeVisible();
     await expect(replacement).toBeVisible();
     await toConfirm();
@@ -300,7 +294,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     await editor.getByRole('radio', { name: '장비매매', exact: true }).check();
     await slot.selectOption('weapon');
     await item.selectOption('none');
-    await expect(picker.getByText('현재 장착품 기준 판매 금액: 금 500', { exact: true })).toBeVisible();
+    await expect(picker.getByText('지금 낀 장비를 팔면 받는 값: 금 500', { exact: true })).toBeVisible();
     await toConfirm();
     await put.click();
     await editor.getByRole('button', { name: '저장', exact: true }).click();

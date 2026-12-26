@@ -11,6 +11,7 @@ import {
   initialReplayState,
   enableReplayPolicy,
   presetRules,
+  providedRuleData,
   runCommand,
   applyEffects,
   runReplayAction,
@@ -31,6 +32,8 @@ import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { exportReplay, replayArchive, replayToEnd } from '../apps/engine/src/replay';
 import { initializeSan10Resources } from './san10-resources';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { quietContest } from '../apps/engine/test/quietContest';
 import { recordFixtureNationTurns } from '../apps/engine/test/worldFixture';
 import { prepareFixtureUnit, recruitmentFixtureData } from './fixtures/recruitment';
 import { recordTestTurns } from '../apps/engine/test/seasonFixture';
@@ -77,7 +80,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   if (existingWorldIds) await db.world.deleteMany({ where: { id: { notIn: existingWorldIds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 async function request<T = unknown>(
@@ -114,7 +117,8 @@ async function fixture(preset: WorldPreset, edit: (initial: WorldInit) => void =
     turnTermMinutes: preset.turnTermMinutes,
     endYear: null,
     preset: { key: 'fixture', value: preset },
-    featureData: recruitmentFixtureData(initial),
+    // 대회 상은 모든 장수의 경험을 올려 새 장수의 시작 경험도 바꾼다. 여기서는 프리셋의 값만 본다.
+    featureData: { ...recruitmentFixtureData(initial), ...quietContest() },
   });
   if (nationTurns) await recordFixtureNationTurns(db, result.worldId, nationTurns);
   await controlClock(db, result.worldId, 'start');
@@ -166,8 +170,8 @@ describe('T2-02 실제 DB 생성·고정', () => {
       await cp(resourceRoot, temp, { recursive: true });
       const rootUrl = pathToFileURL(`${temp}/`);
       const modes = [
-        { key: 'beginner', turnMinutes: 30, peaceMonths: 24, aggression: 0.5, command: false },
-        { key: 'speed', turnMinutes: 10, peaceMonths: 0, aggression: 1, command: true },
+        { key: 'beginner', turnMinutes: 30, peaceMonths: 36, aggression: 0.5, command: false },
+        { key: 'speed', turnMinutes: 10, peaceMonths: 36, aggression: 1, command: true },
       ] as const;
       for (const { key, turnMinutes, peaceMonths, aggression } of modes) {
         const original = await loadPreset(key);
@@ -384,19 +388,19 @@ describe('T2-02 실제 DB 생성·고정', () => {
 });
 
 describe('T2-02 HTTP·엔진·재시작', () => {
-  it.each(['attack', 'found'])(
+  it.each(['attack', 'uprising'])(
     '%s 보호 기간 안 HTTP 사전 검사와 실제 실행이 같은 코드로 막힌다',
     async (commandKey) => {
       const preset = await loadPreset('beginner');
-      const found = commandKey === 'found';
+      const uprising = commandKey === 'uprising';
       const { worldId } = await fixture(preset, (initial) => {
-        if (found) {
+        if (uprising) {
           initial.generals[0]!.nationId = null;
           initial.generals[0]!.officerLevel = 0;
           initial.generals[0]!.cityKey = 3;
         }
       });
-      const args = found ? { name: '시험나라', color: '#123456' } : { cityKey: 2 };
+      const args = uprising ? {} : { cityKey: 2 };
       const before = await request('turns.precheck', { worldId, commandKey, args });
       expect(before.data).toMatchObject({ ok: false, code: 'PROTECTED' });
       await queue(worldId, commandKey, args);
@@ -420,23 +424,23 @@ describe('T2-02 HTTP·엔진·재시작', () => {
       });
     },
   );
-  it.each(['attack', 'found'])('%s 보호 경계 뒤 HTTP와 엔진 실행이 통과한다', async (commandKey) => {
+  it.each(['attack', 'uprising'])('%s 보호 경계 뒤 HTTP와 엔진 실행이 통과한다', async (commandKey) => {
     const preset = await loadPreset('beginner');
-    const found = commandKey === 'found';
-    const tick = (found ? 12 : 24) * 10000;
+    const uprising = commandKey === 'uprising';
+    const tick = (uprising ? 12 : 36) * 10000;
     const { worldId } = await fixture(preset, (initial) => {
       initial.generals = [initial.generals[0]!];
       initial.generals[0]!.nextTurnTick = tick + 1;
-      if (found) {
+      if (uprising) {
         initial.generals[0]!.nationId = null;
         initial.generals[0]!.officerLevel = 0;
         initial.generals[0]!.cityKey = 3;
       }
     });
-    const args = found ? { name: '새나라', color: '#123456' } : { cityKey: 2 };
+    const args = uprising ? {} : { cityKey: 2 };
     // 보호 경계의 사전 검사와 실행을 직접 대조한다. 이 월드는 재생 증거에 쓰지 않는다.
     await advance(worldId, tick);
-    if (!found) {
+    if (!uprising) {
       const unitId = await prepareFixtureUnit(db, worldId, 1);
       await recordTestTurns(db, worldId, 1, 'morale', { unitId });
       const next = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } });
@@ -478,7 +482,8 @@ describe('T2-02 HTTP·엔진·재시작', () => {
     expect(await db.diplomacy.count({ where: { worldId } })).toBe(0);
   });
   it('국가 선포 보호 경계 뒤에는 실제 엔진이 외교 상태를 만든다', async () => {
-    const tick = 24 * 10000;
+    // 보호 36개월이 풀리기 24개월 전부터 선포를 받는다(D-117).
+    const tick = 12 * 10000;
     const { worldId } = await fixture(await loadPreset('beginner'), (initial) => {
       initial.generals = [initial.generals[0]!];
       initial.generals[0]!.nextTurnTick = tick;
@@ -497,7 +502,7 @@ describe('T2-02 HTTP·엔진·재시작', () => {
       nationA: 1,
       nationB: 2,
       state: 'DECLARED',
-      untilTick: tick + 10000,
+      untilTick: tick + 24 * 10000,
     });
   });
   it('프리셋 출병 가중치가 실제 엔진의 NPC 선택을 바꾼다', async () => {
@@ -505,7 +510,10 @@ describe('T2-02 HTTP·엔진·재시작', () => {
       ['regular', 'train'],
       ['hardcore', 'attack'],
     ]) {
-      const { worldId } = await fixture(await loadPreset(key!), (initial) => {
+      // 성향만 견주므로 보호 기간은 없앤다.
+      const preset = await loadPreset(key!);
+      preset.protection.peaceMonths = 0;
+      const { worldId } = await fixture(preset, (initial) => {
         initial.generals = [initial.generals[0]!];
         initial.generals[0]!.userId = null;
         Object.assign(initial.generals[0]!, { leadership: 60, strength: 60 });
@@ -513,7 +521,8 @@ describe('T2-02 HTTP·엔진·재시작', () => {
       // NPC 선택만 비교하는 통제 스냅샷이다. 공식 부곡 고정물을 명시하며 원생성 재생 증거로 쓰지 않는다.
       const state = (await db.$transaction((tx) => loadReplayState(tx, worldId))).state;
       const army = commandWorld().campaign!;
-      state.campaign!.units = [{ ...army.units[0]!, train: 59, troops: 2000 }];
+      // 보통 판은 훈련 90부터, 공격 성향이 높은 판은 그만큼 덜 갖춰도 나선다.
+      state.campaign!.units = [{ ...army.units[0]!, train: 80, atmos: 100, troops: 2000 }];
       state.campaign!.nextUnitId = 2;
       state.cityResources!.cities['1']!.rice = 100000;
       await db.world.update({
@@ -677,6 +686,7 @@ describe('T2-02 참가·권한·재생', () => {
     const initial = commandInitial();
     const { worldId } = await saveInitialWorld(db, initial, {
       name: '프리셋 생략 기준',
+      featureData: quietContest(),
       replayFormat: 3,
       turnTermMinutes: 60,
       endYear: null,
@@ -702,7 +712,7 @@ describe('T2-02 참가·권한·재생', () => {
       await releaseLease(db, lease);
     }
     const result = await exportReplay(db, worldId);
-    let expected = initialReplayState(initial);
+    let expected = initialReplayState(initial, { ...providedRuleData(initial, 60), ...quietContest() });
     for (const month of result.months) {
       while (expected.monthlyTick < month.tick) expected = runReplayAction(expected, initial.seed, initial.unitSet);
       expect(month.stateHash).toBe(hashState(expected));

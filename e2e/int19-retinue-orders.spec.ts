@@ -3,7 +3,7 @@ import type { inferRouterOutputs } from '@trpc/server';
 import { test, expect, apiMutate, apiQuery } from './t210-fixture';
 import { rngFor } from '../packages/shared/src/index';
 import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
-import { saveFixtureWorld } from './worldFixture';
+import { joinableNation, saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { holdLease, releaseHold } from './game';
@@ -43,6 +43,7 @@ test('AC-INT-19C 정식491명 장수 지시 발송·수락 실행·거절·NPC �
   });
   expect(initial.generals).toHaveLength(491);
   expect(initial.nations).toHaveLength(21);
+  const nationId = joinableNation(initial);
   const { worldId } = await saveFixtureWorld(db, initial, {
     name: 'INT19 정식 지시 화면',
     turnTermMinutes: 60,
@@ -102,12 +103,12 @@ test('AC-INT-19C 정식491명 장수 지시 발송·수락 실행·거절·NPC �
       await apiMutate(world, user, 'turns.set', {
         worldId,
         revision: 0,
-        slots: [{ commandKey: 'join', args: { nationId: 1 } }, ...rest],
+        slots: [{ commandKey: 'join', args: { nationId } }, ...rest],
       });
     tick = Math.max(...humans.map((general) => general.nextTurnTick));
     await advance();
     for (const id of [ownerId, targetId])
-      expect((await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id } } })).nationId).toBe(1);
+      expect((await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id } } })).nationId).toBe(nationId);
 
     // INT-11 화면에서 검사한 동의 절차를 API로 거쳐 지시장수0을 지시장수1의 직속 상급자로 만든다.
     await apiMutate(world, owner, 'campaign.relationship', {
@@ -162,7 +163,7 @@ test('AC-INT-19C 정식491명 장수 지시 발송·수락 실행·거절·NPC �
     await target.page.reload();
     const accept = panel(target).getByRole('button', { name: '다음 한 칸으로 수락', exact: true });
     await expect(accept).toBeDisabled();
-    await expect(panel(target)).toContainText('현재 다음 예약: 휴식');
+    await expect(panel(target)).toContainText('지금 다음 예약: 휴식');
     // 동의 확인란은 키보드로도 켤 수 있다.
     await panel(target).getByRole('checkbox', { name: '다음 한 칸을 이 지시로 실행하는 데 동의합니다.' }).focus();
     await target.page.keyboard.press('Space');
@@ -196,11 +197,11 @@ test('AC-INT-19C 정식491명 장수 지시 발송·수락 실행·거절·NPC �
     await panel(target).getByRole('button', { name: '지시 거절', exact: true }).click();
     await pending('campaign.order');
     await advance();
-    await expect(panel(target)).toContainText('거절 · 지시를 거절했습니다.');
+    await expect(panel(target)).toContainText('거절, 지시를 거절했습니다.');
     expect(await turns(targetId)).toEqual(beforeReject);
 
     // 직속 상급자가 없는 지시장수0은 현재 동국 NPC 군주에게 지시를 요청하고 본인 응답을 기다린다.
-    const sovereign = initial.generals.find((general) => general.nationId === 1 && general.officerLevel === 12)!;
+    const sovereign = initial.generals.find((general) => general.nationId === nationId && general.officerLevel === 12)!;
     await owner.page.reload();
     const request = panel(owner).getByRole('button', { name: `${sovereign.name}에게 지시 요청`, exact: true });
     await expect(request).toBeVisible();

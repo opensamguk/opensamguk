@@ -150,8 +150,8 @@ test('AC-P2-32 실제 성별 선택·사람 혼인 수락·계승 동의와 세 
       .getByRole('dialog', { name: '후계 지정 해제', exact: true })
       .getByRole('button', { name: '해제 보내기', exact: true })
       .click();
-    await family(father.page).getByRole('button', { name: '같은 요청 상태 확인', exact: true }).click();
-    await expect(family(father.page).getByRole('button', { name: '같은 요청 다시 접수', exact: true })).toBeVisible();
+    await family(father.page).getByRole('button', { name: '보낸 요청 결과 보기', exact: true }).click();
+    await expect(family(father.page).getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toBeVisible();
     await expect(
       family(father.page).getByRole('button', { name: '이전 장수 요청 기록 지우기', exact: true }),
     ).toBeHidden();
@@ -178,7 +178,7 @@ test('AC-P2-32 실제 성별 선택·사람 혼인 수락·계승 동의와 세 
     await expect(family(confirmPage).getByText('계승했습니다', { exact: false })).toBeVisible();
     await father.page.unroute('**/trpc/lineage.submit*');
     await father.page.reload();
-    await expect(family(father.page).getByRole('button', { name: '같은 요청 다시 접수', exact: true })).toBeHidden();
+    await expect(family(father.page).getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toBeHidden();
     await family(father.page).getByRole('button', { name: '이전 장수 요청 기록 지우기', exact: true }).click();
     await expect(
       family(father.page).getByRole('button', { name: '이전 장수 요청 기록 지우기', exact: true }),

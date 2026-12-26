@@ -31,6 +31,8 @@ import { initializeIntegrationResources } from './integration-resources';
 import { initializeExpandedResources } from './expanded-resources';
 import { authzCase } from '../apps/server/src/authz/case';
 import { categories } from '../apps/server/src/authz/coverage';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { holdNpcDraft } from './npc-draft-fixture';
 
 // AC-P2-32·35: 인공 4명·성인 등장 1년 설정의 실제 PG/HTTP/엔진이다.
 // 정식 시나리오 성별 자료나 491명 전체 스케줄·공개 설정·CF 증거가 아니다.
@@ -375,7 +377,8 @@ describe.each([
       const archive = await exportReplay(db, id),
         replayed = replayArchive(archive, 1);
       expect(replayed).toHaveLength(1);
-      expect(replayed[0]!.stateHash).toBe(hashState(await snapshot(id)));
+      // 정산 바로 뒤에 월드 사건이 이어지므로 저장한 달의 해시와 견준다.
+      expect(replayed[0]!.stateHash).toBe(archive.months[0]!.stateHash);
       monthly = true;
     }, 180000);
     it('HTTP 관리자 초기화 뒤에도 같은 성별 판을 유지한다', async () => {
@@ -533,7 +536,7 @@ afterAll(async () => {
   try {
     await app.close();
     await db.world.deleteMany({ where: { id: { in: worldIds } } });
-    await db.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteTestUsers(db, userIds);
   } finally {
     await db.$disconnect();
   }
@@ -853,6 +856,7 @@ it('AC-P2-32 동의 계승 뒤 전임자의 대기 중인 즉위와 교역을 �
     [mom, mother],
   ] as const) {
     const idempotencyKey = randomUUID();
+    await holdNpcDraft(db, worldId, player.id, [generalId]);
     const claiming = rpc('entry.possess', { worldId, generalId, expectedUserId: player.id, idempotencyKey }, player);
     try {
       await expect.poll(() => db.inputEvent.count({ where: { worldId, idempotencyKey, status: 'PENDING' } })).toBe(1);

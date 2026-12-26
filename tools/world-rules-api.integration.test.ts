@@ -106,9 +106,15 @@ it('AC-P2-26 월드별 저장 규칙과 같고 비공개 메타데이터를 응�
     expect(data && { ...data, unitSet: unitSetSchema.parse(data.unitSet) }).toEqual({
       unitSetKey: stored.unitSetKey,
       unitSet: unitSetSchema.parse(stored.unitSet),
+      battleAffinity: 'multiply',
       statRules: statRulesSchema.parse({ stat: stored.statRules }).stat,
     });
-    expect(Object.keys(result.body.result!.data).sort()).toEqual(['statRules', 'unitSet', 'unitSetKey']);
+    expect(Object.keys(result.body.result!.data).sort()).toEqual([
+      'battleAffinity',
+      'statRules',
+      'unitSet',
+      'unitSetKey',
+    ]);
     expect(result.text).not.toContain(stored.seed);
     expect(result.body.result!.data.statRules).not.toHaveProperty('heritage');
   }

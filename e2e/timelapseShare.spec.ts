@@ -105,7 +105,7 @@ test('E4 로그인하지 않은 새 문맥에서 종료 월드 공유 주소를 
       expect(keysOf(data).has(banned)).toBe(false);
 
     await expect(page).toHaveURL(shareUrl(e));
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${e.name} · 영토 재생`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${e.name}, 영토 재생`);
     await expect(page.getByText(`${eResult.endedYear}년 ${eResult.endedMonth}월 종료`)).toBeVisible();
     const first = data.items[0]!;
     await expect(dateLine(page)).toHaveText(`${first.year}년 ${first.month}월 (1/3)`);

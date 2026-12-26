@@ -24,6 +24,7 @@ import type { readCampaignBoard, readCampaignRequest } from '../apps/server/src/
 import type { AppRouter } from '../apps/server/src/router';
 import type { inferRouterOutputs } from '@trpc/server';
 import { attachFixtureOwners } from '../e2e/worldFixture';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-INT-06 실제 191년 21국·491명 원본, HTTP 세션과 펜싱 엔진을 함께 검사한다.
 // 이 파일의 한 달 검사는 AC-INT-12 한 기수 인수를 대신하지 않는다.
@@ -35,6 +36,8 @@ const now = Date.now(),
   origin = 'http://127.0.0.1:5173';
 const app = await buildServer({ db, logging: false, publicOrigin: origin, now: () => now });
 const seed = 'int06-formal-http-191';
+// 초반 3년에는 장수가 10명 이상인 국가에 임관할 수 없어, 두 사람이 들어갈 수 있는 여덟 명 국가를 쓴다.
+const homeNationId = 8;
 const worldIds: string[] = [],
   users: string[] = [],
   cookies: string[] = [];
@@ -176,7 +179,7 @@ beforeAll(() =>
     }
     const featureData = recruitmentFixtureData(initial),
       logistics = logisticsConfigSchema.parse(featureData['logistics-v1']),
-      capital = initial.nations.find((nation) => nation.id === 1)!.capitalCityKey!;
+      capital = initial.nations.find((nation) => nation.id === homeNationId)!.capitalCityKey!;
     // 원본 명단·도시 값은 보존하고, 실제 월 생산·판매로 모병 예산을 마련할 재고만 준비한다.
     logistics.specialties = [
       ...logistics.specialties.filter((row) => row.cityKey !== capital),
@@ -201,7 +204,7 @@ afterAll(async () => {
   await Promise.allSettled([...executions]);
   await app.close();
   await db.world.deleteMany({ where: { id: { in: worldIds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 
@@ -247,7 +250,10 @@ it('정식 원본을 보존하고 실제 생성 입력·30칸 예약·임관으�
           {
             worldId,
             revision: 0,
-            slots: [{ commandKey: 'join', args: { nationId: 1 } }, ...Array.from({ length: 29 }, () => null)],
+            slots: [
+              { commandKey: 'join', args: { nationId: homeNationId } },
+              ...Array.from({ length: 29 }, () => null),
+            ],
           },
           cookies[index],
           true,
@@ -259,7 +265,7 @@ it('정식 원본을 보존하고 실제 생성 입력·30칸 예약·임관으�
   tick = Math.max(...humans.map((general) => general.nextTurnTick));
   await advance();
   const joined = await db.general.findMany({ where: { worldId, id: { in: [ownId, targetId] } } });
-  expect(joined.every((general) => general.nationId === 1 && general.crew === 0)).toBe(true);
+  expect(joined.every((general) => general.nationId === homeNationId && general.crew === 0)).toBe(true);
   expect(new Set(joined.map((general) => general.cityKey)).size).toBe(1);
   expect((await snapshot()).state.campaign!.sources[String(ownId)]).toMatch(/^input:\d+#general:492$/);
   const actor = (await snapshot()).state.generals[ownId]!;
@@ -837,7 +843,7 @@ it('예약한 실제 부장 부곡에만 모병하고 훈련 미리보기는 그
     where: { worldId, generalId: ownId, tick: actor.nextTurnTick, commandKey: 'recruit' },
     select: { kind: true, text: true },
   });
-  expect(unit, JSON.stringify(commandLog)).toMatchObject({ commanderId: lieutenantId, troops, train: 0, atmos: 0 });
+  expect(unit, JSON.stringify(commandLog)).toMatchObject({ commanderId: lieutenantId, troops, train: 70, atmos: 70 });
   expect(after.state.generals[ownId]!.gold).toBe(actor.gold);
   expect(after.state.cityResources!.cities[String(cityKey)]!.gold).toBe(
     before.state.cityResources!.cities[String(cityKey)]!.gold - 88,
@@ -853,7 +859,7 @@ it('예약한 실제 부장 부곡에만 모병하고 훈련 미리보기는 그
     crew: 0,
     politics: after.state.generals[lieutenantId]!.politics,
     charm: after.state.generals[lieutenantId]!.charm,
-    commandedArmy: { troops, train: 0, atmos: 0 },
+    commandedArmy: { troops, train: 70, atmos: 70 },
   });
   expect(city.data!.generals.find((general) => general.id === ownId)).toMatchObject({
     commandedArmy: { troops: 0, train: 0, atmos: 0 },
@@ -881,7 +887,7 @@ it('예약한 실제 부장 부곡에만 모병하고 훈련 미리보기는 그
     crew: 0,
     politics: after.state.generals[lieutenantId]!.politics,
     charm: after.state.generals[lieutenantId]!.charm,
-    commandedArmy: { troops, train: 0, atmos: 0 },
+    commandedArmy: { troops, train: 70, atmos: 70 },
   });
   expect(nation.data!.generals.find((general) => general.id === ownId)).toMatchObject({
     commandedArmy: { troops: 0, train: 0, atmos: 0 },
@@ -916,7 +922,10 @@ it('예약한 실제 부장 부곡에만 모병하고 훈련 미리보기는 그
   expect(hashState(await snapshot(otherWorldId))).toBe(otherBefore);
   expect((await http('turns.precheck', { worldId, commandKey: 'train', args: { unitId } })).data).toMatchObject({
     ok: true,
-    preview: { goldCost: 100, gain: drillGain(after.state, after.state.generals[lieutenantId]!, false) },
+    preview: {
+      goldCost: 100,
+      gain: Math.min(100 - unit.train, drillGain(after.state, after.state.generals[lieutenantId]!, false, unit.troops)),
+    },
   });
   expect(
     (

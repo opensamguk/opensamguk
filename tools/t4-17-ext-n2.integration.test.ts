@@ -307,8 +307,8 @@ async function assertFixedTurn(f: Fixture) {
     if (general.id === 1) general.nextTurnTick += TICKS_PER_MONTH;
   }
   expect(state).toMatchObject(expected);
-  expect(state.ext).toEqual({ intel: {} });
-  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(1);
+  expect(state.ext).toEqual({ intel: {}, troop: { troops: {} } });
+  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(2);
   expect(await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId: f.worldId, id: 1 } } })).toMatchObject({
     turnRevision: 3,
     nextTurnTick: 100 + TICKS_PER_MONTH,
@@ -347,6 +347,7 @@ async function assertFixedTurn(f: Fixture) {
       ...report,
       parts: report.parts ?? null,
       partsVersion: report.parts ? 1 : null,
+      phases: null,
       defenderId: null,
       cityKey: null,
     })),
@@ -568,7 +569,10 @@ for (const commandKey of commandKeys) {
     await offLoop.advanceTo(12 * TICKS_PER_MONTH);
     const offBefore = await exportReplay(db, off.worldId);
     expect(offBefore.version).toBe(3);
-    expect(replayArchive(offBefore, 12).at(-1)?.stateHash).toBe(legacy.months.at(-1)!.stateHash);
+    // 고정물에는 월드 사건 기록이 없어 사건이 이어지기 전인 첫 달만 같다. 나머지 달은 재생이 대조한다.
+    const months = replayArchive(offBefore, 12);
+    expect(months[0]!.stateHash).toBe(legacy.months[0]!.stateHash);
+    expect(months).toEqual(offBefore.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
     const f = await fixture(commandKey);
     await save(f);
     const loop = await loopFor(f.worldId);
@@ -583,6 +587,6 @@ for (const commandKey of commandKeys) {
     const offAfter = await exportReplay(db, off.worldId);
     expect(offAfter).toEqual(offBefore);
     expect(JSON.stringify(offAfter)).toBe(JSON.stringify(offBefore));
-    expect(await db.worldExtSlice.count({ where: { worldId: { in: [off.worldId, f.worldId] } } })).toBe(2);
+    expect(await db.worldExtSlice.count({ where: { worldId: { in: [off.worldId, f.worldId] } } })).toBe(4);
   });
 }

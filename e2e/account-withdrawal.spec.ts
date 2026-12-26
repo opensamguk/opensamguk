@@ -49,7 +49,7 @@ test.afterEach(async ({ page, legalStack }) => {
   errors.push(...bodyFailures.splice(0));
   if (errors.length) {
     legalStack.failed = true;
-    throw new AggregateError(errors, '탈퇴 시험 본문 또는 페이지·본문 정착 실패');
+    throw new AggregateError(errors, '탈퇴 시험 본문 또는 페이지, 본문 정착 실패');
   }
 });
 const calls = (request: Request, name: string) =>
@@ -92,7 +92,7 @@ async function show(page: Page, stack: LegalStack) {
 }
 async function fill(page: Page, password = TEST_PASSWORD) {
   await page.getByLabel('현재 비밀번호', { exact: true }).fill(password);
-  await page.getByRole('checkbox', { name: '현재 계정의 탈퇴와 복구 불가를 확인했습니다.' }).check();
+  await page.getByRole('checkbox', { name: '지금 계정을 탈퇴하면 되살릴 수 없다는 것을 확인했습니다.' }).check();
 }
 const confirm = (page: Page) => page.getByRole('button', { name: '계정 탈퇴 확정', exact: true });
 async function footprint(stack: LegalStack, omitAccount = false) {
@@ -148,7 +148,9 @@ async function noPassword(page: Page, secret = TEST_PASSWORD) {
       Object.entries(values).map(([key, value]) => [key, JSON.stringify(value).includes(password)]),
     );
   }, secret);
-  expect(Object.values(evidence).some(Boolean), 'DOM·주소·저장소·Query/MutationCache 비밀번호 잔존 여부').toBe(false);
+  expect(Object.values(evidence).some(Boolean), 'DOM, 주소, 저장소, Query/MutationCache 비밀번호 잔존 여부').toBe(
+    false,
+  );
   return evidence;
 }
 async function mobile(page: Page, width: number) {
@@ -296,7 +298,7 @@ test('T3-03 AC-M3-02 잘못된 암호401은 성공으로 추측하지 않고 자
     await page.evaluate(() => window.dispatchEvent(new Event('blur')));
     await expect(page.getByLabel('현재 비밀번호')).toHaveCount(0);
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await page.getByRole('button', { name: '현재 정보 다시 확인', exact: true }).click();
+    await page.getByRole('button', { name: '정보 다시 불러오기', exact: true }).click();
     await expect(page.getByLabel('현재 비밀번호')).toHaveValue('');
     await expect(page.getByRole('checkbox')).not.toBeChecked();
     const before = await footprint(stack);
@@ -550,7 +552,7 @@ test('T3-03 AC-M3-02 실제429는 Retry-After까지 재조회·입력·자동 �
     await confirm(page).click();
     expect((await response).status()).toBe(429);
     expect((await response).headers()['retry-after']).toMatch(/^\d+$/);
-    await expect(page.getByRole('button', { name: /초 뒤 현재 정보 다시 확인/ })).toBeDisabled();
+    await expect(page.getByRole('button', { name: /초 뒤 정보 다시 불러오기/ })).toBeDisabled();
     await noPassword(page);
     expect(writes).toBe(1);
     expect(await footprint(stack)).toBe(before);

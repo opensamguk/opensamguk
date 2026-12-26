@@ -86,7 +86,7 @@ function creationDb() {
     generalTurn: { createMany: createMany() },
     diplomacy: { createMany: createMany() },
     nationTurn: { createMany: createMany() },
-    worldExtSlice: { create: vi.fn().mockResolvedValue({}) },
+    worldExtSlice: { createMany: vi.fn().mockResolvedValue({}) },
     $queryRaw: vi.fn().mockResolvedValue([]),
     $executeRaw: vi.fn().mockRejectedValue(new Error('조각 쓰기를 허용하지 않습니다.')),
   };
@@ -115,8 +115,11 @@ it('AC-INT-28 별도 선택 없이 전체 제공 규칙의 생성 기록과 정�
   expect(result.stateHash).toBe(data.initialStateHash);
   if (parsed.version !== 3) throw new Error('재생 형식 3이 필요합니다.');
   expect(parsed.resourceHash).toBe(hashState(replayResourceHashInput(parsed.initial, parsed.featureData)));
-  expect(f.tx.worldExtSlice.create).toHaveBeenCalledExactlyOnceWith({
-    data: { worldId: 'unit-ext', key: 'intel', value: {} },
+  expect(f.tx.worldExtSlice.createMany).toHaveBeenCalledExactlyOnceWith({
+    data: [
+      { worldId: 'unit-ext', key: 'intel', value: {} },
+      { worldId: 'unit-ext', key: 'troop', value: { troops: {} } },
+    ],
   });
   expect(f.tx.$executeRaw).not.toHaveBeenCalled();
   expect(source).toEqual(original);
@@ -171,9 +174,9 @@ it('엔진과 서버 adapter는 D2·D3·D7 불일치를 같은 경계에서 거�
 
 it('끈 목록·파싱은 그대로고 켠 목록만 확장 입력과 표시를 허용한다', () => {
   const turn = { commandKey: 'fire_attack', args: { cityKey: 2 } };
-  expect(() => parseSlot(turn)).toThrow('명령과 인자를 확인하세요.');
+  expect(() => parseSlot(turn)).toThrow('명령과 고른 값을 다시 봐 주세요.');
   const parsed = parseSlot(turn, true);
-  expect(() => assertEnabledSlots({ preset: null }, [parsed])).toThrow('명령과 인자를 확인하세요.');
+  expect(() => assertEnabledSlots({ preset: null }, [parsed])).toThrow('명령과 고른 값을 다시 봐 주세요.');
   expect(() => assertEnabledSlots(world(), [parsed])).not.toThrow();
   expect(displaySlots([parsed], worldResolver(world()).resolver)[0]?.name).toBe('화계');
   expect(
@@ -199,7 +202,10 @@ function api(row: unknown = currentWorld(), userId: string | null = 'n1-fixture-
   };
   const tx = {
     ...storedReaders(monthlyJson.initial as unknown as WorldInit, 'unit-ext'),
-    $queryRaw: vi.fn().mockResolvedValue([{ key: 'intel', value: {} }]),
+    $queryRaw: vi.fn().mockResolvedValue([
+      { key: 'intel', value: {} },
+      { key: 'troop', value: { troops: {} } },
+    ]),
     world: {
       findUnique: vi.fn().mockResolvedValue(row),
       findUniqueOrThrow: vi.fn().mockResolvedValue(row),
@@ -323,18 +329,18 @@ it('끈·없는 월드의 확장 입력은 기존 입력 오류가 종료·방�
     () => off.caller.set({ worldId: 'unit-ext', revision: 0, slots: clientSlots() }),
     () => off.caller.precheck({ worldId: 'unit-ext', commandKey: 'fire_attack', args: { cityKey: 2 } }),
   ])
-    await expect(run()).rejects.toMatchObject({ code: 'BAD_REQUEST', message: '명령과 인자를 확인하세요.' });
+    await expect(run()).rejects.toMatchObject({ code: 'BAD_REQUEST', message: '명령과 고른 값을 다시 봐 주세요.' });
   expect(off.tx.generalTurn.deleteMany).not.toHaveBeenCalled();
   expect(off.tx.general.findUnique).not.toHaveBeenCalled();
   const absent = api();
   absent.tx.world.findUnique.mockResolvedValue(null);
   await expect(absent.caller.set({ worldId: 'absent', revision: 0, slots: clientSlots() })).rejects.toMatchObject({
     code: 'BAD_REQUEST',
-    message: '명령과 인자를 확인하세요.',
+    message: '명령과 고른 값을 다시 봐 주세요.',
   });
 });
 
-async function archiveFixture() {
+async function recordArchive() {
   const initial = await monthlyFixture();
   const input = {
     sequence: 1,
@@ -345,11 +351,13 @@ async function archiveFixture() {
     payload: { turns: slots(), revision: 0 },
     result: { revision: 1, activeTick: 0 },
   };
-  let sequence = 1;
-  let archive = recordedArchive(initial, sequence, [input]);
-  while (archive.months.length < 12) archive = recordedArchive(initial, ++sequence, [input]);
-  return archive;
+  // 넉넉히 기록해 열두 달째 정산의 순번을 찾고 거기까지만 다시 기록한다.
+  const twelfth = recordedArchive(initial, 32, [input]).months[11];
+  if (!twelfth) throw Error('열두 달을 채울 만큼 기록하지 못했습니다.');
+  return recordedArchive(initial, twelfth.sequence, [input]);
 }
+let recorded: ReturnType<typeof recordArchive> | undefined;
+const archiveFixture = async () => structuredClone(await (recorded ??= recordArchive()));
 
 it('AC-INT-28 format3 dispatcher reproduces twelve months with the fire command input', async () => {
   const archive = await archiveFixture();

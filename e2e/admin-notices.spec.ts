@@ -239,7 +239,7 @@ test('T3-06 AC-M3-04 실제 정식 두 월드·로비 공지 발행 수정 숨�
         .getByRole('button', { name: '수정 또는 숨김', exact: true })
         .click();
       await page.getByLabel('숨김 사유', { exact: true }).fill('시험 종료 ' + tag);
-      await page.getByLabel('일반 화면에서 숨기고 이력을 보존합니다.', { exact: true }).check();
+      await page.getByLabel('일반 화면에서 숨기고 이력은 남깁니다.', { exact: true }).check();
       await page.getByRole('button', { name: '공지 숨김', exact: true }).click();
       await expect(page.getByText('공지를 숨겼습니다.', { exact: true })).toBeVisible();
       const hiddenLobby = observe(
@@ -329,7 +329,7 @@ test('T3-06 AC-M3-04 실제 정식 두 월드·로비 공지 발행 수정 숨�
         }
       if (createdWorldId) errors.push(new Error('실행권을 얻지 못한 자기 월드를 보존했습니다.'));
     }
-    if (errors.length) throw new AggregateError(errors, '공지 화면 본문·실제 요청·자기 월드 정리 실패');
+    if (errors.length) throw new AggregateError(errors, '공지 화면 본문, 실제 요청, 자기 월드 정리 실패');
   }));
 
 test('T3-06 AC-M3-04 공지50개 커서·키보드와 권한 회수 뒤 작성 내용 소거', ({ world }) =>

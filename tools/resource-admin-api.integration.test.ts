@@ -479,7 +479,7 @@ it('AC-P2-27 긴 오류의 봉투를 제한하며 기존 관리자 다섯 조회
   expect(response.status).toBe(400);
   const raw = await response.text();
   expect(Buffer.byteLength(raw)).toBeLessThan(RESOURCE_HTTP_LIMITS.envelopeMax);
-  expect(raw).toContain('요청 값을 확인하세요.');
+  expect(raw).toContain('입력한 값을 다시 봐 주세요.');
   expect(await snapshot()).toBe(before);
   const paths = Array(5).fill('admin.whoami').join(',');
   const normal = await fetch(`${base}/trpc/${paths}?batch=1&input=${encodeURIComponent('{}')}`, {
@@ -636,9 +636,11 @@ it.each([undefined, 'default', 'five-stats'])(
         const denied = await fetch(
           `${base}/trpc/lobby.worlds?batch=1&input=${encodeURIComponent(JSON.stringify({ 0: {} }))}`,
         );
-        expect(denied.status).toBe(500);
+        // 자료가 깨진 월드 하나 때문에 로비 전체가 멈추지 않는다. 그 월드만 상태를 모른다고 보인다.
+        expect(denied.status).toBe(200);
         const raw = await denied.text();
-        expect(raw).toContain('INTERNAL_SERVER_ERROR');
+        const rows = (JSON.parse(raw) as typeof body)[0]!.result.data;
+        expect(rows.find((row) => row.id === created.worldId)).toMatchObject({ status: 'UNKNOWN' });
         expect(raw).not.toMatch(new RegExp(`${key}|해시가 다른 제목|ENOENT|resources`));
       }
     } finally {

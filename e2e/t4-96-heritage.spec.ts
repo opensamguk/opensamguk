@@ -65,7 +65,7 @@ async function advance(stack: LegalStack, id: string, tick = 0) {
 }
 async function earn(stack: LegalStack, userId: string) {
   for (let i = 0; i < 3; i++) await advance(stack, await world(stack, { winner: userId }), 100);
-  expect((await stack.db.heritageAccount.findUniqueOrThrow({ where: { userId } })).balance).toBe(6);
+  expect((await stack.db.heritageAccount.findUniqueOrThrow({ where: { userId } })).balance).toBe(6000);
 }
 async function pending(stack: LegalStack, worldId: string, userId: string) {
   await expect
@@ -123,7 +123,7 @@ test('AC-P2-33 실제 보상·5능력치 유산 생성·계정 기록과 키보�
       }
     // 성별은 늘 필수다(가문 규칙 상시, D-104).
     await player.page.getByRole('radio', { name: '남', exact: true }).check();
-    await player.page.getByRole('button', { name: '장수 만들기 (유산 6점 사용)', exact: true }).click();
+    await player.page.getByRole('button', { name: '장수 만들기 (유산 6,000점 사용)', exact: true }).click();
     await pending(stack, id, player.id);
     await advance(stack, id);
     await expect(player.page).toHaveURL(new RegExp(`/w/${id}$`));
@@ -167,7 +167,7 @@ test('AC-P2-33 실제 보상·5능력치 유산 생성·계정 기록과 키보�
     const dialog = await endControls(adminPage, stack, id);
     await confirmEnd(dialog, endedWorld.name, '유산 반환 화면 검증');
     await endSubmit(dialog).click();
-    await expect(dialog.getByText('접수됨 · 엔진 처리 대기', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
     await advance(stack, id, endedWorld.clockTick);
     await endQuery(dialog).click();
     await expect(dialog).toContainText('종료 적용 완료');
@@ -178,12 +178,12 @@ test('AC-P2-33 실제 보상·5능력치 유산 생성·계정 기록과 키보�
       history.getByText('관리자 강제 종료로 이 월드에서 장수 생성에 쓴 점수 반환', { exact: true }),
     ).toBeVisible();
     await expect(history.getByText('기수 지급', { exact: true })).toHaveCount(3);
-    await expect(held).toHaveText(/보유\s*6\s*점/);
+    await expect(held).toHaveText(/보유\s*6,000\s*점/);
     const refunds = await stack.db.heritageEntry.findMany({
       where: { userId: player.id, worldId: id, kind: 'CREATION_REFUND' },
     });
     expect(refunds).toHaveLength(1);
-    expect(refunds[0]!.delta).toBe(6);
+    expect(refunds[0]!.delta).toBe(6000);
     expect(errors).toEqual([]);
   } finally {
     await player.context.close();
@@ -230,7 +230,7 @@ test('AC-P2-33 실제 다른 월드 사용 뒤 수동 잔액 확인과 계정 �
     expect((await elsewhereRequest).status()).toBe(200);
     // 성별은 늘 필수다(가문 규칙 상시, D-104).
     await player.page.getByRole('radio', { name: '남', exact: true }).check();
-    await player.page.getByRole('button', { name: '장수 만들기 (유산 6점 사용)', exact: true }).click();
+    await player.page.getByRole('button', { name: '장수 만들기 (유산 6,000점 사용)', exact: true }).click();
     await pending(stack, id, player.id);
     await advance(stack, id);
     const refresh = player.page.getByRole('button', { name: '잔액 다시 확인', exact: true });
@@ -242,20 +242,24 @@ test('AC-P2-33 실제 다른 월드 사용 뒤 수동 잔액 확인과 계정 �
     await expect(refresh).toBeVisible();
     expect(await stack.db.inputEvent.count({ where: { worldId: id, kind: 'general.create' } })).toBe(1);
     await refresh.click();
-    await expect(player.page.getByRole('button', { name: '장수 만들기 (유산 6점 사용)', exact: true })).toBeEnabled();
+    await expect(
+      player.page.getByRole('button', { name: '장수 만들기 (유산 6,000점 사용)', exact: true }),
+    ).toBeEnabled();
     // 다른 탭의 로그인 변경과 같은 실제 서버 세션 교체다. 오래된 화면의 기대 계정은 A로 남아야 한다.
     await player.context.clearCookies();
     await player.context.addCookies(await other.context.cookies());
     // 성별은 늘 필수다(가문 규칙 상시, D-104).
     await player.page.getByRole('radio', { name: '남', exact: true }).check();
-    await player.page.getByRole('button', { name: '장수 만들기 (유산 6점 사용)', exact: true }).click();
+    await player.page.getByRole('button', { name: '장수 만들기 (유산 6,000점 사용)', exact: true }).click();
     await expect(player.page.getByRole('alert').filter({ hasText: /계정이 바뀌/ })).toBeVisible();
     await expect(player.page.getByLabel('이름', { exact: true })).toHaveValue('');
-    await expect(player.page.getByRole('button', { name: '장수 만들기 (유산 6점 사용)', exact: true })).toBeHidden();
+    await expect(
+      player.page.getByRole('button', { name: '장수 만들기 (유산 6,000점 사용)', exact: true }),
+    ).toBeHidden();
     expect(await stack.db.inputEvent.count({ where: { worldId: id, kind: 'general.create' } })).toBe(1);
     expect(await stack.db.general.count({ where: { worldId: id, userId: other.id } })).toBe(0);
     for (const userId of [player.id, other.id])
-      expect((await stack.db.heritageAccount.findUniqueOrThrow({ where: { userId } })).balance).toBe(6);
+      expect((await stack.db.heritageAccount.findUniqueOrThrow({ where: { userId } })).balance).toBe(6000);
   } finally {
     await player.context.close();
     await other.context.close();

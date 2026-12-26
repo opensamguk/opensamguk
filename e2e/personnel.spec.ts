@@ -125,7 +125,8 @@ async function placeInNation() {
     });
     await db.general.update({
       where: { worldId_id: { worldId: world, id: member.general.id } },
-      data: { nationId: nation.id, officerLevel: 1, cityKey },
+      // 참모와 부참모는 지력 70 이상만 앉는다.
+      data: { nationId: nation.id, officerLevel: 1, cityKey, strength: 75, intel: 75 },
     });
   });
 }
@@ -178,7 +179,7 @@ test.afterAll(async () => {
 test('권한: 일반 장수는 인사 칸이 잠기고 서버가 준 이유를 본다', async () => {
   const { page } = member;
   const board = await query<{ appoint: { ok: false; reason: string } }>(page, 'personnel.officers', { worldId: world });
-  expect(board.appoint).toEqual({ ok: false, reason: '군주만 임명·해임할 수 있습니다.' });
+  expect(board.appoint).toEqual({ ok: false, reason: '임명과 해임은 군주만 할 수 있습니다.' });
   await page.goto(`/w/${world}/nation/personnel`);
   // dev 서버는 처음 여는 화면의 모듈을 그때 변환한다. CI에서 첫 인사부 화면이 5초를 넘긴 적이 있다(PR #674).
   await expect(page.getByRole('heading', { level: 1, name: '인사부' })).toBeVisible({ timeout: 15_000 });

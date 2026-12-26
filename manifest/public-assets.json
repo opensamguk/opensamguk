@@ -13504,10 +13504,226 @@
     {
       "sha256": "0f44466eb7fed9ccb73443b2ffe8da06801618c3f41c651d960548e68524cab3",
       "source": "apps/web/src/art/city/slots/east-okjeo-ye/workshop-1.webp"
+    },
+    {
+      "sha256": "aba30533e2d941fff224688bc983c7980f1c83fb460dbf6acd10640b1f33b560",
+      "source": "apps/web/src/art/clash/catapult.webp"
+    },
+    {
+      "sha256": "c010605488773d2c551c884b4bde6998986926e5b3a6f1d459df21bfd1c7e4d6",
+      "source": "apps/web/src/art/clash/cavalry-down.webp"
+    },
+    {
+      "sha256": "d94fb94b69f2399ca6efd8ec2efa9c86ff0ea6fe969e561f75fd138aaa3f2113",
+      "source": "apps/web/src/art/clash/cavalry-up.webp"
+    },
+    {
+      "sha256": "6da7b961c31dd097a92a69d82302258373f8a431670fd67f443c439976ecafe8",
+      "source": "apps/web/src/art/clash/field.webp"
+    },
+    {
+      "sha256": "e88ef22c8a7dda2be7564db9db2b3dc2851c1e7927b936bc3d5917ce07b029ae",
+      "source": "apps/web/src/art/clash/infantry-act.webp"
+    },
+    {
+      "sha256": "486588ef09bae9a4a59d66f6d9c6444c572c79ae3474735b304bd02f58064a8b",
+      "source": "apps/web/src/art/clash/infantry-guard.webp"
+    },
+    {
+      "sha256": "e0f3ce9771b9e39cd55ab1169b921300ee8f73a1f4012b45f54b262a87048b90",
+      "source": "apps/web/src/art/clash/infantry-move.webp"
+    },
+    {
+      "sha256": "bc3d3a96a1dd4d21604001849d066fe84e5734ac5ffee5e0b06538421086d95f",
+      "source": "apps/web/src/art/clash/ram.webp"
+    },
+    {
+      "sha256": "5a61b08ff132cbdb026dbe28d7f0d07f822c46225316e2ed02869819be16f695",
+      "source": "apps/web/src/art/clash/tower.webp"
+    },
+    {
+      "sha256": "b15a7dcfe6f62ece51a0a5da3a2b745faa469342e525d52932e7dc61deb98c1d",
+      "source": "apps/web/src/art/clash/wall.webp"
+    },
+    {
+      "sha256": "7a3790837aebdf4a53a3aeafd07505c5b009442dda3b9887e576c8add4d84601",
+      "source": "apps/web/src/art/clash/corps/1100.webp"
+    },
+    {
+      "sha256": "4f903a9e780d4253abff2c9de42bf6d921caa084edccfba70a6d66d6648a3d2d",
+      "source": "apps/web/src/art/clash/corps/1101.webp"
+    },
+    {
+      "sha256": "2422dc2f251dac4659f3a30c1560dee6343c92957c84263b79a11b2aa171fdf5",
+      "source": "apps/web/src/art/clash/corps/1102.webp"
+    },
+    {
+      "sha256": "7144068e628e1c408eb40caa4a353130d4570b3f38d08063034ab6162eac9dbf",
+      "source": "apps/web/src/art/clash/corps/1103.webp"
+    },
+    {
+      "sha256": "bb715b12eff198686a35378a5a1146bf5989db28897e0439145d46244be83a75",
+      "source": "apps/web/src/art/clash/corps/1104.webp"
+    },
+    {
+      "sha256": "0aed61e2770702a448586fdd71fc27954a98cc1b733cc00aedf5fb8f7b54e33a",
+      "source": "apps/web/src/art/clash/corps/1105.webp"
+    },
+    {
+      "sha256": "977fb1a6efb677b384662dfc6cb3bdab8dd46a3ad83a2de7879f5005988d1a40",
+      "source": "apps/web/src/art/clash/corps/1106.webp"
+    },
+    {
+      "sha256": "b257403a7cd6c4dce1516cc7b1c5a5861a99d7ce48e271df1ac18e1466bba7e4",
+      "source": "apps/web/src/art/clash/corps/1110.webp"
+    },
+    {
+      "sha256": "fa59b5b669fe13c62c068da24db3c95645d98d5b5ddf3ddd8ebd539e7e49fb58",
+      "source": "apps/web/src/art/clash/corps/1111.webp"
+    },
+    {
+      "sha256": "d3d4dddd4b4ef16b316c8bd64d20ee2e6a1d5323c1de822f7b5fd87e10b717e0",
+      "source": "apps/web/src/art/clash/corps/1112.webp"
+    },
+    {
+      "sha256": "092290198875c75c4ba71a0a1806d643bdf8899ad64eae390e48b83001ec8cc6",
+      "source": "apps/web/src/art/clash/corps/1113.webp"
+    },
+    {
+      "sha256": "3c60073891b1a016b96f87753ee6721add2a2838b9d04823ed9ab7e2964cb407",
+      "source": "apps/web/src/art/clash/corps/1200.webp"
+    },
+    {
+      "sha256": "479e3011a60b3cb0376d34234c8dad5b0d2c4f33e0c746cb485080449e448dbf",
+      "source": "apps/web/src/art/clash/corps/1201.webp"
+    },
+    {
+      "sha256": "df02f377f4ddb1f8f243f9cf270e8bc7bc953da6bf29e70abbd7fa38f086fecf",
+      "source": "apps/web/src/art/clash/corps/1202.webp"
+    },
+    {
+      "sha256": "e8631b53ae6d504650b0b858a59ce6c71b8968e160b2889d40441b23c41a7f8d",
+      "source": "apps/web/src/art/clash/corps/1203.webp"
+    },
+    {
+      "sha256": "2cb030a8aedd9b74036699ffdf15384cdc78b9953afc90fc62e189cc9563c677",
+      "source": "apps/web/src/art/clash/corps/1204.webp"
+    },
+    {
+      "sha256": "dad4e54e21da0d7a76aa63f6982f2069b003a4428f9992c2768c7691c3e521f0",
+      "source": "apps/web/src/art/clash/corps/1210.webp"
+    },
+    {
+      "sha256": "d03400857aacfb873f8e99a13106c3f83c8be71614bfeb12d027b88e5c83d65f",
+      "source": "apps/web/src/art/clash/corps/1300.webp"
+    },
+    {
+      "sha256": "e4b8c5905db5c70ebfcc17911c7ff6407496dc82997478cd0a988fa0a405bbc4",
+      "source": "apps/web/src/art/clash/corps/1301.webp"
+    },
+    {
+      "sha256": "60932d9d5ded0a92b7b9a3a538fcd5e58d54d36593c8fa47073c2445d6f25cd1",
+      "source": "apps/web/src/art/clash/corps/1302.webp"
+    },
+    {
+      "sha256": "950b94d09a546689dce48f9dffaf5ac089cedeaf3a8507e5f83e5ad7d1bc6727",
+      "source": "apps/web/src/art/clash/corps/1303.webp"
+    },
+    {
+      "sha256": "4560569755b370499c150a1f07a5101d94156ca1bac7fb09dac1e4b888f74534",
+      "source": "apps/web/src/art/clash/corps/1304.webp"
+    },
+    {
+      "sha256": "6325da6e2f881fe03c158097469d6bfb0d1566f134b45bb236ddaedc122a86f4",
+      "source": "apps/web/src/art/clash/corps/1305.webp"
+    },
+    {
+      "sha256": "461ac70974355afa6bfa0986a534cb47434136bd2d1dd85794632e289c7bb78e",
+      "source": "apps/web/src/art/clash/corps/1306.webp"
+    },
+    {
+      "sha256": "b0f6e97446807269326ce8e511d85afcc6138d1d33d6469e6e6b50ec999d6c8b",
+      "source": "apps/web/src/art/clash/corps/1307.webp"
+    },
+    {
+      "sha256": "4e4e2ec9854c4f8cee2f8310f22640d51f44f3e71c2c28ef9fb47a788dd31c3d",
+      "source": "apps/web/src/art/clash/corps/1310.webp"
+    },
+    {
+      "sha256": "166a57cf165ea95f602f3a9f19a4a8fc50c25a944d567786df2c6371352ded4e",
+      "source": "apps/web/src/art/clash/corps/1400.webp"
+    },
+    {
+      "sha256": "280d09b59d9e6cc3c5ce5f20e395de0f3d355ae566863bf62856ac05b9c33cb3",
+      "source": "apps/web/src/art/clash/corps/1401.webp"
+    },
+    {
+      "sha256": "53f2c79c8eb3af186c308359bd71297b0b1eca810922d236db207c59b2d6c072",
+      "source": "apps/web/src/art/clash/corps/1402.webp"
+    },
+    {
+      "sha256": "a107b50a9609946066de2a5da41296a206179e0e5526040d4c2621fbdbabdc43",
+      "source": "apps/web/src/art/clash/corps/1403.webp"
+    },
+    {
+      "sha256": "cdbf4c4911207450af5ee072206d672f27a0f5af548c0a377714bf1cd0202a12",
+      "source": "apps/web/src/art/clash/corps/1500.webp"
+    },
+    {
+      "sha256": "3007330250ac86feaf2a879a983f9566271c891cee69376d4527bed4f0820893",
+      "source": "apps/web/src/art/clash/corps/1501.webp"
+    },
+    {
+      "sha256": "ddaf5d9fb688a13ab148db62e99ed2ed9a12b863c6b4ead0c5d2bcff48984657",
+      "source": "apps/web/src/art/clash/corps/1502.webp"
+    },
+    {
+      "sha256": "03d0657a47cedd9e7811ef6567a96e1445a94ba693621ed611b13b92955c03ae",
+      "source": "apps/web/src/art/clash/corps/1503.webp"
+    },
+    {
+      "sha256": "22cdd4753777b518c340b7d23bcb4f86daf3da807bf9d6cc729ec73939c9c001",
+      "source": "apps/web/src/art/clash/corps/91100.webp"
+    },
+    {
+      "sha256": "ff7e6c3cd6cffb5adfe647f40466079183e730160b57cb6073ec574f645d9275",
+      "source": "apps/web/src/art/clash/corps/91101.webp"
+    },
+    {
+      "sha256": "0b2d76518ae798793651037e3fe6a35d8ae22b49cc168a07d30039d5db4cbb68",
+      "source": "apps/web/src/art/clash/corps/91102.webp"
+    },
+    {
+      "sha256": "5fe45a99f47678ea05d2fdbecfa7d4901a2fe78ff4d9ad0f57f985a71d5169ff",
+      "source": "apps/web/src/art/clash/corps/91200.webp"
+    },
+    {
+      "sha256": "a81b2097dd03ba1df3e08bbb5c3385cb6fa85039b260b07de7603b9ce63fc8ca",
+      "source": "apps/web/src/art/clash/corps/91201.webp"
+    },
+    {
+      "sha256": "10987706a7149a67876dbc9def6b4c01651689cbf0f642e907a55fa0d8bf1f0b",
+      "source": "apps/web/src/art/clash/corps/91202.webp"
+    },
+    {
+      "sha256": "1366ec74980ca2810954429c900a9ba796eeaa3f9cb7f709d9022b0870a08b7f",
+      "source": "apps/web/src/art/clash/corps/91300.webp"
+    },
+    {
+      "sha256": "fc31f8143c16ef529441c41e1ca8cce5447d3bedd5684d7401cb641842b0bd95",
+      "source": "apps/web/src/art/clash/corps/91301.webp"
+    },
+    {
+      "sha256": "c3e3931a7d828fe9ae574264d82b511716fe2ece031c26059258a49ae264f4b6",
+      "source": "apps/web/src/art/clash/corps/91302.webp"
+    },
+    {
+      "sha256": "117f6c3f98ff754cb57eb41715bcd0c46327ac453457e4daa51930063cd3c52b",
+      "source": "apps/web/src/art/clash/corps/91500.webp"
     }
   ],
   "delivery": "external",
-  "imageRevision": "ea296e697d84ea434508268f7e7c58073c908cdb",
-  "imageBaseUrl": "https://raw.githubusercontent.com/opensamguk/opensamguk-images/ea296e697d84ea434508268f7e7c58073c908cdb",
-  "svgImageBaseUrl": "https://rawcdn.githack.com/opensamguk/opensamguk-images/ea296e697d84ea434508268f7e7c58073c908cdb"
+  "imageRevision": "d918cfb73729f60b6d1b6826f2d8a0b5c3600835",
+  "imageBaseUrl": "https://raw.githubusercontent.com/opensamguk/opensamguk-images/d918cfb73729f60b6d1b6826f2d8a0b5c3600835",
+  "svgImageBaseUrl": "https://rawcdn.githack.com/opensamguk/opensamguk-images/d918cfb73729f60b6d1b6826f2d8a0b5c3600835"
 }

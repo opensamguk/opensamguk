@@ -326,7 +326,7 @@ test('D-100 일반 장수가 국가 명령을 제안하고 군주가 제안함�
       .getByRole('textbox', { name: /군주와 수뇌에게 올릴 사유/ })
       .fill('도읍을 굳힙시다');
     await argsScreen(page).getByRole('button', { name: '군주와 수뇌에게 제안하기', exact: true }).click();
-    await expect(box.getByRole('status')).toHaveText('천도 제안을 올렸습니다. 제안함에서 진행을 볼 수 있습니다.');
+    await expect(box.getByRole('status')).toHaveText('천도 제안을 올렸습니다. 어떻게 됐는지는 제안함에 나옵니다.');
 
     // 군주: 제안함에서 5번 칸에 승인한다. 서버에는 0부터 센 4번 칸으로 간다.
     await ruler.page.goto(`/w/${worldId}/inbox`);

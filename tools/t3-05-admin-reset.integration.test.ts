@@ -848,6 +848,7 @@ async function existingRows(worldIds: string[], sourceId: string, eventId: bigin
       ).rows.map((row) => String(row.table_name)),
     ),
     parts: string[] = [];
+  // 원본 월드가 끝나면 대회와 경매를 닫은 표시가 남으므로 그 열은 상태 열처럼 뺀다.
   // 전체 행과 기존 테이블 순서를 한 읽기 snapshot에서 유지한다.
   for (const [ordinal, table] of (await tables()).entries()) {
     operationSignals.getStore()?.throwIfAborted();
@@ -857,7 +858,7 @@ async function existingRows(worldIds: string[], sourceId: string, eventId: bigin
       where = '';
     if (table === 'World') {
       expression =
-        "CASE WHEN id=$2 THEN to_jsonb(t)-ARRAY['status','endedAt','clockRevision','actionSequence'] ELSE to_jsonb(t) END";
+        "CASE WHEN id=$2 THEN to_jsonb(t)-ARRAY['status','endedAt','clockRevision','actionSequence','contestState'] ELSE to_jsonb(t) END";
       where = ' WHERE id=ANY($1::text[])';
     } else if (worldIdTables.has(table)) {
       where = ' WHERE "worldId"=ANY($1::text[])';

@@ -84,7 +84,7 @@ async function mobile(page: Page) {
   expect(small).toEqual([]);
 }
 
-scenario('T3-03 필수 서버의 루트·게임·생성·알림 직접 접근과 새로고침을 막고 복구·로비는 연다', async ({ page }) => {
+scenario('T3-03 필수 서버의 루트, 게임, 생성, 알림 직접 접근과 새로고침을 막고 복구, 로비는 연다', async ({ page }) => {
   await createAccount(page, email());
   await required(page);
   const id = randomUUID();
@@ -107,7 +107,7 @@ scenario('T3-03 필수 서버의 루트·게임·생성·알림 직접 접근과
   }
 });
 
-scenario('T3-03 실제 가입·메일 인증·토큰 소거·위조 next와 375px 키보드 계속하기', async ({ page }, info) => {
+scenario('T3-03 실제 가입, 메일 인증, 토큰 소거, 위조 next와 375px 키보드 계속하기', async ({ page }, info) => {
   await page.setViewportSize({ width: 375, height: 900 });
   const address = email();
   const after = await signup(page, address, 'https://example.invalid');
@@ -208,7 +208,7 @@ scenario('T3-03 세션 조회 사이 만료와 다른 탭 로그아웃을 캐시
 });
 
 scenario(
-  'T3-03 정식191년491명 실제 인증·생성·30칸 저장과 403 뒤 같은 월드 초안 복구',
+  'T3-03 정식191년491명 실제 인증, 생성, 30칸 저장과 403 뒤 같은 월드 초안 복구',
   async ({ page, context }, info) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 375, height: 900 });
@@ -346,6 +346,6 @@ scenario(
       }
     } else cleanupErrors.push(new Error('실행권을 확보하지 못한 시험 월드를 보존합니다.'));
     if (failure || cleanupErrors.length)
-      throw new AggregateError([...(failure ? [failure] : []), ...cleanupErrors], '인증 인수 본문·정리 실패');
+      throw new AggregateError([...(failure ? [failure] : []), ...cleanupErrors], '인증 인수 본문, 정리 실패');
   },
 );

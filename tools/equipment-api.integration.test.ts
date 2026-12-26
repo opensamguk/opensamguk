@@ -7,6 +7,9 @@ import { operationalInput } from '../packages/rules/test/operationalMapFixture';
 import { TEST_EQUIPMENT_LOGISTICS_CONFIG } from '../packages/rules/src/equipment/testFixture';
 import { lineageTestConfig } from '../packages/rules/src/lineage/testFixture';
 import type { LineageInput } from '../packages/rules/src/lineage/actions';
+import { rngFor } from '../packages/shared/src/rng';
+import { TICKS_PER_MONTH } from '../packages/rules/src/clock/constants';
+import { riceMarketRate } from '../packages/rules/src/world/riceMarket';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveInitialWorld } from '../apps/engine/src/world/persistence';
 import { controlClock } from '../apps/engine/src/world/clock';
@@ -17,14 +20,16 @@ import { loadReplayState } from '../apps/engine/src/monthly';
 import { exportReplay, replayArchive } from '../apps/engine/src/replay';
 import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
-import type { readEquipmentBoard } from '../apps/server/src/game/equipmentApi';
+import type { readEquipmentBoard, readRareEquipment } from '../apps/server/src/game/equipmentApi';
 import type { readLineageBoard, readLineageRequest } from '../apps/server/src/lineage/service';
 import { authzCase } from '../apps/server/src/authz/case';
 import { categories } from '../apps/server/src/authz/coverage';
+import { seatFoundedNation, takeFoundedNation } from './foundedNation';
 import { initializeIntegrationResources } from './integration-resources';
 import { testDatabaseUrl } from './test-database';
 import { recoverTurnAfterCrash, turnCrashPhases } from './turn-process-test';
 import { listenLegalLoopback } from '../e2e/legalFixturePorts';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-P2-12: NPC 두 명의 차례를 원생성에서 고정한 장비 저장·실제 HTTP 검증이다.
 // 공개 확장 프로필·전체 NPC 전략·화면의 완료 증거는 아니다.
@@ -39,6 +44,7 @@ const app = await buildServer({ db, now: () => now, logging: false });
 let base: string;
 type Results = {
   'equipment.mine': Awaited<ReturnType<typeof readEquipmentBoard>>;
+  'equipment.rare': Awaited<ReturnType<typeof readRareEquipment>>;
   'general.create': unknown;
   'turns.set': unknown;
   'logistics.submit': { status: string };
@@ -48,7 +54,7 @@ type Results = {
 };
 type User = { id: string; cookie: string };
 async function rpc<R extends keyof Results>(route: R, input: unknown, player?: User) {
-  const mutation = !['equipment.mine', 'lineage.get', 'lineage.request'].includes(route),
+  const mutation = !['equipment.mine', 'equipment.rare', 'lineage.get', 'lineage.request'].includes(route),
     encoded = JSON.stringify(input);
   const response = await fetch(`${base}/trpc/${route}${mutation ? '' : `?input=${encodeURIComponent(encoded)}`}`, {
     method: mutation ? 'POST' : 'GET',
@@ -89,7 +95,12 @@ async function advance(id: string, tick: number, fail = false) {
   }
 }
 const snapshot = (id: string) => db.$transaction((tx) => loadReplayState(tx, id));
-async function fixture(enabled = true, lineage = false, specialty: 'iron' | 'horses' = 'iron') {
+async function fixture(
+  enabled = true,
+  lineage = false,
+  specialty: 'iron' | 'horses' = 'iron',
+  toolProfile: boolean | 'morale' | 'rare' | 'fullRare' | 'rareTools' = false,
+) {
   const input = operationalInput();
   const template = input.map.sites.find((site) => site.kind === 'CITY')!;
   if (template.kind !== 'CITY') throw Error('시험 도시가 없습니다.');
@@ -99,6 +110,7 @@ async function fixture(enabled = true, lineage = false, specialty: 'iron' | 'hor
     name: '장비도시',
     anchorKey: 3,
     legacyCityId: 3,
+    level: 5,
     position: { x: 700, y: 500 },
     initial: { ...template.initial, population: 20000, security: 10000 },
     max: { ...template.max, population: 40000, security: 10000 },
@@ -112,7 +124,18 @@ async function fixture(enabled = true, lineage = false, specialty: 'iron' | 'hor
     enabled: true,
   });
   const initial = buildInitialWorld(input);
-  initial.seed = `equipment-pg-${randomUUID()}`;
+  // 군량매매는 상인이 있는 달에만 된다. 첫 거래가 드는 2월에 장비도시에 상인이 있는 시드를 고른다.
+  const marketCity = initial.cities.find((city) => city.cityKey === 3)!;
+  const rare = toolProfile === 'rare' || toolProfile === 'fullRare' || toolProfile === 'rareTools';
+  const prefix = rare ? 'equipment-rare' : `equipment-pg-${randomUUID()}`;
+  for (let i = 0; ; i++) {
+    if (i === 10_000) throw new Error('장비도시에 상인이 있는 시드가 없습니다.');
+    const seed = `${prefix}-${i}`;
+    if (rare && rngFor(seed, 'monthly', initial.startYear, 1).next() >= 0.1) continue;
+    if (riceMarketRate(seed, TICKS_PER_MONTH, marketCity) === null) continue;
+    initial.seed = seed;
+    break;
+  }
   initial.generals = initial.generals.map((general) => ({
     ...general,
     crew: 0,
@@ -139,19 +162,6 @@ async function fixture(enabled = true, lineage = false, specialty: 'iron' | 'hor
   family.birth.comingOfAgeYears = 1;
   family.marriage.npc.perMonth = 0;
   family.limits.maxBirthsPerYear = 1;
-  const saved = await saveInitialWorld(db, initial, {
-    name: '장비 실제 처리 검증',
-    turnTermMinutes: 60,
-    endYear: null,
-    replayFormat: 3,
-
-    featureData: {
-      'logistics-v1': logistics,
-      ...(enabled ? { 'equipment-v1': STANDARD_EQUIPMENT_CONFIG } : {}),
-      ...(lineage ? { 'lineage-v1': family } : {}),
-    },
-  });
-  worldIds.push(saved.worldId);
   const payload = {
     name: '장비시험자',
     leadership: 55,
@@ -163,7 +173,7 @@ async function fixture(enabled = true, lineage = false, specialty: 'iron' | 'hor
     portraitId: null,
     ...(lineage ? { sex: 'MALE' as const } : {}),
   };
-  let selected: string | undefined;
+  let selected: ReturnType<typeof buildCreatedGeneral> | undefined;
   for (let index = 0; index < 2000; index++) {
     const candidate = randomUUID(),
       created = buildCreatedGeneral({
@@ -178,23 +188,48 @@ async function fixture(enabled = true, lineage = false, specialty: 'iron' | 'hor
         unitSet: initial.unitSet,
       });
     if (created.cityKey === 3 && created.nextTurnTick > 2 && created.nextTurnTick < 10000) {
-      selected = candidate;
+      selected = created;
       break;
     }
   }
   if (!selected) throw Error('중립 도시 장수 생성 시험값이 없습니다.');
-  const player = await user(selected);
+  // 나라는 시작 자료에 세워 두고, 군주의 첫 턴까지 보낸다.
+  const player = await user(selected.userId!);
+  seatFoundedNation(initial, selected, { name: `장비국${worldIds.length + 1}`, color: '#334455' });
+  const saved = await saveInitialWorld(db, initial, {
+    name: '장비 실제 처리 검증',
+    turnTermMinutes: 60,
+    endYear: null,
+    replayFormat: 3,
+
+    featureData: {
+      'logistics-v1': logistics,
+      ...(enabled
+        ? {
+            'equipment-v1': toolProfile
+              ? {
+                  ...STANDARD_EQUIPMENT_CONFIG,
+                  treatmentTool: true,
+                  ...(typeof toolProfile === 'string' ? { moraleTool: true } : {}),
+                  ...(toolProfile === 'rare' || toolProfile === 'fullRare' || toolProfile === 'rareTools'
+                    ? { rareEquipment: true }
+                    : {}),
+                  ...(toolProfile === 'fullRare' || toolProfile === 'rareTools' ? { fullRareEquipment: true } : {}),
+                  ...(toolProfile === 'rareTools' ? { rareTools: true } : {}),
+                }
+              : STANDARD_EQUIPMENT_CONFIG,
+          }
+        : {}),
+      ...(lineage ? { 'lineage-v1': family } : {}),
+    },
+  });
+  worldIds.push(saved.worldId);
   await controlClock(db, saved.worldId, 'start', now);
-  const creation = rpc('general.create', { worldId: saved.worldId, ...payload }, player);
-  const deadline = Date.now() + 5000;
-  while (!(await db.inputEvent.findFirst({ where: { worldId: saved.worldId, status: 'PENDING' } }))) {
-    if (Date.now() >= deadline) throw Error('장수 생성 입력이 접수되지 않았습니다.');
-    await delay(10);
-  }
-  await advance(saved.worldId, 0);
-  expect((await creation).status).toBe(200);
   const f = { id: saved.worldId, player, actorId: 3 };
-  await execute(f, 'found', { name: `장비국${worldIds.length}`, color: '#334455' });
+  await takeFoundedNation(db, saved.worldId, player.id, selected.id);
+  await advance(saved.worldId, 0);
+  // 월말 발견을 보는 시험은 월말까지 스스로 진행한다.
+  if (toolProfile !== 'rare') await advance(saved.worldId, selected.nextTurnTick);
   return { ...f, initial };
 }
 type Fixture = { id: string; player: User; actorId: number };
@@ -290,11 +325,159 @@ afterAll(async () => {
     await app.close();
     await db.sanction.deleteMany({ where: { worldId: { in: worldIds } } });
     await db.world.deleteMany({ where: { id: { in: worldIds } } });
-    await db.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteTestUsers(db, userIds);
   } finally {
     await db.$disconnect();
   }
 });
+
+it('INT-26 환약 구매와 판매를 예턴·PostgreSQL·재생에서 처리한다', async () => {
+  const f = await fixture(true, false, 'iron', true);
+  expect((await rpc('equipment.mine', { worldId: f.id }, f.player)).data?.tool).toMatchObject({
+    remainingCharges: 0,
+    cost: 200,
+  });
+  await execute(f, 'trade_rice', { amount: 1000, buy: false });
+  await execute(f, 'equipment_trade', { slot: 'tool', itemKey: 'tool_01' });
+  expect((await rpc('equipment.mine', { worldId: f.id }, f.player)).data?.tool).toMatchObject({
+    remainingCharges: 3,
+    sale: { proceeds: 100 },
+  });
+  await execute(f, 'equipment_trade', { slot: 'tool', itemKey: 'none' });
+  expect((await rpc('equipment.mine', { worldId: f.id }, f.player)).data?.tool).toMatchObject({
+    remainingCharges: 0,
+    sale: { proceeds: 0 },
+  });
+  const archive = await exportReplay(db, f.id);
+  expect(archive.months.length).toBeGreaterThan(0);
+  expect(replayArchive(archive, archive.months.length).map(({ stateHash }) => stateHash)).toEqual(
+    archive.months.map(({ stateHash }) => stateHash),
+  );
+});
+
+it('INT-26 탁주를 구매하고 판매할 때 활성 도구와 실제 판매가를 돌려준다', async () => {
+  const f = await fixture(true, false, 'iron', 'morale');
+  const board = () => rpc('equipment.mine', { worldId: f.id }, f.player);
+  expect((await board()).data?.tools?.map((tool) => tool.key)).toEqual(['tool_01', 'tool_02']);
+  await execute(f, 'trade_rice', { amount: 1000, buy: false });
+  await execute(f, 'equipment_trade', { slot: 'tool', itemKey: 'tool_02' });
+  expect((await board()).data?.tool).toMatchObject({
+    key: 'tool_02',
+    remainingCharges: 1,
+    sale: { proceeds: 500 },
+  });
+  await execute(f, 'equipment_trade', { slot: 'tool', itemKey: 'none' });
+  expect((await board()).data?.tool).toMatchObject({ key: 'tool_01', remainingCharges: 0 });
+  const archive = await exportReplay(db, f.id);
+  expect(replayArchive(archive, archive.months.length).map(({ stateHash }) => stateHash)).toEqual(
+    archive.months.map(({ stateHash }) => stateHash),
+  );
+});
+
+it(
+  'INT-26 월말 명품 발견이 공개 소유자와 재생 기록에 일치한다',
+  authzCase('equipment.rare', 'success', async () => {
+    const f = await fixture(true, false, 'iron', 'rare');
+    const before = await rpc('equipment.rare', { worldId: f.id }, f.player);
+    expect(before.data?.items).toHaveLength(3);
+    expect(before.data?.items.every(({ owner }) => owner === null)).toBe(true);
+    await advance(f.id, 10_000);
+    const after = await rpc('equipment.rare', { worldId: f.id }, f.player);
+    const found = after.data!.items.filter(({ owner }) => owner);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.owner).toMatchObject({ id: f.actorId, name: '장비시험자', portraitId: null });
+    expect((await rpc('equipment.mine', { worldId: f.id }, f.player)).data?.rare).toMatchObject([
+      { key: found[0]!.key },
+    ]);
+    expect(await db.generalLog.count({ where: { worldId: f.id, commandKey: 'equipment.discovery' } })).toBe(1);
+    const archive = await exportReplay(db, f.id);
+    expect(replayArchive(archive, archive.months.length).map(({ stateHash }) => stateHash)).toEqual(
+      archive.months.map(({ stateHash }) => stateHash),
+    );
+  }),
+);
+
+it('INT-26 SAN10 명품 목록은 60개를 공개하고 월말 발견을 재생한다', async () => {
+  const f = await fixture(true, false, 'iron', 'fullRare');
+  const board = () => rpc('equipment.rare', { worldId: f.id }, f.player);
+  const before = (await board()).data!.items;
+  expect(before).toHaveLength(60);
+  expect(new Set(before.map(({ key }) => key)).size).toBe(60);
+  expect(before).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: '한혈마', bonus: 15, slot: 'horse', owner: null }),
+      expect.objectContaining({ name: '방천화극', bonus: 14, slot: 'weapon', owner: null }),
+      expect.objectContaining({ name: '한비자', bonus: 14, slot: 'book', owner: null }),
+    ]),
+  );
+  await advance(f.id, 10_000);
+  const after = (await board()).data!.items;
+  expect(after.filter(({ owner }) => owner?.id === f.actorId)).toHaveLength(1);
+  const archive = await exportReplay(db, f.id);
+  expect(replayArchive(archive, archive.months.length)).toEqual(
+    archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })),
+  );
+});
+
+it('INT-26 SAN10 옥벽을 명품 도구로 조회하고 매매 목록에서 제외한다', async () => {
+  const f = await fixture(true, false, 'iron', 'rareTools');
+  const before = await rpc('equipment.rare', { worldId: f.id }, f.player);
+  expect(before.data?.items).toHaveLength(62);
+  expect(before.data?.items).toContainEqual(
+    expect.objectContaining({ key: 'tool_07', slot: 'tool', name: '옥벽(약탈)', owner: null }),
+  );
+  expect(before.data?.items).toContainEqual(
+    expect.objectContaining({ key: 'tool_08', slot: 'tool', name: '납금박산로(내정)', owner: null }),
+  );
+  expect((await rpc('equipment.mine', { worldId: f.id }, f.player)).data?.tools?.map(({ key }) => key)).not.toContain(
+    'tool_07',
+  );
+  await advance(f.id, 10_000);
+  const archive = await exportReplay(db, f.id);
+  expect(replayArchive(archive, archive.months.length)).toEqual(
+    archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })),
+  );
+});
+
+it('INT-26 SAN10 훈련 청주는 장비매매로 구매하고 보유 도구로 조회한다', async () => {
+  const f = await fixture(true, false, 'iron', 'fullRare');
+  const board = () => rpc('equipment.mine', { worldId: f.id }, f.player);
+  expect((await board()).data?.tools?.map((tool) => tool.key)).toEqual([
+    'tool_01',
+    'tool_02',
+    'tool_03',
+    'tool_04',
+    'tool_05',
+    'tool_06',
+  ]);
+  expect((await board()).data?.items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ key: 'weapon_02', battleEffect: expect.stringContaining('1% 확률') }),
+      expect.objectContaining({ key: 'book_06', battleEffect: expect.stringContaining('+3%p') }),
+    ]),
+  );
+  await execute(f, 'trade_rice', { amount: 1000, buy: false });
+  await execute(f, 'equipment_trade', { slot: 'tool', itemKey: 'tool_03' });
+  expect((await board()).data?.tool).toMatchObject({ key: 'tool_03', remainingCharges: 1, sale: { proceeds: 500 } });
+});
+
+for (const category of ['unauthenticated', 'otherUser', 'sanctioned', 'invalidInput'] as const) {
+  it(
+    `equipment.rare ${category}`,
+    authzCase('equipment.rare', category, async () => {
+      const f = await fixture(true, false, 'iron', 'rare');
+      const caller = category === 'unauthenticated' ? undefined : await user();
+      if (category === 'sanctioned')
+        await db.sanction.create({
+          data: { userId: caller!.id, worldId: f.id, reason: '명품 조회 제재 검증', createdBy: f.player.id },
+        });
+      const input = { worldId: f.id, ...(category === 'invalidInput' ? { generalId: f.actorId } : {}) };
+      const result = await rpc('equipment.rare', input, caller);
+      expect(result.status).toBe(category === 'unauthenticated' ? 401 : category === 'invalidInput' ? 400 : 200);
+      if (result.status === 200) expect(result.data).toEqual((await rpc('equipment.rare', input, f.player)).data);
+    }),
+  );
+}
 
 it.each([
   { slot: 'weapon', itemKey: 'weapon_01', good: 'iron', stat: 'strength' },

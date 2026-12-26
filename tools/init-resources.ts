@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createDb, type PrismaClient } from '../packages/db/src/index';
+import { RESOURCE_TRANSACTION, createDb, type PrismaClient } from '../packages/db/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { RESOURCE_INPUTS } from './resources-sql/convert';
 
@@ -91,7 +91,7 @@ export async function initializeResources(
       const after = await tx.$queryRawUnsafe<InitializedResourceRow[]>(selectedRows);
       verifyInitializedResources(after);
       return { inserted: RESOURCE_INPUTS.length - before.length, existing: before.length };
-    });
+    }, RESOURCE_TRANSACTION);
   } catch (error) {
     if (error instanceof ResourceInitializationError) throw error;
     throw sqlFailure(error);

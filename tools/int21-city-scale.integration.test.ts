@@ -16,6 +16,7 @@ import { persistPublicMap } from '../apps/engine/src/publicMap';
 import { persistCityRuins } from '../apps/engine/src/cityScaleState';
 import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url) throw new Error('도시 규모 전용 테스트 DB가 필요합니다.');
@@ -49,7 +50,7 @@ afterAll(async () => {
     for (const lease of leases) await releaseLease(db, lease);
     if (!failed) {
       await db.world.deleteMany({ where: { id: { in: worldIds } } });
-      await db.user.deleteMany({ where: { id: { in: userIds } } });
+      await deleteTestUsers(db, userIds);
     }
   } finally {
     await db.$disconnect();

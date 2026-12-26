@@ -8,11 +8,19 @@
     "target": "general"
   },
   {
+    "key": "convert_proficiency",
+    "target": "general"
+  },
+  {
     "key": "demolish",
     "target": "general"
   },
   {
     "key": "disband",
+    "target": "general"
+  },
+  {
+    "key": "drill",
     "target": "general"
   },
   {
@@ -24,7 +32,19 @@
     "target": "general"
   },
   {
+    "key": "forced_march",
+    "target": "general"
+  },
+  {
+    "key": "gift",
+    "target": "general"
+  },
+  {
     "key": "incite",
+    "target": "general"
+  },
+  {
+    "key": "join_general",
     "target": "general"
   },
   {
@@ -32,7 +52,23 @@
     "target": "nation"
   },
   {
+    "key": "nation_desperate",
+    "target": "nation"
+  },
+  {
     "key": "nation_expand",
+    "target": "nation"
+  },
+  {
+    "key": "nation_false_report",
+    "target": "nation"
+  },
+  {
+    "key": "nation_flag",
+    "target": "nation"
+  },
+  {
+    "key": "nation_flood",
     "target": "nation"
   },
   {
@@ -41,6 +77,10 @@
   },
   {
     "key": "nation_raid",
+    "target": "nation"
+  },
+  {
+    "key": "nation_rename",
     "target": "nation"
   },
   {
@@ -76,7 +116,23 @@
     "target": "nation"
   },
   {
+    "key": "nation_scorch",
+    "target": "nation"
+  },
+  {
     "key": "nation_shrink",
+    "target": "nation"
+  },
+  {
+    "key": "nation_tit_for_tat",
+    "target": "nation"
+  },
+  {
+    "key": "nation_troop_expel",
+    "target": "nation"
+  },
+  {
+    "key": "nation_volunteers",
     "target": "nation"
   },
   {
@@ -84,7 +140,23 @@
     "target": "general"
   },
   {
+    "key": "procure",
+    "target": "general"
+  },
+  {
+    "key": "reset_domestic_trait",
+    "target": "general"
+  },
+  {
+    "key": "reset_war_trait",
+    "target": "general"
+  },
+  {
     "key": "resettle",
+    "target": "general"
+  },
+  {
+    "key": "retire",
     "target": "general"
   },
   {
@@ -97,11 +169,23 @@
     "target": "general"
   },
   {
+    "key": "scout_talent",
+    "target": "general"
+  },
+  {
     "key": "spy",
     "target": "general"
   },
   {
     "key": "trade",
+    "target": "general"
+  },
+  {
+    "key": "travel",
+    "target": "general"
+  },
+  {
+    "key": "troop_gather",
     "target": "general"
   },
   {

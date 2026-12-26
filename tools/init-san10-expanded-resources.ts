@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { createDb, readPublishedResources, type GameResourceKind, type Prisma } from '../packages/db/src/index';
+import {
+  RESOURCE_TRANSACTION,
+  createDb,
+  readPublishedResources,
+  type GameResourceKind,
+  type Prisma,
+} from '../packages/db/src/index';
 import { operationalMapSchema } from '../packages/rules/src/world/map/operational';
 import { scenarioSchema } from '../packages/rules/src/world/resources';
 import { validateWorldResources } from '../packages/rules/src/world/validate';
@@ -28,8 +34,16 @@ const manifest = JSON.parse(manifestBytes.toString('utf8')) as {
 };
 const mapName = 'san10-expanded';
 const resourceVersion = manifest.resourceVersion ?? 1;
-if (![1, 2, 3].includes(resourceVersion)) throw Error('지원하지 않는 확장판 자원 판입니다.');
-const portraitMap = { portraits: {} };
+// 판마다 거점과 길, 공백지에 나오는 사람 수가 정해져 있다. 4판은 후삼국지11의 땅에서 관문과 항구, 길을 새로 뽑고
+// 두 번 적힌 사람을 합쳤다(D-124).
+const COUNTS: Record<number, { sites: number; routes: number; people: number }> = {
+  1: { sites: 322, routes: 467, people: 3011 },
+  2: { sites: 323, routes: 585, people: 3111 },
+  3: { sites: 323, routes: 585, people: 3111 },
+  4: { sites: 387, routes: 520, people: 3047 },
+};
+const counts = COUNTS[resourceVersion];
+if (!counts) throw Error('지원하지 않는 확장판 자원 판입니다.');
 const read = async (path: string) => JSON.parse(await readFile(join(directory, path), 'utf8')) as unknown;
 if (
   manifest.map.path !== 'map.json' ||
@@ -40,15 +54,17 @@ if (
 const map = operationalMapSchema.parse(await read('map.json'));
 if (
   map.id !== mapName ||
-  map.sites.length !== (resourceVersion >= 2 ? 323 : 322) ||
-  map.routes.length !== (resourceVersion >= 2 ? 585 : 467) ||
+  map.sites.length !== counts.sites ||
+  map.routes.length !== counts.routes ||
   (resourceVersion >= 2 && map.siteClassification !== 'd096') ||
-  (resourceVersion === 3) !== (map.capturableFields === true) ||
+  resourceVersion >= 3 !== (map.capturableFields === true) ||
+  resourceVersion >= 4 !== (map.basemap.source === 'hsg11-terrain') ||
   hashState(map) !== manifest.map.contentHash
 )
   throw Error('확장판 지도와 게시 명세가 일치하지 않습니다.');
 const local = async (path: string) => JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8')) as unknown;
 const unitSet = await local('../resources/unitset/expanded.json');
+const portraitMap = await local('../resources/portraits/san10-expanded-map.json');
 const statRules = await local('../resources/scenario/five-stats.json');
 const source = `SAN10 확장 확정판 ${manifest.sourceUrl} ${manifest.sourceHash}`;
 const rows = [] as {
@@ -62,7 +78,8 @@ function add(kind: GameResourceKind, name: string, content: Prisma.InputJsonValu
   rows.push({ kind, name, version, content, contentHash: hashState(content) });
 }
 add('MAP', mapName, map);
-add('PORTRAIT_MAP', 'san10-expanded-portraits', portraitMap, 1);
+// 1판은 빈 표였다. 이미 만든 월드가 보는 판이라 고치지 않고 새 판을 낸다.
+add('PORTRAIT_MAP', 'san10-expanded-portraits', portraitMap as Prisma.InputJsonValue, 2);
 for (const entry of manifest.scenarios) {
   if (!/^san10-expanded-[a-z0-9]+$/.test(entry.id) || entry.path !== `${entry.id}.json`)
     throw Error('시나리오 경로를 확인하세요.');
@@ -74,7 +91,7 @@ for (const entry of manifest.scenarios) {
   if (
     entry.id === 'san10-expanded-empty' &&
     (scenario.nation.length ||
-      scenario.general.length !== (resourceVersion >= 2 ? 3111 : 3011) ||
+      scenario.general.length !== counts.people ||
       scenario.general.some((row) => row[3] !== 0 || row[8] !== 0))
   )
     throw Error('공백지의 재야 장수 명단을 확인하세요.');
@@ -112,34 +129,31 @@ COMMIT;
   if (!process.env.DATABASE_URL) throw Error('DATABASE_URL이 필요합니다.');
   const db = createDb(process.env.DATABASE_URL);
   try {
-    const result = await db.$transaction(
-      async (tx) => {
-        await tx.$executeRaw`LOCK TABLE "GameResource" IN SHARE ROW EXCLUSIVE MODE`;
-        const [dbUnitSet, dbStatRules] = await readPublishedResources(tx, [
-          { kind: 'UNIT_SET', name: 'expanded', version: 1 },
-          { kind: 'STAT_RULES', name: 'five-stats', version: 1 },
-        ]);
-        if (dbUnitSet?.contentHash !== hashState(unitSet) || dbStatRules?.contentHash !== hashState(statRules))
-          throw Error('게시된 병종 또는 능력치 자원이 검증한 판과 다릅니다.');
-        const inserted = [];
-        for (const row of rows) {
-          const { kind, name, version } = row;
-          const existing = await tx.gameResource.findUnique({ where: { kind_name_version: { kind, name, version } } });
-          if (!existing) inserted.push(row);
-          else if (
-            existing.status !== 'PUBLISHED' ||
-            existing.contentHash !== row.contentHash ||
-            hashState(existing.content) !== row.contentHash
-          )
-            throw Error(`이미 등록된 자원의 내용이 다릅니다: ${name}`);
-        }
-        const result = await tx.gameResource.createMany({
-          data: inserted.map((row) => ({ ...row, source, status: 'PUBLISHED', publishedAt: new Date() })),
-        });
-        return { inserted: result.count, existing: rows.length - result.count };
-      },
-      { timeout: 120_000 },
-    );
+    const result = await db.$transaction(async (tx) => {
+      await tx.$executeRaw`LOCK TABLE "GameResource" IN SHARE ROW EXCLUSIVE MODE`;
+      const [dbUnitSet, dbStatRules] = await readPublishedResources(tx, [
+        { kind: 'UNIT_SET', name: 'expanded', version: 1 },
+        { kind: 'STAT_RULES', name: 'five-stats', version: 1 },
+      ]);
+      if (dbUnitSet?.contentHash !== hashState(unitSet) || dbStatRules?.contentHash !== hashState(statRules))
+        throw Error('게시된 병종 또는 능력치 자원이 검증한 판과 다릅니다.');
+      const inserted = [];
+      for (const row of rows) {
+        const { kind, name, version } = row;
+        const existing = await tx.gameResource.findUnique({ where: { kind_name_version: { kind, name, version } } });
+        if (!existing) inserted.push(row);
+        else if (
+          existing.status !== 'PUBLISHED' ||
+          existing.contentHash !== row.contentHash ||
+          hashState(existing.content) !== row.contentHash
+        )
+          throw Error(`이미 등록된 자원의 내용이 다릅니다: ${name}`);
+      }
+      const result = await tx.gameResource.createMany({
+        data: inserted.map((row) => ({ ...row, source, status: 'PUBLISHED', publishedAt: new Date() })),
+      });
+      return { inserted: result.count, existing: rows.length - result.count };
+    }, RESOURCE_TRANSACTION);
     console.log(JSON.stringify(result));
   } finally {
     await db.$disconnect();

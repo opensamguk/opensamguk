@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { createDb, type PrismaClient } from '../packages/db/src/index';
+import { RESOURCE_TRANSACTION, createDb, type PrismaClient } from '../packages/db/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { initialResourceKeys, verifyInitializedResources, type InitializedResourceRow } from './init-resources';
 import {
@@ -121,7 +121,7 @@ export async function initializeScenarios(
           throw new ScenarioInitializationError('시나리오 저장 행 불일치', [`${kind}/${name}/1`]);
       }
       return { inserted: ready.length - before.length, existing: before.length };
-    });
+    }, RESOURCE_TRANSACTION);
   } catch (error) {
     if (error instanceof ScenarioInitializationError) throw error;
     throw sqlFailure(error, keys);

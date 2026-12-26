@@ -76,8 +76,6 @@ it('N2 고정물은 source179·정렬 목록·승인 상수와 제품 preset의 
   expect(fixed.search.actor).toEqual({ generalId: 1, tick: 100 });
   expect(fixed.search.maxSeedsPerCommand).toBe(10000);
   expect(STRATAGEM).toEqual({
-    COST_GOLD: 100,
-    COST_RICE: 100,
     BASE_PROBABILITY: 0.35,
     STAT_COEFFICIENT: 300,
     MAX_STAT: 255,
@@ -124,8 +122,17 @@ for (const key of keys)
         expect(turn.result.effects).toEqual(value.expected.result.effects);
         expect(turn.result.logs[0]!.kind).toBe(name === 'probabilityMiss' ? 'failure' : 'success');
         for (const log of turn.result.logs) expect(log.text).toBe(logPartsToText(log.parts!));
+        expect(turn.result.stratagemSucceeded ?? false).toBe(name === 'success');
       }
-      expect(turn.state).toEqual({ ...value.expected.afterRuleTurnState, equipment: before.equipment });
+      // 고정물보다 뒤에 생긴 규칙이다. 계략을 실행하면 원작처럼 그 능력치의 경험이 1 오른다.
+      const expected = structuredClone(value.expected.afterRuleTurnState);
+      if (!('code' in turn.result))
+        expected.generals[1]!.statExperience = {
+          leadership: key === 'incite' ? 1 : 0,
+          strength: key === 'incite' ? 0 : 1,
+          intel: 0,
+        };
+      expect(turn.state).toEqual({ ...expected, equipment: before.equipment });
       expect(Object.hasOwn(turn.state, 'ext')).toBe(false);
       if (name === 'badTargetOwnCity') {
         expect(turn.result).toMatchObject({ code: 'BAD_TARGET' });

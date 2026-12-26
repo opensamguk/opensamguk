@@ -43,8 +43,11 @@ test('AC-M3-13 공지 지시를 우선 표시하고 조언을 누르면 첫 예�
   await loop.advanceTo(60_000);
   expect((await db.inputEvent.findUniqueOrThrow({ where: { id: goods.id } })).status).toBe('APPLIED');
   const reason = '도시 농업을 보강합니다';
+  const noticeRevision = async () =>
+    (await apiQuery<NonNullable<Output['notice']['nation']['get']>>(ruler, 'notice.nation.get', { worldId })).revision;
   await apiMutate(world, ruler, 'notice.nation.set', {
     worldId,
+    revision: await noticeRevision(),
     body: reason,
     directive: { commandKey: 'farm', args: {} },
   });
@@ -121,6 +124,7 @@ test('AC-M3-13 공지 지시를 우선 표시하고 조언을 누르면 첫 예�
   const updated = '농업을 계속 보강합니다';
   await apiMutate(world, ruler, 'notice.nation.set', {
     worldId,
+    revision: await noticeRevision(),
     body: updated,
     directive: { commandKey: 'farm', args: {} },
   });

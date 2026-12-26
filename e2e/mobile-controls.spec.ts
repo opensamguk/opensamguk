@@ -133,7 +133,7 @@ async function joinMobileWorld(page: Page, name: string, edition: 'integration' 
       scenario: expanded ? 'san10-expanded-s0185' : edition === 'san10' ? 'san10-191' : 'integration191',
       map: edition,
       statRules: 'five-stats',
-      portraitMap: expanded ? 'san10-expanded-portraits' : '191-map',
+      portraitMap: expanded ? 'san10-expanded-portraits@2' : '191-map',
       ...(expanded ? { unitSet: 'expanded' } : {}),
       seed: 'mobile-controls-191',
     });
@@ -333,13 +333,13 @@ for (const { edition, sites } of editions) {
         ['main', `${world}?city=40#main-commands`, page.getByTestId('turn-editor')],
         ['map', `${world}/map`, page.getByTestId('world-map')],
         ['turns', `${world}/turns`, page.getByTestId('turn-editor')],
-        ['city', `${world}/city/40`, page.getByRole('heading', { name: /^도시 정보 · / })],
-        ['nation', `${world}/nation/1`, page.getByRole('heading', { name: /^국가 정보 · / })],
-        ['records-general', `${world}/records?tab=general`, page.getByRole('heading', { name: '기록 · 내 장수' })],
-        ['records-nation', `${world}/records?tab=nation`, page.getByRole('heading', { name: '기록 · 국가 역사' })],
-        ['records-world', `${world}/records?tab=world`, page.getByRole('heading', { name: '기록 · 월드 정세' })],
+        ['city', `${world}/city/40`, page.getByRole('heading', { name: /^도시 정보, / })],
+        ['nation', `${world}/nation/1`, page.getByRole('heading', { name: /^국가 정보, / })],
+        ['records-general', `${world}/records?tab=general`, page.getByRole('heading', { name: '기록, 내 장수' })],
+        ['records-nation', `${world}/records?tab=nation`, page.getByRole('heading', { name: '기록, 국가 역사' })],
+        ['records-world', `${world}/records?tab=world`, page.getByRole('heading', { name: '기록, 월드 정세' })],
         ['records-timelapse', `${world}/records?tab=timelapse`, page.getByTestId('timelapse-map')],
-        ['records-intel', `${world}/records?tab=intel`, page.getByRole('heading', { name: '기록 · 첩보 기록' })],
+        ['records-intel', `${world}/records?tab=intel`, page.getByRole('heading', { name: '기록, 첩보 기록' })],
         ['ranking', `${world}/ranking`, page.getByRole('table')],
       ];
       const screens = [];

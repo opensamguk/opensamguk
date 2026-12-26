@@ -124,7 +124,9 @@ for (const width of [375, 1280]) {
     await page.getByRole('textbox', { name: '이메일', exact: true }).fill(email);
     const after = Date.now();
     await page.getByRole('button', { name: '재설정 메일 받기' }).click();
-    await expect(page.getByRole('status')).toHaveText('등록된 주소라면 재설정 메일을 보냈습니다. 메일함을 확인하세요.');
+    await expect(page.getByRole('status')).toHaveText(
+      '등록된 주소라면 재설정 메일을 보냈습니다. 메일함을 열어 보세요.',
+    );
     const link = await accountMailLink(email, '오픈삼국 비밀번호 재설정', after);
     await openMail(page, link);
     await mobileLayout(page);
@@ -164,7 +166,7 @@ test('토큰 없는 계정 경로는 로그인으로, 잘못된 링크는 재요
   await page.goto('/verify-email');
   await expect(page).toHaveURL(/\/login\?next=%2Fverify-email$/);
   await page.goto('/reset-password#token=invalid');
-  await expect(page.getByRole('alert')).toHaveText('재설정 링크를 확인하거나 새로 요청하세요.');
+  await expect(page.getByRole('alert')).toHaveText('재설정 링크를 다시 열거나 새로 받으세요.');
   expect(new URL(page.url()).hash === '').toBe(true);
   await page.getByRole('link', { name: '새 재설정 메일 받기' }).click();
   await expect(page.getByRole('heading', { name: '비밀번호 재설정' })).toBeVisible();

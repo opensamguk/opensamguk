@@ -465,7 +465,7 @@ test.describe('예턴 편집', () => {
 
     await saveButton(other).click();
     const alert = editor(other).getByTestId('stale-alert');
-    await expect(alert).toContainText('다른 곳에서 먼저 바뀌었습니다. 최신 목록을 다시 불러왔습니다.');
+    await expect(alert).toContainText('다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.');
     await expect(alert).toContainText('내 편집 1건');
     await expect(row(other, 1)).toContainText('농지 개간');
     await expect(row(other, 2)).toContainText('휴식');

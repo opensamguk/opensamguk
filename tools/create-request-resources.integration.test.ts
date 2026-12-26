@@ -101,9 +101,12 @@ function sexEditionRequest(frozen: 'old' | 'second' | 'latest' | 'missing' | nul
         stored = data;
         return { id: request.plannedWorldId, createdAt: new Date(0) };
       }),
+      findUniqueOrThrow: vi.fn(async () => ({ id: request.plannedWorldId, name: '성별 판 시험', startYear: 184 })),
     },
     publicMapSnapshot: { create: vi.fn(async () => ({})) },
-    worldExtSlice: { create: vi.fn(async () => ({})) },
+    notificationTarget: { findMany: vi.fn(async () => []) },
+    webPushPreference: { findMany: vi.fn(async () => []) },
+    worldExtSlice: { createMany: vi.fn(async () => ({})) },
     nation: { createMany, update: vi.fn(async () => ({})) },
     city: { createMany },
     general: { createMany },

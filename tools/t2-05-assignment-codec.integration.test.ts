@@ -125,12 +125,12 @@ async function withDatabase(caseId: CaseId, run: (context: Context) => Promise<v
     const sql = await openSql();
     const migrations = new URL('../packages/db/prisma/migrations/', import.meta.url);
     const directories = (await readdir(migrations, { withFileTypes: true }))
-      // 늘 켠 규칙 migration 앞까지 적용한다. 기록 조각 열(INT-29)은 nullable 열만 더하므로 옛 스키마에도 붙이고,
-      // 이 시험이 쓰는 현재 Prisma 클라이언트가 GeneralLog.parts를 읽을 수 있게 한다.
+      // 옛 행을 막는 늘 켠 규칙과 시나리오 규칙 migration 둘만 뺀다. 그 뒤 것은 열과 표를 더하므로
+      // 이 시험이 쓰는 현재 Prisma 클라이언트가 새 열을 읽고 쓸 수 있게 모두 적용한다.
       .filter(
         (entry) =>
           entry.isDirectory() &&
-          (entry.name < '20261223000000_always_on_rules' || entry.name === '20261225000000_log_parts_v1'),
+          !['20261223000000_always_on_rules', '20261224000000_scenario_rule_data'].includes(entry.name),
       )
       .map((entry) => entry.name)
       .sort();

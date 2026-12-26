@@ -13,7 +13,7 @@ import {
 import type { OfferRuntime } from './campaign-offer-ci-stack';
 import type { readCampaignBoard } from '../apps/server/src/game/campaignApi';
 import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
-import { saveFixtureWorld } from './worldFixture';
+import { joinableNation, saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { loadReplayState } from '../apps/engine/src/monthly';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
@@ -367,6 +367,7 @@ export class OfferFixture {
       user.id = (await query<{ user: { id: string } }>(page, 'auth.me')).user.id;
     }
     const joinTargets: Array<{ world: World; tick: number }> = [];
+    let nationId = 0;
     for (let i = 0; i < 2; i++) {
       // 결과를 골라내지 않는 고정 시드. 두 월드는 사람 UUID·입력·일정을 공유한다.
       this.progress('world-resources');
@@ -384,6 +385,7 @@ export class OfferFixture {
             expect(initial.generals).toHaveLength(491);
             expect(initial.nations).toHaveLength(21);
             this.scope.check();
+            nationId = joinableNation(initial);
             this.progress('world-persist');
             const result = await saveFixtureWorld(db, initial, {
               name: `휘하 실제 대조 ${i}`,
@@ -431,7 +433,7 @@ export class OfferFixture {
         await mutate(user.page, 'turns.set', {
           worldId,
           revision: 0,
-          slots: [{ commandKey: 'join', args: { nationId: 1 } }, ...Array.from({ length: 29 }, () => null)],
+          slots: [{ commandKey: 'join', args: { nationId } }, ...Array.from({ length: 29 }, () => null)],
         });
       joinTargets.push({ world, tick: Math.max(...humans.map((g) => g.nextTurnTick)) });
     }
@@ -570,7 +572,7 @@ export class OfferFixture {
     this.journal.push({ humanConsent: worldId, requestId: offerId, cost: 0 });
   }
   panel() {
-    return this.users[0]!.page.getByRole('region', { name: '개인 휘하·부곡' });
+    return this.users[0]!.page.getByRole('region', { name: '개인 휘하와 부곡' });
   }
   board(world = this.worlds[0]!, user = 0) {
     this.scope.check();
@@ -664,7 +666,7 @@ export class OfferFixture {
     this.scope.check();
     const page = this.users[0]!.page;
     const worldId = this.worlds[0]!.id;
-    // 휘하·부곡은 전용 화면이다 (INT-25). 예턴은 군략도에서 고치고 돌아온다.
+    // 휘하와 부곡은 전용 화면이다 (INT-25). 예턴은 군략도에서 고치고 돌아온다.
     // 저장하지 않은 편집은 이 탭의 sessionStorage에 남고, 휘하 제안을 오가는 동안 바뀌거나 저장되지 않아야 한다.
     await page.goto(`/w/${worldId}`);
     const editor = page.getByTestId('turn-editor');

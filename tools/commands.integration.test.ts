@@ -30,6 +30,8 @@ function fixture() {
   const general = Object.values(state.generals).find((general) => general.name === '조조')!;
   general.cityKey = state.nations[general.nationId!]!.capitalCityKey;
   general.injury = 10;
+  // 국가 성향의 내정 비용과 성과 보정은 단위 시험에서 본다. 여기서는 기본 비용만 확인한다.
+  state.nations[general.nationId!]!.philosophy = '중립';
   return { state, general, actor: { generalId: general.id }, city: state.cities[general.cityKey]! };
 }
 describe('AC-M1-14 T1-05 명령 9종', () => {
@@ -48,7 +50,8 @@ describe('AC-M1-14 T1-05 명령 9종', () => {
       if (command.key === 'rest') expect(next.generals[general.id]!.injury).toBe(9);
       else
         expect(next.generals[general.id]!.gold).toBe(
-          general.gold - (['settle', 'goodwill'].includes(command.key) ? 200 : 100),
+          // 첫해 개발비는 20이다.
+          general.gold - (['settle', 'goodwill'].includes(command.key) ? 40 : 20),
         );
     });
     it(`${command.key}: 대표 실패는 효과를 만들지 않는다`, () => {
@@ -75,7 +78,7 @@ describe('AC-M1-14 T1-05 명령 9종', () => {
           "agriculture": 1014,
           "dedication": 14,
           "experience": 10,
-          "gold": 900,
+          "gold": 980,
         }
       `);
   });
@@ -96,16 +99,16 @@ describe('AC-M1-14 T1-05 명령 9종', () => {
     }).toEqual({
       population: expected.population,
       trust: expected.trust,
-      gold: 800,
+      gold: 960,
       experience: expected.experience,
       dedication: expected.dedication,
     });
   });
-  it('정착·선정은 금 199를 거부하고 200부터 허용하며 실패 시 RNG를 소비하지 않는다', () => {
+  it('정착·선정은 금 39를 거부하고 40부터 허용하며 실패 시 RNG를 소비하지 않는다', () => {
     for (const key of ['settle', 'goodwill']) {
       const { state, general, actor } = fixture();
       const command = commands.find((command) => command.key === key)!;
-      general.gold = 199;
+      general.gold = 39;
       expect(command.precheck(state, actor, {})).toMatchObject({ code: 'NO_GOLD' });
       expect(command.check(state, actor, {})).toMatchObject({ code: 'NO_GOLD' });
       const rng = {
@@ -115,7 +118,7 @@ describe('AC-M1-14 T1-05 명령 9종', () => {
         },
       };
       expect(runCommand(state, actor, key, {}, rng)).toMatchObject({ code: 'NO_GOLD' });
-      general.gold = 200;
+      general.gold = 40;
       expect(command.precheck(state, actor, {})).toBeNull();
       const result = runCommand(state, actor, key, {}, createRng('cost'));
       if (!('effects' in result)) throw new Error(result.message);
@@ -133,7 +136,7 @@ describe('AC-M1-14 T1-05 명령 9종', () => {
       const result = runCommand(state, actor, key, {}, rng);
       if (!('effects' in result)) throw new Error(result.message);
       const next = applyEffects(state, result.effects);
-      expect(next.generals[general.id]).toMatchObject({ experience: 29, dedication: 41, gold: 800 });
+      expect(next.generals[general.id]).toMatchObject({ experience: 29, dedication: 41, gold: 960 });
       if (key === 'settle') expect(next.cities[city.cityKey]!.population).toBe(city.population + 408);
       else expect(next.cities[city.cityKey]!.trust).toBeCloseTo(54.08, 12);
       expect(values).toEqual([]);

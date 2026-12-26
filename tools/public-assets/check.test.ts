@@ -3,12 +3,15 @@ import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { basename, join, resolve, sep } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { checkPublicAssets, inspectAssetText } from './check';
+import { baseStyleOrderFailures, checkPublicAssets, inspectAssetText } from './check';
 import { APPROVED_MAP_IMAGES } from '../../packages/shared/src/publicMapImages';
+import { packPublicImages } from '../../packages/shared/src/publicImagePaths';
 
 const original = new URL('./fixtures/fallback.svg', import.meta.url);
 const fallback = 'apps/web/src/portrait/fallback.svg';
 const emitted = 'assets/fallback-abcdefgh.svg';
+// 승인 그림 수천 장을 임시 폴더에 두 벌 쓰는 시험의 제한이다. 바쁜 Windows에서 20초쯤 걸린다.
+const MANY_FILES_MS = 60_000;
 const sha = (value: Uint8Array | string) => createHash('sha256').update(value).digest('hex');
 let root: string;
 let dist: string;
@@ -23,6 +26,11 @@ let manifest: {
   mapImages?: { source: string; sha256: string }[];
 };
 
+// 승인 그림마다 파일을 둘씩 쓴다. 한 장씩 차례로 쓰면 수천 장에서 시험 제한을 넘는다.
+async function inBatches<T>(items: readonly T[], run: (item: T, index: number) => Promise<void>) {
+  for (let start = 0; start < items.length; start += 64)
+    await Promise.all(items.slice(start, start + 64).map((item, offset) => run(item, start + offset)));
+}
 async function put(path: string, value: string | Uint8Array) {
   await mkdir(resolve(root, path, '..'), { recursive: true });
   await writeFile(resolve(root, path), value);
@@ -32,19 +40,20 @@ async function seal() {
   const files: Record<string, string> = {};
   const images: { file: string; source: string; sha256: string }[] = [];
   async function walk(prefix = '') {
-    for (const entry of await readdir(resolve(dist, prefix), { withFileTypes: true })) {
+    await inBatches(await readdir(resolve(dist, prefix), { withFileTypes: true }), async (entry) => {
       const name = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) await walk(name);
       else if (name !== 'public-build.json') {
-        files[name] = sha(await readFile(resolve(dist, name)));
+        const hash = sha(await readFile(resolve(dist, name)));
+        files[name] = hash;
         if (/\.(?:svg|png|webp)$/i.test(name)) {
           const source =
-            [...manifest.bundledImages, ...(manifest.mapImages ?? [])].find((image) => image.sha256 === files[name])
-              ?.source ?? fallback;
-          images.push({ file: name, source, sha256: files[name]! });
+            [...manifest.bundledImages, ...(manifest.mapImages ?? [])].find((image) => image.sha256 === hash)?.source ??
+            fallback;
+          images.push({ file: name, source, sha256: hash });
         }
       }
-    }
+    });
   }
   await walk();
   await put(
@@ -91,8 +100,8 @@ afterEach(async () => {
 
 describe('공개 배포 파일 검사', () => {
   async function addMapImages() {
-    manifest.mapImages = [];
-    for (const [index, source] of APPROVED_MAP_IMAGES.entries()) {
+    const mapImages: { source: string; sha256: string }[] = [];
+    await inBatches(APPROVED_MAP_IMAGES, async (source, index) => {
       const bytes = Buffer.from(`unit fixture: ${source}`);
       const name = basename(source);
       const dot = name.lastIndexOf('.');
@@ -100,31 +109,44 @@ describe('공개 배포 파일 검사', () => {
       const hash = index === 0 ? 'abcdefgh' : `abcdefgh-${index}`;
       await put(source, bytes);
       await put(`apps/web/dist/assets/${name.slice(0, dot)}-${hash}${name.slice(dot)}`, bytes);
-      manifest.mapImages.push({ source, sha256: sha(bytes) });
-    }
+      mapImages[index] = { source, sha256: sha(bytes) };
+    });
+    manifest.mapImages = mapImages;
     await seal();
   }
-  it('AC-INT-20 원본 해시가 맞는 도트 바탕과 출처를 남긴 생성 그림만 추가로 통과시킨다', async () => {
-    await addMapImages();
-    await expect(checkPublicAssets({ root })).resolves.toEqual({
-      files: 4 + APPROVED_MAP_IMAGES.length,
-      images: 1 + APPROVED_MAP_IMAGES.length,
-      decision: 'D-031',
-    });
-  });
-  it('AC-INT-10 지도 이미지의 원본·배출 바이트가 달라지면 거부한다', async () => {
-    await addMapImages();
-    const name = basename(APPROVED_MAP_IMAGES[0]);
-    await put(`apps/web/dist/assets/${name.replace(/\.png$/, '')}-abcdefgh.png`, 'changed-image');
-    await seal();
-    await expect(checkPublicAssets({ root })).rejects.toThrow('image-hash');
-  });
-  it('AC-INT-10 지도 목록에 원작 초상이나 임의 경로를 추가하면 거부한다', async () => {
-    await addMapImages();
-    manifest.mapImages![0]!.source = 'private/portraits-supplement/11001.jpg';
-    await seal();
-    await expect(checkPublicAssets({ root })).rejects.toThrow('decision-policy');
-  });
+  it(
+    'AC-INT-20 원본 해시가 맞는 도트 바탕과 출처를 남긴 생성 그림만 추가로 통과시킨다',
+    async () => {
+      await addMapImages();
+      await expect(checkPublicAssets({ root })).resolves.toEqual({
+        files: 4 + APPROVED_MAP_IMAGES.length,
+        images: 1 + APPROVED_MAP_IMAGES.length,
+        decision: 'D-031',
+      });
+    },
+    MANY_FILES_MS,
+  );
+  it(
+    'AC-INT-10 지도 이미지의 원본·배출 바이트가 달라지면 거부한다',
+    async () => {
+      await addMapImages();
+      const name = basename(APPROVED_MAP_IMAGES[0]);
+      await put(`apps/web/dist/assets/${name.replace(/\.png$/, '')}-abcdefgh.png`, 'changed-image');
+      await seal();
+      await expect(checkPublicAssets({ root })).rejects.toThrow('image-hash');
+    },
+    MANY_FILES_MS,
+  );
+  it(
+    'AC-INT-10 지도 목록에 원작 초상이나 임의 경로를 추가하면 거부한다',
+    async () => {
+      await addMapImages();
+      manifest.mapImages![0]!.source = 'private/portraits-supplement/11001.jpg';
+      await seal();
+      await expect(checkPublicAssets({ root })).rejects.toThrow('decision-policy');
+    },
+    MANY_FILES_MS,
+  );
   it('승인 SVG와 같은 origin 자원만 있는 실제 파일 표본을 통과시킨다', async () => {
     await expect(checkPublicAssets({ root })).resolves.toEqual({ files: 4, images: 1, decision: 'D-031' });
   });
@@ -230,6 +252,41 @@ describe('T2-15 AC-INT-20 외부 이미지 배포', () => {
       [`x{mask:url('${catalog[0]!.url}')}`, 'main.css'],
     ])
       expect(inspectAssetText(text!, file!, new Set(), urls)).toEqual([]);
+  });
+  it('경로만 묶은 표는 승인 목록과 글자까지 같을 때만 통과시킨다', async () => {
+    const mapImages = APPROVED_MAP_IMAGES.map((source) => ({ source, sha256: sha(source) }));
+    catalog = [...manifest.bundledImages, ...mapImages]
+      .sort((a, b) => (a.source < b.source ? -1 : 1))
+      .map(({ source, sha256 }) => ({
+        source,
+        url: `${source.endsWith('.svg') ? svgBase : base}/public/${source.replace('apps/web/src/', '')}`,
+        sha256,
+      }));
+    await put('packages/shared/src/publicImageCatalog.json', JSON.stringify(catalog));
+    const build = async (paths: string) => {
+      manifest.mapImages = mapImages;
+      await put(
+        'apps/web/dist/assets/main.js',
+        `const base=${JSON.stringify(base)};const paths=${JSON.stringify(paths)};`,
+      );
+      await seal();
+      const metadata = JSON.parse(await readFile(join(dist, 'public-build.json'), 'utf8')) as object;
+      await put('apps/web/dist/public-build.json', JSON.stringify({ ...metadata, schema: 2, remoteImages: catalog }));
+      await put(
+        'manifest/public-assets.json',
+        JSON.stringify({
+          ...manifest,
+          delivery: 'external',
+          imageRevision: revision,
+          imageBaseUrl: base,
+          svgImageBaseUrl: svgBase,
+        }),
+      );
+      return checkPublicAssets({ root });
+    };
+    const { paths } = packPublicImages(catalog, base);
+    await expect(build(paths)).resolves.toMatchObject({ remoteImages: catalog.length });
+    await expect(build(paths.replace('.webp', '.png'))).rejects.toThrow('portrait-path');
   });
   it.each(['main', 'a'.repeat(39)])('움직이는 참조나 짧은 SHA를 거부한다: %s', async (imageRevision) => {
     await put(
@@ -432,4 +489,17 @@ describe('자원 문맥의 우회 주소', () => {
       ),
     ).toEqual([]);
   });
+});
+
+it('공통 스타일이 맨 앞 스타일이 아니면 배포를 막는다', () => {
+  const css = new Map([
+    ['assets/base-a.css', '.kit-button{min-height:40px}'],
+    ['assets/States-b.css', '._retry_1{min-height:44px}'],
+  ]);
+  const page = (...names: string[]) =>
+    names.map((name) => `<link rel="stylesheet" crossorigin href="/assets/${name}">`).join('\n');
+  expect(baseStyleOrderFailures(page('base-a.css', 'States-b.css'), css)).toEqual([]);
+  expect(baseStyleOrderFailures(page('States-b.css', 'base-a.css'), css)).toEqual([
+    'index.html: style-order: 공통 스타일(assets/base-a.css)이 맨 앞 스타일이 아닙니다: assets/States-b.css',
+  ]);
 });

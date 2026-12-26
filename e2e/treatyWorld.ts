@@ -233,7 +233,7 @@ export class TreatyFixture {
         const rows = await this.db.$queryRaw<Array<{ ready: boolean }>>`
           SELECT w.status = 'RUNNING'
             AND h."lastError" IS NULL
-            AND h."at" > clock_timestamp() - ${HEARTBEAT_MS * 2} * interval '1 millisecond'
+            AND h."at" > (clock_timestamp() AT TIME ZONE 'UTC') - ${HEARTBEAT_MS * 2} * interval '1 millisecond'
             AND l."expiresAt" > (clock_timestamp() AT TIME ZONE 'UTC') AS ready
           FROM "World" w
           JOIN "EngineHeartbeat" h ON h."worldId" = w.id

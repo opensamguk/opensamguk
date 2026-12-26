@@ -13,6 +13,7 @@ import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (
@@ -22,7 +23,7 @@ if (
 )
   throw new Error('loopback 전용 테스트 DB가 필요합니다.');
 const db = createDb(url);
-const now = Date.now();
+let now = Date.now();
 const origin = 'http://127.0.0.1:5173';
 const mail: MailMessage[] = [];
 const app = await buildServer({
@@ -119,7 +120,8 @@ async function snapshot(excludeAudit = false) {
       }
       return hashState(result);
     },
-    { isolationLevel: 'RepeatableRead' },
+    // 시험 DB에 남은 월드가 많으면 전체 표를 읽는 데 기본 5초가 모자란다.
+    { isolationLevel: 'RepeatableRead', timeout: 60_000, maxWait: 30_000 },
   );
 }
 
@@ -145,7 +147,7 @@ afterAll(async () => {
   await settleExecutions();
   await app.close();
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 
@@ -182,8 +184,8 @@ describe('T3-02 AC-M3-01 실제 PostgreSQL·HTTP 이메일 인증 차단', () =>
     });
   });
 
-  it('54개 변경 API가 미인증·위조·무인증·제재를 거부하고 운영 권한 거절 감사 두 행만 남긴다', async () => {
-    expect(paths).toHaveLength(54);
+  it('99개 변경 API가 미인증·위조·무인증·제재를 거부하고 운영 권한 거절 감사 두 행만 남긴다', async () => {
+    expect(paths).toHaveLength(99);
     expect(paths).toContain('account.setPortrait');
     expect(paths).toContain('entry.possess');
     expect(paths).toContain('admin.game.request');
@@ -213,7 +215,9 @@ describe('T3-02 AC-M3-01 실제 PostgreSQL·HTTP 이메일 인증 차단', () =>
     expect(paths).toContain('admin.world.requestReset');
     const before = await snapshot(true);
     const auditBefore = await db.auditLog.findMany({ orderBy: { id: 'asc' } });
-    for (const path of paths) {
+    for (const [index, path] of paths.entries()) {
+      // 한 계정의 변경 요청은 1분에 120번까지다. 경로마다 두 번씩 보내므로 50개마다 1분을 넘긴다.
+      if (index % 50 === 0) now += 60_001;
       for (const input of [
         {},
         { emailVerified: true, emailVerifiedAt: new Date(now).toISOString(), userId: users[1] },
@@ -228,7 +232,10 @@ describe('T3-02 AC-M3-01 실제 PostgreSQL·HTTP 이메일 인증 차단', () =>
         expect(response.error!.data, path).toMatchObject({ code: 'UNAUTHORIZED', reason: null });
       }
       const verified = await request(path, {}, cookies[1]);
-      const adminOnly = path.startsWith('admin.') || path.startsWith('resourceAdmin.');
+      const adminOnly =
+        path.startsWith('admin.') ||
+        path.startsWith('resourceAdmin.') ||
+        ['tournament.start', 'tournament.cancel', 'survey.create', 'survey.update', 'survey.close'].includes(path);
       expect(verified.status, path).toBe(adminOnly ? 403 : 400);
       expect(verified.error!.data, path).toMatchObject({
         code: adminOnly ? 'FORBIDDEN' : 'BAD_REQUEST',

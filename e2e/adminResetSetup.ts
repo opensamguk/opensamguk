@@ -67,14 +67,14 @@ export async function resetControls(page: Page, stack: LegalStack, worldId: stri
   return dialog;
 }
 export async function confirmReset(dialog: Locator, name: string, reason = '실제 초기화 화면 인수') {
-  await dialog.getByLabel('현재 월드 이름 그대로 입력', { exact: true }).fill(name);
+  await dialog.getByLabel('지금 월드 이름을 그대로 입력', { exact: true }).fill(name);
   await dialog.getByLabel('초기화 사유 (1~200자)', { exact: true }).fill(reason);
   await dialog.getByRole('checkbox', { name: '대상, 상태, 사유와 초기화의 영향을 확인했습니다.', exact: true }).check();
 }
 export const resetSubmit = (dialog: Locator) =>
   dialog.getByRole('button', { name: '월드 초기화 요청 확정', exact: true });
 export const resetQuery = (dialog: Locator) =>
-  dialog.getByRole('button', { name: '초기화 요청 결과 조회', exact: true });
+  dialog.getByRole('button', { name: '초기화 요청 결과 보기', exact: true });
 export function resetWorldInvariant(value: object) {
   const preserved = { ...value } as Record<string, unknown>;
   // 이 네 열만 명시 초기화가 쓴다. 나머지 World JSON·RNG·설정도 비교에 남긴다.

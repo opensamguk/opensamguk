@@ -69,7 +69,7 @@ export async function reviewCreationPage(page: Page) {
 export async function submitCreation(page: Page) {
   const dialog = await reviewCreationPage(page);
   await dialog.getByRole('button', { name: '개장 전 월드 생성 요청', exact: true }).click();
-  await expect(page.getByText('접수됨 · 생성 대기', { exact: true })).toBeVisible();
+  await expect(page.getByText('요청을 받음, 생성을 기다리는 중', { exact: true })).toBeVisible();
 }
 export async function createRequest(stack: LegalStack, userId: string) {
   return stack.db.worldCreateRequest.findFirstOrThrow({
@@ -87,15 +87,15 @@ export async function applyCreation(stack: LegalStack, userId: string) {
 export async function createdResult(page: Page, result: { status: string; worldId: string | null }) {
   expect(result.status).toBe('DONE');
   expect(result.worldId).not.toBeNull();
-  if (!(await page.getByText('생성 완료 · 개장 전', { exact: true }).isVisible())) {
+  if (!(await page.getByText('생성 완료, 개장 전', { exact: true }).isVisible())) {
     try {
-      await page.getByRole('button', { name: '요청 상태 확인', exact: true }).click();
+      await page.getByRole('button', { name: '요청 상태 보기', exact: true }).click();
     } catch (clickError) {
       const terminalVisible = await Promise.all([
-        page.getByText('생성 완료 · 개장 전', { exact: true }).isVisible(),
+        page.getByText('생성 완료, 개장 전', { exact: true }).isVisible(),
         page
           .getByRole('status')
-          .filter({ has: page.getByText('생성 완료 · 개장 전', { exact: true }) })
+          .filter({ has: page.getByText('생성 완료, 개장 전', { exact: true }) })
           .getByText(result.worldId!, { exact: true })
           .isVisible(),
       ]).then(
@@ -105,11 +105,11 @@ export async function createdResult(page: Page, result: { status: string; worldI
       if (!terminalVisible) throw clickError;
     }
   }
-  await expect(page.getByText('생성 완료 · 개장 전', { exact: true })).toBeVisible();
+  await expect(page.getByText('생성 완료, 개장 전', { exact: true })).toBeVisible();
   await expect(
     page
       .getByRole('status')
-      .filter({ has: page.getByText('생성 완료 · 개장 전', { exact: true }) })
+      .filter({ has: page.getByText('생성 완료, 개장 전', { exact: true }) })
       .getByText(result.worldId!, { exact: true }),
   ).toBeVisible();
 }

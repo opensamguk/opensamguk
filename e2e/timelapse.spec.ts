@@ -103,7 +103,7 @@ test('E1 위쪽 메뉴 기록에서 영토 재생 탭으로 가고 새로고침 
 
   const opened = async () => {
     await expect(page).toHaveURL(tabUrl(p));
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록 · 영토 재생');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록, 영토 재생');
     await expect(recordTab(page, '영토 재생')).toHaveAttribute('aria-current', 'page');
     await expect(dateLine(page)).toContainText(`(1/${p.ticks.length})`);
   };
@@ -119,7 +119,7 @@ test('E1 위쪽 메뉴 기록에서 영토 재생 탭으로 가고 새로고침 
     ['월드 정세', '중원 정세'],
   ] as const) {
     await recordTab(page, label).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`기록 · ${label}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`기록, ${label}`);
     await expect(recordTab(page, label)).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
     await expect(dateLine(page)).toHaveCount(0);
@@ -573,7 +573,7 @@ test('E13 다 받은 뒤 다른 기록 탭으로 옮긴 사이 새 달이 쌓이
   expect(seen).toHaveLength(2);
 
   await recordTab(page, '내 장수').click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록 · 내 장수');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록, 내 장수');
   const tick = await withE2eDb((db) => insertFrame(db, a, aFrame(35)));
   try {
     await recordTab(page, '영토 재생').click();

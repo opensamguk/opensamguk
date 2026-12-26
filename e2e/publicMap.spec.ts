@@ -283,7 +283,7 @@ function whenText(takenAt: number, year: number, month: number): string {
   const minute = at.getUTCMinutes();
   const today = iso(takenAt).slice(0, 10) === new Date().toISOString().slice(0, 10);
   const day = today ? '' : `${at.getUTCMonth() + 1}월 ${at.getUTCDate()}일 `;
-  return `${year}년 ${month}월 · ${day}${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute === 0 ? '' : ` ${minute}분`} 기준`;
+  return `${year}년 ${month}월, ${day}${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute === 0 ? '' : ` ${minute}분`} 기준`;
 }
 
 // 지금 고른 탭의 지도에서 도시 키·이름표·점 색, 연결선, 범례를 읽는다.

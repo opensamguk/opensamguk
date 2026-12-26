@@ -28,7 +28,7 @@ it.each(['BAD_TARGET', 'PROTECTED', 'VASSAL_BOUND'] as const)(
     if (code === 'VASSAL_BOUND') state.governance!.vassals = [vassal(1, 2, 1)];
     if (code === 'PROTECTED')
       state.presetRules = {
-        protection: { foundUntilMonths: 0, peaceMonths: 12, maxGeneralsPerNation: null },
+        protection: { foundUntilMonths: 0, peaceMonths: 36, maxGeneralsPerNation: null },
         npc: { aggression: 1 },
         boost: { smallWorld: null, lateJoin: null },
       };

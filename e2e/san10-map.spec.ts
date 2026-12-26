@@ -131,7 +131,7 @@ test.afterEach(async ({ legalStack, page }, info) => {
     legalStack.failed = true;
   }
   current = undefined;
-  if (errors.length) throw new AggregateError(errors, 'SAN10 본문·HTTP·실행권 정리 실패');
+  if (errors.length) throw new AggregateError(errors, 'SAN10 본문, HTTP, 실행권 정리 실패');
 });
 
 async function verifyMode(stack: LegalStack, page: Page, info: TestInfo, run: Run) {

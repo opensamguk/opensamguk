@@ -176,6 +176,8 @@ for (const path of paths)
           expect(response.body.result?.data).toEqual({
             userId: actor.id,
             portraitId: null,
+            nickname: null,
+            portraitBlocked: null,
             email: actor.email,
             emailVerified: false,
             emailVerificationRequired: false,
@@ -332,6 +334,11 @@ it('재설정 commit 뒤 다른 API의 본인 SSE도 즉시 끝내고 타인 연
   const secondSession = newSession(now);
   await db.session.create({
     data: { id: secondSession.id, userId: actors[0]!.id, expiresAt: secondSession.expiresAt },
+  });
+  // SSE는 만료를 DB의 실제 시각과 견준다. 시험 시각(2026-11)으로 만든 세션은 그 뒤에 이미 지났으므로 늘려 둔다.
+  await db.session.updateMany({
+    where: { userId: { in: [actors[0]!.id, actors[1]!.id] } },
+    data: { expiresAt: new Date(Math.max(now, Date.now()) + 86_400_000) },
   });
   const otherApp = await buildServer({ db, logging: false, realtime: { connectionString: url!, heartbeatMs: 60_000 } });
   const streams: Array<{ controller: AbortController; reader: ReadableStreamDefaultReader<Uint8Array> }> = [];

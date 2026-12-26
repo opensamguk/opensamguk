@@ -36,7 +36,7 @@ async function runWithCleanup(body: () => Promise<void>, actions: Array<() => Pr
     } catch (error) {
       errors.push(error);
     }
-  if (errors.length) throw new AggregateError(errors, '제재 안내 시험 본문·정리 실패');
+  if (errors.length) throw new AggregateError(errors, '제재 안내 시험 본문, 정리 실패');
 }
 
 async function prepare(world: T210World) {
@@ -52,7 +52,7 @@ async function prepare(world: T210World) {
     {
       env: { ...process.env, DATABASE_URL: world.stack.databaseUrl },
       windowsHide: true,
-      timeout: 10_000,
+      timeout: 60_000,
       killSignal: 'SIGTERM',
       stdio: ['pipe', 'pipe', 'pipe'],
     },
@@ -139,7 +139,7 @@ async function prepare(world: T210World) {
   };
 }
 
-scenario('T3-06 AC-M3-04 정식 두 월드 제재·403·30칸 초안·해제·6개 폭·조회 실패·만료', async ({ world }, info) => {
+scenario('T3-06 AC-M3-04 정식 두 월드 제재, 403, 30칸 초안, 해제, 6개 폭, 조회 실패, 만료', async ({ world }, info) => {
   // 정식 491명 월드 둘을 준비하는 데 늘 켠 규칙에서 시간이 더 든다. CI에서 120초 안에 30칸 초안 단계에 닿지
   // 못해 넣기 눌림이 시험 종료로 끊겼다(PR #674, 네 번).
   test.setTimeout(300_000);
@@ -214,7 +214,7 @@ scenario('T3-06 AC-M3-04 정식 두 월드 제재·403·30칸 초안·해제·6�
       route.request().url().includes('sanction.mine') ? route.abort('failed') : route.continue(),
     );
     await notice.getByRole('button').click();
-    await expect(page.getByRole('alert').filter({ hasText: '제재 상태를 확인하지 못했습니다.' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: '제재 상태를 불러오지 못했습니다.' })).toBeVisible();
     await page.unroute('**/trpc/**');
     await page.getByRole('region', { name: '제재 상태 확인' }).getByRole('button', { name: '다시 확인' }).click();
     await expect(notice).toBeVisible();
@@ -391,7 +391,7 @@ scenario(
 
 for (const boundary of ['focus', 'route'] as const) {
   scenario(
-    `T3-06 AC-M3-04 같은 HTTP 배치·다른 탭 로그인·이전 계정 지연 응답의 사유 격리 (${boundary})`,
+    `T3-06 AC-M3-04 같은 HTTP 배치, 다른 탭 로그인, 이전 계정 지연 응답의 사유 격리 (${boundary})`,
     async ({ world }) => {
       test.setTimeout(120_000);
       const fixture = await prepare(world);

@@ -116,7 +116,7 @@ afterAll(async () => {
     await db.$disconnect();
   }
 });
-const failure = (reason: string) => ({ code: 'BAD_STATE', message: `현재 선택할 수 없는 병종입니다. ${reason}` });
+const failure = (reason: string) => ({ code: 'BAD_STATE', message: `지금은 고를 수 없는 병종입니다. ${reason}` });
 it('AC-INT-22 네 조회는 성벽을 뺀 같은 ID별 첫 조건 사유를 내리고 기존 목록을 유지한다', async () => {
   for (const route of routes) {
     const result = await query(route, conditioned);

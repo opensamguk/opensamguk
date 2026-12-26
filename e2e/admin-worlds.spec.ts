@@ -152,7 +152,7 @@ test('T3-06 AC-M3-04 실제 정식 두 월드·수동 조회·게임 불변·엔
         await expect(value(first, '상태')).toHaveText('진행 중');
         await expect(value(first, '마지막 tick')).toHaveText('37');
         await expect(value(first, '엔진 지연')).toHaveText('123ms');
-        await expect(value(first, '엔진 오류')).toHaveText('엔진 오류가 기록되어 있습니다.');
+        await expect(value(first, '엔진 오류')).toHaveText('엔진 오류 기록이 있습니다.');
         await expect(card(first).locator('time')).toHaveAttribute('title', at.toISOString());
         await expect(card(first).locator('time')).toContainText('10:02:03');
         await expect(value(second, '턴 간격')).toHaveText('120분');
