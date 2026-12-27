@@ -82,6 +82,14 @@ export function scoreFailures(score: ClashScore): string[] {
   ];
 }
 
+/** 전력이 같은 두 쪽의 공격 승률이 머물러야 하는 범위다 (AC-INT-31-7). */
+export const EVEN_WINS = { min: 0.4, max: 0.6 } as const;
+export function evenFailures(attackWins: number): string[] {
+  return attackWins >= EVEN_WINS.min && attackWins <= EVEN_WINS.max
+    ? []
+    : [`전력이 같은데 공격 승률 ${attackWins.toFixed(3)}`];
+}
+
 const GRID = {
   field: { troops: 5, bar: 9, morale: 3 },
   siege: { troops: 5, bar: 11, morale: 3 },

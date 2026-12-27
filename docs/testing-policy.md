@@ -70,10 +70,10 @@ core2026 측정값을 참고합니다. 장수 880명·도시 94개를 NPC만으�
 pnpm sim --seeds 10 --output simulation.jsonl
 pnpm sim --seed 1 --repeat
 pnpm sim --seed 1 --repeat --convergence off
-pnpm sim --seeds 3 --max-year 195
+pnpm sim --seeds 3 --max-year 193
 ```
 
-CI의 자동 모의(`.github/workflows/simulation.yml`)는 시드 셋을 다섯 해, 반복 대조를 두 해 돌립니다. 장수 491명 월드는 한 해가 옛 94도시 월드보다 오래 걸려 300년까지 돌리면 제한 시간을 넘깁니다. 아래 T1-09 측정은 옛 `1030` 월드의 기록입니다.
+CI의 자동 모의(`.github/workflows/simulation.yml`)는 시드 셋을 세 해, 반복 대조를 두 해 돌립니다. 수렴 보조가 켜지는 50년 뒤까지는 가지 않으므로 그 옵션이 NPC 판단까지 전달되는지는 단위 시험(`packages/rules/src/npc/convergence.test.ts`)이 봅니다. 장수 491명 월드는 한 해가 옛 94도시 월드보다 오래 걸려 300년까지 돌리면 제한 시간을 넘깁니다. 아래 T1-09 측정은 옛 `1030` 월드의 기록입니다.
 
 표준 출력은 시드당 JSON 한 줄입니다. 시드·시나리오·도시 수·초기 장수 수, 수렴 보조 여부,
 종료 연도 설정, 결과, 마지막 연월, 승자 ID와 이름(종료 연도 도달이면 `null`), 남은 국가 수,

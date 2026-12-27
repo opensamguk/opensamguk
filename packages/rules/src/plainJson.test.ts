@@ -24,6 +24,28 @@ it('AC-INT-31-11 같은 값은 한 번만 검사하고 매번 섞이지 않는 �
   parse.mockRestore();
 });
 
+it('AC-INT-32-6 글자가 한 곳이라도 다르면 앞선 결과를 쓰지 않는다', () => {
+  const parse = vi.fn((value: unknown) => value);
+  const read = rememberParse({ parse });
+  const base = { a: 0, list: [1, 2], more: { x: 'y' } };
+  read(base);
+  read(structuredClone(base));
+  expect(parse).toHaveBeenCalledTimes(1);
+  const others = [
+    { list: [1, 2], a: 0, more: { x: 'y' } },
+    { ...base, a: -0 },
+    { ...base, a: null },
+    { ...base, a: undefined },
+    { ...base, list: [1, 2, 3] },
+    { ...base, list: { 0: 1, 1: 2 } },
+    { ...base, more: ['y'] },
+    { ...base, more: new Map([['x', 'y']]) },
+    { a: 0, list: [1, 2] },
+  ];
+  for (const other of others) read(other);
+  expect(parse).toHaveBeenCalledTimes(1 + others.length);
+});
+
 it('AC-INT-31-11 통과하지 못한 값은 기억하지 않고 매번 거부한다', () => {
   const read = rememberParse(schema);
   read({ items: [{ id: 1 }] });

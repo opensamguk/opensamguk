@@ -1,9 +1,17 @@
-// pnpm clash:score [판 수]. 기준에 못 미친 것이 하나라도 있으면 실패로 끝난다 (AC-INT-31-5).
+// pnpm clash:score [판 수]. 기준에 못 미친 것이 하나라도 있으면 실패로 끝난다 (AC-INT-31-5, AC-INT-31-7).
 import { fork } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import type { ClashAide, ClashArmySetup, ClashGround, ClashMove, ClashSetup } from '../../packages/rules/src/index';
-import { AXES, measureAdvice, measureClash, scoreClash, scoreFailures, type ClashMeasure } from './clashScore';
+import {
+  AXES,
+  evenFailures,
+  measureAdvice,
+  measureClash,
+  scoreClash,
+  scoreFailures,
+  type ClashMeasure,
+} from './clashScore';
 
 type Setup = Omit<ClashSetup, 'seed'>;
 const games = Number(process.argv[2] ?? 400);
@@ -59,8 +67,8 @@ const SIEGE_AIDES = {
   other: ['innerWall', 'millstone', 'sortie'],
 } as const;
 
-/** aided는 한쪽만 부장을 데려온 싸움에서 그쪽 */
-const cases: { name: string; setup: Setup; aided?: 'attack' | 'defend' }[] = [
+/** aided는 한쪽만 부장을 데려온 싸움에서 그쪽, lacking은 한쪽에 준비가 모자란 싸움. 나머지는 전력이 같다. */
+const cases: { name: string; setup: Setup; aided?: 'attack' | 'defend'; lacking?: true }[] = [
   { name: '들판', setup: field('plain') },
   { name: '산길', setup: field('mountain') },
   { name: '나루', setup: field('ford') },
@@ -69,10 +77,12 @@ const cases: { name: string; setup: Setup; aided?: 'attack' | 'defend' }[] = [
   ...ATTACK_TOOLS.map((tool) => ({
     name: `공성, ${NAMES[tool]} 없음`,
     setup: siege({ preparations: ATTACK_TOOLS.filter((other) => other !== tool) }),
+    lacking: true as const,
   })),
   ...DEFEND_TOOLS.map((tool) => ({
     name: `공성, ${NAMES[tool]} 없음`,
     setup: siege({}, { preparations: DEFEND_TOOLS.filter((other) => other !== tool) }),
+    lacking: true as const,
   })),
   { name: '들판, 양쪽 셋 같은 전법', setup: field('plain', aides(FIELD_AIDES.attack), aides(FIELD_AIDES.attack)) },
   { name: '들판, 양쪽 셋 다른 전법', setup: field('plain', aides(FIELD_AIDES.attack), aides(FIELD_AIDES.defend)) },
@@ -145,10 +155,11 @@ async function main() {
   const rate = (value: number) => value.toFixed(2);
   console.log(`| 싸움 | ${AXES.join(' | ')} | 합 | 공격 승률 | 실력 차 공격, 수비 | 한 전법만 공격, 수비 | 국면 |`);
   console.log(`| --- |${' --- |'.repeat(AXES.length + 5)}`);
-  for (const [index, { name, aided }] of cases.entries()) {
+  for (const [index, { name, aided, lacking }] of cases.entries()) {
     const m = results[index] as ClashMeasure;
     const score = scoreClash({ ...m, skill: m.skill.attack });
     failures.push(...scoreFailures(score).map((text) => `${name}: ${text}`));
+    if (!aided && !lacking) failures.push(...evenFailures(m.attackWins).map((text) => `${name}: ${text}`));
     const aidedWins = aided === 'attack' ? m.attackWins : 1 - m.attackWins;
     if (aided && aidedWins > 0.6) failures.push(`${name}: 부장을 데려온 쪽의 승률 ${rate(aidedWins)}`);
     const cells = [

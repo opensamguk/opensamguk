@@ -1,4 +1,5 @@
 import { cloneState } from './campaign/clone';
+import { clonePlain } from './plainClone';
 import { CONTEST_STEP_KIND } from './contest/feature';
 import { EVENTS_STEP_KIND } from './worldEvents/feature';
 import { shiftCityLandTurns } from './cityUpgrade/upgrade';
@@ -145,7 +146,8 @@ export function runArchiveReplayAction(
 }
 
 export function runSimulationAction(replay: ReplayState, seed: string, unitSet: UnitSetResource, convergence: boolean) {
-  return replayAction(replay, seed, unitSet, undefined, ruleRegistry, false, convergence);
+  // 모의실행도 작업 상태를 혼자 가진다. 턴마다 월드를 통째로 복사하지 않는다.
+  return replayAction(replay, seed, unitSet, undefined, ruleRegistry, true, convergence);
 }
 
 function replayAction(
@@ -164,14 +166,14 @@ function replayAction(
   // 보관 루프에서는 규칙이 새 상태를 만들 때까지 직전 월드 상태를 읽는다.
   const next = ownsArchiveState
     ? {
-        ...structuredClone({ ...replay, state: undefined, turns: {} }),
+        ...clonePlain({ ...replay, state: undefined, turns: {} }),
         state: replay.state,
         turns: { ...replay.turns },
       }
-    : { ...structuredClone({ ...replay, state: undefined }), state: cloneState(replay.state) };
+    : { ...clonePlain({ ...replay, state: undefined }), state: cloneState(replay.state) };
   const personnel = Object.hasOwn(replay, 'offices');
   const queue = next.turns[action.generalId] ?? emptyTurns();
-  const turns = ownsArchiveState ? structuredClone(queue) : queue;
+  const turns = ownsArchiveState ? clonePlain(queue) : queue;
   const command = turns[0]!;
   const lastActiveTick = next.policy?.lastActiveTicks[action.generalId];
   const result = runGeneralTurn(
@@ -200,7 +202,7 @@ function replayAction(
     next.turns[action.generalId] = turns;
     for (const [id, queue] of Object.entries(next.turns)) {
       if (replay.state.generals[Number(id)]?.cityKey !== resize.cityKey) continue;
-      const shifted = structuredClone(queue);
+      const shifted = clonePlain(queue);
       if (shiftCityLandTurns(shifted, resize)) {
         next.turns[Number(id)] = shifted;
         next.revisions[Number(id)] = (next.revisions[Number(id)] ?? 0) + 1;
