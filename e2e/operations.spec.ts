@@ -106,6 +106,10 @@ test.describe('국가 작전판', () => {
     await soldier.page.goto(`/w/${s.world}/operations`);
     await expect(soldier.page.getByRole('button', { name: '작전 만들기' })).toHaveCount(0);
     await expect(soldier.page.getByRole('link', { name: '감찰' })).toHaveCount(0);
+    await soldier.page.goto(`/w/${s.world}`);
+    const soldierMenu = soldier.page.getByRole('navigation', { name: '국가와 내 장수 메뉴' });
+    await expect(soldierMenu.getByRole('link', { name: '작전' })).toBeVisible();
+    await expect(soldier.page.getByRole('link', { name: '감찰' })).toHaveCount(0);
   });
 
   test('메인 초안을 고친 채 작전에 맞추면 덮기를 묻고, 넣은 뒤 같은 편집기로 저장하며 작전 밖 칸은 그대로다', async ({
@@ -208,7 +212,10 @@ test.describe('국가 작전판', () => {
     await expect(outsider.page.getByText('볼 수 없는 작전입니다')).toBeVisible();
 
     await chief.page.goto(`/w/${s.world}`);
-    await chief.page.getByRole('link', { name: '감찰' }).click();
+    // 메인 화면에는 게임 메뉴와 국가 메뉴 두 곳에 감찰이 있다.
+    const chiefMenu = chief.page.getByRole('navigation', { name: '국가와 내 장수 메뉴' });
+    await expect(chiefMenu.getByRole('link', { name: '감찰' })).toBeVisible();
+    await chief.page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '감찰' }).click();
     // 감찰 표는 소속 장수마다 예턴 30칸을 읽어 CI에서 5초를 넘긴 적이 있다(PR #674).
     await expect(chief.page.getByTestId('inspection-table')).toBeVisible({ timeout: 20_000 });
   });

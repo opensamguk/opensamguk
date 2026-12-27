@@ -527,7 +527,12 @@ export function MapStage() {
               ),
             )}
           </div>
-          <MainMenu worldId={worldId} nationId={nation?.id ?? null} cityKey={myCityKey} />
+          <MainMenu
+            worldId={worldId}
+            nationId={nation?.id ?? null}
+            cityKey={myCityKey}
+            officerLevel={general?.officerLevel ?? 0}
+          />
           <div className={styles.menuFoot}>
             <Link to="/lobby" className={styles.menuLink}>
               로비

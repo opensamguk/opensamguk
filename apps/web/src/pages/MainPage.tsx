@@ -22,6 +22,7 @@ import { SeasonResult } from '../main/SeasonResult';
 import { MapLegend, WorldMap } from '../main/WorldMap';
 import { PolicyBar } from '../policy/PolicyBar';
 import { OfferBox } from '../personnel/OfferBox';
+import { OFFICER_MIN_LEVEL } from '../operations/contract';
 import { TurnEditor, type TurnEditorStatus } from '../turns/TurnEditor';
 import { EmptyState, LoadingState } from '../ui/States';
 import { useNarrowTable } from '../ui/useNarrowTable';
@@ -365,7 +366,12 @@ export function MainPage() {
           'menu',
           // 두 메뉴를 한 칸(격자 menu)에 쌓는다. 따로 두면 같은 격자 칸에 겹친다.
           <div className={styles.menuStack}>
-            <MainMenu worldId={worldId} nationId={homeData?.nation?.id ?? null} cityKey={myCityKey} />
+            <MainMenu
+              worldId={worldId}
+              nationId={homeData?.nation?.id ?? null}
+              cityKey={myCityKey}
+              officerLevel={homeData?.general.officerLevel ?? 0}
+            />
             {/* 좁은 메인에는 게임 메뉴 막대가 없으므로 그 막대의 나머지 화면과 계정 조작을 여기에 둔다. */}
             {narrow ? <MobileMoreMenu worldId={worldId} city={selected} /> : null}
           </div>,
@@ -508,10 +514,12 @@ export function MainMenu({
   worldId,
   nationId,
   cityKey,
+  officerLevel,
 }: {
   worldId: string;
   nationId: number | null;
   cityKey: number | null;
+  officerLevel: number;
 }) {
   return (
     <nav className={styles.menu} aria-label="국가와 내 장수 메뉴">
@@ -526,9 +534,12 @@ export function MainMenu({
         <Link to="/w/$worldId/operations" params={{ worldId }} className={styles.menuItem}>
           작전
         </Link>
-        <Link to="/w/$worldId/nation/inspection" params={{ worldId }} className={styles.menuItem}>
-          감찰
-        </Link>
+        {/* 감찰은 직책자만 본다. 게임 메뉴와 같은 조건이다. */}
+        {officerLevel >= OFFICER_MIN_LEVEL ? (
+          <Link to="/w/$worldId/nation/inspection" params={{ worldId }} className={styles.menuItem}>
+            감찰
+          </Link>
+        ) : null}
         <Link to="/w/$worldId/diplomacy" params={{ worldId }} search={{ tab: 'nations' }} className={styles.menuItem}>
           외교실
         </Link>
