@@ -10,7 +10,7 @@ import {
   nowTick,
   isLocalOffice,
   localOfficeTitle,
-  officerTitle,
+  memberTitle,
   courtOfficeTitle,
   scenarioIdentitySchema,
   toGameDate,
@@ -25,6 +25,28 @@ import { publicHeadlines } from '../game/publicHeadlines';
 
 export async function scenarioTitle(key: string, db: Pick<Prisma.TransactionClient, 'gameResource'>): Promise<string> {
   return (await scenarioDetails(key, db)).title;
+}
+
+/** 시나리오 이름만 한 번에 읽는다. 지형과 장수까지 든 원문은 내려받지 않는다. */
+async function scenarioTitles(
+  keys: readonly string[],
+  db: Pick<Prisma.TransactionClient, '$queryRaw'>,
+): Promise<Map<string, string>> {
+  if (!keys.length) return new Map();
+  const refs = keys.map((key) => ({ key, ...parseResourceKey(key) }));
+  const rows = await db.$queryRaw<{ name: string; version: number; title: string }[]>`
+    SELECT r.name, r.version, r.content->>'title' AS title
+    FROM "GameResource" r
+    JOIN unnest(${refs.map((ref) => ref.name)}::text[], ${refs.map((ref) => ref.version)}::int[]) AS wanted(name, version)
+      ON wanted.name = r.name AND wanted.version = r.version
+    WHERE r.kind = 'SCENARIO' AND r.status = 'PUBLISHED'`;
+  return new Map(
+    refs.map(({ key, name, version }) => {
+      const title = rows.find((row) => row.name === name && row.version === version)?.title;
+      if (!title) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'INTERNAL_SERVER_ERROR' });
+      return [key, title];
+    }),
+  );
 }
 
 async function scenarioDetails(key: string, db: Pick<Prisma.TransactionClient, 'gameResource'>) {
@@ -220,7 +242,7 @@ export const lobbyRouter = router({
                           officeCities.find((city) => city.worldId === general.worldId),
                           general.nation,
                         )
-                      : (officerTitle(general.officerLevel) ?? (general.nation ? '장수' : '재야')),
+                      : ((general.nation ? memberTitle(general.officerLevel) : null) ?? '재야'),
                     courtTitle: general.nation
                       ? courtOfficeTitle(general.nation.level, general.officerLevel, general.nation.name)
                       : null,
@@ -287,10 +309,8 @@ export const lobbyRouter = router({
             })
           ).map(({ scenarioKey }) => scenarioKey)
         : [];
-      const titles = new Map(
-        await Promise.all(scenarioKeys.map(async (key) => [key, await scenarioTitle(key, ctx.db)] as const)),
-      );
-      const filter = input.scenarioTitle ? scenarioKeys.filter((key) => titles.get(key) === input.scenarioTitle) : null;
+      const known = await scenarioTitles(scenarioKeys, ctx.db);
+      const filter = input.scenarioTitle ? scenarioKeys.filter((key) => known.get(key) === input.scenarioTitle) : null;
       if (filter?.length === 0) return [];
       const rows = await ctx.db.$queryRaw<
         {
@@ -321,11 +341,7 @@ export const lobbyRouter = router({
         ORDER BY value DESC, r."endedAt" DESC, w.id ASC, g."generalId" ASC
         LIMIT 20
       `;
-      await Promise.all(
-        [...new Set(rows.map((row) => row.scenarioKey))]
-          .filter((key) => !titles.has(key))
-          .map(async (key) => titles.set(key, await scenarioTitle(key, ctx.db))),
-      );
+      const titles = filter ? known : await scenarioTitles([...new Set(rows.map((row) => row.scenarioKey))], ctx.db);
       return rows.map(({ scenarioKey, startedAt, endedAt, value, ...row }, index) => ({
         ...row,
         rank: index + 1,

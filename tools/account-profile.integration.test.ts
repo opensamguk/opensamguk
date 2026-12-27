@@ -93,7 +93,7 @@ for (const route of ROUTES)
         const forAdmin = route.startsWith('admin.');
         const owner = await user(forAdmin ? 'ADMIN' : 'USER');
         const target = forAdmin ? await user() : owner;
-        await db.accountPortrait.create({ data: { userId: target.id, png: new Uint8Array([1]) } });
+        const { id } = await db.accountPortrait.create({ data: { userId: target.id, png: new Uint8Array([1]) } });
         const caller = category === 'unauthenticated' ? undefined : category === 'otherUser' ? await user() : owner;
         if (category === 'sanctioned')
           await db.sanction.create({
@@ -102,8 +102,15 @@ for (const route of ROUTES)
         const payload: Record<(typeof ROUTES)[number], object> = {
           'account.setNickname': { expectedUserId: owner.id, nickname: `별${target.id.slice(0, 6)}` },
           'account.removePortrait': { expectedUserId: owner.id },
-          'admin.portrait.list': { before: null, blocked: false },
-          'admin.portrait.manage': { expectedUserId: owner.id, userId: target.id, action: 'block', reason: '검증' },
+          'admin.portrait.list': { before: null, blocked: false, blockedBefore: null },
+          'admin.portrait.manage': {
+            expectedUserId: owner.id,
+            userId: target.id,
+            action: 'block',
+            reason: '검증',
+            portrait: { id, revision: 1 },
+            deleteBoardImages: false,
+          },
         };
         const input = { ...payload[route], ...(category === 'invalidInput' ? { unknown: true } : {}) };
         const result = await rpc(route, input, caller);
@@ -145,8 +152,20 @@ it('AC-INT-32-6 별명은 겹치지 않고, 막힌 계정은 초상을 다시 �
   expect((await view(second)).status).toBe(404);
   expect((await view(admin)).status).toBe(200);
 
-  const manage = (action: string) =>
-    rpc('admin.portrait.manage', { expectedUserId: admin.id, userId: first.id, action, reason: '남의 얼굴' }, admin);
+  // 관리자가 목록을 읽은 뒤 새로 올린 초상은 보지 않은 그림이라 지우지 않는다.
+  const seen = { id: portraitId, revision: 1 };
+  expect((await upload(png())).data).toEqual({ portraitId });
+  const common = { expectedUserId: admin.id, userId: first.id, reason: '남의 얼굴' };
+  const manage = (action: 'block' | 'unblock', portrait: object | null = { id: portraitId, revision: 2 }) =>
+    rpc(
+      'admin.portrait.manage',
+      { ...common, action, ...(action === 'block' ? { portrait, deleteBoardImages: false } : {}) },
+      admin,
+    );
+  expect((await manage('block', seen)).status).toBe(409);
+  expect((await manage('block', null)).status).toBe(409);
+  expect((await rpc('admin.portrait.manage', { ...common, action: 'reset', portrait: seen }, admin)).status).toBe(409);
+  expect((await view(first)).status).toBe(200);
   expect((await manage('block')).data).toEqual({ changed: true });
   expect((await manage('block')).data).toEqual({ changed: false });
   expect((await view(first)).status).toBe(404);
@@ -156,7 +175,9 @@ it('AC-INT-32-6 별명은 겹치지 않고, 막힌 계정은 초상을 다시 �
     portraitId: null,
     portraitBlocked: '남의 얼굴',
   });
-  expect((await rpc('admin.portrait.list', { before: null, blocked: true }, admin)).data).toMatchObject({
+  expect(
+    (await rpc('admin.portrait.list', { before: null, blocked: true, blockedBefore: null }, admin)).data,
+  ).toMatchObject({
     rows: expect.arrayContaining([expect.objectContaining({ userId: first.id, nickname })]),
   });
   expect((await manage('unblock')).data).toEqual({ changed: true });
@@ -165,4 +186,31 @@ it('AC-INT-32-6 별명은 겹치지 않고, 막힌 계정은 초상을 다시 �
   expect(
     await db.auditLog.count({ where: { targetId: first.id, action: { in: ['portrait.block', 'portrait.unblock'] } } }),
   ).toBe(2);
+}, 60_000);
+
+it('AC-INT-32-6 막은 계정이 한 쪽을 넘어도 모두 찾아 풀 수 있다', async () => {
+  const admin = await user('ADMIN');
+  const targets = await Promise.all(Array.from({ length: 30 }, () => user()));
+  const block = { expectedUserId: admin.id, reason: '검증', action: 'block', portrait: null, deleteBoardImages: false };
+  for (const { id: userId } of targets)
+    expect((await rpc('admin.portrait.manage', { ...block, userId }, admin)).data).toEqual({ changed: true });
+  // 같은 때에 막은 계정도 빠지거나 겹치지 않는다.
+  await db.portraitBlock.updateMany({
+    where: { userId: { in: targets.map((row) => row.id) } },
+    data: { createdAt: new Date('2030-01-01T00:00:00.000Z') },
+  });
+  type Page = {
+    rows: { userId: string }[];
+    nextBlocked: { at: string; userId: string } | null;
+  };
+  const seen: Page['rows'] = [];
+  let blockedBefore: Page['nextBlocked'] = null;
+  do {
+    const page = (await rpc('admin.portrait.list', { before: null, blocked: true, blockedBefore }, admin)).data as Page;
+    expect(page.rows.length).toBeLessThanOrEqual(24);
+    seen.push(...page.rows);
+    blockedBefore = page.nextBlocked;
+  } while (blockedBefore);
+  expect(new Set(seen.map((row) => row.userId)).size).toBe(seen.length);
+  expect(seen.map((row) => row.userId)).toEqual(expect.arrayContaining(targets.map((row) => row.id)));
 }, 60_000);

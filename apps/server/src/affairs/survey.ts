@@ -34,6 +34,8 @@ export const surveyVoteInput = surveyInput
   .extend({
     requestId: z.uuid(),
     expectedGeneralId: entityKey,
+    /** 화면에서 본 설문의 판이다. 그사이 내용이 바뀌었으면 받지 않는다. */
+    revision: entityKey,
     choices: z
       .array(
         z
@@ -76,7 +78,10 @@ export function listSurveys(ctx: Ctx, worldId: string): Promise<SurveyBoard> {
         where: { worldId },
         orderBy: { id: 'desc' },
         take: 30,
-        include: { ballots: { select: { generalId: true, choices: true } }, _count: { select: { comments: true } } },
+        include: {
+          ballots: { select: { generalId: true, userId: true, choices: true } },
+          _count: { select: { comments: true } },
+        },
       });
       return {
         worldId,
@@ -88,12 +93,15 @@ export function listSurveys(ctx: Ctx, worldId: string): Promise<SurveyBoard> {
             : null,
         rows: surveys.map((survey): SurveyItem => {
           const options = survey.options as string[];
-          const mine = (survey.ballots.find((row) => row.generalId === general?.id)?.choices ?? null) as
-            number[] | null;
+          const ballot = survey.ballots.find((row) => row.generalId === general?.id);
+          const own = ballot?.userId === ctx.user.id;
+          // 장수를 넘겨받았으면 앞 주인이 고른 답은 보이지 않는다. 표는 장수마다 하나라 다시 투표할 수도 없다.
+          const mine = ballot ? (own ? (ballot.choices as number[]) : []) : null;
           const open = isOpen(survey, now);
-          const shown = !open || admin || (survey.reveal === 'after_vote' && mine !== null);
+          const shown = !open || admin || (survey.reveal === 'after_vote' && own);
           return {
             id: survey.id,
+            revision: survey.revision,
             title: survey.title,
             body: survey.body,
             options,
@@ -140,12 +148,14 @@ export function listComments(ctx: Ctx, input: z.infer<typeof surveyInput>): Prom
 
 /** 도는 월드의 투표는 엔진이 보상과 함께 적는다. 끝난 월드에는 엔진이 없어 보상 없이 바로 적는다. */
 export async function voteSurvey(ctx: Ctx, input: z.infer<typeof surveyVoteInput>): Promise<AffairRequestState> {
-  const { worldId, surveyId, requestId, expectedGeneralId } = input;
+  const { worldId, surveyId, revision, requestId, expectedGeneralId } = input;
   const choices = [...input.choices].sort((a, b) => a - b);
   const kind = AFFAIR_KINDS.vote;
   const status = await ctx.db.$transaction(async (tx) => {
     const world = await requireWorld(tx, worldId);
     const survey = await requireSurvey(tx, worldId, surveyId, true);
+    if (survey.revision !== revision)
+      throw new TRPCError({ code: 'CONFLICT', message: '그사이 설문 내용이 바뀌었습니다. 다시 읽고 골라 주세요.' });
     if (survey.multiple > 0 && choices.length > survey.multiple)
       throw new TRPCError({ code: 'BAD_REQUEST', message: `${survey.multiple}개까지 고를 수 있습니다.` });
     if (choices.some((choice) => choice >= (survey.options as string[]).length))
@@ -167,7 +177,7 @@ export async function voteSurvey(ctx: Ctx, input: z.infer<typeof surveyVoteInput
     return world.status;
   });
   if (status === 'ENDED') return { status: 'applied', requestId, kind, text: null };
-  return submitAffair(ctx, input, kind, { surveyId, choices });
+  return submitAffair(ctx, input, kind, { surveyId, revision, choices });
 }
 
 export function commentSurvey(ctx: Ctx, input: z.infer<typeof surveyCommentInput>): Promise<{ id: number }> {
@@ -243,7 +253,10 @@ export function updateSurvey(ctx: Ctx, input: z.infer<typeof surveyUpdateInput>)
     const survey = await requireSurvey(tx, worldId, surveyId, true);
     if (survey.closedAt || (await tx.surveyBallot.count({ where: { surveyId } })) > 0)
       throw new TRPCError({ code: 'CONFLICT', message: '투표가 시작됐거나 끝난 설문은 고칠 수 없습니다.' });
-    const saved = await tx.survey.update({ where: { id: surveyId }, data: { ...fields, endsAt: end } });
+    const saved = await tx.survey.update({
+      where: { id: surveyId },
+      data: { ...fields, endsAt: end, revision: { increment: 1 } },
+    });
     await audit(tx, actor, 'survey.update', saved);
     return { id: saved.id };
   });

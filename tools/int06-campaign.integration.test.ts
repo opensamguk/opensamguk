@@ -461,7 +461,13 @@ it('같은 요청은 한 번만 적용하고 사람 본인의 동의·거절·�
   );
   await advance();
   expect(await receipt(requestId, 1)).toMatchObject({ status: 'applied', result: { accepted: true, cost: 0 } });
-  expect((await board()).links).toContainEqual({ masterId: ownId, personId: targetId, relation: 'STAFF' });
+  const linked = await board();
+  expect(linked.links).toContainEqual({ masterId: ownId, personId: targetId, relation: 'STAFF' });
+  // 지휘 병력은 나와 내 휘하의 것만 숫자로 준다. 휘하의 눈에는 주군의 병력이 보이지 않는다.
+  const commanded = ({ people }: Board) => Object.fromEntries(people.map((row) => [row.id, row.commanded]));
+  const troops = linked.units.filter((row) => row.commanderId === ownId).reduce((sum, row) => sum + row.troops, 0);
+  expect(commanded(linked)).toMatchObject({ [ownId]: troops, [targetId]: expect.any(Number) });
+  expect(commanded(await board(1))).toMatchObject({ [ownId]: null, [targetId]: expect.any(Number) });
   expect((await snapshot()).state.generals[ownId]!.gold).toBe(before.state.generals[ownId]!.gold);
   const release = await submit(
     'campaign.relationship',

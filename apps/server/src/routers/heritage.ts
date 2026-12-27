@@ -21,7 +21,6 @@ import {
   heritageSpecialtyPurchase,
   heritageSpecialtyResetCost,
   storedHeritageSpecialty,
-  battleHeritageBenefits,
   heritageBenefitCosts,
   heritageBenefitInput,
   heritageBenefitNames,
@@ -337,9 +336,8 @@ export const heritageRouter = router({
     .mutation(({ ctx, input }) =>
       ctx.db.$transaction(async (tx) => {
         const world = await requireWorld(tx, input.worldId, true);
-        if ((battleHeritageBenefits as readonly string[]).includes(input.benefit))
-          if (world.status !== 'RUNNING')
-            throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '실행 중인 월드가 아닙니다.' });
+        if (world.status !== 'RUNNING')
+          throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '실행 중인 월드가 아닙니다.' });
         const general = await requireGeneral(tx, world.id, ctx.user.id, true);
         if (general.id !== input.expectedGeneralId || general.removedAt !== null)
           throw new TRPCError({ code: 'CONFLICT', message: '내 장수가 바뀌었습니다. 화면을 새로 고쳐 주세요.' });

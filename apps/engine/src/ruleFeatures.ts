@@ -398,6 +398,13 @@ const processPersonnelInput: QueuedInputHandler = async (tx, world, event, { tic
     { tick, worldStatus: world.status, userActive: user?.status === 'ACTIVE' },
   );
   if (outcome.status === 'REJECTED') return outcome;
+  if (kind === 'personnel.expel' && 'generalId' in outcome.result) {
+    // 외교권은 월드 상태에 없다. 접수한 뒤 적용하기 전에 외교권을 받았을 수 있어 지금 다시 본다.
+    const { generalId } = outcome.result;
+    const nationId = before.state.generals[generalId]!.nationId!;
+    if (await tx.diplomaticDelegate.count({ where: { worldId: world.id, nationId, generalId, role: 'AMBASSADOR' } }))
+      return { status: 'REJECTED', result: { tick, code: 'BAD_STATE', message: '외교권자는 추방할 수 없습니다.' } };
+  }
   const anchors = updateResidenceAnchors({
     before: before.state,
     after: outcome.packet.state,

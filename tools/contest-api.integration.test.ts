@@ -298,7 +298,7 @@ const betWorld = once(async () => {
 const idleWorld = once(async () => {
   const f = await fixture();
   await advance(f.id, M);
-  const input = { worldId: f.id, requestId: randomUUID() };
+  const input = { worldId: f.id, requestId: randomUUID(), seq: 1 };
   expect((await rpc('tournament.cancel', input, await admin())).status).toBe(200);
   await advance(f.id, await clock(f.id));
   return f;
@@ -382,7 +382,7 @@ for (const route of ROUTES)
             'tournament.setAuto': { ...head(f, player), enabled: false },
             'tournament.placeBet': { ...head(f, player), seq, targetId: target, amount: 10 },
             'tournament.start': { requestId },
-            'tournament.cancel': { requestId },
+            'tournament.cancel': { requestId, seq: 2 },
             'tournament.request': { requestId },
             'betting.list': {},
             'betting.detail': { bettingId: 1 },
@@ -636,11 +636,14 @@ it('AC-INT-32-2 관리자만 대회를 멈추고 열며, 멈추면 참가비를 
   const before = (await snapshot(f.id)).state.generals[player.generalId]!.gold;
   await send(f, player, 'tournament.join', { seq: 1 });
   await advance(f.id, M);
-  const call = (route: 'tournament.start' | 'tournament.cancel', caller: User) =>
-    rpc(route, { worldId: f.id, requestId: randomUUID() }, caller);
-  expect((await call('tournament.cancel', player)).status).toBe(403);
-  expect((await call('tournament.start', boss)).status).toBe(409);
-  expect((await call('tournament.cancel', boss)).data).toMatchObject({ status: 'pending' });
+  const start = () => rpc('tournament.start', { worldId: f.id, requestId: randomUUID() }, boss);
+  const cancel = (caller: User, seq: number) =>
+    rpc('tournament.cancel', { worldId: f.id, requestId: randomUUID(), seq }, caller);
+  expect((await cancel(player, 1)).status).toBe(403);
+  expect((await start()).status).toBe(409);
+  // 화면에서 본 대회가 아니면 멈추지 않는다.
+  expect((await cancel(boss, 2)).status).toBe(409);
+  expect((await cancel(boss, 1)).data).toMatchObject({ status: 'pending' });
   await advance(f.id, M);
   expect((await snapshot(f.id)).state.generals[player.generalId]!.gold).toBe(before);
   const board = await enabled((await rpc('tournament.current', { worldId: f.id }, boss)).data);
@@ -650,7 +653,7 @@ it('AC-INT-32-2 관리자만 대회를 멈추고 열며, 멈추면 참가비를 
     me: null,
     admin: { canStart: { ok: true }, canCancel: { ok: false, code: 'NO_TOURNAMENT' } },
   });
-  expect((await call('tournament.start', boss)).status).toBe(200);
+  expect((await start()).status).toBe(200);
   await advance(f.id, M);
   expect((await snapshot(f.id)).state.contest!.tournament.open).toMatchObject({ seq: 2, event: 'total', stage: 1 });
   await checkReplay(f.id);
@@ -813,6 +816,12 @@ it('AC-INT-32-4 유니크 경매는 유산 포인트로 입찰하고, 가명만 
     [6000, false],
     [5000, true],
   ]);
+  // 최고 입찰자는 앞서 낸 값을 돌려받으므로 가진 포인트보다 그만큼 더 부를 수 있다.
+  expect(detail.maxBid).toBe(detail.points);
+  expect((await rpc('auction.uniqueDetail', { worldId: f.id, auctionId: 1 }, second)).data).toMatchObject({
+    points: 13_000,
+    maxBid: 20_000,
+  });
   const text = JSON.stringify([detail, await board(host)]);
   for (const { name } of await db.general.findMany({ where: { worldId: f.id, id: second.generalId } }))
     expect(text).not.toContain(name);

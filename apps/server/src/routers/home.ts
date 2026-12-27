@@ -18,7 +18,7 @@ import {
   proficiencyByArmType,
   storedGeneralProficiency,
   unitSetSchema,
-  inactiveRemovalTick,
+  generalRemovalTick,
   DEFENSE_STANCES,
   DEFENSE_STANCE_KIND,
   defenseRequirements,
@@ -243,7 +243,7 @@ export const homeRouter = router({
                     ? {
                         removalOn: toGameDate(
                           world.startYear,
-                          inactiveRemovalTick(general.lastActiveTick, world.turnTermMinutes),
+                          generalRemovalTick(state, general.id, general.lastActiveTick, world.turnTermMinutes),
                         ),
                       }
                     : {}),

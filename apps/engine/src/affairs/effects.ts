@@ -18,6 +18,7 @@ export async function persistAffairEffects(
 ): Promise<void> {
   const repository = new PgHeritageRepository(tx);
   // 여러 월드가 같은 계정들을 만져도 서로 기다리다 멈추지 않도록 계정 순서로 처리한다.
+  await repository.lockAccounts(effects.heritage.map((row) => row.userId));
   for (const move of [...effects.heritage].sort((a, b) => a.userId.localeCompare(b.userId))) {
     if ((await repository.lockUser(move.userId)) !== 'OPEN') continue;
     await repository.append({

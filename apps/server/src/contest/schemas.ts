@@ -12,6 +12,8 @@ export const uniqueAuctionDetailInput = contestWorldInput.extend({ auctionId: co
 const submit = contestRequestInput.extend({ expectedGeneralId: contestId });
 export const tournamentJoinInput = submit.extend(contestPayloadSchemas['tournament.join'].shape);
 export const tournamentAutoInput = submit.extend(contestPayloadSchemas['tournament.auto'].shape);
+/** 화면에서 본 대회만 취소한다. */
+export const tournamentCancelInput = contestRequestInput.extend(contestPayloadSchemas['tournament.cancel'].shape);
 export const tournamentBetInput = submit.extend(contestPayloadSchemas['tournament.bet'].shape);
 export const nationBetInput = submit.extend(contestPayloadSchemas['betting.place'].shape);
 export const auctionOpenInput = submit.extend(contestPayloadSchemas['auction.open'].shape);

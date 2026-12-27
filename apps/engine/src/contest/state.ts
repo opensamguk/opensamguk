@@ -83,6 +83,7 @@ async function moveHeritage(tx: Prisma.TransactionClient, worldId: string, moves
   const repository = new PgHeritageRepository(tx);
   // 여러 월드가 같은 계정들을 만져도 서로 기다리다 멈추지 않도록 계정 순서로 처리한다.
   const users = [...new Set(moves.map((row) => row.userId))].sort();
+  await repository.lockAccounts(users);
   for (const userId of users) {
     if ((await repository.lockUser(userId)) !== 'OPEN') continue;
     for (const move of moves)

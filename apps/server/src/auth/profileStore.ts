@@ -79,44 +79,81 @@ const PAGE = 24;
 export const adminPortraitListInput = z.strictObject({
   before: z.number().int().min(1).max(2_147_483_647).nullable(),
   blocked: z.boolean(),
+  /** 막은 계정 목록의 앞쪽 응답에서 받은 nextBlocked다. */
+  blockedBefore: z.strictObject({ at: z.iso.datetime(), userId: z.uuid() }).nullable(),
 });
-export const adminPortraitInput = z.strictObject({
+const portraitTarget = z.strictObject({
   expectedUserId: z.uuid(),
   userId: z.uuid(),
-  /** reset은 지우기만, block은 지우고 다시 올리지 못하게, unblock은 다시 올릴 수 있게 한다. */
-  action: z.enum(['reset', 'block', 'unblock']),
   reason: z.string().trim().min(1).max(200),
 });
+/** 관리자가 화면에서 본 초상이다. 같은 계정이 새로 올리면 revision이 오르고, 지웠다 올리면 id가 바뀐다. */
+const seenPortrait = z.strictObject({
+  id: z.number().int().positive().max(2_147_483_647),
+  revision: z.number().int().positive().max(2_147_483_647),
+});
+/** reset은 지우기만, block은 지우고 다시 올리지 못하게, unblock은 다시 올릴 수 있게 한다. */
+export const adminPortraitInput = z.discriminatedUnion('action', [
+  portraitTarget.extend({ action: z.literal('reset'), portrait: seenPortrait }),
+  portraitTarget.extend({
+    action: z.literal('block'),
+    portrait: seenPortrait.nullable(),
+    /** 국가 게시판에 붙인 그림까지 지울지다. */
+    deleteBoardImages: z.boolean(),
+  }),
+  portraitTarget.extend({ action: z.literal('unblock') }),
+]);
 
 export function listPortraits(ctx: Ctx, input: z.infer<typeof adminPortraitListInput>) {
   return ctx.db.$transaction(async (tx) => {
     await requireCurrentAdmin(tx, ctx, false);
+    const user = {
+      select: {
+        nickname: true,
+        portrait: { select: { id: true, revision: true } },
+        _count: { select: { boardImages: true } },
+      },
+    } as const;
     if (input.blocked) {
+      const before = input.blockedBefore;
+      const at = before && new Date(before.at);
       const rows = await tx.portraitBlock.findMany({
+        where: at ? { OR: [{ createdAt: { lt: at } }, { createdAt: at, userId: { gt: before.userId } }] } : {},
         orderBy: [{ createdAt: 'desc' }, { userId: 'asc' }],
-        take: 100,
-        select: { userId: true, reason: true, createdAt: true, user: { select: { nickname: true } } },
+        take: PAGE + 1,
+        select: { userId: true, reason: true, createdAt: true, user },
       });
+      const page = rows.slice(0, PAGE);
+      const last = page.at(-1);
       return {
-        rows: rows.map((row) => ({
+        rows: page.map((row) => ({
           userId: row.userId,
           nickname: row.user.nickname,
-          portraitId: null as number | null,
+          portrait: row.user.portrait,
+          boardImages: row.user._count.boardImages,
           block: { reason: row.reason, at: row.createdAt.toISOString() } as { reason: string; at: string } | null,
         })),
         next: null as number | null,
+        nextBlocked: rows.length > PAGE && last ? { at: last.createdAt.toISOString(), userId: last.userId } : null,
       };
     }
     const rows = await tx.accountPortrait.findMany({
       where: input.before === null ? {} : { id: { lt: input.before } },
       orderBy: { id: 'desc' },
       take: PAGE + 1,
-      select: { id: true, userId: true, user: { select: { nickname: true } } },
+      select: { id: true, userId: true, user },
     });
     const page = rows.slice(0, PAGE);
     return {
-      rows: page.map((row) => ({ userId: row.userId, nickname: row.user.nickname, portraitId: row.id, block: null })),
+      rows: page.map((row) => ({
+        userId: row.userId,
+        nickname: row.user.nickname,
+        portrait: row.user.portrait,
+        boardImages: row.user._count.boardImages,
+        block: null,
+      })),
       next: rows.length > PAGE ? page.at(-1)!.id : null,
+      nextBlocked: null,
     };
   });
 }
@@ -130,13 +167,16 @@ export function managePortrait(ctx: Ctx, input: z.infer<typeof adminPortraitInpu
     if (!(await tx.user.findUnique({ where: { id: userId }, select: { id: true } })))
       throw new TRPCError({ code: 'NOT_FOUND', message: '계정을 찾을 수 없습니다.' });
     let changed: boolean;
-    if (action === 'unblock') changed = (await tx.portraitBlock.deleteMany({ where: { userId } })).count > 0;
+    if (input.action === 'unblock') changed = (await tx.portraitBlock.deleteMany({ where: { userId } })).count > 0;
     else {
+      const current = await tx.accountPortrait.findUnique({ where: { userId }, select: { id: true, revision: true } });
+      // 이미 지워졌으면 다시 보낸 요청이라 그대로 둔다. 다른 그림이 있으면 보지 않은 그림이라 지우지 않는다.
+      if (current && (current.id !== input.portrait?.id || current.revision !== input.portrait.revision))
+        throw new TRPCError({ code: 'CONFLICT', message: '그사이 초상이 바뀌었습니다. 목록을 다시 읽고 처리하세요.' });
       changed = (await tx.accountPortrait.deleteMany({ where: { userId } })).count > 0;
-      if (action === 'block') {
-        // 국가 게시판에 붙인 그림도 함께 지운다.
-        const images = await tx.nationBoardImage.deleteMany({ where: { userId } });
-        changed ||= images.count > 0;
+      if (input.action === 'block') {
+        if (input.deleteBoardImages)
+          changed ||= (await tx.nationBoardImage.deleteMany({ where: { userId } })).count > 0;
         const made = await tx.portraitBlock.createMany({
           data: [{ userId, reason, createdBy: ctx.user.id }],
           skipDuplicates: true,
@@ -154,7 +194,7 @@ export function managePortrait(ctx: Ctx, input: z.infer<typeof adminPortraitInpu
           targetType: 'User',
           targetId: userId,
           reason,
-          payload: { changed },
+          payload: { changed, ...(input.action === 'block' ? { deleteBoardImages: input.deleteBoardImages } : {}) },
         },
       });
     return { changed };

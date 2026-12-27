@@ -226,7 +226,7 @@ export function readAffairs(ctx: Ctx, worldId: string): Promise<AffairBoard | Co
         items: me
           ? EQUIPMENT_SLOTS.flatMap((slot) => {
               const item = heldItem(state, me.id, slot);
-              return item ? [{ slot, name: item.name, unique: item.unique }] : [];
+              return item ? [{ slot, key: item.key, name: item.name, unique: item.unique }] : [];
             })
           : [],
         allowed: Object.fromEntries(SIMPLE_AFFAIRS.map((name) => [name, allow(name)])) as AffairBoard['allowed'],

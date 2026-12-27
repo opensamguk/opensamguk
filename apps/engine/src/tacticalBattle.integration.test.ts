@@ -21,7 +21,8 @@ afterAll(async () => {
   await db.$disconnect();
 });
 
-it('AC-P2-24·AC-INT-28 마지막 도시 전술 점령은 국가 삭제 전에 직책을 정리하고 정산 tick으로 재생한다', async () => {
+/** 1번 장수의 나라가 2번 도시를 바로 칠 수 있는 운영 지도다. */
+async function battlefield() {
   const initial = await warFixture();
   initial.startYear = 194;
   initial.commandMeta = { nextNationId: 3, offers: {}, lastNationRecruitmentLock: { fromYear: 195 } };
@@ -60,6 +61,11 @@ it('AC-P2-24·AC-INT-28 마지막 도시 전술 점령은 국가 삭제 전에 �
         enabled: true,
       })),
   );
+  return initial;
+}
+
+it('AC-P2-24·AC-INT-28 마지막 도시 전술 점령은 국가 삭제 전에 직책을 정리하고 정산 tick으로 재생한다', async () => {
+  const initial = await battlefield();
   const {
     worldId,
     loop,
@@ -119,6 +125,43 @@ it('AC-P2-24·AC-INT-28 마지막 도시 전술 점령은 국가 삭제 전에 �
     outside.inputs.find((row) => row.kind === 'battle.step')!.tick = 0;
     expect(() => replayArchive(outside, outside.months.length)).toThrow(
       '입력의 처리 tick이 재생 월 창을 벗어났습니다.',
+    );
+  } finally {
+    await releaseLease(db, lease);
+  }
+}, 60_000);
+
+it('AC-INT-32-6 전술 전투에서 맞붙은 장수의 전적이 쌓이고, 병력을 모두 잃은 사람은 알림을 받는다', async () => {
+  const initial = await battlefield();
+  const defender = initial.generals.find((row) => row.nationId === 2 && row.cityKey === 2)!;
+  const {
+    worldId,
+    loop,
+    lease,
+    users: createdUsers,
+  } = await prepareBattleFixture(db, initial, [
+    { generalId: 1, troops: 10_000, crewType: 1100 },
+    { generalId: defender.id, troops: 20, crewType: 1100 },
+  ]);
+  worlds.push(worldId);
+  users.push(...createdUsers);
+  const row = (id: number) => ({ where: { worldId_id: { worldId, id } } });
+  try {
+    const { userId } = await db.general.findUniqueOrThrow(row(defender.id));
+    await db.notificationTarget.create({
+      data: { userId: userId!, endpoint: 'encrypted', last4: '0000', events: ['troops.lost'], verifiedAt: new Date() },
+    });
+    await recordTestTurns(db, worldId, 1, 'attack', { cityKey: 2 });
+    const actor = await db.general.findUniqueOrThrow(row(1));
+    await loop.advanceTo(actor.nextTurnTick);
+    await settlePendingBattle(db, worldId);
+    const stats = (generalId: number) => db.generalBattleStats.findFirst({ where: { worldId, generalId } });
+    const [attack, defence] = [await stats(1), await stats(defender.id)];
+    expect(attack).toMatchObject({ engagements: 1, wins: 1, losses: 0, kills: 20n });
+    expect(defence).toMatchObject({ engagements: 1, wins: 0, losses: 1, casualties: 20n });
+    expect(defence!.kills).toBe(attack!.casualties);
+    expect(await db.notificationOutbox.findMany({ where: { worldId }, select: { userId: true, event: true } })).toEqual(
+      [{ userId, event: 'troops.lost' }],
     );
   } finally {
     await releaseLease(db, lease);

@@ -3,7 +3,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createDb } from '../packages/db/src/index';
-import { CANDIDATE_RULES, heldUniques, POSSESSION_KIND, providedRuleData } from '../packages/rules/src/index';
+import {
+  CANDIDATE_RULES,
+  heldUniques,
+  inactiveRemovalTick,
+  POSSESSION_KIND,
+  providedRuleData,
+} from '../packages/rules/src/index';
 import { contestInitial } from '../packages/rules/test/contestFixture';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveInitialWorld } from '../apps/engine/src/world/persistence';
@@ -246,6 +252,7 @@ for (const route of ROUTES)
             include: { ballots: true, comments: true },
           });
         const saved = await surveys();
+        const inputs = () => db.inputEvent.findMany({ where: { worldId }, orderBy: { id: 'asc' } });
         try {
           if (route === 'affair.request')
             await db.inputEvent.create({
@@ -259,6 +266,7 @@ for (const route of ROUTES)
                 status: 'PENDING',
               },
             });
+          const queued = await inputs();
           const { closePrevious: _close, ...edit } = survey(worldId);
           void _close;
           const payload: Record<(typeof ROUTES)[number], object> = {
@@ -268,7 +276,7 @@ for (const route of ROUTES)
             'affair.request': { requestId },
             'survey.list': {},
             'survey.comments': { surveyId },
-            'survey.vote': { surveyId, requestId, expectedGeneralId: player.generalId, choices: [0] },
+            'survey.vote': { surveyId, revision: 1, requestId, expectedGeneralId: player.generalId, choices: [0] },
             'survey.comment': { surveyId, text: '의견입니다' },
             'survey.create': survey(worldId, { closePrevious: false }),
             'survey.update': { ...edit, surveyId },
@@ -299,6 +307,23 @@ for (const route of ROUTES)
           }
           expect(hashState(await snapshot(worldId))).toBe(before);
           if (expected !== 200) expect(await surveys()).toEqual(saved);
+          // 상태 해시에는 대기 입력이 들지 않는다. 막힌 요청이 엔진에 넘길 입력을 남기지 않았는지 따로 본다.
+          const added = (await inputs()).filter((row) => !queued.some((old) => old.id === row.id));
+          expect((await inputs()).slice(0, queued.length)).toEqual(queued);
+          const queues = route === 'affair.submit' || route === 'survey.vote';
+          if (expected !== 200 || !queues) expect(added).toEqual([]);
+          else {
+            expect(added.filter((row) => row.kind !== 'general.active')).toMatchObject([
+              {
+                userId: player.id,
+                generalId: player.generalId,
+                kind: route === 'survey.vote' ? 'affair.vote' : 'affair.vacation',
+                idempotencyKey: expect.stringContaining(requestId),
+                status: 'PENDING',
+              },
+            ]);
+            expect(added.every((row) => row.userId === player.id)).toBe(true);
+          }
         } finally {
           await db.inputEvent.deleteMany({ where: { worldId, status: 'PENDING' } });
           await db.surveyComment.deleteMany({ where: { surveyId } });
@@ -349,7 +374,14 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
   const mine = (await board(worldId, first)).items;
   expect(mine).toMatchObject([{ slot: Object.keys(held)[0], unique: true }]);
   const slot = mine[0]!.slot;
-  expect(await act(worldId, first, { type: 'dropItem', slot })).toMatchObject({ status: 'applied' });
+  // 화면에서 본 물건이 아니면 버리지 않는다.
+  expect(await act(worldId, first, { type: 'dropItem', slot, itemKey: 'item-other' })).toMatchObject({
+    status: 'rejected',
+    code: 'CONFLICT',
+  });
+  expect((await board(worldId, first)).items).toEqual(mine);
+  const { key: itemKey } = mine[0]!;
+  expect(await act(worldId, first, { type: 'dropItem', slot, itemKey })).toMatchObject({ status: 'applied' });
   expect((await board(worldId, first)).items).toEqual([]);
   expect(
     await db.publicNationEvent.count({ where: { worldId, kind: 'event', text: { startsWith: '【망실】' } } }),
@@ -359,9 +391,24 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
   const owner = await act(worldId, first, { type: 'checkOwner', generalId: second.generalId });
   expect(owner).toMatchObject({ status: 'applied', text: `그 장수의 주인은 별명${second.id.slice(0, 6)}입니다.` });
   expect(await balance(first)).toBe(500);
+  // 메인 화면의 삭제 예정일도 엔진이 휴가를 치는 만큼(세 배) 미뤄진다.
+  const removalMonth = async () => {
+    const response = await fetch(`${base}/trpc/home.get?input=${encodeURIComponent(JSON.stringify({ worldId }))}`, {
+      headers: { cookie: second.cookie },
+    });
+    const { result } = (await response.json()) as {
+      result: { data: { general: { autoplay: { removalOn: { year: number; month: number } } } } };
+    };
+    const { year, month } = result.data.general.autoplay.removalOn;
+    return year * 12 + month;
+  };
+  const usual = await removalMonth();
   const hidden = await act(worldId, second, { type: 'vacation' });
   expect(hidden).toMatchObject({ status: 'applied' });
   expect((await board(worldId, second)).vacationing).toBe(true);
+  const { turnTermMinutes } = await db.world.findUniqueOrThrow({ where: { id: worldId } });
+  const wait = inactiveRemovalTick(0, turnTermMinutes) / M;
+  expect((await removalMonth()) - usual).toBeGreaterThanOrEqual(wait * 2);
   expect((await board(worldId, first)).vacationing).toBe(false);
   expect(await act(worldId, first, { type: 'leave' })).toMatchObject({ status: 'rejected' });
   expect(await act(worldId, first, { type: 'uprise' })).toMatchObject({ status: 'rejected' });
@@ -375,7 +422,9 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
   expect((await rpc('survey.update', { ...edit, surveyId }, admin)).status).toBe(200);
   expect((await rpc('survey.update', { ...edit, surveyId: old }, admin)).status).toBe(409);
   const gold = (await snapshot(worldId)).state.generals[first.generalId]!.gold;
-  const vote = { worldId, surveyId, requestId: randomUUID(), expectedGeneralId: first.generalId };
+  const vote = { worldId, surveyId, revision: 2, requestId: randomUUID(), expectedGeneralId: first.generalId };
+  // 고치기 전 내용을 보고 누른 표는 받지 않는다.
+  expect((await rpc('survey.vote', { ...vote, revision: 1, choices: [0] }, first)).status).toBe(409);
   expect((await rpc('survey.vote', { ...vote, choices: [0, 1, 2] }, first)).status).toBe(400);
   expect((await rpc('survey.vote', { ...vote, choices: [2, 0] }, first)).data).toMatchObject({ status: 'pending' });
   await advance(worldId, await clock(worldId));
@@ -407,6 +456,37 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
     open: false,
     voters: 1,
     counts: [1, 0, 1],
+  });
+
+  // 접수한 뒤 적용하기 전에 내용이 바뀌면 엔진이 거절한다.
+  const late = (await rpc('survey.create', survey(worldId), admin)).data!.id;
+  const stale = {
+    worldId,
+    surveyId: late,
+    revision: 1,
+    requestId: randomUUID(),
+    expectedGeneralId: first.generalId,
+    choices: [0],
+  };
+  expect((await rpc('survey.vote', stale, first)).data).toMatchObject({ status: 'pending' });
+  expect((await rpc('survey.update', { ...edit, reveal: 'after_vote', surveyId: late }, admin)).status).toBe(200);
+  await advance(worldId, await clock(worldId));
+  expect((await rpc('affair.request', { worldId, requestId: stale.requestId }, first)).data).toMatchObject({
+    status: 'rejected',
+    reason: expect.stringContaining('설문 내용이 바뀌었습니다'),
+  });
+  expect(await db.surveyBallot.count({ where: { surveyId: late } })).toBe(0);
+
+  // 장수를 넘겨받은 사람은 앞 주인이 고른 답도, 투표한 뒤 보이는 결과도 보지 못한다.
+  await db.surveyBallot.create({
+    data: { surveyId: late, generalId: second.generalId, userId: first.id, choices: [1], rewarded: false },
+  });
+  expect((await rpc('survey.list', { worldId }, second)).data!.rows[0]).toMatchObject({
+    id: late,
+    revision: 2,
+    mine: [],
+    voters: 1,
+    counts: null,
   });
   await checkReplay(worldId);
 }, 300_000);
@@ -532,7 +612,15 @@ it('AC-INT-32-6 통일한 뒤 이민족을 부르면 월드가 이어지고 확�
   const { id: surveyId } = await db.survey.create({
     data: { worldId, title: '마무리', body: '', options: ['가', '나'], multiple: 1, reveal: 'after_vote' },
   });
-  const vote = { worldId, surveyId, requestId: randomUUID(), expectedGeneralId: ruler.generalId, choices: [1] };
+  const vote = {
+    worldId,
+    surveyId,
+    revision: 1,
+    requestId: randomUUID(),
+    expectedGeneralId: ruler.generalId,
+    choices: [1],
+  };
+  expect((await rpc('survey.vote', { ...vote, revision: 2 }, ruler)).status).toBe(409);
   expect((await rpc('survey.vote', vote, ruler)).data).toMatchObject({ status: 'applied', text: null });
   expect((await rpc('survey.vote', vote, ruler)).status).toBe(409);
 
@@ -543,6 +631,10 @@ it('AC-INT-32-6 통일한 뒤 이민족을 부르면 월드가 이어지고 확�
   expect((await board(worldId, ruler)).invasion.current).toMatchObject({ level: 'easy', won: null });
   const again = await rpc('affair.submit', envelope(worldId, ruler, { type: 'invade', level: 'easy' }), ruler);
   expect(again.status).toBe(412);
+  // 싸우는 동안 산 유니크는 월드가 닫힐 때까지 받지 못하면 돌려준다.
+  await setBalance(other, 3500);
+  expect(await act(worldId, other, { type: 'buyUnique' })).toMatchObject({ status: 'applied' });
+  expect(await balance(other)).toBe(500);
   await advance(worldId, opened.monthlyTick + 3 * M);
   // 싸움이 끝나면 월드가 다시 닫힌다.
   const status = async () => (await db.world.findUniqueOrThrow({ where: { id: worldId } })).status;
@@ -551,6 +643,10 @@ it('AC-INT-32-6 통일한 뒤 이민족을 부르면 월드가 이어지고 확�
   expect(await status()).toBe('ENDED');
   expect((await board(worldId, other)).invasion.current!.won).not.toBeNull();
   expect(await db.worldResult.findUniqueOrThrow({ where: { worldId } })).toEqual(result);
+  expect(await balance(other)).toBe(3500);
+  const closed = (await snapshot(worldId)).state;
+  expect(closed.events!.uniqueOrders).toEqual([]);
+  expect(closed.contest).toMatchObject({ tournament: { open: null }, auction: { open: [], unique: [] } });
   const archive = await exportReplay(db, worldId);
   expect(replayToEnd(archive)).toEqual(archive.end);
   expect(replayEpilogue(archive).months).toBeGreaterThanOrEqual(2);

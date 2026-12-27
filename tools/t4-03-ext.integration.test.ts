@@ -15,6 +15,7 @@ import {
 import { hashState } from '../packages/shared/src/node/hashState';
 import { commandInitial } from '../packages/rules/test/commandFixture';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
+import { goldenMonths } from './goldenMonths';
 import { readWorldState } from '../apps/engine/src/world/persistence';
 import { loadWorld } from '../apps/engine/src/worldLoader';
 import { loadReplayState } from '../apps/engine/src/monthly';
@@ -370,10 +371,10 @@ it('현행 형식3 12개월 골든은 적재 뒤에도 동일하다', async () =
   await loop.advanceTo(120000);
   const before = await exportReplay(db, worldId);
   expect(before.version).toBe(3);
-  // 고정물에는 월드 사건 기록이 없어 사건이 이어지기 전인 첫 달만 같다. 나머지 달은 재생이 대조한다.
-  const months = replayArchive(before, 12);
-  expect(months[0]!.stateHash).toBe(archive.months[0]!.stateHash);
-  expect(months).toEqual(before.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
+  const months = await goldenMonths();
+  expect(months).toHaveLength(12);
+  expect(before.months.map(({ tick, stateHash }) => ({ tick, stateHash }))).toEqual(months);
+  expect(replayArchive(before, 12)).toEqual(months);
   await readWorldState(db, worldId);
   await db.$transaction((tx) => readView(tx, worldId));
   expect(JSON.stringify(await exportReplay(db, worldId))).toBe(JSON.stringify(before));

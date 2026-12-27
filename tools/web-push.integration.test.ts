@@ -87,6 +87,67 @@ it('AC-INT-32-6 받기로 한 브라우저마다 암호화한 알림이 한 번�
   expect(await db.$transaction((tx) => enqueueNotifications(tx, [event(worldId, user.id)]))).toBe(0);
 }, 60_000);
 
+it('AC-INT-32-6 로그아웃하거나 로그인이 끊긴 브라우저에는 보내지 않고, 넣은 뒤에 끈 종류도 보내지 않는다', async () => {
+  const user = await http.user();
+  const worldId = await http.world({ 1: user });
+  const push = () => db.$transaction((tx) => enqueueNotifications(tx, [event(worldId, user.id)]));
+  const row = () => db.webPushDelivery.findFirstOrThrow({ where: { subscription: { userId: user.id } } });
+  await subscribe(user);
+
+  // 넣은 뒤에 종류를 끈다.
+  await push();
+  expectStatus(await mutate('notification.push.setEvents', { events: ['turn.failed'] }, user), 200, '끄기');
+  await dispatch();
+  expect(await row()).toMatchObject({ status: 'GAVE_UP', resultCode: 'EVENT_OFF' });
+  expectStatus(await mutate('notification.push.setEvents', { events: [...notificationEvents] }, user), 200, '켜기');
+
+  // 로그인 기한이 지났다.
+  await db.webPushDelivery.deleteMany();
+  await push();
+  const session = await db.session.findFirstOrThrow({ where: { userId: user.id } });
+  await db.session.update({ where: { id: session.id }, data: { expiresAt: new Date(0) } });
+  await dispatch();
+  expect(await row()).toMatchObject({ status: 'GAVE_UP', resultCode: 'SESSION' });
+  await db.session.update({ where: { id: session.id }, data: { expiresAt: session.expiresAt } });
+
+  // 로그아웃하면 구독과 기다리던 알림이 함께 사라진다.
+  await subscribe(user);
+  await push();
+  await db.session.delete({ where: { id: session.id } });
+  expect(await db.webPushSubscription.count({ where: { userId: user.id } })).toBe(0);
+  expect(await push()).toBe(0);
+  await dispatch();
+  expect(receiver.received).toEqual([]);
+}, 60_000);
+
+it('AC-INT-32-6 앞 알림이 오래 걸려도 다른 서버가 뒤의 알림을 이어받아 두 번 보내지 않는다', async () => {
+  const user = await http.user();
+  const worldId = await http.world({ 1: user });
+  await subscribe(user);
+  await db.$transaction((tx) =>
+    enqueueNotifications(tx, [event(worldId, user.id), event(worldId, user.id), event(worldId, user.id)]),
+  );
+  let calls = 0;
+  const slow: WebPushService = {
+    ...service,
+    transport: async (request) => {
+      calls += 1;
+      if (calls === 1) {
+        // 보내는 동안 맡아 둔 것은 지금 보내는 하나뿐이다. 나머지는 다른 서버가 처음부터 맡는다.
+        expect(await db.webPushDelivery.count({ where: { status: 'SENDING' } })).toBe(1);
+        expect(await dispatch()).toEqual({ claimed: 2, more: false });
+      }
+      return receiver.transport(request);
+    },
+  };
+  expect(await dispatchWebPushBatch(db, slow, { publicOrigin: 'https://game.example' })).toEqual({
+    claimed: 1,
+    more: false,
+  });
+  expect(receiver.received).toHaveLength(3);
+  expect(await db.webPushDelivery.count({ where: { status: 'SENT', attempts: 1 } })).toBe(3);
+}, 60_000);
+
 it('AC-INT-32-6 잠깐의 실패는 다시 보내고, 사라진 구독은 지운다', async () => {
   const user = await http.user();
   const worldId = await http.world({ 1: user });

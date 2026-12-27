@@ -46,10 +46,25 @@ it('AC-INT-32-6 글과 댓글에 그림을 붙이고, 그 게시판을 읽는 �
   }
   expect((await http.file('/trpc/board-image/..%2f..%2fetc', first)).status).toBe(404);
 
-  // 막힌 계정은 그림만 붙일 수 없고 글은 쓴다. 이미 붙인 그림은 함께 지워진다.
+  // 막힌 계정은 그림만 붙일 수 없고 글은 쓴다.
   const admin = await http.user('ADMIN');
-  const block = { expectedUserId: admin.id, userId: first.id, action: 'block', reason: '부적절한 그림' };
+  const block = {
+    expectedUserId: admin.id,
+    userId: first.id,
+    action: 'block',
+    reason: '부적절한 그림',
+    portrait: null,
+    deleteBoardImages: false,
+  };
+  // 게시판 그림은 관리자가 고를 때만 지운다. 목록에 몇 장인지 보인다.
   expect((await mutate('admin.portrait.manage', block, admin)).data).toEqual({ changed: true });
+  expect((await http.file(`/trpc/board-image/${ids[0]}`, first)).status).toBe(200);
+  const listed = await query('admin.portrait.list', { before: null, blocked: true, blockedBefore: null }, admin);
+  expect(listed.data!.rows).toContainEqual(
+    expect.objectContaining({ userId: first.id, portrait: null, boardImages: 2 }),
+  );
+  const both = { ...block, deleteBoardImages: true };
+  expect((await mutate('admin.portrait.manage', both, admin)).data).toEqual({ changed: true });
   expect((await http.file(`/trpc/board-image/${ids[0]}`, first)).status).toBe(404);
   expectStatus(await mutate('nationBoard.write', { ...place(0), content: post(tinyPng()) }, first), 403, '막힘');
   expectStatus(await mutate('nationBoard.write', { ...place(0), content: post() }, first), 200, '글만');

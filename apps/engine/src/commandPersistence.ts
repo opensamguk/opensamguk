@@ -99,7 +99,7 @@ export async function persistCommandState(
       await tx.nation.update({ where: { worldId_id: { worldId, id: nation.id } }, data: nation });
   }
   // 명령이 새로 만든 행은 여기서 끝값으로 저장하므로 아래 갱신에서 뺀다.
-  const recruited = await persistRecruitedGenerals(tx, worldId, before, state);
+  const recruited = await persistRecruitedGenerals(tx, worldId, before, state, at.tick);
   const generals = Object.values(state.generals).filter((general) => !recruited.has(general.id));
   if (before.officeEffects) {
     for (const general of generals) {

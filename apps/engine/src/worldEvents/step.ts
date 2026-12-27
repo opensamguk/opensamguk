@@ -13,6 +13,7 @@ import { engineFeatures, type EngineWorld } from '../features';
 import { persistQueuedPersonnelStep } from '../ruleFeatures';
 import { loadWorld } from '../worldLoader';
 import { persistAffairEffects } from '../affairs/effects';
+import { persistContestClose } from '../contest/state';
 
 /**
  * 월 정산 바로 뒤에 일어나는 사건을 한 트랜잭션으로 처리한다. 사람의 입력과 같은 번호를 받아 재생에 남는다.
@@ -56,5 +57,8 @@ export async function processWorldEventsStep(
     if (feature.key !== 'personnel' && feature.afterQueuedInput)
       reconciled = (await feature.afterQueuedInput(tx, world, beforeReplay, input, reconciled)) ?? undefined;
   await persistAffairEffects(tx, world.id, effects, { ...at, sequence }, EVENTS_STEP_KIND);
-  return { state: await loadWorld(tx, world.id), ended: next.events!.invasion?.won != null };
+  const ended = next.events!.invasion?.won != null;
+  // 이민족과의 싸움이 끝나면 월드도 끝난다. 보통 종료와 같이 대회와 경매에 맡아 둔 것을 돌려준다.
+  const closed = ended ? await persistContestClose(tx, world.id, { ...at, sequence }) : null;
+  return { state: closed ?? (await loadWorld(tx, world.id)), ended };
 }

@@ -1,6 +1,7 @@
 import type { Prisma } from '@opensamguk/db';
 import { CONTEST_ADMIN_KINDS, decideContestInput, heritageCost, isContestInputKind } from '@opensamguk/rules';
 import type { QueuedInputHandler } from '../features';
+import { PgHeritageRepository } from '../heritage/repository';
 import { databaseNow } from '../lease';
 import { loadWorld } from '../worldLoader';
 import { persistEffects } from '../persist';
@@ -45,12 +46,11 @@ const handleContestInput: QueuedInputHandler = async (tx, world, event, context)
     return reject('NOT_OWNER', '내가 맡은 장수가 아닙니다.');
   const outcome = decideContestInput(before, event.generalId, event.kind, event.payload, context.tick);
   if (!outcome.ok) return reject(outcome.code, outcome.message);
-  // 유산 잔액은 월드 밖에 있어 여기서 본다. 다른 월드의 사용과 겹치지 않게 잔액 행을 잠근다.
+  // 유산 잔액은 월드 밖에 있어 여기서 본다. 돌려받는 앞 입찰자의 행까지 함께 잠가야 다른 월드와 엇갈려 멈추지 않는다.
   const cost = heritageCost(outcome.effects);
   if (cost > 0) {
-    const [account] = await tx.$queryRaw<{ balance: number }[]>`
-      SELECT "balance" FROM "HeritageAccount" WHERE "userId"=${event.userId} FOR UPDATE`;
-    if ((account?.balance ?? 0) < cost) return reject('NO_POINTS', '유산 포인트가 충분하지 않습니다.');
+    const balances = await new PgHeritageRepository(tx).lockAccounts(outcome.effects.heritage.map((row) => row.userId));
+    if ((balances.get(event.userId) ?? 0) < cost) return reject('NO_POINTS', '유산 포인트가 충분하지 않습니다.');
   }
   await persistEffects(tx, world.id, outcome.state, [{ kind: 'world', state: outcome.state }], context, before);
   await persistContestEffects(tx, world.id, outcome.effects, { tick: context.tick, sequence: context.sequence });

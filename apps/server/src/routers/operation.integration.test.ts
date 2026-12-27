@@ -348,13 +348,22 @@ it('감찰 기록은 같은 국가 직책자만 읽으며 대상 장수가 다�
     data: { ...input, tick: 100, commandKey: 'rest', kind: 'success', text: '감찰 개인 기록' },
   });
   await db.battleLog.create({ data: { ...input, tick: 101, attackerId: 3, text: '감찰 전투 기록' } });
+  // 본인에게만 알린 기록이다. 이 고정물에는 장수를 맡은 기록도 함께 남아 있다.
+  await db.generalLog.create({
+    data: { ...input, tick: 102, commandKey: 'affairs.revealOwner', kind: 'success', text: '주인 확인 결과' },
+  });
   expect((await rpc('inspection.memberRecords', input, f.bob.cookie)).error).toBe('FORBIDDEN');
   const observed = await rpc('inspection.memberRecords', input, f.alice.cookie);
-  // 이 고정물의 장수는 사람이 맡은 기록도 함께 남아 있다.
-  expect(observed.data).toMatchObject({
-    logs: [{ text: '감찰 개인 기록' }, { text: '이 장수를 맡았습니다.' }],
-    battles: [{ text: '감찰 전투 기록' }],
+  expect(observed.data!.logs.map((log) => log.text)).toEqual(['감찰 개인 기록']);
+  expect(observed.data!.battles.map((log) => log.text)).toEqual(['감찰 전투 기록']);
+  // 앞서 있던 나라에서 남긴 기록은 새 나라의 직책자에게 보이지 않는다.
+  await db.general.update({
+    where: { worldId_id: { worldId: f.worldId, id: 2 } },
+    data: { nationJoinedTick: 100 },
   });
+  const afterMove = await rpc('inspection.memberRecords', input, f.alice.cookie);
+  expect(afterMove.data!.logs).toEqual([]);
+  expect(afterMove.data!.battles.map((log) => log.text)).toEqual(['감찰 전투 기록']);
   await db.general.update({ where: { worldId_id: { worldId: f.worldId, id: 2 } }, data: { nationId: null } });
   expect((await rpc('inspection.memberRecords', input, f.alice.cookie)).error).toBe('NOT_FOUND');
 });

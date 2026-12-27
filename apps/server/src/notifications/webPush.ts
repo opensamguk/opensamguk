@@ -11,6 +11,7 @@ import {
 import { z } from 'zod';
 import { lockActiveUser } from '../auth/profileStore';
 import { hasGlobalSanction } from '../auth/sanction';
+import { requireSession } from '../affairs/access';
 import type { Context } from '../context';
 import {
   encryptPush,
@@ -128,6 +129,8 @@ export async function subscribePush(ctx: Ctx, input: z.infer<typeof pushSubscrib
     throw invalid();
   }
   return change(ctx, async (tx, userId) => {
+    // 구독은 이 로그인에 묶인다. 로그아웃하거나 로그인이 끊기면 세션 행과 함께 지워진다.
+    await requireSession(tx, ctx);
     // 같은 브라우저에서 계정을 바꾸면 앞 계정의 알림이 새 계정에 가지 않게 구독을 새로 만든다.
     await tx.webPushSubscription.deleteMany({ where: { endpoint } });
     if ((await tx.webPushSubscription.count({ where: { userId, disabledAt: null } })) >= MAX_BROWSERS)
@@ -136,7 +139,9 @@ export async function subscribePush(ctx: Ctx, input: z.infer<typeof pushSubscrib
         message: `브라우저는 ${MAX_BROWSERS}개까지 등록할 수 있습니다. 쓰지 않는 것을 먼저 지우세요.`,
       });
     const expiresAt = input.expiresAt === null ? null : new Date(input.expiresAt);
-    await tx.webPushSubscription.create({ data: { userId, endpoint, p256dh, auth, expiresAt } });
+    await tx.webPushSubscription.create({
+      data: { userId, sessionId: ctx.sessionId!, endpoint, p256dh, auth, expiresAt },
+    });
     // 처음 켜면 모든 종류를 받는다.
     await tx.webPushPreference.upsert({
       where: { userId },
@@ -186,9 +191,15 @@ async function send(
 ): Promise<Result> {
   const target = await db.webPushSubscription.findUnique({
     where: { id: row.subscriptionId },
-    include: { user: { select: { status: true } } },
+    include: {
+      session: { select: { expiresAt: true } },
+      user: { select: { status: true, webPushPreference: { select: { events: true } } } },
+    },
   });
   if (!target || target.disabledAt || target.user.status !== 'ACTIVE') return { status: 'GAVE_UP', code: 'INACTIVE' };
+  if (target.session.expiresAt.getTime() <= now) return { status: 'GAVE_UP', code: 'SESSION', drop: true };
+  // 알림을 넣은 뒤에 끈 종류는 보내지 않는다.
+  if (!target.user.webPushPreference?.events.includes(row.event)) return { status: 'GAVE_UP', code: 'EVENT_OFF' };
   if (await hasGlobalSanction(db, target.userId, now)) return { status: 'GAVE_UP', code: 'INACTIVE' };
   if (target.expiresAt && target.expiresAt.getTime() <= now) return { status: 'GAVE_UP', code: 'EXPIRED', drop: true };
   const { worldId, worldName, year, month, text } = notificationPayloadSchema.parse(row.payload);
@@ -230,30 +241,25 @@ export async function dispatchWebPushBatch(
   service: WebPushService,
   options: { publicOrigin: string; now?: () => number; shouldStop?: () => boolean },
 ) {
-  const claimId = randomUUID();
-  // 보내던 서버가 멈췄으면 1분 뒤 다른 서버가 이어받는다. 같은 알림은 tag가 같아 화면에 한 번만 남는다.
-  const rows = await db.$queryRaw<Claimed[]>`
-    UPDATE "WebPushDelivery" SET status = 'SENDING', "claimId" = ${claimId}, "claimedAt" = clock_timestamp(),
-      attempts = attempts + 1
-    WHERE id IN (
-      SELECT id FROM "WebPushDelivery"
-      WHERE (status IN ('PENDING', 'RETRY') AND "nextAttemptAt" <= clock_timestamp())
-         OR (status = 'SENDING' AND "claimedAt" <= clock_timestamp() - INTERVAL '1 minute')
-      ORDER BY "createdAt", id
-      LIMIT ${BATCH}
-      FOR UPDATE SKIP LOCKED
-    )
-    RETURNING id, "subscriptionId", event, payload, attempts`;
-  for (const row of rows) {
-    const mine = { id: row.id, claimId, status: 'SENDING' as const };
-    if (options.shouldStop?.()) {
-      // 아직 보내지 않은 것은 곧바로 돌려놓는다.
-      await db.webPushDelivery.updateMany({
-        where: mine,
-        data: { status: 'RETRY', attempts: { decrement: 1 }, claimId: null },
-      });
-      continue;
-    }
+  let claimed = 0;
+  // 보내기 직전에 하나씩 맡는다. 한꺼번에 맡으면 앞의 것이 늦어질 때 뒤의 것을 다른 서버가 이어받아 두 번 보낸다.
+  while (claimed < BATCH && !options.shouldStop?.()) {
+    const claimId = randomUUID();
+    // 보내던 서버가 멈췄으면 1분 뒤 다른 서버가 이어받는다. 같은 알림은 tag가 같아 화면에 한 번만 남는다.
+    const [row] = await db.$queryRaw<Claimed[]>`
+      UPDATE "WebPushDelivery" SET status = 'SENDING', "claimId" = ${claimId}, "claimedAt" = clock_timestamp(),
+        attempts = attempts + 1
+      WHERE id = (
+        SELECT id FROM "WebPushDelivery"
+        WHERE (status IN ('PENDING', 'RETRY') AND "nextAttemptAt" <= clock_timestamp())
+           OR (status = 'SENDING' AND "claimedAt" <= clock_timestamp() - INTERVAL '1 minute')
+        ORDER BY "createdAt", id
+        LIMIT 1
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING id, "subscriptionId", event, payload, attempts`;
+    if (!row) return { claimed, more: false };
+    claimed += 1;
     const now = (options.now ?? Date.now)();
     const result = await send(db, service, options.publicOrigin, row, now);
     await db.$transaction(async (tx) => {
@@ -268,7 +274,7 @@ export async function dispatchWebPushBatch(
         WHERE id = ${row.id} AND "claimId" = ${claimId}`;
     });
   }
-  return { claimed: rows.length, more: rows.length === BATCH && !options.shouldStop?.() };
+  return { claimed, more: !options.shouldStop?.() };
 }
 
 /** 30일이 지난 알림과 끊긴 브라우저를 지운다. */

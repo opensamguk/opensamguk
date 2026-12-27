@@ -76,6 +76,7 @@ const targetOf = (kind: ContestInputKindKey, payload: unknown): number | null =>
   switch (kind) {
     case 'tournament.join':
     case 'tournament.bet':
+    case 'tournament.cancel':
       return contestPayloadSchemas[kind].parse(payload).seq;
     case 'betting.place':
       return contestPayloadSchemas[kind].parse(payload).bettingId;

@@ -48,7 +48,13 @@ it('AC-INT-32-6 관리자가 받아들이면 실제 월드가 열리고, 새 월
   expect(await propose(owner)).toBe(id);
   expectStatus(await mutate('worldProposal.create', draft('다른 이름'), owner), 409, '두 번째 신청');
   const listener = await db.webPushSubscription.create({
-    data: { userId: owner.id, endpoint: `https://push.example/${randomUUID()}`, p256dh: 'p', auth: 'a' },
+    data: {
+      userId: owner.id,
+      sessionId: (await db.session.findFirstOrThrow({ where: { userId: owner.id } })).id,
+      endpoint: `https://push.example/${randomUUID()}`,
+      p256dh: 'p',
+      auth: 'a',
+    },
   });
   await db.webPushPreference.create({ data: { userId: owner.id, events: ['world.opened'] } });
 
@@ -68,8 +74,8 @@ it('AC-INT-32-6 관리자가 받아들이면 실제 월드가 열리고, 새 월
   expect(await db.webPushDelivery.findMany({ where: { subscriptionId: listener.id } })).toMatchObject([
     { event: 'world.opened', payload: { worldName: '새 기수' } },
   ]);
-  const list = await query('worldProposal.list', undefined, await http.user());
-  expect(list.data!.rows).toContainEqual(
+  const list = await query('worldProposal.list', { before: null }, await http.user());
+  expect(list.data!.results).toContainEqual(
     expect.objectContaining({
       id,
       status: 'RESERVED',
@@ -108,8 +114,8 @@ it('AC-INT-32-6 거두기, 거절, 기한, 접수 중지를 지킨다', async ()
   const reject = { id: second, action: 'reject', reason: '' };
   expectStatus(await mutate('admin.worldProposal.decide', reject, admin), 400, '사유 없는 거절');
   expectStatus(await mutate('admin.worldProposal.decide', { ...reject, reason: '겹치는 기수' }, admin), 200, '거절');
-  const mine = await query('worldProposal.list', undefined, owner);
-  expect(mine.data!.rows).toContainEqual(expect.objectContaining({ id: second, reason: '겹치는 기수' }));
+  const mine = await query('worldProposal.list', { before: null }, owner);
+  expect(mine.data!.results).toContainEqual(expect.objectContaining({ id: second, reason: '겹치는 기수' }));
 
   const third = await propose(owner);
   await db.worldProposal.update({ where: { id: third }, data: { expiresAt: new Date(Date.now() - 1000) } });
@@ -128,6 +134,39 @@ it('AC-INT-32-6 거두기, 거절, 기한, 접수 중지를 지킨다', async ()
   );
 }, 60_000);
 
+it('AC-INT-32-6 받아들인 신청이 많아도 기다리는 신청은 모두 보이고, 결과는 쪽으로 넘긴다', async () => {
+  const owner = await http.user();
+  const id = await propose(owner);
+  const model = await saved(id);
+  const at = new Date();
+  await db.worldProposal.createMany({
+    data: Array.from({ length: 45 }, () => ({
+      requestedBy: owner.id,
+      profileId: model.profileId,
+      scenarioTitle: model.scenarioTitle,
+      input: model.input as object,
+      status: 'REJECTED' as const,
+      expiresAt: at,
+      createdAt: new Date(at.getTime() + 60_000),
+      decidedAt: at,
+    })),
+  });
+  type Row = { id: string; status: string; mine: boolean };
+  type Page = { rows: Row[]; results: Row[]; nextResult: { at: string; id: string } | null };
+  const results: Row[] = [];
+  let before: Page['nextResult'] = null;
+  do {
+    const page: Page = (await query('worldProposal.list', { before }, owner)).data as unknown as Page;
+    // 신청한 사람은 어느 쪽에서든 자기 신청을 찾아 거둘 수 있다.
+    expect(page.rows).toContainEqual(expect.objectContaining({ id, status: 'PENDING', mine: true }));
+    expect(page.results.length).toBeLessThanOrEqual(20);
+    results.push(...page.results);
+    before = page.nextResult;
+  } while (before);
+  expect(new Set(results.map((row) => row.id)).size).toBe(results.length);
+  expect(results.filter((row) => row.status === 'REJECTED' && row.mine)).toHaveLength(45);
+}, 60_000);
+
 const ROUTES = [
   'worldProposal.list',
   'worldProposal.options',
@@ -143,7 +182,7 @@ for (const route of ROUTES)
     const target = route === 'worldProposal.act' ? owner : proposer;
     const id = route === 'worldProposal.create' ? '' : await propose(target);
     const inputs: Record<(typeof ROUTES)[number], object | undefined> = {
-      'worldProposal.list': undefined,
+      'worldProposal.list': { before: null },
       'worldProposal.options': undefined,
       'worldProposal.create': draft(),
       'worldProposal.act': { id, action: 'withdraw' },

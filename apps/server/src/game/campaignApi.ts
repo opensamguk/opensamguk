@@ -316,6 +316,13 @@ export async function readCampaignBoard(ctx: ActorContext, worldId: string) {
             );
       for (const general of candidates) visible.add(general.id);
       const people = campaignPeople(view, campaign);
+      // 지휘 병력은 나와 내 휘하의 것만 보인다.
+      const mine = new Set([
+        actor.id,
+        ...campaign.links.filter((link) => link.masterId === actor.id).map((link) => link.personId),
+      ]);
+      const commandedBy = (id: number) =>
+        campaign.units.filter((unit) => unit.commanderId === id).reduce((sum, unit) => sum + unit.troops, 0);
       const person = (id: number) => {
         const general = view.generals[id]!,
           stats = generalStats(general);
@@ -328,6 +335,7 @@ export async function readCampaignBoard(ctx: ActorContext, worldId: string) {
           cityKey: general.cityKey,
           ...stats,
           renownCost: retinuePersonCost(people.find((row) => row.id === id)!.stats),
+          commanded: mine.has(id) ? commandedBy(id) : null,
         };
       };
       return {
@@ -387,9 +395,7 @@ export async function readCampaignBoard(ctx: ActorContext, worldId: string) {
           .map((id) => ({
             id,
             capacity: commandLeadership(view.generals[id]!) * 100,
-            commanded: campaign.units
-              .filter((unit) => unit.commanderId === id)
-              .reduce((sum, unit) => sum + unit.troops, 0),
+            commanded: commandedBy(id),
           })),
       };
     },

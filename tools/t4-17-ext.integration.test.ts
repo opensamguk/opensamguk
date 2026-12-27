@@ -22,6 +22,7 @@ import {
 } from '../packages/rules/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
+import { goldenMonths } from './goldenMonths';
 import { loadWorld } from '../apps/engine/src/worldLoader';
 import { loadReplayState } from '../apps/engine/src/monthly';
 import { acquireLease, releaseLease } from '../apps/engine/src/lease';
@@ -515,10 +516,10 @@ it('N1 실제 12개월 수출과 재생의 해시·월단평이 일치하고 같
   await offLoop.advanceTo(12 * TICKS_PER_MONTH);
   const offBefore = await exportReplay(db, off.worldId);
   expect(offBefore.version).toBe(3);
-  // 고정물에는 월드 사건 기록이 없어 사건이 이어지기 전인 첫 달만 같다. 나머지 달은 재생이 대조한다.
-  const months = replayArchive(offBefore, 12);
-  expect(months[0]!.stateHash).toBe(legacy.months[0]!.stateHash);
-  expect(months).toEqual(offBefore.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
+  const months = await goldenMonths();
+  expect(months).toHaveLength(12);
+  expect(offBefore.months.map(({ tick, stateHash }) => ({ tick, stateHash }))).toEqual(months);
+  expect(replayArchive(offBefore, 12)).toEqual(months);
   const f = await fixture();
   await save(f);
   const loop = await loopFor(f.worldId);

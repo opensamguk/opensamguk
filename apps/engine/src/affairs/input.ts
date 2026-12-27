@@ -73,12 +73,11 @@ const handleAffair: QueuedInputHandler = async (tx, world, event, { tick, sequen
       portraitId === null || (await tx.accountPortrait.count({ where: { id: portraitId, userId: event.userId } }));
     if (!owned) return reject('BAD_STATE', '내 계정에 올린 초상이 아닙니다.');
   }
-  // 유산 잔액은 월드 밖에 있어 여기서 본다. 다른 월드의 사용과 겹치지 않게 잔액 행을 잠근다.
+  // 유산 잔액은 월드 밖에 있어 여기서 본다. 돌려받는 사람까지 함께 잠가야 다른 월드와 엇갈려 멈추지 않는다.
   const cost = outcome.effects.heritage.reduce((sum, move) => sum - Math.min(0, move.delta), 0);
   if (cost > 0) {
-    const [account] = await tx.$queryRaw<{ balance: number }[]>`
-      SELECT "balance" FROM "HeritageAccount" WHERE "userId"=${event.userId} FOR UPDATE`;
-    if ((account?.balance ?? 0) < cost) return reject('NO_POINTS', '유산 포인트가 충분하지 않습니다.');
+    const balances = await new PgHeritageRepository(tx).lockAccounts(outcome.effects.heritage.map((row) => row.userId));
+    if ((balances.get(event.userId) ?? 0) < cost) return reject('NO_POINTS', '유산 포인트가 충분하지 않습니다.');
   }
   const result = { ...outcome.result } as Record<string, Prisma.InputJsonValue | null>;
   if (kind === AFFAIR_KINDS.vote) {
@@ -139,11 +138,12 @@ async function castVote(
   payload: unknown,
   now: Date,
 ): Promise<string | null> {
-  const { surveyId, choices } = affairPayloads[AFFAIR_KINDS.vote].parse(payload);
+  const { surveyId, revision, choices } = affairPayloads[AFFAIR_KINDS.vote].parse(payload);
   await tx.$queryRaw`SELECT id FROM "Survey" WHERE id=${surveyId} FOR SHARE`;
   const survey = await tx.survey.findUnique({ where: { id: surveyId } });
   if (!survey || survey.worldId !== worldId) return '설문이 없습니다.';
   if (survey.closedAt || (survey.endsAt && survey.endsAt <= now)) return '설문이 끝났습니다.';
+  if (survey.revision !== revision) return '그사이 설문 내용이 바뀌었습니다. 다시 읽고 골라 주세요.';
   const options = survey.options as string[];
   if (choices.some((choice) => choice >= options.length)) return '없는 항목입니다.';
   if (survey.multiple > 0 && choices.length > survey.multiple) return `${survey.multiple}개까지 고를 수 있습니다.`;

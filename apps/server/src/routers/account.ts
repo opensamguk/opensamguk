@@ -94,7 +94,7 @@ export const accountRouter = router({
         const { id } = await tx.accountPortrait.upsert({
           where: { userId: ctx.user.id },
           create: { userId: ctx.user.id, png: new Uint8Array(png) },
-          update: { png: new Uint8Array(png) },
+          update: { png: new Uint8Array(png), revision: { increment: 1 } },
           select: { id: true },
         });
         return { portraitId: id };

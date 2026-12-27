@@ -12,7 +12,7 @@ import { monthlyFixture } from '../apps/engine/test/monthlyFixture';
 import { saveFixtureWorld as saveInitialWorld, attachFixtureOwners } from '../e2e/worldFixture';
 import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
-import { CREATION_ERRORS, nationRank, officerTitle, toGameDate } from '../packages/rules/src/index';
+import { CREATION_ERRORS, memberTitle, nationRank, toGameDate } from '../packages/rules/src/index';
 import { loadPreset } from '../apps/engine/src/world/resources';
 import { prepareSeasonWorld, finishSeasonWorld } from '../apps/engine/test/seasonFixture';
 import { ciGreenDatabaseName, testDatabaseUrl } from './test-database';
@@ -327,7 +327,7 @@ describe('T2-03 실제 로비 HTTP·PostgreSQL', () => {
                 nationColor: initial.nations[0]!.color,
                 portraitId: general.portraitId ?? null,
                 cityName: initial.cities.find((city) => city.cityKey === general.cityKey)!.name,
-                officerTitle: officerTitle(general.officerLevel),
+                officerTitle: memberTitle(general.officerLevel),
                 courtTitle:
                   nationRank(initial.nations[0]!.level)?.offices.find(
                     (office) => office.officerLevel === general.officerLevel,

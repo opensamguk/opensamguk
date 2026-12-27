@@ -10,6 +10,7 @@ export async function persistRecruitedGenerals(
   worldId: string,
   before: WorldState,
   next: WorldState,
+  tick: number,
 ): Promise<ReadonlySet<number>> {
   const recruited = new Set<number>();
   for (const general of Object.values(next.generals)) {
@@ -19,6 +20,8 @@ export async function persistRecruitedGenerals(
       data: {
         ...general,
         movePath: [],
+        // 의병과 사건으로 온 장수는 처음부터 나라에 있어 이때가 임관한 때다.
+        ...(general.nationId === null ? {} : { nationJoinedTick: tick }),
         worldId,
         turnRevision: 0,
         defaultPolicy: 'none',

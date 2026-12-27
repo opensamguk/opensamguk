@@ -24,6 +24,7 @@ import { recordTestTurns } from '../apps/engine/test/seasonFixture';
 import { settlePendingBattle } from '../apps/engine/test/tacticalSettlement';
 import { recruitmentFixtureData } from './fixtures/recruitment';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
+import { goldenMonths } from './goldenMonths';
 import { readWorldState } from '../apps/engine/src/world/persistence';
 import { loadWorld } from '../apps/engine/src/worldLoader';
 import { loadReplayState } from '../apps/engine/src/monthly';
@@ -1149,10 +1150,10 @@ it('P24 현행 origin3의 12개월 골든과 수출 바이트를 보존한다', 
   await (await loopFor(worldId)).advanceTo(12 * TICKS_PER_MONTH);
   const archive = await exportReplay(db, worldId);
   expect(archive.version).toBe(3);
-  // 고정물에는 월드 사건 기록이 없어 사건이 이어지기 전인 첫 달만 같다. 나머지 달은 재생이 대조한다.
-  const months = replayArchive(archive, 12);
-  expect(months[0]!.stateHash).toBe(original.months[0]!.stateHash);
-  expect(months).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
+  const months = await goldenMonths();
+  expect(months).toHaveLength(12);
+  expect(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash }))).toEqual(months);
+  expect(replayArchive(archive, 12)).toEqual(months);
   await readWorldState(db, worldId);
   await db.$transaction((tx) => readView(tx, worldId));
   expect(JSON.stringify(await exportReplay(db, worldId))).toBe(JSON.stringify(archive));

@@ -11,7 +11,7 @@ import {
   localOfficeAbility,
   officeNote,
   type OfficeNote,
-  officerTitle,
+  memberTitle,
 } from '@opensamguk/rules';
 import { TRPCError } from '@trpc/server';
 import { requireGeneral } from './queries';
@@ -57,7 +57,7 @@ const withNote = (officerLevel: number, title: string): { title: string; note?: 
   return note ? { title, note } : { title };
 };
 function titleFor(level: number): string {
-  const title = officerTitle(level);
+  const title = memberTitle(level);
   if (title === null) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '직책을 불러오지 못했습니다.' });
   return title;
 }

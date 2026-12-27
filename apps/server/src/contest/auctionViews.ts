@@ -150,14 +150,23 @@ export async function uniqueAuctionDetail(snapshot: ContestSnapshot, auctionId: 
   const points = await heritageBalance(tx, userId);
   const views = uniqueViews(snapshot, points);
   const live = contest.auction.unique.find((row) => row.id === auctionId);
-  if (live) return { ...views.open(live), bids: views.bids(live), points };
+  if (live) {
+    // 내가 최고 입찰자면 앞서 낸 값을 돌려받으므로 그만큼 더 부를 수 있다.
+    const { userId: leader, amount } = leadingBid(live);
+    return {
+      ...views.open(live),
+      bids: views.bids(live),
+      points,
+      maxBid: points + (leader === userId ? amount : 0),
+    };
+  }
   const stored = await tx.contestRecord.findUnique({
     where: { worldId_kind_number: { worldId: world.id, kind: 'unique', number: auctionId } },
     select: { data: true },
   });
   if (!stored) throw new TRPCError({ code: 'NOT_FOUND', message: '없는 경매입니다.' });
   const record = uniqueAuctionRecordSchema.parse(stored.data);
-  return { ...views.finished(record), bids: views.bids(record.auction), points };
+  return { ...views.finished(record), bids: views.bids(record.auction), points, maxBid: points };
 }
 
 export async function auctionBoard(snapshot: ContestSnapshot): Promise<AuctionBoard> {

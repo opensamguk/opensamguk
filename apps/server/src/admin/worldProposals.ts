@@ -102,57 +102,74 @@ async function reserveEndorsed(
     if (row._count.endorsements >= policy.endorsementThreshold) await reserve(tx, row, admin.id, now);
 }
 
-export const listProposals = (ctx: Ctx) =>
+const RESULTS = 20;
+/** 앞쪽 응답의 nextResult를 before에 넣으면 그보다 오래된 결과를 준다. */
+export const proposalListInput = z.strictObject({
+  before: z.strictObject({ at: z.iso.datetime(), id: z.uuid() }).nullable(),
+});
+
+/** 기다리는 신청은 모두 준다(접수가 MAX_PENDING에서 멈춘다). 처리된 것은 쪽으로 나눠 따로 준다. */
+export const listProposals = (ctx: Ctx, { before }: z.infer<typeof proposalListInput>) =>
   ctx.db.$transaction(
     async (tx) => {
       const { enabled, lifetimeDays, endorsementThreshold } = await tx.worldProposalPolicy.findUniqueOrThrow({
         where: { id: 'default' },
       });
       const now = await databaseTime(tx);
-      const rows = await tx.worldProposal.findMany({
+      const include = {
+        requester: { select: { nickname: true } },
+        createRequest: { select: { status: true, worldId: true } },
+        endorsements: { where: { userId: ctx.user.id }, select: { userId: true } },
+        _count: { select: { endorsements: { where: active } } },
+      } satisfies Prisma.WorldProposalInclude;
+      const pending = await tx.worldProposal.findMany({
+        where: { status: 'PENDING', expiresAt: { gt: now } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+        include,
+      });
+      const at = before && new Date(before.at);
+      const settled = await tx.worldProposal.findMany({
         where: {
-          OR: [
-            { status: 'PENDING', expiresAt: { gt: now } },
-            // 받아들인 것과 내 신청의 결과는 보름 동안 보인다.
-            { status: 'RESERVED', decidedAt: { gt: new Date(now.getTime() - 15 * DAY) } },
-            {
-              status: { in: ['REJECTED', 'EXPIRED'] },
-              requestedBy: ctx.user.id,
-              createdAt: { gt: new Date(now.getTime() - 15 * DAY) },
-            },
+          // 받아들인 것과 내 신청의 결과는 보름 동안 보인다.
+          decidedAt: { gt: new Date(now.getTime() - 15 * DAY) },
+          AND: [
+            { OR: [{ status: 'RESERVED' }, { status: { in: ['REJECTED', 'EXPIRED'] }, requestedBy: ctx.user.id }] },
+            at ? { OR: [{ decidedAt: { lt: at } }, { decidedAt: at, id: { gt: before.id } }] } : {},
           ],
         },
-        orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        take: MAX_PENDING,
-        include: {
-          requester: { select: { nickname: true } },
-          createRequest: { select: { status: true, worldId: true } },
-          endorsements: { where: { userId: ctx.user.id }, select: { userId: true } },
-          _count: { select: { endorsements: { where: active } } },
-        },
+        orderBy: [{ decidedAt: 'desc' }, { id: 'asc' }],
+        take: RESULTS + 1,
+        include,
       });
+      const view = (row: (typeof pending)[number]) => {
+        const { name, presetKey, turnTermMinutes, endYear } = storedInput.parse(row.input);
+        return {
+          id: row.id,
+          status: row.status,
+          requester: row.requester.nickname,
+          mine: row.requestedBy === ctx.user.id,
+          scenarioTitle: row.scenarioTitle,
+          name,
+          presetKey,
+          turnTermMinutes,
+          endYear,
+          createdAt: row.createdAt.toISOString(),
+          expiresAt: row.expiresAt.toISOString(),
+          endorsements: row._count.endorsements,
+          endorsed: row.endorsements.length > 0,
+          reason: row.requestedBy === ctx.user.id ? row.reason : null,
+          creation: row.createRequest,
+        };
+      };
+      const results = settled
+        .slice(0, RESULTS)
+        .map((row) => ({ ...view(row), decidedAt: row.decidedAt!.toISOString() }));
+      const last = results.at(-1);
       return {
         policy: { enabled, lifetimeDays, endorsementThreshold },
-        rows: rows.map((row) => {
-          const { name, presetKey, turnTermMinutes, endYear } = storedInput.parse(row.input);
-          return {
-            id: row.id,
-            status: row.status,
-            requester: row.requester.nickname,
-            mine: row.requestedBy === ctx.user.id,
-            scenarioTitle: row.scenarioTitle,
-            name,
-            presetKey,
-            turnTermMinutes,
-            endYear,
-            createdAt: row.createdAt.toISOString(),
-            expiresAt: row.expiresAt.toISOString(),
-            endorsements: row._count.endorsements,
-            endorsed: row.endorsements.length > 0,
-            reason: row.requestedBy === ctx.user.id ? row.reason : null,
-            creation: row.createRequest,
-          };
-        }),
+        rows: pending.map(view),
+        results,
+        nextResult: settled.length > RESULTS && last ? { at: last.decidedAt, id: last.id } : null,
       };
     },
     { isolationLevel: 'RepeatableRead' },

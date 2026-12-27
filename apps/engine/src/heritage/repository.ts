@@ -13,6 +13,21 @@ export class PgHeritageRepository implements HeritageRepository {
     return !user ? null : user.status === 'WITHDRAWN' ? ('WITHDRAWN' as const) : ('OPEN' as const);
   }
 
+  /**
+   * 한 트랜잭션이 잔액을 바꿀 계정을 모두 모아 계정 번호 순서로 잠근다. 계정을 먼저, 잔액을 나중에 잠근다.
+   * 월드가 달라도 같은 순서로 기다리므로 서로의 잔액을 물고 멈추지 않는다. 잔액 행이 없으면 답에도 없다.
+   */
+  async lockAccounts(userIds: readonly string[]): Promise<Map<string, number>> {
+    const ids = [...new Set(userIds)].sort();
+    if (!ids.length) return new Map();
+    await this.tx.$queryRaw`
+      SELECT id FROM "User" WHERE id = ANY(${ids}::text[]) ORDER BY id COLLATE "C" FOR SHARE`;
+    const rows = await this.tx.$queryRaw<{ userId: string; balance: number }[]>`
+      SELECT "userId", "balance" FROM "HeritageAccount"
+      WHERE "userId" = ANY(${ids}::text[]) ORDER BY "userId" COLLATE "C" FOR UPDATE`;
+    return new Map(rows.map((row) => [row.userId, row.balance]));
+  }
+
   async activity(worldId: string, endedSequence: number) {
     return this.tx.inputEvent.findMany({
       where: {

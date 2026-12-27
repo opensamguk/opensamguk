@@ -134,6 +134,7 @@ model Survey {
   options   Json
   multiple  Int
   reveal    String
+  revision  Int             @default(1)
   endsAt    DateTime?       @db.Timestamptz(3)
   closedAt  DateTime?       @db.Timestamptz(3)
   createdAt DateTime        @default(now()) @db.Timestamptz(3)
@@ -784,6 +785,8 @@ model GeneralLog {
   ordinal    Int      @default(0)
   createdAt  DateTime @default(now())
   general    General  @relation(fields: [worldId, generalId], references: [worldId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([worldId, sequence, ordinal])
 }
 
 model NationTurn {
@@ -964,10 +967,11 @@ model User {
 }
 
 model AccountPortrait {
-  id     Int    @id @default(autoincrement())
-  userId String @unique
-  png    Bytes
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       Int    @id @default(autoincrement())
+  userId   String @unique
+  png      Bytes
+  revision Int    @default(1)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model PortraitBlock {
@@ -1043,6 +1047,7 @@ model WebPushPreference {
 model WebPushSubscription {
   id         String            @id @default(uuid())
   userId     String
+  sessionId  String
   endpoint   String            @unique
   p256dh     String
   auth       String
@@ -1050,9 +1055,11 @@ model WebPushSubscription {
   disabledAt DateTime?         @db.Timestamptz(3)
   createdAt  DateTime          @default(now()) @db.Timestamptz(3)
   user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session    Session           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
   deliveries WebPushDelivery[]
 
   @@index([userId])
+  @@index([sessionId])
 }
 
 model WebPushDelivery {
@@ -1220,11 +1227,12 @@ model ConsentRecord {
 }
 
 model Session {
-  id        String   @id
+  id        String                @id
   userId    String
   expiresAt DateTime
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime              @default(now())
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  webPush   WebPushSubscription[]
 
   @@index([userId])
   @@index([expiresAt])

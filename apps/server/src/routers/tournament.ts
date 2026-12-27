@@ -8,6 +8,7 @@ import {
   contestWorldInput,
   tournamentAutoInput,
   tournamentBetInput,
+  tournamentCancelInput,
   tournamentDetailInput,
   tournamentJoinInput,
 } from '../contest/schemas';
@@ -60,8 +61,8 @@ export const tournamentRouter = router({
     .input(contestRequestInput)
     .mutation(({ ctx, input }) => submitContestInput(ctx, input, 'tournament.start', {})),
   cancel: adminProcedure
-    .input(contestRequestInput)
-    .mutation(({ ctx, input }) => submitContestInput(ctx, input, 'tournament.cancel', {})),
+    .input(tournamentCancelInput)
+    .mutation(({ ctx, input }) => submitContestInput(ctx, input, 'tournament.cancel', { seq: input.seq })),
   request: protectedProcedure
     .input(contestRequestInput)
     .query(({ ctx, input }) =>

@@ -107,6 +107,7 @@ export function readExtensionRegistryKeys(root) {
     'max',
     'length',
     'optional',
+    'exactOptional',
     'nullable',
     'regex',
     'extend',

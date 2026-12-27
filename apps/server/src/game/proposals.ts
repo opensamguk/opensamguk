@@ -7,7 +7,7 @@ import {
   PROPOSAL_DEDICATION,
   PROPOSAL_EXPIRY_TICKS,
   PROPOSAL_OPEN_LIMIT,
-  officerTitle,
+  memberTitle,
   unitSetSchema,
 } from '@opensamguk/rules';
 import { TRPCError } from '@trpc/server';
@@ -210,7 +210,7 @@ export async function listProposals(
         id: proposer.id,
         name: proposer.name,
         portraitId: proposer.portraitId,
-        officerTitle: officerTitle(proposer.officerLevel),
+        officerTitle: memberTitle(proposer.officerLevel),
       },
       commandKey: row.commandKey,
       commandName: def?.name ?? row.commandKey,

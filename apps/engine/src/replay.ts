@@ -787,6 +787,7 @@ export function replayEpilogue(
     checkMonth(replay, expected);
   }
   if (month !== epilogue.months.length) throw new Error('이민족을 부른 뒤 월간 기록의 수가 다릅니다.');
+  if (replay.state.events?.invasion?.won != null) replay = closeReplayContests(replay);
   const hash = hashState(replay);
   if (hash !== epilogue.stateHash) throw new Error('이민족을 부른 뒤 마지막 상태의 해시가 다릅니다.');
   return { months: month, hash };

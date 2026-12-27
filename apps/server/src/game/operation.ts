@@ -1,12 +1,15 @@
 import type { Prisma } from '@opensamguk/db';
 import {
   calculateOperationForecast,
+  commandRegistry,
+  extensionCommands,
   isInactive,
   isPastOperationTarget,
   isPolicyKey,
   isPolicyMode,
   nowTick,
   operationTargetTick,
+  ruleRegistry,
   suggestOperationTurns,
   toGameDate,
   unitSetSchema,
@@ -415,23 +418,41 @@ export function closeOperation(ctx: OperationContext, input: { worldId: string; 
     );
   });
 }
+/**
+ * 감찰로 보이는 기록이다. 턴 명령과 인사 기록만 보인다.
+ * 주인 확인, 유산, 경매, 투표처럼 장수 본인에게만 알린 것은 여기에 없으므로 보이지 않는다.
+ */
+const inspectedLogs = [
+  ...new Set([
+    ...commandRegistry.keys(),
+    ...extensionCommands.map((command) => command.key),
+    ...ruleRegistry.features.flatMap(
+      (feature) => feature.commandBindings?.map(({ definition }) => definition.key) ?? [],
+    ),
+    'personnel.appoint',
+    'personnel.dismiss',
+  ]),
+];
 export function inspectMemberRecords(ctx: OperationContext, worldId: string, generalId: number) {
   return readOperation(ctx, worldId, async (tx, world, actor) => {
     if (!officer(actor)) throw new TRPCError({ code: 'FORBIDDEN', message: '직책자만 감찰할 수 있습니다.' });
     const member = await tx.general.findFirst({
       where: { worldId, id: generalId, nationId: actor.nationId, removedAt: null },
-      select: { id: true },
+      select: { nationJoinedTick: true },
     });
     if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: '소속 장수를 찾을 수 없습니다.' });
+    // 앞서 있던 나라에서 남긴 기록은 보이지 않는다. 임관한 때를 모르면 아무것도 보이지 않는다.
+    if (member.nationJoinedTick === null) return { logs: [], battles: [] };
+    const tick = { gt: member.nationJoinedTick };
     const [logs, battles] = await Promise.all([
       tx.generalLog.findMany({
-        where: { worldId, generalId },
+        where: { worldId, generalId, tick, commandKey: { in: inspectedLogs } },
         orderBy: [{ tick: 'desc' }, { id: 'desc' }],
         take: 10,
         select: logSelect,
       }),
       tx.battleLog.findMany({
-        where: { worldId, generalId },
+        where: { worldId, generalId, tick },
         orderBy: [{ tick: 'desc' }, { attackerId: 'desc' }],
         take: 10,
         select: { tick: true, attackerId: true, text: true },
