@@ -293,11 +293,13 @@ it('T3-07 AC-M3-15 실제 전투·내정 사건과 월 정산은 기존 기록�
   const replicaRows = await db.yearbookSnapshot.findMany({
     where: { worldId: replica.worldId },
     select: { tick: true, year: true, month: true, sequence: true, data: true },
+    orderBy: { tick: 'asc' },
   });
   expect(
     await db.yearbookSnapshot.findMany({
       where: { worldId: modern.worldId },
       select: { tick: true, year: true, month: true, sequence: true, data: true },
+      orderBy: { tick: 'asc' },
     }),
   ).toEqual(replicaRows);
   const logs = (worldId: string) =>
