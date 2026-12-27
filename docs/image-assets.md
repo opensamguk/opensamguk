@@ -22,9 +22,10 @@ PNG·WebP는 GitHub raw의 전체 커밋 주소, SVG는 같은 커밋의 githack
 
 ## 2. 초상 ID와 경로
 
-- 기존 초상 ID10001~11000과 경로를 보존합니다. 개발용 보충8명은11001~11008입니다. 게임 데이터는 숫자 ID만 저장합니다 (FR-IMG-01).
-- `portraits/registry.tsv`: ID ↔ 한자 이름 ↔ 읽기.
-- `resources/portraits/san10-expanded-map.json`: 큰 지도 장수 번호와 초상 번호의 대응표 2판, 1,004명. `tools/portrait-map/expanded.ts`로 만든다. 표에 없는 장수는 이름 첫 글자를 보인다.
+- 초상 ID는 10001~13111이고 12058과 13105는 비어 있습니다. 2026-12-27에 3,109명을 모두 새로 그려 같은 경로에 올렸습니다 (D-126). 한 번 정한 ID는 바꾸지 않으며 게임 데이터는 숫자 ID만 저장합니다 (FR-IMG-01).
+- `portraits/registry.tsv`: 옛 ID 10001~11000 ↔ 한자 이름 ↔ 읽기. `portraits/names.tsv`: 모든 ID ↔ 게임 안 이름.
+- 새 장수를 더할 때는 그림을 올리고 `packages/shared/src/index.ts`의 `PORTRAIT_ID_MAX`와 대응표를 함께 늘립니다. `tools/portrait-map/expanded.ts`가 큰 지도 시나리오에 초상이 빠진 장수를 찾습니다.
+- `resources/portraits/san10-expanded-map.json`: 큰 지도 장수 이름과 초상 번호의 대응표 3판, 3,109명. 이미 만든 월드는 만들 때의 표를 그대로 쓴다.
 
 | 변형 | 경로 | 형식 | 크기 |
 | ---- | ---- | ---- | ---- |
@@ -34,16 +35,16 @@ PNG·WebP는 GitHub raw의 전체 커밋 주소, SVG는 같은 커밋의 githack
 
 - 초상 URL = `VITE_IMAGE_BASE_URL` + `/portraits/<변형>/<id>.<확장자>`. base URL만 바꾸면 전부 교체됩니다 (FR-IMG-02).
 - 운영은 우리 이미지 서버가 이 저장소를 제공합니다 (D-016, T2-15). 이미지 서버가 생기기 전 개발 중에는
-  GitHub 원본 고정 커밋 주소 `https://raw.githubusercontent.com/opensamguk/opensamguk-images/48163bd1ce8d54c54c94fb5484b05f9db9e50c62`를 base URL로 씁니다.
+  GitHub 원본 고정 커밋 주소 `https://raw.githubusercontent.com/opensamguk/opensamguk-images/515ba112d8cd0ad8d3f9b551f5b76c2e4c566fd2`를 base URL로 씁니다.
 - 파일이 없으면 기본 이미지를 보여 줍니다 (FR-IMG-03). 기본 이미지는 생성 이미지가 생기기 전까지 코드로 그린 실루엣입니다 (T1-17).
 
 ### 화면의 해석 (T1-17)
 
 - 코드는 `apps/web/src/portrait/`에 있습니다. 주소는 `portraitUrl(id, variant)`, 화면 부품은 `<Portrait id name variant>`입니다.
-- `VITE_IMAGE_BASE_URL`이 비었거나 없으면 `https://raw.githubusercontent.com/opensamguk/opensamguk-images/48163bd1ce8d54c54c94fb5484b05f9db9e50c62`를 씁니다. 공개 빌드(`pnpm build:public`)도 같습니다 (D-087).
-  고정 대상은 이미지 저장소 정리 커밋 `48163bd`이며 태그가 아닌 커밋으로 고정합니다. 2026-10-20에 id 10002의 세 변형이 200으로 응답했습니다.
+- `VITE_IMAGE_BASE_URL`이 비었거나 없으면 `https://raw.githubusercontent.com/opensamguk/opensamguk-images/515ba112d8cd0ad8d3f9b551f5b76c2e4c566fd2`를 씁니다. 공개 빌드(`pnpm build:public`)도 같습니다 (D-087).
+  고정 대상은 새 초상을 올린 커밋 `515ba112`이며 태그가 아닌 커밋으로 고정합니다.
 - 값의 앞뒤 공백과 끝의 `/`는 떼고 씁니다. 값은 빌드 때 화면에 박히므로 바꾸면 다시 빌드하거나 dev 서버를 다시 띄웁니다.
-- ID가 null이거나10001~11008 밖일 때, 파일을 못 불러왔을 때(`onError`) 기본 이미지를 씁니다. 보충11001~11008은 개발 모드에서만 원본을 읽으며 일반 빌드·공개 빌드는 기본 이미지를 씁니다.
+- ID가 null이거나 10001~13111 밖일 때, 파일을 못 불러왔을 때(`onError`) 기본 이미지를 씁니다.
   기본 이미지는 `fallback.svg` 실루엣 위에 장수 이름 첫 글자를 얹습니다. `alt`는 장수 이름입니다.
 
 ### 시나리오 이름 대응 (T1-19)
@@ -55,19 +56,16 @@ PNG·WebP는 GitHub raw의 전체 커밋 주소, SVG는 같은 커밋의 githack
 - 후속 보완 (2026-10-20 사용자 요청): 동명이인 12명과 미대응 50명은 나중에 추가·수정한다. 확인한 결과는 `tools/portrait-map/manual.json`의 `matches`에 `{ id, reason }`으로 남기며 게시 판과 다르면 대조가 실패한다. 미대응 이름은 번호 별칭 등도 registry ID로 직접 연결할 수 있다. 게시 내용의 수정은 별도 새 판으로 검토한다.
 - 새 월드를 생성할 때만 적용한다. 기존 월드의 ID를 덮어쓰지 않는다. 화면의 URL·기본 이미지 해석은 T1-17 담당이다.
 
-### 통합판 개발용 보충 (AC-INT-16)
+### 191년 표 (AC-INT-16)
 
-2026-10-27 기존 jsDelivr 주소가 봉기10804·왕준10577 초상에 저장소50MB 제한403을 반환했다. 개발 기본 base는 같은48163bd1 고정 커밋의 GitHub 원본 주소로 바꿨다. 명시한 VITE_IMAGE_BASE_URL은 그대로 우선하며 기존 ID·경로·바이트를 보존한다. 기존483명과 보충8명 모두 실제 PNG/JPEG GET을 확인했다.
-
-기존 ID10001~11000과 주소를 보존하고 로컬 보충 초상 8명에 ID11001~11008을 추가했다. 새 표 `resources/portraits/191-map.json`은 491명 전원을 인물 원장과 대조한다. 기존 월드는 바꾸지 않으며 새 운영 시나리오 연결은 INT-04에서 검증한다.
-
-원본·출처·해시는 `resources/portraits/191-supplement.json`에 있다. `pnpm portraits:fetch-supplement`로 Git 제외 `private/portraits-supplement/`에 원본을 받는다. 개발 서버의 `/__dev-portraits/<id>`가 해시와 바이트 수를 확인해 원본을 보내며 크기·잘림은 기존 Portrait 부품의 표시 규칙을 따른다. 일반 빌드와 공개 빌드는 보충 원본을 포함하지 않고 기본 이미지를 쓴다. [출처 고지](../resources/NOTICE.md)를 따른다.
+`resources/portraits/191-map.json`은 491명 전원을 인물 원장과 대조한 표다. 옛 registry에 없던 8명은 11001~11008을 쓴다. 이 8명은 2026-12-27까지 개발 서버에서만 다른 원본을 읽었다. 새 초상을 올린 뒤로는 다른 장수와 같은 경로를 쓴다.
 
 ## 3. 라이선스 구분 (공개 전 관문)
 
 | 대상 | 라이선스 상태 |
 | ---- | ------------- |
-| 이미지 저장소의 초상 3종 | **위험.** 코에이 「삼국지14」 그림을 가공한 것. 저장소 소유자가 자기 게임에서 쓰는 책임을 짐 (2026-09-06). 오픈 라이선스 아님 |
+| 이미지 저장소의 초상 3종 | OpenAI 이미지 생성으로 새로 그린 그림 (D-126). 글 설명만 입력으로 썼고 다른 게임 그림이나 실제 인물 사진은 쓰지 않았다 |
+| 2026-12-27 전 커밋의 초상 | 코에이 「삼국지14」 그림을 가공한 것. 오픈 라이선스가 아니며 지금 게임은 읽지 않는다 |
 | 앞으로 만들 생성 이미지 | 생성 서비스의 이용 약관을 확인해 공개 서비스에 쓸 수 있는 것만 둔다 |
 
 결정 규칙 (D-004): 개발과 비공개 테스트(M1·M2)는 기존 초상을 씁니다. 공개(M3) 전에 다음 중 하나를
@@ -78,6 +76,8 @@ PNG·WebP는 GitHub raw의 전체 커밋 주소, SVG는 같은 커밋의 githack
 3. 그 밖의 방법 (권리 확인 등)
 
 2026-11-13 [D-087](./product/decisions.md#d-087-공개-빌드도-장수-초상을-보인다-2026-11-13)으로 2번을 골랐습니다. 공개 빌드도 개발과 같은 `VITE_IMAGE_BASE_URL`(비우면 위의 고정 커밋 주소)로 초상 세 변형을 보입니다. 공개 번들이 쓸 수 있는 base는 `manifest/public-assets.json`의 `remoteImageBases`이고 `pnpm assets:check`가 빌드 값·CSP와 대조합니다. 시안과 문서에는 원작 초상을 싣지 않습니다 (D-085).
+
+2026-12-27 [D-126](./product/decisions.md#d-126-장수-초상을-모두-밝은-유화로-새로-그린다-2026-12-27)에 따라 초상을 모두 새로 그려 1번이 되었습니다. 보여 주는 방법과 승인된 base 검사는 D-087 그대로입니다.
 
 장수 능력치 데이터의 출처도 같은 관문에서 확인합니다 (A8).
 

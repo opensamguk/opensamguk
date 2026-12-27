@@ -78,8 +78,8 @@ function add(kind: GameResourceKind, name: string, content: Prisma.InputJsonValu
   rows.push({ kind, name, version, content, contentHash: hashState(content) });
 }
 add('MAP', mapName, map);
-// 1판은 빈 표였다. 이미 만든 월드가 보는 판이라 고치지 않고 새 판을 낸다.
-add('PORTRAIT_MAP', 'san10-expanded-portraits', portraitMap as Prisma.InputJsonValue, 2);
+// 1판은 빈 표, 2판은 1,004명이었다. 이미 만든 월드가 보는 판이라 고치지 않고 새 판을 낸다.
+add('PORTRAIT_MAP', 'san10-expanded-portraits', portraitMap as Prisma.InputJsonValue, 3);
 for (const entry of manifest.scenarios) {
   if (!/^san10-expanded-[a-z0-9]+$/.test(entry.id) || entry.path !== `${entry.id}.json`)
     throw Error('시나리오 경로를 확인하세요.');

@@ -384,8 +384,8 @@ export const artifactSelection = {
   mapKey: artifactMap,
   unitSetKey: 'expanded',
   statRulesKey: 'five-stats',
-  // 1판은 빈 표라 얼굴이 하나도 없었다. 2판부터 초상 1,004장을 잇는다.
-  portraitMapKey: 'san10-expanded-portraits@2',
+  // 1판은 빈 표라 얼굴이 하나도 없었다. 2판은 1,004명, 3판부터 모든 장수의 초상을 잇는다.
+  portraitMapKey: 'san10-expanded-portraits@3',
 };
 export const artifactScenarioPattern = '^san10-expanded-[a-z0-9]+$';
 export const artifactPublication = { status: 'PUBLISHED', createdBy: null, publishedBy: null } as const;

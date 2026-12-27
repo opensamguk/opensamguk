@@ -72,7 +72,6 @@
     "assets:check": "tsx tools/public-assets/check.ts",
     "assets:verify-remote": "tsx tools/public-assets/verify-remote.ts",
     "officers:check": "tsx --env-file-if-exists=.env tools/officer-stats/check.ts",
-    "portraits:fetch-supplement": "tsx tools/portrait-map/fetch-supplement.ts",
     "db:init-san10": "tsx --env-file-if-exists=.env tools/init-san10-resources.ts",
     "test:san10": "tsx tools/run-san10-check.ts",
     "e2e:san10": "playwright test --config playwright.san10.config.ts",

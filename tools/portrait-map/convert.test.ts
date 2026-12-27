@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { koreanName, matchExpanded, matchPortraits, parseRegistry } from './convert';
+import { koreanName, matchPortraits, parseRegistry } from './convert';
 
 const readings = JSON.parse(readFileSync(new URL('hanja-readings.json', import.meta.url), 'utf8')).readings as Record<
   string,
@@ -48,20 +48,13 @@ describe('AC-M1-20 초상 이름 대응', () => {
     expect(() => parseRegistry(header + '9999\t曹操\tソウソウ')).toThrow('행');
     expect(() => parseRegistry(header + '10001\t曹操\tソウソウ\n10001\t劉備\tリュウビ')).toThrow('행');
   });
-  it('큰 지도는 한자 꼬리표, 하나뿐인 독음 순으로 잇고 한 초상을 두 사람에게 주지 않는다', () => {
-    const names = ['유기(劉琦)', '조조', '한충', '한충(180년생)', '없는이름', '조조2'];
-    const manual = { 한충: { id: 10916, reason: '황건의 한충' } };
-    const portraits = matchExpanded(names, registry, readings, { 조조2: 10405 }, manual);
-    expect(portraits).toEqual({ '유기(劉琦)': expect.any(Number), 조조: 10405, 한충: 10916 });
-    expect(() => matchExpanded(['조조'], registry, readings, {}, manual)).toThrow('한충');
-  });
   it('AC-INT-27 큰 지도의 초상 표는 이름마다 다른 초상을 하나씩 준다', () => {
     const { portraits } = JSON.parse(
       readFileSync(new URL('../../resources/portraits/san10-expanded-map.json', import.meta.url), 'utf8'),
     ) as { portraits: Record<string, number> };
     const ids = Object.values(portraits);
-    expect(ids.length).toBeGreaterThan(990);
+    expect(ids.length).toBe(3109);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(portraits).toMatchObject({ '조조(曹操)': 10405, '이풍(李豊)': 10458, 응소: 10375 });
+    expect(portraits).toMatchObject({ '조조(曹操)': 10405, '이풍(李豊)': 10458, 응소: 10375, 유변: 11001 });
   });
 });

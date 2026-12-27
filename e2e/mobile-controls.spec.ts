@@ -133,7 +133,7 @@ async function joinMobileWorld(page: Page, name: string, edition: 'integration' 
       scenario: expanded ? 'san10-expanded-s0185' : edition === 'san10' ? 'san10-191' : 'integration191',
       map: edition,
       statRules: 'five-stats',
-      portraitMap: expanded ? 'san10-expanded-portraits@2' : '191-map',
+      portraitMap: expanded ? 'san10-expanded-portraits@3' : '191-map',
       ...(expanded ? { unitSet: 'expanded' } : {}),
       seed: 'mobile-controls-191',
     });

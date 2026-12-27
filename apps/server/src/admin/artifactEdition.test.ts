@@ -15,7 +15,7 @@ it.each([1, 3, 4])('AC-INT-27·28 확장 지도 %i판과 같은 시나리오 판
         { kind: 'MAP', name: 'san10-expanded', version: edition, contentHash: 'map' },
         { kind: 'UNIT_SET', name: 'expanded', version: 1, contentHash: 'units' },
         { kind: 'STAT_RULES', name: 'five-stats', version: 1, contentHash: 'stats' },
-        { kind: 'PORTRAIT_MAP', name: 'san10-expanded-portraits', version: 2, contentHash: 'portraits' },
+        { kind: 'PORTRAIT_MAP', name: 'san10-expanded-portraits', version: 3, contentHash: 'portraits' },
       ]),
     },
     $queryRaw: vi.fn(async () =>
@@ -39,6 +39,6 @@ it.each([1, 3, 4])('AC-INT-27·28 확장 지도 %i판과 같은 시나리오 판
   expect(profile.selection.mapKey).toBe(edition === 1 ? 'san10-expanded' : `san10-expanded@${edition}`);
   expect(profile.selection.scenarioKey).toBe(`${profile.id}${edition === 1 ? '' : `@${edition}`}`);
   expect(providedRuleKeys).toContain('capturable-field-v1');
-  expect(profile.selection.portraitMapKey).toBe('san10-expanded-portraits@2');
+  expect(profile.selection.portraitMapKey).toBe('san10-expanded-portraits@3');
   expect(profile.counts.anchors).toBe({ 1: 322, 3: 195, 4: 206 }[edition]);
 });

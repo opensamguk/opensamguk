@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PLAYER_PORTRAIT_MIN_ID, rngFor } from '@opensamguk/shared';
+import { PLAYER_PORTRAIT_MIN_ID, PORTRAIT_ID_MAX, PORTRAIT_ID_MIN, rngFor } from '@opensamguk/shared';
 import { monthlyDate } from '../monthly/index';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { statRulesSchema, unitSetSchema } from '../world/resources';
@@ -58,7 +58,9 @@ export const generalCreationSchema = z.strictObject({
   personality: generalPersonalitySchema.optional(),
   heritage: heritageBonusSchema.optional(),
   heritageBirth: heritageBirthSchema.optional(),
-  portraitId: z.union([z.number().int().min(10001).max(11008), dbInt.min(PLAYER_PORTRAIT_MIN_ID)]).nullable(),
+  portraitId: z
+    .union([z.number().int().min(PORTRAIT_ID_MIN).max(PORTRAIT_ID_MAX), dbInt.min(PLAYER_PORTRAIT_MIN_ID)])
+    .nullable(),
   /** 후보에서 고른 장수다. 이름, 성별, 능력치는 그 후보와 같아야 한다. */
   candidate: candidateChoiceSchema.optional(),
 });

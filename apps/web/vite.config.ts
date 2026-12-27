@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { resolveApiTarget } from './apiTarget';
-import { devPortraits } from './devPortraits';
 import { packedImages } from './packedImages';
 import { resolveImageBaseUrl } from './src/portrait/imageBase';
 import PUBLIC_IMAGES from '@opensamguk/shared/public-image-catalog' with { type: 'json' };
@@ -122,7 +121,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: isPublic
       ? [react(), packedImages(), baseStylesFirst(), publicBuildMeta(imageBase)]
-      : [react(), packedImages(), baseStylesFirst(), devPortraits(repoRoot)],
+      : [react(), packedImages(), baseStylesFirst()],
     // 환경변수는 루트 .env 하나로 모은다. 화면에는 VITE_로 시작하는 공개값만 들어간다.
     envDir: repoRoot,
     server: {
