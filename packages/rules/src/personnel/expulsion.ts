@@ -22,7 +22,7 @@ export const EXPULSION = {
 
 const quarterOf = (tick: number) => Math.floor(tick / TICKS_PER_MONTH / 3);
 
-/** 외교권자 여부는 월드 상태에 없어 서버 접수가 따로 막는다. */
+/** 외교권자 여부는 월드 상태에 없어 서버 접수와 엔진 적용이 따로 막는다. */
 export function expelFailure(
   view: PersonnelView,
   actorId: number,

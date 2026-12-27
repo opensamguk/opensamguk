@@ -420,6 +420,8 @@ export type UniqueAuctionRow = {
 export type UniqueAuctionDetail = UniqueAuctionRow & {
   bids: { alias: string; amount: number; mine: boolean; at: ContestTime }[];
   points: number;
+  /** 지금 낼 수 있는 가장 큰 값이다. 내가 최고 입찰자면 돌려받을 앞 입찰액을 더한다. */
+  maxBid: number;
 };
 /** 유산 포인트로 구할 수 있는 물건이다. */
 export type UniqueAuctionItem = {

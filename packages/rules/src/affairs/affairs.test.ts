@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { contestReplay } from '../../test/contestFixture';
+import { tacticalFixture } from '../../test/tacticalFixture';
+import { BALANCE } from '../balance';
+import { commandLeadership } from '../general/combatSpecialty';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { heldUniques, uniqueItems } from '../auction/uniqueSale';
 import { closeReplayContests } from '../contest/feature';
 import { validateGeneralCreation, buildCreatedGeneral } from '../general/create';
 import { cloneWorld } from '../model/clone';
 import { FIVE_STAT_RULES } from '../general/fiveStats';
-import { inactiveRemovalFeature, inactiveRemovalTick } from '../policy/inactiveRemoval';
+import { generalRemovalTick, inactiveRemovalFeature, inactiveRemovalTick } from '../policy/inactiveRemoval';
 import { applyRecordedInput, type ReplayState } from '../replay';
 import { advanceWorldEvents, worldEventsDue } from '../worldEvents/feature';
 import { runGeneralTurn } from '../commands/turn';
@@ -137,6 +140,24 @@ describe('AC-INT-32-6 무작위 유니크 구입', () => {
     expect(none.heritage).toMatchObject([{ kind: 'UNIQUE_REFUND', delta: 3000 }]);
   });
 
+  it('주인이 바뀐 장수의 주문은 옛 주인에게 돌려주고 새 주인은 따로 산다', () => {
+    const { replay, state } = contestReplay(0);
+    state.events!.uniqueOrders = [{ generalId: 1, userId: 'former' }];
+    const turn = cloneWorld(state);
+    const effects = affairEffects();
+    drawAfterCommand(turn, 1, 'travel', 4 * M, effects);
+    expect(effects.heritage).toMatchObject([{ userId: 'former', kind: 'UNIQUE_REFUND', delta: 3000 }]);
+    // 남이 돌려받은 일은 새 주인의 기록에 남기지 않는다.
+    expect(effects.logs.filter((row) => row.text.includes('돌려받'))).toEqual([]);
+    expect(turn.events!.uniqueOrders).toEqual([]);
+    const bought = run(replay, 1, AFFAIR_KINDS.buyUnique, {});
+    expect(bought.effects.heritage).toMatchObject([
+      { userId: 'former', kind: 'UNIQUE_REFUND', delta: 3000 },
+      { userId: 'user-1', kind: 'UNIQUE_BUY', delta: -3000 },
+    ]);
+    expect(bought.replay.state.events!.uniqueOrders).toEqual([{ generalId: 1, userId: 'user-1' }]);
+  });
+
   it('떠난 장수와 끝난 월드의 주문도 돌려준다', () => {
     const { state, replay } = contestReplay(0);
     state.events!.uniqueOrders = [{ generalId: 1, userId: 'user-1' }];
@@ -155,13 +176,26 @@ describe('AC-INT-32-6 장비 버리기와 주인 확인', () => {
     const shop = state.equipment!.config.items.find((item) => item.slot === 'weapon')!;
     const unique = uniqueItems(state).find((item) => item.slot === 'horse')!;
     state.equipment!.generals[1] = { weapon: shop.key, horse: unique.key } as never;
-    expect(refused(replay, 1, AFFAIR_KINDS.dropItem, { slot: 'book' })).toContain('없습니다');
-    const first = run(replay, 1, AFFAIR_KINDS.dropItem, { slot: 'weapon' });
+    expect(refused(replay, 1, AFFAIR_KINDS.dropItem, { slot: 'book', itemKey: 'book_01' })).toContain('없습니다');
+    // 확인하는 사이에 다른 물건으로 바뀌었으면 버리지 않는다.
+    expect(
+      decideAffair(replay, 1, AFFAIR_KINDS.dropItem, { slot: 'weapon', itemKey: 'weapon_15' }, { tick: 0 }),
+    ).toMatchObject({ ok: false, code: 'CONFLICT' });
+    const first = run(replay, 1, AFFAIR_KINDS.dropItem, { slot: 'weapon', itemKey: shop.key });
     expect(first.effects.news).toEqual([]);
     expect(first.replay.state.equipment!.generals[1]).toEqual({ horse: unique.key });
-    const second = run(first.replay, 1, AFFAIR_KINDS.dropItem, { slot: 'horse' });
+    const second = run(first.replay, 1, AFFAIR_KINDS.dropItem, { slot: 'horse', itemKey: unique.key });
     expect(second.effects.news[0]).toMatch(/^【망실】/);
     expect(second.replay.state.equipment!.generals[1]).toBeUndefined();
+  });
+
+  it('전투 중인 장수는 도구를 버리지 못하고 다른 장비는 버릴 수 있다', () => {
+    const { replay, state } = contestReplay(0);
+    state.equipment!.generals[1] = { weapon: 'weapon_01', tool: { key: 'tool_02', charges: 1 } } as never;
+    state.campaign!.tactical = tacticalFixture().world.campaign!.tactical!;
+    const drop = (payload: unknown) => decideAffair(replay, 1, AFFAIR_KINDS.dropItem, payload, { tick: 0 });
+    expect(drop({ slot: 'tool', itemKey: 'tool_02' })).toMatchObject({ ok: false, code: 'BATTLE_BUSY' });
+    expect(drop({ slot: 'weapon', itemKey: 'weapon_01' })).toMatchObject({ ok: true });
   });
 
   it('다른 사람 장수의 주인만 1000포인트로 확인하고 상대에게 알린다', () => {
@@ -187,6 +221,8 @@ describe('AC-INT-32-6 휴가, 가오픈 삭제, 사전 거병, 즉시 귀환', (
     expect(removed(rested, wait)).not.toContain(3);
     expect(removed(rested, wait * 3 - M)).not.toContain(3);
     expect(removed(rested, wait * 3)).toContain(3);
+    expect(generalRemovalTick(replay.state, 3, 0, term)).toBe(wait);
+    expect(generalRemovalTick(rested.state, 3, 0, term)).toBe(wait * 3);
     const active = structuredClone(rested);
     active.policy!.lastActiveTicks[3] = 5;
     expect(removed(active, wait + M)).toContain(3);
@@ -315,6 +351,23 @@ describe('AC-INT-32-6 장수 후보', () => {
     const choice = { window: candidateWindow(12 * M + 5), index: 0, personality: '패권' };
     expect(refused(created, 4, AFFAIR_KINDS.repick, choice, 12 * M)).toContain('아직');
     expect(refused(created, 1, AFFAIR_KINDS.repick, choice, 12 * M + 5)).toContain('후보에서 고른');
+    const fighting = structuredClone(created);
+    fighting.state.campaign!.tactical = tacticalFixture().world.campaign!.tactical!;
+    fighting.state.campaign!.tactical.battles[0]!.units[0]!.commanderId = 4;
+    expect(decideAffair(fighting, 4, AFFAIR_KINDS.repick, choice, { tick: 12 * M + 5 })).toMatchObject({
+      code: 'BATTLE_BUSY',
+    });
+    // 새 후보의 통솔이 낮으면 넘는 병력은 남지 않는다.
+    const full = structuredClone(created);
+    full.state.generals[4]!.leadership = 100;
+    const cap = (state: ReplayState['state']) => commandLeadership(state.generals[4]!) * BALANCE.CREW_PER_LEADERSHIP;
+    full.state.campaign!.units = [
+      { id: 1, ownerId: 4, commanderId: 4, troops: cap(full.state), crewType: 1100, train: 50, atmos: 50 },
+    ];
+    full.state.campaign!.nextUnitId = 2;
+    const shrunk = run(full, 4, AFFAIR_KINDS.repick, choice, 12 * M + 5).replay.state;
+    expect(cap(shrunk)).toBeLessThan(cap(full.state));
+    expect(shrunk.campaign!.units[0]!.troops).toBe(cap(shrunk));
     const again = run(created, 4, AFFAIR_KINDS.repick, choice, 12 * M + 5).replay.state;
     const next = generalCandidates(replay.state, FIVE_STAT_RULES, 'user-9', choice.window)[0]!;
     expect(again.generals[4]).toMatchObject({
@@ -330,10 +383,10 @@ describe('AC-INT-32-6 장수 후보', () => {
 it('AC-INT-32-6 설문에 참여하면 개발 비용의 다섯 배를 받고 유니크를 추첨한다', () => {
   const { replay, state } = contestReplay(0);
   expect(uniqueSlots(state).length).toBeGreaterThan(1);
-  const { replay: next, result } = run(replay, 1, AFFAIR_KINDS.vote, { surveyId: 7, choices: [0, 2] });
+  const { replay: next, result } = run(replay, 1, AFFAIR_KINDS.vote, { surveyId: 7, revision: 1, choices: [0, 2] });
   expect(result.gold).toBe(100);
   expect(next.state.generals[1]!.gold).toBe(state.generals[1]!.gold + 100);
-  expect(refused(replay, 1, AFFAIR_KINDS.vote, { surveyId: 7, choices: [2, 0] })).toContain('다시 봐');
+  expect(refused(replay, 1, AFFAIR_KINDS.vote, { surveyId: 7, revision: 1, choices: [2, 0] })).toContain('다시 봐');
 });
 
 describe('AC-INT-32-6 장수 초상', () => {

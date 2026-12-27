@@ -7,6 +7,7 @@ import { defineCommand, fail, noArgs, ownCity, positive, success } from './suppo
 import { drillGain, mixDrill, recruitCost } from './statScores';
 import { commandLeadership, recruitedForce } from '../general/combatSpecialty';
 import { relocateGeneral } from '../general/relocate';
+import { returnToPopulation } from '../cityResources/exempt';
 import { crewContext, crewTypeFailure } from '../world/crewRequirements';
 
 export const recruitArgs = z.strictObject({ amount: positive, crewType: positive });
@@ -170,7 +171,7 @@ export const militaryCommands = [
       const general = state.generals[actor.generalId]!;
       const city = state.cities[general.cityKey]!;
       if (city.nationId === general.nationId && recruitedForce(general, false).usesPopulation)
-        city.population = Math.min(city.populationMax, city.population + general.crew);
+        returnToPopulation(city, general.crew);
       general.crew = 0;
       general.train = 0;
       general.atmos = 0;

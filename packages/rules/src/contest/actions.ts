@@ -52,7 +52,7 @@ export const contestPayloadSchemas = {
   'tournament.auto': z.strictObject({ enabled: z.boolean() }),
   'tournament.bet': z.strictObject({ seq: contestId, targetId: contestId, amount: contestId }),
   'tournament.start': z.strictObject({}),
-  'tournament.cancel': z.strictObject({}),
+  'tournament.cancel': z.strictObject({ seq: z.number().int().positive() }),
   'betting.place': z.strictObject({
     bettingId: contestId,
     selection: z.array(contestQuantity).min(1).max(100),
@@ -235,6 +235,7 @@ export function checkUniqueOpen(
         : fail('BAD_TARGET', '없는 아이템입니다.');
     if (heldUniques(world, actorId)[item.slot] !== undefined)
       return fail('SLOT_HELD', '같은 부위에 이미 가진 유니크가 있습니다.');
+    if (leadingSameSlot(world, actorId, item)) return fail('SLOT_HELD', '같은 부위의 다른 경매에서 이미 1순위입니다.');
     if (auction.unique.some((row) => row.itemKey === item.key))
       return fail('ALREADY_OPEN', '그 유니크는 이미 경매 중입니다.');
   }
@@ -308,12 +309,20 @@ export function checkAuctionBid(
     : OK;
 }
 
-export function checkTournamentAdmin(world: WorldView, kind: 'tournament.start' | 'tournament.cancel'): ContestCheck {
-  const open = openCheck(world);
-  if (!open.ok) return open;
-  if (kind === 'tournament.start')
-    return world.contest!.tournament.open ? fail('TOURNAMENT_RUNNING', '이미 진행 중인 대회가 있습니다.') : OK;
-  return world.contest!.tournament.open ? OK : fail('NO_TOURNAMENT', '진행 중인 대회가 없습니다.');
+/** seq를 주면 관리자가 화면에서 본 그 대회인지도 본다. */
+export function checkTournamentAdmin(
+  world: WorldView,
+  kind: 'tournament.start' | 'tournament.cancel',
+  seq?: number,
+): ContestCheck {
+  const allowed = openCheck(world);
+  if (!allowed.ok) return allowed;
+  const { open } = world.contest!.tournament;
+  if (kind === 'tournament.start') return open ? fail('TOURNAMENT_RUNNING', '이미 진행 중인 대회가 있습니다.') : OK;
+  if (!open) return fail('NO_TOURNAMENT', '진행 중인 대회가 없습니다.');
+  return seq === undefined || seq === open.seq
+    ? OK
+    : fail('TOURNAMENT_CHANGED', '다른 대회로 바뀌었습니다. 다시 확인해 주세요.');
 }
 
 export type ContestOutcome =
@@ -338,7 +347,8 @@ export function decideContestInput(
   });
   if (kind === 'tournament.start' || kind === 'tournament.cancel') {
     if (actorId !== null) return fail('NO_AUTHORITY', '관리자 입력이 아닙니다.');
-    const check = checkTournamentAdmin(world, kind);
+    const { seq: expected } = parsed.data as { seq?: number };
+    const check = checkTournamentAdmin(world, kind, expected);
     if (!check.ok) return check;
     const state = cloneWorld(world);
     const contest = state.contest!;

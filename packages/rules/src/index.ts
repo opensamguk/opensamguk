@@ -162,6 +162,7 @@ export type {
 export * from './battle/simulate';
 export * from './season';
 export {
+  memberTitle,
   officerTitle,
   canManagePersonnel,
   canUseNationTurns,
@@ -494,7 +495,7 @@ export {
   changeNationRestrictions,
 } from './personnel/nationRestrictions';
 
-export { INACTIVE_REMOVAL_FEATURE, inactiveRemovalTick } from './policy/inactiveRemoval';
+export { INACTIVE_REMOVAL_FEATURE, generalRemovalTick, inactiveRemovalTick } from './policy/inactiveRemoval';
 
 export { generalPersonalityChoices, personalityEffects } from './general/personality';
 export { equipmentBattleEffects, regularEquipmentBattleDescription } from './equipment/battle';

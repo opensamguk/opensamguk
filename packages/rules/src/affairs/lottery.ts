@@ -111,7 +111,12 @@ export function announceUnique(
   );
 }
 
-const refund = (generalId: number, userId: string, reason: string, effects: AffairEffects): void => {
+const refund = (
+  state: WorldView,
+  { generalId, userId }: { generalId: number; userId: string },
+  reason: string,
+  effects: AffairEffects,
+): void => {
   const text = `${reason} ${number(UNIQUE_LOTTERY.buyPoints)} 포인트를 돌려받음.`;
   effects.heritage.push({
     userId,
@@ -120,8 +125,17 @@ const refund = (generalId: number, userId: string, reason: string, effects: Affa
     key: `unique-refund:${generalId}`,
     text,
   });
-  effects.logs.push({ generalId, text });
+  // 주인이 바뀐 장수의 기록에는 남이 돌려받은 일을 적지 않는다.
+  if ([null, undefined, userId].includes(state.generals[generalId]?.userId)) effects.logs.push({ generalId, text });
 };
+/** 옛 주인이 산 몫이면 옛 주인에게 돌려주고 지운다. 새 주인은 산 것이 아니다. */
+export function refundFormerOwner(state: WorldState, generalId: number, effects: AffairEffects): void {
+  const order = state.events?.uniqueOrders.find((row) => row.generalId === generalId);
+  if (!order || order.userId === state.generals[generalId]?.userId) return;
+  const events = editEvents(state);
+  events.uniqueOrders = events.uniqueOrders.filter((row) => row.generalId !== generalId);
+  refund(state, order, '유니크를 산 뒤 장수의 주인이 바뀌어', effects);
+}
 
 /** 장수 명령을 마친 뒤에 추첨한다. 무작위 유니크를 산 장수는 이때 물건이나 포인트를 받는다. */
 export function drawAfterCommand(
@@ -136,6 +150,7 @@ export function drawAfterCommand(
   if (!general?.userId || !lineageAlive(state, generalId)) return;
   // 두 턴 명령은 준비한 턴에 추첨하지 않는다.
   if (state.nationStrategy?.basic?.generals[String(generalId)]?.prepare?.commandKey === commandKey) return;
+  refundFormerOwner(state, generalId, effects);
   const order = state.events.uniqueOrders.find((row) => row.generalId === generalId);
   const bought = order !== undefined && Math.floor(tick / TICKS_PER_MONTH) >= UNIQUE_LOTTERY.buyFromMonth;
   const source = sourceOf(commandKey);
@@ -148,12 +163,7 @@ export function drawAfterCommand(
   const events = editEvents(state);
   events.uniqueOrders = events.uniqueOrders.filter((row) => row.generalId !== generalId);
   if (drawn.status !== 'ACQUIRED')
-    refund(
-      generalId,
-      order.userId,
-      drawn.status === 'NO_SLOT' ? '유니크를 둘 자리가 없어' : '얻을 유니크가 없어',
-      effects,
-    );
+    refund(state, order, drawn.status === 'NO_SLOT' ? '유니크를 둘 자리가 없어' : '얻을 유니크가 없어', effects);
 }
 
 /** 떠난 장수가 산 몫이 남았는지 본다. */
@@ -167,7 +177,7 @@ export function refundOrders(state: WorldState, effects: AffairEffects, all = fa
   if (!rows.length) return;
   const events = editEvents(state);
   events.uniqueOrders = events.uniqueOrders.filter((row) => !rows.some((gone) => gone.generalId === row.generalId));
-  for (const row of rows) refund(row.generalId, row.userId, all ? '월드가 끝나' : '유니크를 산 장수가 떠나', effects);
+  for (const row of rows) refund(state, row, all ? '월드가 끝나' : '유니크를 산 장수가 떠나', effects);
 }
 /** 월드를 끝낼 때 아직 못 받은 유니크 값을 돌려준다. 할 일이 없으면 null이다. */
 export function closeAffairs(world: WorldView): { state: WorldState; effects: AffairEffects } | null {

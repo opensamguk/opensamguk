@@ -60,6 +60,8 @@ export function advanceWorldEvents(
   if (due.crowd) raiseCrowd(state, monthlyTick, out);
   if (due.nations) raiseNpcNations(state, monthlyTick, out);
   if (state.events!.invasion?.won === null) settleInvasion(state, out);
+  // 이민족과의 싸움이 끝나면 추첨할 턴도 끝난다. 아직 못 받은 유니크 값을 돌려준다.
+  if (state.events!.invasion && state.events!.invasion.won !== null) refundOrders(state, out, true);
   return { state: reconcileNationLifecycle(state, monthlyTick), effects: out };
 }
 

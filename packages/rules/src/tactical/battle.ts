@@ -8,11 +8,17 @@ import {
 } from '@opensamguk/shared';
 import { visionRange, movementCost, ignite, updateWeather, resolveFire, terrainDefense } from './environment';
 import { fortificationTrain, simulateBattle } from '../battle/simulate';
-import { BALANCE } from '../balance';
 import type { DeepReadonly } from '../model/world';
 import type { UnitSetResource } from '../world/resources';
 import { battleHash, type BattleState, type BattleUnitState, type BattleOrder } from './state';
-import { attackingForce, defendingForce, recordEncounter, recordInflicted } from './traits';
+import {
+  attackingForce,
+  defendingForce,
+  recordEncounter,
+  recordInflicted,
+  shareSpentSnipe,
+  unitRicePerTurn,
+} from './traits';
 
 const sides = ['attack', 'defend'] as const;
 // 성벽과 성문은 부대가 아니어서 맞붙은 상대를 적을 때 0으로 적는다. 부대 번호에는 0이 없다.
@@ -319,6 +325,7 @@ function siegeExchange(
   u.troops = result.attacker.crew;
   recordInflicted(u, damage, true);
   const notes = recordEncounter(u, 'attacker', FORTIFICATION, result);
+  shareSpentSnipe(b.units, u);
   u.volley = true;
   siege.defense = Math.max(0, siege.defense - damage);
   siege.gate = Math.max(0, siege.gate - damage);
@@ -477,6 +484,8 @@ export function resolveBattleTurn(
           ...recordEncounter(u, 'attacker', target.id, result),
           ...recordEncounter(target, 'defender', u.id, result),
         ];
+        shareSpentSnipe(b.units, u);
+        shareSpentSnipe(b.units, target);
         u.volley = true;
         target.volley = true;
         events.push({
@@ -555,13 +564,7 @@ export function resolveBattleTurn(
       events.push({ kind: 'morale', text: `${achieved.key} 달성 +${gain}/-${gain}` });
     }
     for (const s of sides) {
-      let need = b.units
-        .filter((u) => u.side === s && alive(u))
-        .reduce(
-          (n, u) =>
-            n + Math.ceil(u.troops * BALANCE.BATTLE_RICE_PER_CREW * (u.combat.traits?.equipment?.riceFactor ?? 1)),
-          0,
-        );
+      let need = b.units.filter((u) => u.side === s && alive(u)).reduce((n, u) => n + unitRicePerTurn(u), 0);
       const shortage = need > b.sides[s].rice;
       for (const owner of b.sides[s].riceOwners) {
         const paid = Math.min(owner.remaining, need);

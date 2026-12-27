@@ -24,7 +24,7 @@ type Specialty = {
   leadershipPercent?: number;
   // 승리 수의 로그에 비례해 피해가 늘고 받는 피해가 준다.
   veteran?: true;
-  // 새 병사의 훈련과 사기 [징병, 모병]. 이 값이 있으면 모집과 소집해제가 도시 인구를 바꾸지 않는다.
+  // 새 병사의 훈련과 사기 [징병, 모병]. 이 값이 있으면 모집할 때 도시 인구를 쓰지 않고, 그 병사는 해산해도 인구로 돌아가지 않는다.
   recruitTraining?: readonly [conscript: number, recruit: number];
   stratagemBonus?: number;
 };
@@ -95,7 +95,8 @@ const specialties: Readonly<Record<string, Specialty>> = {
   },
   집중: { description: '전투계략 성공 피해 50% 증가' },
   징병: {
-    description: '징병한 병사는 훈련과 사기 70, 모병한 병사는 84. 통솔 25% 증가, 모집과 소집해제 때 인구 변동 없음',
+    description:
+      '징병한 병사는 훈련과 사기 70, 모병한 병사는 84. 통솔 25% 증가, 인구를 줄이지 않고 모집하며 그 병사는 해산해도 인구로 돌아가지 않음',
     leadershipPercent: 25,
     recruitTraining: [70, 84],
   },

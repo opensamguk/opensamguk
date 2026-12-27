@@ -10,7 +10,8 @@ import { STANDARD_EQUIPMENT_CONFIG } from '../equipment/catalog';
 import { initialEquipment } from '../equipment/state';
 import { TEST_EQUIPMENT_CONFIG } from '../equipment/testFixture';
 import { emptyCampaignState } from './state';
-import { fightCampaignUnits, fightCampaignWall } from './skirmish';
+import { emptyCityResourcesState } from '../cityResources/state';
+import { fightCampaignCityGarrison, fightCampaignUnits, fightCampaignWall } from './skirmish';
 
 function fixture() {
   const world = commandWorld();
@@ -154,6 +155,22 @@ describe('AC-INT-09 부곡별 실제 교전·군량', () => {
     expect(result.state.cities[2]!.wall).toBe(expected.defender.crew);
     expect(result.state.generals[1]!.rice).toBe(4990);
     expect(result.state.generals[3]).toEqual(world.generals[3]);
+  });
+  it('사기가 다해 백성으로 돌아간 수비병은 교전 피해로 세지 않는다', () => {
+    const world = fixture();
+    world.cityResources = emptyCityResourcesState(world);
+    const garrison = (atmos: number) => [{ crewType: 1100, troops: 500, train: 80, atmos }];
+    world.cityResources.cities['2']!.rice = 10_000;
+    world.cityResources.cities['2']!.garrison = garrison(0);
+    const fled = fightCampaignCityGarrison(world, 1, 2, 1100, testUnits, rng());
+    expect(fled.defenderLoss).toBe(0);
+    expect(fled.state.cities[2]!.population).toBe(world.cities[2]!.population + 500);
+    world.cityResources.cities['2']!.garrison = garrison(1);
+    const broken = fightCampaignCityGarrison(world, 1, 2, 1100, testUnits, rng());
+    const back = broken.state.cities[2]!.population - world.cities[2]!.population;
+    expect(back).toBeGreaterThan(0);
+    expect(broken.state.cityResources!.cities['2']!.garrison).toEqual([]);
+    expect(broken.defenderLoss).toBe(500 - back);
   });
   it('이중 배치·빈 부대·General 중복 병력·같은 국가 교전은 거부한다', () => {
     const world = fixture();

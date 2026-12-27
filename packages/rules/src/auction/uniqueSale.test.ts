@@ -93,6 +93,11 @@ describe('INT-32 유니크 경매', () => {
     ({ state } = open(state, 2, OTHER_HORSE));
     const no = (actor: number) => denied(state, actor, 'auction.bid', { auctionId: 1, amount: 6000 });
     expect(no(2)).toBe('같은 부위의 다른 경매에서 이미 1순위입니다.');
+    // 입찰로 1순위가 된 사람은 같은 부위의 경매를 새로 열지도 못한다.
+    const leading = bid(state, 3, 6000).state;
+    expect(denied(leading, 3, 'auction.unique', { itemKey: 'horse_14_적란마', amount: 5000 })).toBe(
+      '같은 부위의 다른 경매에서 이미 1순위입니다.',
+    );
     state.equipment!.generals[3] = { horse: 'horse_14_적란마' };
     expect(no(3)).toBe('같은 부위에 이미 다른 유니크가 있습니다.');
     state.equipment!.generals[3] = { horse: 'horse_03' };

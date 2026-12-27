@@ -102,6 +102,28 @@ describe('AC-INT-32-10 역사 사건', () => {
     );
   });
 
+  it('혼인할 수 없는 두 사람의 혼인 사건은 통째로 일어나지 않는다', () => {
+    const tick = month(209, 209, 10);
+    const wed = (sex: 'MALE' | 'FEMALE') => {
+      const cast = world(209, [
+        ['유비', 1],
+        ['손권', 2],
+        ['손부인', 2],
+      ]);
+      cast.at(cast.state, '손부인').sex = sex;
+      return { ...cast, next: advanceWorldEvents(cast.state, tick).state };
+    };
+    const held = wed('FEMALE');
+    expect(done(held.next)).toContain('lady-sun');
+    expect(held.next.lineage!.marriages).toMatchObject([{ a: held.id('유비'), b: held.id('손부인') }]);
+    const refused = wed('MALE');
+    expect(done(refused.next)).not.toContain('lady-sun');
+    expect(refused.at(refused.next, '손부인').nationId).toBe(2);
+    expect(refused.next.diplomacies.filter((row) => row.state === 'NON_AGGRESSION')).toEqual(
+      refused.state.diplomacies.filter((row) => row.state === 'NON_AGGRESSION'),
+    );
+  });
+
   it('때가 아니거나, 소속이 다르거나, 시나리오보다 앞선 사건은 일어나지 않는다', () => {
     const cast: Cast[] = [
       ['원소', 1],

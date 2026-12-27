@@ -3,6 +3,7 @@
 import { koreanParticle, PLAYER_PORTRAIT_MIN_ID, rngFor } from '@opensamguk/shared';
 import { z } from 'zod';
 import { removeAdminGeneral } from '../admin/remove';
+import { releaseExcess } from '../basicCommands/general';
 import { heldUniques, uniqueItems } from '../auction/uniqueSale';
 import { returnBorder } from '../commands/ext/return_border/return_border';
 import { developmentCost } from '../commands/developmentCost';
@@ -16,12 +17,13 @@ import { cloneWorld } from '../model/clone';
 import type { WorldState, WorldView } from '../model/world';
 import { uprising } from '../nationLifecycle/founding';
 import { reconcileNationLifecycle } from '../nationLifecycle/operations';
+import { battleBusy } from '../tactical/world';
 import type { ReplayState } from '../replay';
 import type { UnitSetResource } from '../world/resources';
 import { candidateChoiceSchema } from './candidateChoice';
 import { candidateTraits, chosenCandidate, startRepickWait } from './candidates';
 import { affairEffects, editEvents, nationTitle, type AffairEffects } from './effects';
-import { announceUnique, drawUnique, equipUnique, UNIQUE_LOTTERY } from './lottery';
+import { announceUnique, drawUnique, equipUnique, refundFormerOwner, UNIQUE_LOTTERY } from './lottery';
 
 export const AFFAIR_KINDS = {
   dropItem: 'affair.dropItem',
@@ -44,7 +46,11 @@ const id = z.number().int().min(1).max(2_147_483_647);
 export const EQUIPMENT_SLOTS = ['horse', 'weapon', 'book', 'tool'] as const;
 export const SURVEY_OPTION_LIMIT = 30;
 export const affairPayloads = {
-  [AFFAIR_KINDS.dropItem]: z.strictObject({ slot: z.enum(EQUIPMENT_SLOTS) }),
+  [AFFAIR_KINDS.dropItem]: z.strictObject({
+    slot: z.enum(EQUIPMENT_SLOTS),
+    /** 화면에서 확인한 물건이다. 그사이 바뀌었으면 버리지 않는다. */
+    itemKey: z.string().min(1).max(64),
+  }),
   [AFFAIR_KINDS.buyUnique]: z.strictObject({}),
   [AFFAIR_KINDS.checkOwner]: z.strictObject({ generalId: id }),
   [AFFAIR_KINDS.vacation]: z.strictObject({}),
@@ -54,6 +60,8 @@ export const affairPayloads = {
   [AFFAIR_KINDS.repick]: candidateChoiceSchema.extend({ personality: generalPersonalitySchema }),
   [AFFAIR_KINDS.vote]: z.strictObject({
     surveyId: id,
+    /** 투표할 때 본 설문의 판이다. 엔진이 표를 적을 때 대조한다. */
+    revision: id,
     choices: z
       .array(
         z
@@ -145,9 +153,12 @@ export function decideAffair(
 
   switch (kind) {
     case AFFAIR_KINDS.dropItem: {
-      const { slot } = parsed.data as { slot: Slot };
+      const { slot, itemKey } = parsed.data as { slot: Slot; itemKey: string };
       const item = heldItem(world, general.id, slot);
       if (!item) return deny('그 자리에 가진 물건이 없습니다.');
+      if (item.key !== itemKey) return deny('그사이 물건이 바뀌었습니다. 다시 확인해 주세요.', 'CONFLICT');
+      if (slot === 'tool' && battleBusy(world, { generalIds: [general.id] }))
+        return deny('전투가 끝난 뒤에 도구를 버릴 수 있습니다.', 'BATTLE_BUSY');
       const { [slot]: _dropped, ...rest } = state.equipment!.generals[general.id]!;
       void _dropped;
       const generals = { ...state.equipment!.generals };
@@ -163,7 +174,10 @@ export function decideAffair(
     }
     case AFFAIR_KINDS.buyUnique: {
       if (!uniqueItems(world).length) return deny('이 월드에는 유니크가 없습니다.');
-      if (world.events.uniqueOrders.some((row) => row.generalId === general.id))
+      if (world.events.invasion && world.events.invasion.won !== null)
+        return deny('이민족과의 싸움이 끝나 더 살 수 없습니다.');
+      refundFormerOwner(state, general.id, effects);
+      if (state.events!.uniqueOrders.some((row) => row.generalId === general.id))
         return deny('이미 구입했습니다. 명령을 실행하면 받습니다.');
       const events = editEvents(state);
       events.uniqueOrders = [...events.uniqueOrders, { generalId: general.id, userId }].sort(
@@ -230,6 +244,8 @@ export function decideAffair(
       const from = world.events.repicks[general.id];
       if (from === undefined) return deny('후보에서 고른 장수만 다시 고를 수 있습니다.');
       if (tick < from) return deny('아직 다시 고를 수 없습니다.');
+      if (battleBusy(world, { generalIds: [general.id] }))
+        return deny('전투가 끝난 뒤에 다시 고를 수 있습니다.', 'BATTLE_BUSY');
       const candidate = chosenCandidate(world, replay.lineageResources!.statRules, userId, choice, tick);
       if (!candidate) return deny('후보가 바뀌었습니다. 새 후보에서 다시 고르세요.');
       if (Object.values(world.generals).some((row) => row.id !== general.id && row.name === candidate.name))
@@ -241,6 +257,8 @@ export function decideAffair(
         personality,
         portraitId: null,
       });
+      // 새 후보의 통솔이 낮으면 은퇴와 같이 넘치는 병력을 도시로 돌려보낸다.
+      releaseExcess(state, actor);
       startRepickWait(state, general.id, tick);
       const changed = candidate.name + koreanParticle(candidate.name, '으로/로');
       log(`${changed} 다시 골랐습니다.`);

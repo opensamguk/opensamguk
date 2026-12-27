@@ -286,14 +286,18 @@ describe('INT-32 토너먼트', () => {
     let next = act(state, null, 'tournament.start', {}, 100).state;
     expect(next.contest!.tournament.open).toMatchObject({ seq: 1, event: 'total', baseTick: 100 + M });
     expect(decideContestInput(next, null, 'tournament.start', {}, 101)).toMatchObject({ code: 'TOURNAMENT_RUNNING' });
-    expect(decideContestInput(next, 1, 'tournament.cancel', {}, 101)).toMatchObject({ code: 'NO_AUTHORITY' });
+    expect(decideContestInput(next, 1, 'tournament.cancel', { seq: 1 }, 101)).toMatchObject({ code: 'NO_AUTHORITY' });
     next = act(next, 1, 'tournament.join', { seq: 1 }, 102).state;
     next = run(next, (stage) => stage === 6).state;
     expect(gold(next)).toBeLessThan(before);
-    const cancelled = act(next, null, 'tournament.cancel', {}, 30_000);
+    // 관리자가 본 대회가 이미 다음 대회로 바뀌었으면 멈추지 않는다.
+    expect(decideContestInput(next, null, 'tournament.cancel', { seq: 2 }, 30_000)).toMatchObject({
+      code: 'TOURNAMENT_CHANGED',
+    });
+    const cancelled = act(next, null, 'tournament.cancel', { seq: 1 }, 30_000);
     expect(gold(cancelled.state)).toBe(before);
     expect(cancelled.effects.records).toMatchObject([{ outcome: 'cancelled', championId: null }]);
-    expect(decideContestInput(cancelled.state, null, 'tournament.cancel', {}, 1)).toMatchObject({
+    expect(decideContestInput(cancelled.state, null, 'tournament.cancel', { seq: 1 }, 1)).toMatchObject({
       code: 'NO_TOURNAMENT',
     });
   });

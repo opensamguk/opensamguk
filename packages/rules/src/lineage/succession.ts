@@ -7,6 +7,7 @@ import { LINEAGE_EXITED_YEAR, LINEAGE_MAX } from './config';
 import { heirEligibility, lineageActive, lineageFail } from './eligibility';
 import { emptyLineagePerson } from './state';
 import { inheritEquipment } from '../equipment/succession';
+import { battleBusy } from '../tactical/world';
 
 export type SuccessionMode = 'HUMAN' | 'NPC_DEATH';
 
@@ -19,6 +20,9 @@ export function applySuccession(world: WorldView, fromId: number, toId: number, 
     to = next.generals[toId]!;
   if ((mode === 'HUMAN') !== (from.userId !== null))
     return lineageFail('NOT_OWNER', '사람이 조작하는 장수는 본인이 동의해야 계승할 수 있습니다.');
+  // 전장에 가져간 도구는 전투가 끝날 때 쓴다. 그 전에 물려주면 도구가 그대로 남는다.
+  if (mode === 'HUMAN' && battleBusy(world, { generalIds: [fromId, toId] }))
+    return lineageFail('BATTLE_BUSY', '전투가 끝난 뒤에 계승할 수 있습니다.');
   if (!inheritEquipment(next, fromId, toId, mode))
     return lineageFail(
       'EQUIPMENT_CONFLICT',

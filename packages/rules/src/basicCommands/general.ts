@@ -5,6 +5,7 @@ import { koreanParticle, type LogPart, type Rng } from '@opensamguk/shared';
 import { z } from 'zod';
 import { BALANCE } from '../balance';
 import type { CampaignUnitState } from '../campaign/state';
+import { returnToPopulation, takeForce } from '../cityResources/exempt';
 import { toGameDate } from '../clock/clock';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { actPart, cityPart, generalPart, logSentence, nationPart, numPart, textPart } from '../commands/logging';
@@ -20,7 +21,7 @@ import type { InitialGeneral } from '../world/bootstrap';
 import { isWandering } from '../nationLifecycle/state';
 import { strategyMonth } from '../nationStrategy/state';
 import { battleBusy } from '../tactical/world';
-import { commandLeadership, recruitedForce, specialtyLeadership } from '../general/combatSpecialty';
+import { commandLeadership, specialtyLeadership } from '../general/combatSpecialty';
 import { raiseProficiency } from '../general/proficiency';
 import { addStatExperience, pickStat } from '../general/statGrowth';
 import { joinExperience, nationJoinFailure } from '../personnel/joining';
@@ -364,7 +365,7 @@ const joinGeneral = defineBasic({
 });
 
 /** 부곡은 지휘 장수의 통솔 상한을 넘겨 저장할 수 없다. 넘치는 병력은 번호가 큰 부곡부터 그 도시로 돌려보낸다. */
-function releaseExcess(state: WorldState, general: InitialGeneral, usesPopulation = true): void {
+export function releaseExcess(state: WorldState, general: InitialGeneral): void {
   const units = (state.campaign?.units ?? []).filter((unit) => unit.commanderId === general.id);
   let excess =
     units.reduce((sum, unit) => sum + unit.troops, 0) - commandLeadership(general) * BALANCE.CREW_PER_LEADERSHIP;
@@ -372,10 +373,9 @@ function releaseExcess(state: WorldState, general: InitialGeneral, usesPopulatio
   const city = state.cities[general.cityKey]!;
   for (const unit of units.sort((a, b) => b.id - a.id)) {
     const released = Math.min(unit.troops, excess);
-    unit.troops -= released;
+    const exempt = takeForce(unit, released);
     excess -= released;
-    if (usesPopulation && city.nationId === general.nationId)
-      city.population = Math.max(city.population, Math.min(city.populationMax, city.population + released));
+    if (city.nationId === general.nationId) returnToPopulation(city, released - exempt);
   }
   state.campaign!.units = state.campaign!.units.filter((unit) => unit.troops > 0);
   bumpCampaign(state);
@@ -413,7 +413,7 @@ const retire = defineBasic({
       general.proficiency = Object.fromEntries(
         Object.entries(general.proficiency).map(([arm, value]) => [arm, Math.round(value * 0.5)]),
       );
-    releaseExcess(state, general, recruitedForce(general, false).usesPopulation);
+    releaseExcess(state, general);
     const particle = koreanParticle(general.name, '이/가') || '이(가)';
     return {
       ...success([textPart('나이가 들어 '), actPart('retire', '은퇴'), textPart('하고 자손에게 자리를 물려줍니다.')]),
@@ -448,6 +448,8 @@ const resetTrait = (kind: TraitKind): CommandDef => {
     check(view, actor) {
       if (generalTrait(view.generals[actor.generalId]!, kind) === null)
         return fail('BAD_STATE', `${label} 특기가 없습니다.`);
+      // 전투 특기가 바뀌면 통솔 상한이 내려가 전장에 나간 병력을 덜게 된다.
+      if (kind === 'war' && battleBusy(view, { generalIds: [actor.generalId] })) return fail('BATTLE_BUSY', '전투 중');
       const remaining = traitSlot(view, actor.generalId, kind).resetFrom - strategyMonth(actor.tick ?? 0);
       return remaining > 0 ? fail('BAD_STATE', `${remaining}개월 더 기다려야 합니다.`) : null;
     },
@@ -462,9 +464,8 @@ const resetTrait = (kind: TraitKind): CommandDef => {
         resetFrom: strategyMonth(tick) + BASIC_GENERAL_RULES.traitResetMonths - 1,
       });
       // 징병 특기를 잃으면 통솔 상한이 내려간다.
-      const { usesPopulation } = recruitedForce(general, false);
       clearTrait(general, kind);
-      releaseExcess(state, general, usesPopulation);
+      releaseExcess(state, general);
       return success([textPart('새로운 '), actPart(key, `${label} 특기`), textPart('를 얻을 준비가 되었습니다.')]);
     }),
   });

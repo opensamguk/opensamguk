@@ -4,7 +4,9 @@ import { BALANCE } from '../balance';
 import { emptyCampaignState } from '../campaign/state';
 import { recruitCost, drillGain } from '../commands/statScores';
 import { deepFreeze } from '../personnel/testFixture';
+import { applyCampaignPreparation } from '../campaign/preparation';
 import { applyCityAllocation } from './allocation';
+import { disbandCityGarrison } from './ownership';
 import { applyCityPreparation } from './preparation';
 import { CITY_RESOURCE_MAX, emptyCityResourcesState } from './state';
 
@@ -68,6 +70,32 @@ describe('AC-INT-18A 도시 모집·준비·배속의 보존과 권한', () => {
     delete before.generals[1]!.proficiency;
     expect(result.state.nations).toEqual(before.nations);
     expect(world).toEqual(before);
+  });
+  it('징병 특기로 모은 병사는 배속하고 해산해도 인구가 늘지 않는다', () => {
+    const world = fixture();
+    world.generals[1]!.combatSpecial = '징병';
+    const start = world.cities[1]!.population;
+    const args = { amount: 1000, crewType: 1100 };
+    const drafted = applied(applyCityPreparation(world, actor, 'recruit', args)).state;
+    expect(drafted.cities[1]!.population).toBe(start);
+    expect(drafted.cityResources!.cities['1']!.garrison[0]).toMatchObject({ troops: 2000, exempt: 1000 });
+    // 절반만 보내면 인구에서 온 병사와 그렇지 않은 병사가 같은 비율로 간다.
+    const moved = applied(applyCityAllocation(drafted, actor, { ...allocation, amount: 1000 })).state;
+    expect(moved.cityResources!.cities['1']!.garrison[0]).toMatchObject({ troops: 1000, exempt: 500 });
+    expect(moved.campaign!.units[0]).toMatchObject({ troops: 2000, exempt: 500 });
+    // 해산하는 사람의 특기는 보지 않는다.
+    delete moved.generals[1]!.combatSpecial;
+    const freed = applied(applyCampaignPreparation(moved, actor, 'dismiss', { unitId: 1 })).state;
+    expect(freed.cities[1]!.population).toBe(start + 1500);
+    const ended = disbandCityGarrison(freed, 1).state;
+    expect(ended.cities[1]!.population).toBe(start + 2000);
+  });
+  it('인구에서 모은 병사는 징병 특기가 있는 장수가 해산해도 인구로 돌아간다', () => {
+    const world = fixture();
+    const start = world.cities[1]!.population;
+    world.generals[1]!.combatSpecial = '징병';
+    const freed = applied(applyCampaignPreparation(world, actor, 'dismiss', { unitId: 1 })).state;
+    expect(freed.cities[1]!.population).toBe(start + 1000);
   });
   it('도시 모집은 개인 통솔 상한을 보지 않고, 도시 금이 모자란 만큼만 개인 금으로 보탠다(D-117)', () => {
     const world = fixture();

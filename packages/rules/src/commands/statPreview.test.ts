@@ -113,6 +113,12 @@ describe('AC-INT-15 명령 미리보기', () => {
       const preview = commandStatPreview(state, actor, key, args)!;
       expect(preview.goldCost).toBe(10000 - outcome.state.cityResources!.cities['1']!.gold);
       expect(outcome.state.generals[1]!.gold).toBe(0);
+      expect(preview.ownGold).toBeUndefined();
+      // 도시 금이 1 모자라면 총액은 그대로이고 모자란 1만 내 금으로 낸다.
+      const short = structuredClone(state);
+      short.cityResources!.cities['1']!.gold = preview.goldCost! - 1;
+      short.generals[1]!.gold = 5;
+      expect(commandStatPreview(short, actor, key, args)).toMatchObject({ goldCost: preview.goldCost, ownGold: 1 });
       if (key === 'train') expect(preview.gain).toBe(2);
       if (key === 'morale') expect(preview.gain).toBe(1);
     }

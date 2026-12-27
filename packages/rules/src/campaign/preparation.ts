@@ -8,6 +8,7 @@ import type { Actor, Failure } from '../commands/types';
 import { cloneWorld } from '../model/clone';
 import type { WorldView } from '../model/world';
 import { readCampaignState } from './state';
+import { addForce, populationTroops, returnToPopulation } from '../cityResources/exempt';
 import { crewContext, crewTypeFailure } from '../world/crewRequirements';
 
 const positive = z.number().int().min(1).max(1_000_000);
@@ -90,7 +91,7 @@ export function applyCampaignPreparation(view: WorldView, actor: Actor, key: Cam
     general.gold -= cost;
     for (const field of ['train', 'atmos'] as const)
       unit[field] = mixDrill(unit.troops, unit[field], args.amount, recruited.drill);
-    unit.troops += args.amount;
+    addForce(unit, args.amount, recruited.usesPopulation ? 0 : args.amount);
     unit.crewType = args.crewType;
     if (recruited.usesPopulation) city.population -= args.amount;
     if (key === 'conscript') {
@@ -101,8 +102,7 @@ export function applyCampaignPreparation(view: WorldView, actor: Actor, key: Cam
   } else {
     if (unit!.troops <= 0) return fail('NO_CREW', '병력이 없습니다.');
     if (key === 'dismiss') {
-      if (city.nationId === owner.nationId && recruitedForce(owner, false).usesPopulation)
-        city.population = Math.min(city.populationMax, city.population + unit!.troops);
+      if (city.nationId === owner.nationId) returnToPopulation(city, populationTroops(unit!));
       unit!.troops = 0;
       unit!.train = 0;
       unit!.atmos = 0;

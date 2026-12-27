@@ -8,6 +8,7 @@ import type { Actor, Failure } from '../commands/types';
 import { cloneWorld } from '../model/clone';
 import type { WorldView } from '../model/world';
 import { readCampaignState } from '../campaign/state';
+import { addForce } from './exempt';
 import { recruitCityGarrison } from './ledger';
 import { CITY_RESOURCE_MAX, readCityResourcesState } from './state';
 import { consumeCityGoods, recruitGoods } from '../logistics/consumption';
@@ -61,9 +62,9 @@ export function applyCityUnitRecruitment(view: WorldView, actor: Actor, key: 're
     };
     campaign.units.push(unit);
   }
-  const { drill } = recruitedForce(owner, key === 'conscript');
+  const { drill, usesPopulation } = recruitedForce(owner, key === 'conscript');
   for (const field of ['train', 'atmos'] as const) unit[field] = mixDrill(unit.troops, unit[field], args.amount, drill);
-  unit.troops += args.amount;
+  addForce(unit, args.amount, usesPopulation ? 0 : args.amount);
   campaign.revision++;
   recruited.state.campaign = readCampaignState(campaign, recruited.state);
   return { ...recruited, text: `부곡${unit.id} ${key === 'conscript' ? '징병' : '모병'} ${args.amount}명` };
@@ -115,7 +116,7 @@ export function applyCityPreparation(view: WorldView, actor: Actor, key: CityPre
     const total = cost + spent.gold,
       own = Math.max(0, total - resource.gold);
     state.generals[general.id]!.gold -= own;
-    const recruited = recruitCityGarrison(resource, crewType.id, amount, drill);
+    const recruited = recruitCityGarrison(resource, crewType.id, amount, drill, usesPopulation ? 0 : amount);
     recruited.gold -= total - own;
     ledger.cities[String(general.cityKey)] = recruited;
     if (usesPopulation) city.population -= amount;

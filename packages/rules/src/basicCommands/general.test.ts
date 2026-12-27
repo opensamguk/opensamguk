@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createRng, type Rng } from '@opensamguk/shared';
 import { commandWorld, testUnits } from '../../test/commandFixture';
+import { tacticalFixture } from '../../test/tacticalFixture';
 import { readCampaignState } from '../campaign/state';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { forcedMarchPath } from '../commandPaths';
@@ -384,6 +385,14 @@ describe('AC-INT-31-4 장수 명령 10개', () => {
       expect(code(run(next, 1, key, {}, 60 * TICKS_PER_MONTH))).toBeNull();
     },
   );
+
+  it('전투 중에는 전투 특기만 비우지 못한다', () => {
+    const state = commandWorld();
+    Object.assign(state.generals[1]!, { special: '경작', combatSpecial: '무쌍' });
+    state.campaign = tacticalFixture().world.campaign!;
+    expect(code(run(state, 1, 'reset_war_trait'))).toBe('BATTLE_BUSY');
+    expect(code(run(state, 1, 'reset_domestic_trait'))).toBeNull();
+  });
 
   it('단련은 지휘하는 부곡의 병종 숙련을 쌓는다', () => {
     const state = commandWorld();

@@ -23,6 +23,8 @@ export const campaignUnitSchema = z.strictObject({
   crewType: id,
   train: integer.max(100),
   atmos: integer.max(100),
+  // 인구에서 빼지 않고 모은 병사 수다. 해산할 때 인구로 돌아가지 않는다.
+  exempt: integer.exactOptional(),
   supply: unitSupplySchema.optional(),
 });
 export const campaignOfferSchema = z.strictObject({

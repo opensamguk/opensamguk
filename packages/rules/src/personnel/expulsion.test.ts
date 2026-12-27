@@ -51,6 +51,15 @@ describe('AC-INT-32-6 추방', () => {
     expect(state.generals[3]).toMatchObject({ experience: 700, dedication: 560 });
     expect(state.nationStrategy!.basic!.generals['3']).toMatchObject({ betrayals: 3, joinFrom: 24 });
   });
+  it.each([6, 7, 9])('전에 %i번 떠난 장수도 경력이 음수가 되지 않는다', (count) => {
+    const before = world();
+    Object.assign(before.generals[3]!, { userId: 'player', experience: 1000, dedication: 800 });
+    before.nationStrategy!.basic!.generals['3'] = { betrayals: count };
+    const { state } = applied(expelGeneral(before, 4, 3, month(12)));
+    const kept = Math.max(0, 1 - 0.15 * count);
+    expect(state.generals[3]!.experience).toBe(Math.round(1000 * kept));
+    expect(state.generals[3]!.dedication).toBe(Math.round(800 * kept));
+  });
   it('시작 3년이 지나면 같은 직책은 분기에 한 번만 추방하고 군주는 다치지 않는다', () => {
     const before = world();
     const injury = before.generals[1]!.injury;

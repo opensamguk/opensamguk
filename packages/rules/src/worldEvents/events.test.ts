@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { contestInitial, contestReplay } from '../../test/contestFixture';
+import { AFFAIR_KINDS, decideAffair } from '../affairs/input';
+import { recruitRoom } from '../basicCommands/recruits';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { rngFor } from '@opensamguk/shared';
 import { providedRuleData } from '../providedRuleData';
@@ -153,6 +155,12 @@ describe('AC-INT-32-6 시나리오 사건', () => {
     next.generals[1]!.cityKey = 2;
     const gathered = run(next);
     expect(gathered.commandKey).toBe('troop_gather');
+    // 있던 도시를 빼앗기면 모으기를 되풀이하지 않고 수도로 돌아간다.
+    const lost = structuredClone(next);
+    lost.generals[ids[0]!]!.cityKey = 2;
+    const back = run(lost);
+    expect(back.commandKey).toBe('return');
+    expect(back.state.generals[ids[0]!]!.cityKey).toBe(lost.nations[1]!.capitalCityKey);
     // 나라가 합쳐져 부대가 흩어진 부대장은 세지 않는다.
     const broken = structuredClone(next);
     delete (broken.ext!.troop as unknown as { troops: Record<string, unknown> }).troops[ids[2]!];
@@ -300,6 +308,58 @@ describe('AC-INT-32-6 통일 뒤 이민족', () => {
     settleInvasion(won, { news: [] });
     expect(won.events!.invasion!.won).toBe(true);
     expect(worldEventsDue(won, 9 * M)).toBe(false);
+  });
+
+  it('장수를 만들 자리가 이민족 도시보다 적으면 부르기 전에 거절한다', () => {
+    const { state } = unified();
+    const room = recruitRoom(state);
+    const template = state.generals[4]!;
+    for (let index = 0; index < room; index++) {
+      const id = 10_000 + index;
+      state.generals[id] = { ...template, id, name: `채움${id}` };
+    }
+    expect(recruitRoom(state)).toBe(0);
+    expect(decideInvasion(state, 1, 1, { level: 'easy' }, 5 * M)).toMatchObject({
+      ok: false,
+      message: '이민족 장수를 만들 자리가 없습니다.',
+    });
+  });
+
+  it('이민족이 일어날 도시가 하나도 없으면 거절한다', () => {
+    const { state, seat } = unified();
+    // 통일한 나라에 이민족 도시 말고는 수도를 옮길 곳이 없다.
+    for (const city of Object.values(state.cities)) if (city.cityKey !== seat) city.kind = 'PASS';
+    state.nations[1]!.capitalCityKey = seat;
+    expect(decideInvasion(state, 1, 1, { level: 'easy' }, 5 * M)).toMatchObject({
+      ok: false,
+      message: '이민족이 일어날 도시가 없습니다.',
+    });
+  });
+
+  it('수도가 없는 방랑군 장수는 이민족 도시에 있어도 그 자리에 머문다', () => {
+    const { state, seat } = unified();
+    state.nations[3] = { ...structuredClone(state.nations[1]!), id: 3, name: '방랑군', level: 0, capitalCityKey: null };
+    state.nationLifecycle!.nations['3'] = { sinceTick: 0 };
+    Object.assign(state.generals[4]!, { nationId: 3, officerLevel: 12, cityKey: seat });
+    const done = decideInvasion(state, 1, 1, { level: 'easy' }, 5 * M);
+    if (!done.ok) throw new Error(done.message);
+    expect(done.state.generals[4]!.cityKey).toBe(seat);
+  });
+
+  it('싸움이 끝나면 아직 못 받은 유니크 값을 돌려주고 더 팔지 않는다', () => {
+    const { state, replay } = unified();
+    const done = decideInvasion(state, 1, 1, { level: 'easy' }, 5 * M);
+    if (!done.ok) throw new Error(done.message);
+    done.state.events!.uniqueOrders = [{ generalId: 1, userId: 'user-1' }];
+    done.state.diplomacies = [];
+    for (const city of Object.values(done.state.cities)) city.nationId = 1;
+    const ended = advanceWorldEvents(done.state, 5 * M);
+    expect(ended.state.events!.invasion!.won).toBe(true);
+    expect(ended.state.events!.uniqueOrders).toEqual([]);
+    expect(ended.effects.heritage).toMatchObject([{ userId: 'user-1', kind: 'UNIQUE_REFUND', delta: 3000 }]);
+    expect(
+      decideAffair({ ...replay, state: ended.state }, 1, AFFAIR_KINDS.buyUnique, {}, { tick: 5 * M }),
+    ).toMatchObject({ ok: false });
   });
 
   it('부른 기록을 재생하면 같은 상태가 나온다', () => {

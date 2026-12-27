@@ -40,9 +40,10 @@ export function leaveNation(
   if (basicEnabled(state)) {
     const entry = basicGeneral(state, generalId);
     if (penalty !== null) {
-      const count = entry.betrayals ?? 0;
-      general.experience = round(general.experience * (1 - penalty * count));
-      general.dedication = round(general.dedication * (1 - penalty * count));
+      const count = entry.betrayals ?? 0,
+        kept = Math.max(0, 1 - penalty * count);
+      general.experience = round(general.experience * kept);
+      general.dedication = round(general.dedication * kept);
       entry.betrayals = Math.min(DEPARTURE.maxBetrayals, count + 1);
     }
     entry.formerNations = [...new Set([...(entry.formerNations ?? []), nation.id])].sort((a, b) => a - b);

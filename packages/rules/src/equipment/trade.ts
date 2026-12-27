@@ -17,6 +17,7 @@ import {
   toolSaleProceeds,
 } from './config';
 import { readEquipmentState } from './state';
+import { battleBusy } from '../tactical/world';
 
 const argsSchema = z.union([
   z.strictObject({ slot: equipmentSlotSchema, itemKey: z.union([z.literal('none'), equipmentKeySchema]) }),
@@ -43,6 +44,9 @@ export const equipmentTrade = defineCommand({
       return fail('BAD_STATE', '경험이 한도까지 차서 장비를 거래할 수 없습니다.');
     if (args.slot === 'tool') {
       if (!hasTreatmentTool(equipment.config)) return fail('COMMAND_DISABLED', '도구를 사용할 수 없는 월드입니다.');
+      // 전장이 연 때의 도구를 전투가 끝날 때 쓴다. 그동안 바꾸면 값을 두 번 받는다.
+      if (battleBusy(view, { generalIds: [actor.generalId] }))
+        return fail('BATTLE_BUSY', '전투가 끝난 뒤에 도구를 사고팔 수 있습니다.');
       if (availableRareEquipmentTools(equipment.config).some(({ key }) => key === slots?.tool?.key))
         return fail('BAD_STATE', '명품 도구는 거래할 수 없습니다.');
       if (args.itemKey === 'none') {

@@ -64,6 +64,12 @@ describe('AC-P2-09 선양', () => {
     expect(result.reports).toEqual([{ generalId: 3, text: result.logs[0]!.text }]);
   });
 
+  it('사건이 붙인 부대장에게는 넘기지 않는다', () => {
+    const world = makeWorld();
+    world.events = { leaders: { next: 2, ids: [3] } } as never;
+    expect(run('abdicate', { generalId: 3 }, world)).toMatchObject({ code: 'BAD_TARGET' });
+  });
+
   it.each([
     ['본인', 1, 'BAD_TARGET'],
     ['타국', 2, 'BAD_TARGET'],

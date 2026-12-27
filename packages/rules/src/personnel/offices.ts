@@ -1,3 +1,4 @@
+import { clonePlain } from '../plainClone';
 import { cloneState } from '../campaign/clone';
 import type { DeepReadonly, WorldView, OfficeRevisions } from '../model/world';
 import { canUseNationTurns } from './permissions';
@@ -43,7 +44,7 @@ export function syncOffices(
   const previous = occupants(before);
   const current = occupants(after);
   const next = ownedAfter ?? (cloneState(after) as OfficeState);
-  const revisions = structuredClone(offices) as OfficeRevisions;
+  const revisions = clonePlain(offices) as OfficeRevisions;
 
   for (const nationId of Object.keys(revisions).map(Number)) {
     if (!after.nations[nationId]) delete revisions[nationId];

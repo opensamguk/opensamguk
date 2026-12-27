@@ -22,7 +22,8 @@ export type AffairBoard = Omit<ContestBase, 'pending'> & {
   /** 내 유산 포인트다. */
   points: number;
   costs: { buyUnique: number; checkOwner: number };
-  items: { slot: EquipmentSlotName; name: string; unique: boolean }[];
+  /** key는 버리기를 확인한 물건이 지금 든 물건과 같은지 대조하는 값이다. */
+  items: { slot: EquipmentSlotName; key: string; name: string; unique: boolean }[];
   allowed: Record<SimpleAffair, ContestAllowed>;
   uniqueOrdered: boolean;
   /** 내 장수가 지금 쓰는 초상과 내 계정에 올린 초상이다. */
@@ -63,6 +64,8 @@ export const SURVEY_REVEALS = { after_vote: '투표한 뒤', after_end: '설문�
 export type SurveyReveal = keyof typeof SURVEY_REVEALS;
 export type SurveyItem = {
   id: number;
+  /** 설문 내용을 고칠 때마다 1씩 오른다. 투표할 때 본 값을 함께 보낸다. */
+  revision: number;
   title: string;
   body: string;
   options: string[];

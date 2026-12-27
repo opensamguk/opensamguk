@@ -5,10 +5,11 @@ import type { CommandResolver } from './resolve';
 import { rngFor } from '@opensamguk/shared';
 import { BALANCE } from '../balance';
 import { applyLastNationRecruitmentLock } from './recruitmentLock';
-import type { DeepReadonly, WorldState } from '../model/world';
+import type { DeepReadonly, WorldState, WorldView } from '../model/world';
 import type { Actor, CommandResult, Failure } from './types';
 import { applyEffects } from './effects';
 import { commandRegistry, runCommand } from './registry';
+import { ownCity } from './support';
 import { chooseAutoplayTurn, chooseGeneralTurn, chooseNationTurn, type NpcContext } from '../npc';
 import { runPolicyCommand } from '../policy/execute';
 import { applyPersonalityProgress } from '../general/personality';
@@ -31,6 +32,12 @@ import { drawAfterCommand } from '../affairs/lottery';
 import { isTroopLeader } from '../worldEvents/state';
 import { readTroops } from './ext/troop/state';
 import { applyPreTurnMedicine, type Medicine } from '../general/medicine';
+
+function leaderTurn(view: WorldView, actor: Actor) {
+  if (!readTroops(view)?.troops[actor.generalId]?.members.length) return null;
+  if (!ownCity(view, actor)) return { key: 'troop_gather', args: {} };
+  return commandRegistry.get('return')!.check(view, actor, {}) ? null : { key: 'return', args: {} };
+}
 
 export type PersonnelTurnInput = Readonly<{ offices: DeepReadonly<OfficeRevisions> }>;
 export type PersonnelTurnChange = Readonly<{
@@ -263,9 +270,9 @@ export function runGeneralTurn(
     command.commandKey === 'rest' &&
     commandRegistry.get('rest')!.args.safeParse(command.args).success
   ) {
-    // 사건이 붙인 부대장은 부대원을 모으기만 한다.
+    // 사건이 붙인 부대장은 부대원을 모으기만 한다. 있던 도시를 빼앗겼으면 수도로 돌아가 다시 모은다.
     const decision = isTroopLeader(next, actor.generalId)
-      ? { chosen: readTroops(next)?.troops[actor.generalId]?.members.length ? { key: 'troop_gather', args: {} } : null }
+      ? { chosen: leaderTurn(next, { ...actor, target: 'general' }) }
       : chooseGeneralTurn(
           next,
           next.generals[actor.generalId]!,

@@ -34,12 +34,9 @@ export function commandStatPreview(
     if (!outcome.ok) return null;
     const gold = (state: WorldView) =>
       city ? state.cityResources!.cities[String(general.cityKey)]!.gold : state.generals[general.id]!.gold;
-    if (recruiting) {
-      const own = view.generals[general.id]!.gold - outcome.state.generals[general.id]!.gold;
-      return city && own > 0
-        ? { goldCost: gold(view) - gold(outcome.state) + own, ownGold: own }
-        : { goldCost: gold(view) - gold(outcome.state) };
-    }
+    const own = city ? view.generals[general.id]!.gold - outcome.state.generals[general.id]!.gold : 0;
+    const cost = { goldCost: gold(view) - gold(outcome.state) + own, ...(own > 0 ? { ownGold: own } : {}) };
+    if (recruiting) return cost;
     const field = key === 'morale' ? 'atmos' : 'train';
     const readiness = (state: WorldView) =>
       city
@@ -47,7 +44,7 @@ export function commandStatPreview(
             (row) => row.crewType === (value as { crewType: number }).crewType,
           )![field]
         : state.campaign!.units.find((unit) => 'unitId' in outcome && unit.id === outcome.unitId)![field];
-    return { goldCost: gold(view) - gold(outcome.state), gain: readiness(outcome.state) - readiness(view) };
+    return { ...cost, gain: readiness(outcome.state) - readiness(view) };
   }
   const spec = DOMESTIC_SPECS.find((row) => row.key === key);
   if (spec)

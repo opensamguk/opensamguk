@@ -6,6 +6,7 @@ import { defineCommand, fail, noArgs, positive, ruler, success, targetGeneral } 
 import type { Actor, CommandDef } from '../commands/types';
 import type { WorldView } from '../model/world';
 import { refreshSupply } from '../supply';
+import { isTroopLeader } from '../worldEvents/state';
 import { foundableCity, isUprising } from './founding';
 import { dissolveNation, transferRulership } from './operations';
 import { assertNationLifecycle, isWandering } from './state';
@@ -30,6 +31,7 @@ export const nationLifecycleCommands: readonly CommandDef[] = [
         target = targetGeneral(world, args.generalId);
       if (!target || target.id === general.id || target.nationId !== general.nationId)
         return fail('BAD_TARGET', '같은 국가의 다른 장수에게만 선양할 수 있습니다.');
+      if (isTroopLeader(world, target.id)) return fail('BAD_TARGET', '부대만 이끄는 장수에게는 선양할 수 없습니다.');
       return target.activeFromYear > toGameDate(world.startYear, actor.tick ?? 0).year
         ? fail('BAD_TARGET', '아직 등장하지 않은 장수입니다.')
         : null;

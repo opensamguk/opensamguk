@@ -323,7 +323,6 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
       .map((row) => row.crewType)
       .sort((a, b) => a - b)) {
       if (!alive(get(attackerId))) break;
-      const prior = cityDefense().find((row) => row.crewType === crewType)?.troops ?? 0;
       const priorTroops = get(attackerId).troops;
       const outcome = fightCampaignCityGarrison(
         state,
@@ -338,10 +337,9 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
       state = outcome.state;
       attackerFirstVolleyUsed ||= outcome.attackerFirstVolleyFired === true;
       const unit = get(attackerId);
-      const remaining = cityDefense().find((row) => row.crewType === crewType)?.troops ?? 0;
-      recordWarCasualties(state, sourceCityKey, cityKey, priorTroops - unit.troops + prior - remaining);
+      recordWarCasualties(state, sourceCityKey, cityKey, priorTroops - unit.troops + outcome.defenderLoss);
       const armType = actor.unitSet!.crewTypes.find((type) => type.id === unit.crewType)!.armType;
-      addGeneralProficiency(state.generals[unit.commanderId]!, armType, prior - remaining);
+      addGeneralProficiency(state.generals[unit.commanderId]!, armType, outcome.defenderLoss);
       rounds.push([textPart(outcome.text)]);
       for (const phase of outcome.phases ?? []) attackPhases.push({ ...phase, opponent: `도시 병종${crewType}` });
       if (cityDefense().some((row) => row.crewType === crewType && row.troops > 0 && row.atmos > 0)) break;
@@ -483,6 +481,39 @@ export function tacticalBattleReports(
       generalId,
       text: `${summary}; ${battle.units.map((u) => `${u.sourceId === null ? '수비병' : `부곡${u.sourceId}`} ${u.troops}명`).join('; ')}`,
     });
+  // 즉시 해결하는 출병처럼 맞붙은 장수끼리의 피해를 남긴다. 부대 한 쌍은 여러 번 싸워도 한 줄이다.
+  if (!cancelled) {
+    const engagements = new Map<string, NonNullable<CommandResult['generalEngagements']>[number]>();
+    const unitOf = new Map(battle.units.map((u) => [u.id, u]));
+    for (const event of battle.records.flatMap((record) => record.events)) {
+      if (event.kind !== 'attack' || !event.exchange) continue;
+      const actor = unitOf.get(event.actorId ?? -1),
+        target = unitOf.get(event.targetId ?? -1);
+      if (!actor || !target || actor.side === target.side) continue;
+      const [attacker, defender] = actor.side === 'attack' ? [actor, target] : [target, actor];
+      if (attacker.commanderId === null || defender.commanderId === null) continue;
+      const { exchange } = event;
+      const dealt = exchange.defenderBefore - exchange.defenderAfter,
+        taken = exchange.attackerBefore - exchange.attackerAfter;
+      const key = `${attacker.id}:${defender.id}`;
+      const row = engagements.get(key) ?? {
+        attackerId: attacker.commanderId,
+        defenderId: defender.commanderId,
+        attackerLoss: 0,
+        defenderLoss: 0,
+        winnerId:
+          attacker.troops > 0 === defender.troops > 0
+            ? null
+            : attacker.troops > 0
+              ? attacker.commanderId
+              : defender.commanderId,
+      };
+      row.attackerLoss += actor === attacker ? taken : dealt;
+      row.defenderLoss += actor === attacker ? dealt : taken;
+      engagements.set(key, row);
+    }
+    result.generalEngagements = [...engagements.values()];
+  }
   // 재생이 기록하는 승패·점령 사건과 같은 계산을 전공 저장에도 쓴다.
   for (const event of reputationBattleEvents(before, after, tick, cancelled ? battleId : undefined)) {
     if (event.data.city?.cityKey !== target.cityKey) continue;

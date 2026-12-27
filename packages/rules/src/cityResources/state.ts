@@ -10,6 +10,8 @@ export const cityGarrisonSchema = z.strictObject({
   troops: quantity,
   train: quantity.max(100),
   atmos: quantity.max(100),
+  // 인구에서 빼지 않고 모은 병사 수다. 해산할 때 인구로 돌아가지 않는다.
+  exempt: quantity.exactOptional(),
 });
 export const cityResourceSchema = z.strictObject({
   gold: quantity,

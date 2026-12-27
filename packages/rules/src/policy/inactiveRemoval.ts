@@ -15,8 +15,13 @@ export function inactiveRemovalTick(lastActiveTick: number, turnTermMinutes: num
   return Math.ceil(expiry / TICKS_PER_MONTH) * TICKS_PER_MONTH;
 }
 
-/** 휴가를 낸 뒤 활동하지 않은 장수는 세 배를 기다린다. */
-function removalTick(world: WorldView, generalId: number, lastActiveTick: number, turnTermMinutes: number) {
+/** 활동하지 않은 장수가 지워지는 때다. 휴가를 낸 뒤 활동하지 않았으면 세 배를 기다린다. */
+export function generalRemovalTick(
+  world: WorldView,
+  generalId: number,
+  lastActiveTick: number,
+  turnTermMinutes: number,
+) {
   const vacation = world.events?.vacations[generalId];
   if (vacation === undefined || lastActiveTick > vacation) return inactiveRemovalTick(lastActiveTick, turnTermMinutes);
   const wait = inactiveRemovalTick(0, turnTermMinutes) * VACATION_FACTOR;
@@ -36,7 +41,7 @@ export const inactiveRemovalFeature: RuleFeatureDefinition = {
           general.userId !== null &&
           general.removedAt === undefined &&
           active !== undefined &&
-          removalTick(settled.state, general.id, active, policy.turnTermMinutes) <= tick
+          generalRemovalTick(settled.state, general.id, active, policy.turnTermMinutes) <= tick
         );
       })
       .sort((a, b) => a.id - b.id);

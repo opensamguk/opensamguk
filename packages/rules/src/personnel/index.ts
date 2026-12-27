@@ -41,6 +41,7 @@ export {
   isAppointableOfficerLevel,
   nationCommandKeys,
   officerRole,
+  memberTitle,
   officerTitle,
 } from './permissions';
 export type { AppointableOfficerLevel, NationCommandKey, OfficerLevel, OfficerRole } from './permissions';

@@ -28,21 +28,24 @@ export const relationBetween = (world: Pick<WorldView, 'relations'>, a: number, 
 export const TIE_WEIGHT = {
   ruler: { sworn: 12, spouse: 12, kin: 8, lord: 8, friend: 5, rival: 0.05 },
   member: 2,
+  memberRival: 0.5,
 } as const;
 
 export function joinTieWeight(world: WorldView, generalId: number, nationId: number): number {
   const ties = live(world)?.get(generalId);
   if (!ties) return 1;
   let weight = 1,
-    member = false;
+    member = false,
+    rival = false;
   for (const [otherId, pair] of ties) {
     const other = world.generals[otherId];
     if (!other || other.nationId !== nationId || other.removedAt !== undefined) continue;
     const kind = pair.feud ? 'rival' : pair.kind;
     if (other.officerLevel === 12) weight *= TIE_WEIGHT.ruler[kind];
-    else if (kind !== 'rival') member = true;
+    else if (kind === 'rival') rival = true;
+    else member = true;
   }
-  return member ? weight * TIE_WEIGHT.member : weight;
+  return weight * (member ? TIE_WEIGHT.member : 1) * (rival ? TIE_WEIGHT.memberRival : 1);
 }
 
 /** 부부로 시작하는 두 사람이다. 한 사람은 한 번만 나온다. */

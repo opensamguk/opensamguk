@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BALANCE } from '../balance';
 import { recordSiegeContribution } from '../battle/cityConflict';
 import { rngFor } from '@opensamguk/shared';
 import type { BattleInput, simulateBattle } from '../battle/simulate';
@@ -13,6 +14,10 @@ import type { DeepReadonly, WorldState, WorldView } from '../model/world';
 import type { InitialGeneral } from '../world/bootstrap';
 import { recordWarCasualties } from '../monthly/warIncome';
 import type { BattleState, BattleUnitState } from './state';
+
+/** 한 턴에 먹는 군량이다. 싣는 양과 먹는 양을 같은 값으로 센다. */
+export const unitRicePerTurn = (unit: DeepReadonly<BattleUnitState>) =>
+  Math.ceil(unit.troops * BALANCE.BATTLE_RICE_PER_CREW * (unit.combat.traits?.equipment?.riceFactor ?? 1));
 
 const n = z.number().int().nonnegative();
 // 전장을 열 때의 장수 전투 자질이다. 전투 도중 장수가 바뀌어도 같은 값으로 재생한다.
@@ -184,6 +189,12 @@ export function settleBattleItems(state: WorldState, battle: BattleState): strin
     consumeBattleTool(state, general.id);
   }
   return loot;
+}
+
+/** 지닌 저격 도구는 하나뿐이다. 한 부대가 쓰면 같은 장수가 이끄는 다른 부대도 다시 쓰지 못한다. */
+export function shareSpentSnipe(units: readonly BattleUnitState[], unit: BattleUnitState) {
+  if (!unit.snipeToolUsed || unit.commanderId === null) return;
+  for (const other of units) if (other.commanderId === unit.commanderId) other.snipeToolUsed = true;
 }
 
 export function recordInflicted(unit: BattleUnitState, damage: number, siege = false) {

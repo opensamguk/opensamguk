@@ -79,6 +79,13 @@ it('AC-INT-32-7 새 월드에서만 관계가 임관, 혼인, 시작 부부에 �
   expect(joinTieWeight(state, 7, 1)).toBeGreaterThan(5);
   expect(joinTieWeight(state, 2, 1)).toBeLessThan(1);
   expect(joinTieWeight(old, 7, 1)).toBe(1);
+  // 군주가 아닌 장수 가운데 미워하는 이가 있어도 덜 고른다.
+  const wary = structuredClone(state);
+  wary.relations = { ...state.relations, pairs: state.relations.pairs.filter((row) => row.kind === 'rival') };
+  const ruler = wary.generals[1]!.nationId;
+  wary.generals[1]!.officerLevel = 1;
+  expect(ruler).toBe(1);
+  expect(joinTieWeight(wary, 2, 1)).toBeCloseTo(0.5);
   state.generals[7]!.nationId = old.generals[7]!.nationId = null;
   const picks = (world: typeof state) =>
     Array.from({ length: 200 }, (_, index) =>

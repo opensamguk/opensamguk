@@ -1,6 +1,7 @@
 import type { ReplayState } from '../replay';
 import { hasRareEquipment } from '../equipment/config';
 import { readCampaignState } from '../campaign/state';
+import { populationTroops, returnToPopulation } from '../cityResources/exempt';
 import { reconcileLineage, LineageRevisionLimitError } from '../lineage/reconcile';
 import { reconcileGovernance, GovernanceRevisionLimitError } from '../governance/reconcile';
 
@@ -14,10 +15,8 @@ export function removeAdminGeneral(replay: ReplayState, generalId: number, tick:
     readCampaignState(campaign, world);
     if (campaign.revision === 2_147_483_647) return false;
     const units = campaign.units.filter((unit) => unit.ownerId === generalId || unit.commanderId === generalId);
-    for (const unit of units) {
-      const city = world.cities[world.generals[unit.commanderId]!.cityKey]!;
-      city.population = Math.min(city.populationMax, city.population + unit.troops);
-    }
+    for (const unit of units)
+      returnToPopulation(world.cities[world.generals[unit.commanderId]!.cityKey]!, populationTroops(unit));
     const removed = new Set(units.map((unit) => unit.id));
     campaign.units = campaign.units.filter((unit) => !removed.has(unit.id));
     campaign.links = campaign.links.filter((link) => link.masterId !== generalId && link.personId !== generalId);
@@ -35,8 +34,7 @@ export function removeAdminGeneral(replay: ReplayState, generalId: number, tick:
       }
     campaign.revision++;
   } else {
-    const city = world.cities[general.cityKey]!;
-    city.population = Math.min(city.populationMax, city.population + general.crew);
+    returnToPopulation(world.cities[general.cityKey]!, general.crew);
   }
   Object.assign(general, { userId: null, nationId: null, officerLevel: 0, crew: 0, removedAt: tick });
   if (world.equipment && hasRareEquipment(world.equipment.config)) delete world.equipment.generals[generalId];

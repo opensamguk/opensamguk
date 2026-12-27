@@ -13,6 +13,7 @@ import { cloneWorld } from '../model/clone';
 import type { DeepReadonly, WorldState, WorldView } from '../model/world';
 import type { UnitSetResource } from '../world/resources';
 import { readCampaignState, type CampaignUnitState } from './state';
+import { populationTroops, returnToPopulation } from '../cityResources/exempt';
 import { readCityResourcesState } from '../cityResources/state';
 
 function start(view: WorldView) {
@@ -207,12 +208,13 @@ export function fightCampaignCityGarrison(
   let returned = 0,
     overflow = 0;
   if (defender.atmos === 0) {
-    returned = Math.min(defender.troops, Math.max(0, city.populationMax - city.population));
-    overflow = defender.troops - returned;
-    city.population += returned;
+    const drafted = populationTroops(defender);
+    returned = returnToPopulation(city, drafted);
+    overflow = drafted - returned;
     resource.garrison = resource.garrison.filter((row) => row.crewType !== crewType);
     return {
       state,
+      defenderLoss: 0,
       text: `도시 병종${crewType} 패주: 백성으로 돌아간 병사 ${returned}명, 인구 상한을 넘은 병사 ${overflow}명`,
     };
   }
@@ -243,13 +245,15 @@ export function fightCampaignCityGarrison(
   );
   consumeSnipeTool(state, attacker.commanderId, result.attackerSniped);
   if (result.attackerInjury !== undefined) state.generals[attacker.commanderId]!.injury = result.attackerInjury;
+  // 사기가 다해 백성으로 돌아간 병사는 교전 피해가 아니다.
+  const defenderLoss = defender.troops - result.defender.crew;
   defender.troops = result.defender.crew;
   defender.train = result.defender.train;
   defender.atmos = result.defender.atmos;
   if (defender.atmos === 0) {
-    returned = Math.min(defender.troops, Math.max(0, city.populationMax - city.population));
-    overflow = defender.troops - returned;
-    city.population += returned;
+    const drafted = populationTroops(defender);
+    returned = returnToPopulation(city, drafted);
+    overflow = drafted - returned;
     defender.troops = 0;
   }
   resource.garrison = resource.garrison.filter((row) => row.troops > 0);
@@ -257,6 +261,7 @@ export function fightCampaignCityGarrison(
   readCityResourcesState(ledger, state);
   return {
     state,
+    defenderLoss,
     text: `부곡${attackerId} 대 도시 병종${crewType}: 공격 ${attacker.troops}명, 수비 ${defender.troops}명, 백성으로 돌아간 병사 ${returned}명, 인구 상한을 넘은 병사 ${overflow}명`,
     ...(result.attackerFirstVolleyFired && { attackerFirstVolleyFired: result.attackerFirstVolleyFired }),
     ...(result.phases?.length ? { phases: result.phases } : {}),

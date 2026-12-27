@@ -140,6 +140,15 @@ describe('AC-INT-32-5 전장 정산의 숙련, 사상자와 공성 기여', () =
     expect(direct.world.cities[2]!.nationId).toBe(direct.battle.sides.attack.nationId);
   });
 
+  it('성벽을 무너뜨린 쪽의 공성 기여에는 5%를 더한다', () => {
+    const { world, battle } = siegeWorld();
+    world.nations[3] = { ...structuredClone(world.nations[1]!), id: 3, name: '선공국' };
+    world.cities[2]!.conflict = { 3: 1020 };
+    battle.siege!.defense = 0;
+    settleTacticalBattle(world, battle);
+    expect(world.cities[2]!.nationId).toBe(battle.sides.attack.nationId);
+  });
+
   it('전장을 연 뒤의 장수 변화는 이미 잡은 전투 자질에 섞이지 않는다', () => {
     const world = defenseFixture(false);
     world.generals[1]!.proficiency = { 1: 5000 };

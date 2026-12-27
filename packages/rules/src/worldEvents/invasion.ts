@@ -44,6 +44,23 @@ export const invaderCities = (world: WorldView) =>
     .filter((city) => city.level === INVASION.cityLevel && city.kind !== 'PASS' && city.kind !== 'FIELD')
     .sort((a, b) => a.cityKey - b.cityKey);
 
+/** 이민족이 일어날 도시다. 옮겨 갈 도시가 없는 나라의 수도는 빼앗지 않는다. */
+export function invaderSeats(world: WorldView) {
+  const cities = invaderCities(world),
+    keys = new Set(cities.map((city) => city.cityKey));
+  const kept = new Set(
+    Object.values(world.nations)
+      .filter((nation) => !relocations(world, nation.id, keys).length)
+      .map((nation) => nation.capitalCityKey),
+  );
+  return cities.filter((city) => !kept.has(city.cityKey));
+}
+/** 이민족 도시를 뺀 그 나라의 도시, 곧 수도를 옮길 수 있는 곳이다. */
+const relocations = (world: WorldView, nationId: number, taken: ReadonlySet<number>) =>
+  Object.values(world.cities).filter(
+    (city) => city.nationId === nationId && !taken.has(city.cityKey) && city.kind !== 'PASS' && city.kind !== 'FIELD',
+  );
+
 /** 통일한 나라에서 관직이 가장 높은 사람 둘이 부를 수 있다. */
 export function invasionCallers(world: WorldView, winnerNationId: number): number[] {
   return Object.values(world.generals)
@@ -63,9 +80,11 @@ export function invasionDenied(world: WorldView, winnerNationId: number | null, 
   if (world.events.invasion) return '이미 이민족을 불렀습니다.';
   if (winnerNationId === null || !world.nations[winnerNationId]) return '천하를 통일한 뒤에 부를 수 있습니다.';
   if (!invaderCities(world).length) return '이민족의 도시가 없는 지도입니다.';
-  return invasionCallers(world, winnerNationId).includes(generalId)
-    ? null
-    : '통일한 나라에서 관직이 가장 높은 두 사람만 부를 수 있습니다.';
+  if (!invasionCallers(world, winnerNationId).includes(generalId))
+    return '통일한 나라에서 관직이 가장 높은 두 사람만 부를 수 있습니다.';
+  const seats = invaderSeats(world).length;
+  if (!seats) return '이민족이 일어날 도시가 없습니다.';
+  return recruitRoom(world) < seats ? '이민족 장수를 만들 자리가 없습니다.' : null;
 }
 
 const mean = (values: readonly number[]) =>
@@ -81,6 +100,7 @@ export function raiseInvasion(world: WorldView, level: InvasionLevel, tick: numb
   const { year } = toGameDate(state.startYear, tick);
   const cities = invaderCities(state).map((city) => state.cities[city.cityKey]!);
   const keys = new Set(cities.map((city) => city.cityKey));
+  const seats = invaderSeats(state).map((city) => state.cities[city.cityKey]!);
   const people = Object.values(state.generals).filter(
     (row) => row.removedAt === undefined && row.activeFromYear <= year && !events.leaders.ids.includes(row.id),
   );
@@ -89,9 +109,9 @@ export function raiseInvasion(world: WorldView, level: InvasionLevel, tick: numb
       INVASION.minimum,
       scaled(setting.each, () => people.length / cities.length),
     ),
-    Math.floor(recruitRoom(state) / cities.length),
+    Math.floor(recruitRoom(state) / seats.length),
   );
-  if (each < 1) throw new Error('이민족 장수를 만들 자리가 없습니다.');
+  if (!seats.length || each < 1) throw new Error('이민족 장수를 만들 자리가 없습니다.');
   const stat = Math.trunc(
     scaled(setting.stats, () => mean(people.map((row) => row.leadership + row.strength + row.intel))) / 3,
   );
@@ -101,21 +121,12 @@ export function raiseInvasion(world: WorldView, level: InvasionLevel, tick: numb
   );
   const experience = mean(people.map((row) => row.experience));
 
-  const kept = new Set<number>();
   for (const nation of Object.values(state.nations).sort((a, b) => a.id - b.id)) {
     const capital = nation.capitalCityKey;
     if (capital === null || !keys.has(capital)) continue;
-    const next = Object.values(state.cities).filter(
-      (city) => city.nationId === nation.id && !keys.has(city.cityKey) && city.kind !== 'PASS' && city.kind !== 'FIELD',
-    );
-    // 옮길 도시가 없는 나라의 도시는 빼앗지 않는다.
-    if (!next.length) {
-      kept.add(capital);
-      continue;
-    }
-    nation.capitalCityKey = rng.pick(next).cityKey;
+    const next = relocations(state, nation.id, keys);
+    if (next.length) nation.capitalCityKey = rng.pick(next).cityKey;
   }
-  const seats = cities.filter((city) => !kept.has(city.cityKey));
   const seatKeys = new Set(seats.map((city) => city.cityKey));
   for (const general of Object.values(state.generals)) {
     if (general.removedAt !== undefined) continue;
@@ -124,8 +135,9 @@ export function raiseInvasion(world: WorldView, level: InvasionLevel, tick: numb
       delete general.officerCityKey;
     }
     // 원작은 옛 수도의 장수만 옮긴다. 우리는 적의 도시에 갇히지 않게 이민족 도시의 장수를 모두 수도로 옮긴다.
-    if (general.nationId !== null && seatKeys.has(general.cityKey))
-      relocateGeneral(general, state.nations[general.nationId]!.capitalCityKey!);
+    // 수도가 없는 방랑군은 있던 곳에 머문다.
+    const capital = general.nationId === null ? null : state.nations[general.nationId]!.capitalCityKey;
+    if (capital !== null && seatKeys.has(general.cityKey)) relocateGeneral(general, capital);
     general.gold = general.rice = INVASION.everyoneCoins;
   }
   const before = Object.keys(state.nations)
@@ -203,7 +215,6 @@ export function raiseInvasion(world: WorldView, level: InvasionLevel, tick: numb
       );
     }
   }
-  if (!invaders.length) throw new Error('이민족이 일어날 도시가 없습니다.');
   const pact = (a: number, b: number, kind: 'DECLARED' | 'NON_AGGRESSION', months: number) => {
     const [nationA, nationB] = [Math.min(a, b), Math.max(a, b)];
     state.diplomacies = state.diplomacies.filter((row) => row.nationA !== nationA || row.nationB !== nationB);

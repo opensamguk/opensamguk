@@ -20,7 +20,7 @@ import { battleModifiersForEffectiveStats } from '../general/fiveStatsBattle';
 import { commandConditionStats } from '../general/condition';
 import { settleCityConflict } from '../battle/cityConflict';
 import { addBattleWin } from '../general/combatSpecialty';
-import { combatTraits, settleBattleGrowth, settleBattleItems } from './traits';
+import { combatTraits, settleBattleGrowth, settleBattleItems, unitRicePerTurn } from './traits';
 import { resolveMarchRoute } from '../campaign/supply';
 import { disbandCityGarrison } from '../cityResources/ownership';
 
@@ -375,9 +375,7 @@ export function openTacticalBattle(
       u.role = u.commanderId === commander?.id ? 'commander' : u.commanderId === advisor?.id ? 'strategist' : null;
     for (const ownerId of [...new Set(own.flatMap((u) => (u.ownerId === null ? [] : [u.ownerId])))]) {
       const general = state.generals[ownerId]!,
-        need = own
-          .filter((u) => u.ownerId === ownerId)
-          .reduce((n, u) => n + Math.ceil(u.troops * BALANCE.BATTLE_RICE_PER_CREW) * 30, 0),
+        need = own.filter((u) => u.ownerId === ownerId).reduce((n, u) => n + unitRicePerTurn(u) * 30, 0),
         loaded = Math.min(general.rice, need);
       general.rice -= loaded;
       army.riceOwners.push({ kind: 'general', id: ownerId, remaining: loaded });
@@ -388,7 +386,7 @@ export function openTacticalBattle(
     if (garrison.length && resource) {
       const loaded = Math.min(
         resource.rice,
-        garrison.reduce((n, u) => n + Math.ceil(u.troops * BALANCE.BATTLE_RICE_PER_CREW) * 30, 0),
+        garrison.reduce((n, u) => n + unitRicePerTurn(u) * 30, 0),
       );
       resource.rice -= loaded;
       army.riceOwners.push({ kind: 'city', id: targetCityKey, remaining: loaded });
@@ -509,7 +507,6 @@ export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b
       if (row) row.troops = Math.max(0, row.troops - (u.troopsMax - u.troops));
     }
   }
-  settleBattleGrowth(state, b);
   const city = state.cities[b.targetCityKey]!;
   const disband = (cityKey: number) => {
     if (!state.cityResources) return;
@@ -523,6 +520,8 @@ export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b
     // 원작 도시 공격은 수비와 성벽을 함께 깎는다. 체력으로 쓰는 쪽이 온전히, 다른 쪽이 절반 줄어든다.
     city.defence = Math.max(0, city.defence - Math.round(damage / 2));
   }
+  // 즉시 해결하는 출병처럼 깎인 성벽을 보고 공성 기여를 적는다.
+  settleBattleGrowth(state, b);
   for (const side of ['attack', 'defend'] as const)
     for (const owner of b.sides[side].riceOwners) {
       if (owner.kind === 'general') {
@@ -603,6 +602,8 @@ export function restoreReservedMilitary(before: WorldView, after: WorldState) {
           row.troops = old.troops;
           row.train = old.train;
           row.atmos = old.atmos;
+          if (old.exempt === undefined) delete row.exempt;
+          else row.exempt = old.exempt;
         }
       }
     const old = before.cityResources?.cities[String(b.targetCityKey)],

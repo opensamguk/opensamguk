@@ -53,6 +53,26 @@ it.each(['kind', 'anchor', 'port', 'coordinate', 'canvas'] as const)(
   },
 );
 
+it('굽은 길은 땅 그림을 까는 그림 지도에서만 받는다', () => {
+  const sites = [geography.sites[0]!, { ...geography.sites[0]!, id: 'city:2', anchorKey: 2 }];
+  const route = { id: 'route:1', from: 'city:1', to: 'city:2', mode: 'LAND', direction: 'BOTH', enabled: true };
+  const path = [
+    [200, 100],
+    [220, 130],
+    [200, 100],
+  ];
+  const parse = (source: string, bent: boolean) =>
+    publicGeographySchema.safeParse({
+      ...geography,
+      basemap: { ...geography.basemap, source },
+      sites,
+      routes: [bent ? { ...route, path } : route],
+    }).success;
+  expect(parse('hsg11-terrain', true)).toBe(true);
+  expect(parse('natural-earth-5.1.2', true)).toBe(false);
+  expect(parse('natural-earth-5.1.2', false)).toBe(true);
+});
+
 it.each(['id', 'anchor'] as const)('AC-INT-10 공개 사본은 중복 %s를 거부한다', (field) => {
   const duplicate = { ...geography.sites[0]!, ...(field === 'anchor' ? { id: 'city:2' } : { anchorKey: 2 }) };
   expect(publicGeographySchema.safeParse({ ...geography, sites: [...geography.sites, duplicate] }).success).toBe(false);

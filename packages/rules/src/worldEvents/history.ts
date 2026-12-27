@@ -311,15 +311,16 @@ function pact(scene: Scene, a: string, b: string, months: number, tick: number):
   return true;
 }
 
-/** 이미 혼인했거나 혼인할 수 없는 사이면 사건은 그대로 두고 혼인만 거른다. */
+/** 이미 부부인 두 사람은 그대로 둔다. 그 밖에 혼인할 수 없는 사이면 사건 전체가 일어나지 않는다. */
 function marry(scene: Scene, a: string, b: string, tick: number): boolean {
   const { state } = scene;
   const pair = [scene.general(a), scene.general(b)];
   if (!pair[0] || !pair[1] || pair.some((row) => row!.userId !== null)) return false;
   const [first, second] = pair[0].id < pair[1].id ? [pair[0], pair[1]] : [pair[1], pair[0]];
   const { lineage } = state;
-  if (!lineage || lineage.nextMarriageId >= LINEAGE_MAX || marriageEligibility(state, first.id, second.id, tick))
-    return true;
+  if (!lineage) return false;
+  if (lineage.marriages.some((row) => row.a === first.id && row.b === second.id)) return true;
+  if (lineage.nextMarriageId >= LINEAGE_MAX || marriageEligibility(state, first.id, second.id, tick)) return false;
   lineage.marriages.push({
     id: lineage.nextMarriageId++,
     a: first.id,

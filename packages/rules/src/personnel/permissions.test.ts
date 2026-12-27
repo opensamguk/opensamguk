@@ -9,6 +9,7 @@ import {
   isAppointableOfficerLevel,
   nationCommandKeys,
   officerRole,
+  memberTitle,
   officerTitle,
   type AppointableOfficerLevel,
   type NationCommandKey,
@@ -227,4 +228,11 @@ describe('T2-05 / AC-M2-05·16 순수 직책·명령 권한표', () => {
       | 'nation_capital'
     >();
   });
+});
+
+it('AC-INT-32-6 나라에 속한 장수는 직책 값이 0이어도 재야로 부르지 않는다', () => {
+  expect(officerTitle(0)).toBe('재야');
+  expect(memberTitle(0)).toBe(officerTitle(1));
+  expect(memberTitle(12)).toBe('군주');
+  expect(memberTitle(99)).toBeNull();
 });

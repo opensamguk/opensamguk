@@ -6,7 +6,9 @@ import { fightingSpecialty } from '../general/combatSpecialty';
 import type { WorldState } from '../model/world';
 import { closeCouncil, resolveBattleTurn } from './battle';
 import type { BattleState } from './state';
-import { attackingForce, recordEncounter } from './traits';
+import { tacticalBattleReports } from '../campaign/attack';
+import { resolveFire } from './environment';
+import { attackingForce, recordEncounter, unitRicePerTurn } from './traits';
 import { openTacticalBattle, settleTacticalBattle } from './world';
 
 const config = {
@@ -91,6 +93,71 @@ describe('AC-INT-32-5 전장의 특기, 명품, 도구', () => {
     end(world, first, 'defend');
     expect(world.generals[2]!.injury).toBe(defender.injury);
     expect(world.equipment!.generals['1']?.tool).toBeUndefined();
+  });
+
+  it('저격 도구 하나는 같은 장수가 이끄는 모든 부대가 함께 한 번만 쓴다', () => {
+    const { battle } = fight((state) => {
+      state.equipment!.generals['1'] = { tool: { key: 'tool_06', charges: 1 } };
+    });
+    battle.units.push({ ...structuredClone(battle.units[0]!), id: 3, x: 0, y: 5 });
+    expect(attackingForce(battle.units[2]!, 2, 100).attackerEquipment).toHaveProperty('snipe');
+    const second = exchange(battle).units.find((unit) => unit.id === 3)!;
+    expect(second.snipeToolUsed).toBe(true);
+    expect(attackingForce(second, 2, 100).attackerEquipment).not.toHaveProperty('snipe');
+  });
+
+  it('군량을 더 먹는 명품을 지닌 부대는 그만큼 더 싣는다', () => {
+    const plain = fight(() => {}).battle.sides.attack.riceOwners[0]!.remaining;
+    const { battle } = fight((state) => {
+      state.equipment!.generals['1'] = { horse: 'horse_07_백상' };
+    });
+    expect(battle.units[0]!.combat.traits!.equipment!.riceFactor).toBeGreaterThan(1);
+    const loaded = battle.sides.attack.riceOwners[0]!.remaining;
+    expect(loaded).toBe(unitRicePerTurn(battle.units[0]!) * 30);
+    expect(loaded).toBeGreaterThan(plain);
+  });
+
+  it('부상을 막는 특기를 지닌 장수는 불에 타도 다치지 않는다', () => {
+    const burn = (special: string) => {
+      let injury = 0;
+      for (let seed = 0; seed < 30; seed++) {
+        const { battle } = fight((state) => {
+          state.generals[1]!.combatSpecial = special;
+          state.campaign!.seed = `fire-${seed}`;
+        });
+        const [unit] = battle.units;
+        battle.weather = 'clear';
+        battle.burningCells = [{ x: unit!.x, y: unit!.y }];
+        resolveFire(battle, []);
+        expect(unit!.troops).toBeLessThan(unit!.troopsMax);
+        injury += unit!.injury;
+      }
+      return injury;
+    };
+    expect(burn('기병')).toBeGreaterThan(0);
+    expect(burn('호신')).toBe(0);
+  });
+
+  it('정산 보고는 맞붙은 장수끼리의 피해를 한 줄로 모으고 취소한 전투는 남기지 않는다', () => {
+    const { world, battle } = fight(() => {});
+    const after = exchange(exchange(battle));
+    after.phase = 'ended';
+    after.result = 'defend';
+    world.campaign!.tactical!.battles = [after];
+    const before = structuredClone(world);
+    settleTacticalBattle(world, after);
+    const report = tacticalBattleReports(before, world, after.id, 101);
+    const [attacker, defender] = after.units;
+    expect(report.generalEngagements).toEqual([
+      {
+        attackerId: 1,
+        defenderId: 2,
+        attackerLoss: attacker!.troopsMax - attacker!.troops,
+        defenderLoss: defender!.troopsMax - defender!.troops,
+        winnerId: null,
+      },
+    ]);
+    expect(tacticalBattleReports(before, world, after.id, 101, true).generalEngagements).toBeUndefined();
   });
 
   it('사기 도구는 싸운 장수만 쓰고, 싸우지 않은 전투에서는 남는다', () => {

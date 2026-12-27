@@ -8,6 +8,7 @@ import {
   transferRulership,
 } from '../nationLifecycle/operations';
 import type { ReplayState } from '../replay';
+import { isTroopLeader } from '../worldEvents/state';
 import type { AdminGameAction, AdminGameRejectCode } from './game';
 
 type NationAction = Extract<AdminGameAction, { kind: 'admin.nation.setRuler' | 'admin.nation.disband' }>;
@@ -29,6 +30,7 @@ export function applyAdminNation(
       if (
         target.nationId !== action.nationId ||
         target.id === ruler.id ||
+        isTroopLeader(replay.state, target.id) ||
         !lineageActive(replay.state, target.id, tick)
       )
         return 'INVALID_VALUE';

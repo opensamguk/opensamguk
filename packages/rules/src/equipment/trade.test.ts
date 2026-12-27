@@ -1,6 +1,7 @@
 import { createRng } from '@opensamguk/shared';
 import { expect, it } from 'vitest';
 import { commandWorld } from '../../test/commandFixture';
+import { tacticalFixture } from '../../test/tacticalFixture';
 import { cloneWorld } from '../model/clone';
 import type { WorldState } from '../model/world';
 import { deepFreeze } from '../personnel/testFixture';
@@ -50,6 +51,16 @@ it.each([
     args.amount ? [{ holder: 'city', id: 1, good: args.good, delta: -args.amount, reason: 'CONSUME' }] : [],
   );
   expect(next.generals[2]).toEqual(world.generals[2]);
+});
+
+it('전투 중에는 도구를 사고팔지 못하고 다른 장비는 거래한다', () => {
+  const world = fixture();
+  world.equipment = initialEquipment({ ...TEST_EQUIPMENT_CONFIG, treatmentTool: true, moraleTool: true });
+  world.equipment.generals['1'] = { tool: { key: 'tool_02', charges: 1 } };
+  expect(equipmentTrade.check(world, actor, { slot: 'tool', itemKey: 'none' })).toBeNull();
+  world.campaign = tacticalFixture().world.campaign!;
+  expect(equipmentTrade.check(world, actor, { slot: 'tool', itemKey: 'none' })).toMatchObject({ code: 'BATTLE_BUSY' });
+  expect(equipmentTrade.check(world, actor, horse)).toBeNull();
 });
 
 it('AC-P2-12 판매는 명시 비율을 내림하고 빈 장착 행과 재화 환급을 남기지 않는다', () => {

@@ -26,6 +26,8 @@ const site = z
     if ((value.kind === 'PORT') !== (value.parentCityId !== undefined))
       ctx.addIssue({ code: 'custom', message: '항구 소속을 확인하세요.' });
   });
+/** 땅 그림을 까는 그림 지도인지 본다. */
+export const paintedBasemap = (basemap: { source: string }): boolean => basemap.source === 'hsg11-terrain';
 export const publicGeographySchema = z
   .object({
     id,
@@ -65,6 +67,9 @@ export const publicGeographySchema = z
       value.sites.some((site) => site.position.x > value.canvas.width || site.position.y > value.canvas.height)
     )
       ctx.addIssue({ code: 'custom', message: '지도 범위와 거점 좌표를 확인하세요.' });
+    // 굽은 길은 그림 지도에서만 그린다. 다른 지도는 직선 길만 안다(D-124).
+    if (!paintedBasemap(value.basemap) && value.routes.some((route) => route.path !== undefined))
+      ctx.addIssue({ code: 'custom', path: ['routes'], message: '굽은 길은 그림 지도에서만 쓸 수 있습니다.' });
     const anchors = value.sites.filter((site) => site.anchorKey !== undefined);
     if (
       new Set(value.sites.map((site) => site.id)).size !== value.sites.length ||
