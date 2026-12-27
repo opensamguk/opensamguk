@@ -12,7 +12,8 @@ export default defineConfig({
   use: { ...base.use, actionTimeout: 10_000, navigationTimeout: 15_000 },
   webServer: {
     command: 'pnpm dev',
-    url: 'http://127.0.0.1:5173',
+    // 화면 서버가 먼저 켜진다. 화면을 거쳐 API까지 답할 때 시작한다.
+    url: 'http://127.0.0.1:5173/trpc/health',
     reuseExistingServer: false,
     timeout: 60_000,
     env: { EMAIL_VERIFICATION_REQUIRED: '1' },

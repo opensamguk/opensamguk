@@ -278,7 +278,8 @@ const once = <T>(make: () => Promise<T>) => {
   return () => (value ??= make());
 };
 const entryWorld = once(async () => {
-  const f = await fixture();
+  // 달마다 사람 장수가 명품을 찾는다. 경매를 열 장수가 같은 부위를 먼저 얻으면 409가 되므로, 찾지 않는 시드를 쓴다.
+  const f = await fixture({ seed: 'unique-auction-2' });
   await send(f, f.players[1], 'auction.open', { ...LISTING, turns: 24 });
   await advance(f.id, await clock(f.id));
   await setBalance(f.players[2], 5000);
@@ -874,7 +875,7 @@ const record = async (f: Fixture, kind: string, number: number) =>
   (await db.contestRecord.findUniqueOrThrow({ where: { worldId_kind_number: { worldId: f.id, kind, number } } })).data;
 
 it('AC-INT-32-4 종료 연도에 닿으면 맡은 금과 쌀과 포인트를 돌려준 상태로 끝내고 종료 해시까지 재생한다', async () => {
-  const f = await fixture({ endYear: 191 });
+  const f = await fixture({ endYear: 191, seed: 'unique-auction-2' });
   expect(f.startYear).toBe(191);
   await holdings(f);
   await advance(f.id, 12 * M);
@@ -895,7 +896,7 @@ it('AC-INT-32-4 종료 연도에 닿으면 맡은 금과 쌀과 포인트를 돌
 }, 600_000);
 
 it('AC-INT-32-4 관리자가 끝낸 월드도 모두 돌려주고 종료 해시까지 재생한다', async () => {
-  const f = await fixture();
+  const f = await fixture({ seed: 'unique-auction-2' });
   await holdings(f);
   const before = wealth((await snapshot(f.id)).state);
   await controlClock(db, f.id, 'pause');

@@ -73,14 +73,16 @@ async function openMail(page: Page, link: string) {
 }
 async function mobile(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  const small = await page.locator('main a,main button,main input').evaluateAll((elements) =>
-    elements
-      .filter((element) => {
-        const rect = element.getBoundingClientRect();
-        return rect.width > 0 && (rect.width < 44 || rect.height < 44);
-      })
-      .map((element) => element.tagName),
-  );
+  const small = await page
+    .locator('main input:not([type=file]), main label:has(input[type=file]), main button, main a')
+    .evaluateAll((elements) =>
+      elements
+        .filter((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && (rect.width < 44 || rect.height < 44);
+        })
+        .map((element) => element.tagName),
+    );
   expect(small).toEqual([]);
 }
 

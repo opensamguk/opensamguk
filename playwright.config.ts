@@ -41,7 +41,8 @@ export default defineConfig({
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
     command: 'pnpm dev',
-    url: 'http://127.0.0.1:5173',
+    // 화면 서버가 먼저 켜진다. 화면을 거쳐 API까지 답할 때 시작한다.
+    url: 'http://127.0.0.1:5173/trpc/health',
     reuseExistingServer: !isCI,
     timeout: 60_000,
     // CI에서는 감독과 엔진 자식의 출력을 기록에 남긴다. 엔진이 반복 종료되면 heartbeat에는 일반 문구만 남아 원인을 볼 수 없다.

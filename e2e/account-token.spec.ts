@@ -15,14 +15,16 @@ async function openMail(page: Page, link: string) {
 }
 async function mobileLayout(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  const controls = await page.locator('main input, main button, main a').evaluateAll((elements) =>
-    elements
-      .filter((element) => element.getBoundingClientRect().width > 0)
-      .map((element) => {
-        const rect = element.getBoundingClientRect();
-        return { element: element.tagName, width: rect.width, height: rect.height };
-      }),
-  );
+  const controls = await page
+    .locator('main input:not([type=file]), main label:has(input[type=file]), main button, main a')
+    .evaluateAll((elements) =>
+      elements
+        .filter((element) => element.getBoundingClientRect().width > 0)
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { element: element.tagName, width: rect.width, height: rect.height };
+        }),
+    );
   expect(controls.filter((control) => control.width < 44 || control.height < 44)).toEqual([]);
 }
 
