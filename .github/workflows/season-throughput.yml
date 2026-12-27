@@ -2,9 +2,6 @@ name: Season throughput
 
 on:
   workflow_dispatch:
-  push:
-    branches: ['wt/t_eba6f2a6']
-    paths: ['tools/season-throughput.ts', '.github/workflows/season-throughput.yml']
 
 permissions:
   contents: read

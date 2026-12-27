@@ -40,6 +40,7 @@
     "test": "vitest run",
     "check": "pnpm generate && pnpm docs:generate --check && pnpm lint && pnpm lint:text --strict && pnpm format:check && pnpm typecheck && pnpm test && pnpm -s next",
     "e2e": "playwright test",
+    "e2e:shard": "tsx tools/run-e2e-shard.ts",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down",
     "next": "node tools/next-task.mjs",
