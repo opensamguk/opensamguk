@@ -19,7 +19,7 @@ const webDir = join(repoRoot, 'apps', 'web');
 const distDir = resolve(process.env.PUBLIC_ASSETS_DIST || join(webDir, 'dist'));
 const META_FILE = 'public-build.json';
 const FALLBACK_SOURCE = 'apps/web/src/portrait/fallback.svg';
-const KEYART_SOURCE = 'apps/web/src/art/keyart.png';
+const KEYART_SOURCE = 'apps/web/src/art/title/heroes.webp';
 // M1 dev 서버·API와 초상 시험(portrait.spec.ts)이 쓰는 port. 겹치면 시작하지 않는다.
 const RESERVED_PORTS = new Set([5173, 3001, 5181, 5182]);
 const ASSET_TYPES = new Set(['document', 'script', 'stylesheet', 'font', 'image']);
@@ -165,11 +165,12 @@ interface Seen {
   api: string[];
   assets: { path: string; type: string; status: number; sha256: string }[];
   pending: Promise<void>[];
+  settled: boolean;
 }
 
 // 화면을 열기 전에 길을 막는다. 나중에 등록한 route가 먼저 돈다.
 async function watch(page: Page): Promise<Seen> {
-  const seen: Seen = { external: [], api: [], assets: [], pending: [] };
+  const seen: Seen = { external: [], api: [], assets: [], pending: [], settled: false };
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== origin && !meta.remoteImages.some((image) => image.url === url.href) && !isPortrait(url.href)) {
@@ -187,7 +188,7 @@ async function watch(page: Page): Promise<Seen> {
   page.on('response', (response: Response) => {
     const request = response.request();
     const url = new URL(request.url());
-    if (!ASSET_TYPES.has(request.resourceType())) return;
+    if (seen.settled || !ASSET_TYPES.has(request.resourceType())) return;
     if (url.pathname.startsWith('/trpc') || url.pathname.startsWith('/sse')) return;
     seen.pending.push(
       response.body().then((body) => {
@@ -201,6 +202,17 @@ async function watch(page: Page): Promise<Seen> {
     );
   });
   return seen;
+}
+
+// 화면이 다른 화면으로 옮겨 가며 그림을 더 부르기도 한다. 1초 동안 새 응답이 없을 때까지 본문을 모두 받는다.
+async function settle(page: Page, seen: Seen): Promise<void> {
+  for (let count = -1; count !== seen.pending.length;) {
+    count = seen.pending.length;
+    await Promise.all(seen.pending);
+    await page.waitForLoadState('networkidle');
+    await page.waitForTimeout(1_000);
+  }
+  seen.settled = true;
 }
 
 // 승인한 초상 base 아래의 세 변형 경로만 초상 요청으로 본다.
@@ -250,7 +262,7 @@ for (const path of ['/', '/login']) {
     const seen = await watch(page);
     await page.goto(`${origin}${path}`, { waitUntil: 'networkidle' });
     await expect(page.locator('#root > *').first()).toBeAttached();
-    await Promise.all(seen.pending);
+    await settle(page, seen);
 
     expectOnlyDistAssets(seen);
     const types = new Set(seen.assets.map((asset) => asset.type));
@@ -312,7 +324,7 @@ test('/login 화면을 새로고침해도 승인한 CDN 그림과 dist만 다시
   await expect(page.locator('#root > *').first()).toBeAttached();
   await expect.poll(backgrounds).toBe(1);
   await expect.poll(drawn).toBeGreaterThan(0);
-  await Promise.all(seen.pending);
+  await settle(page, seen);
 
   expect(seen.assets.filter((asset) => asset.type === 'document').length).toBe(documentsBefore + 1);
   expectOnlyDistAssets(seen);
@@ -332,7 +344,7 @@ test('고정 커밋의 SVG를 실제 브라우저가 CDN에서 읽는다', async
     meta.remoteImages.find((image) => image.source === FALLBACK_SOURCE)!.url,
   );
   expect(width).toBeGreaterThan(0);
-  await Promise.all(seen.pending);
+  await settle(page, seen);
 
   expectOnlyDistAssets(seen);
   expect(

@@ -244,11 +244,23 @@ describe('AC-INT-31-4 장수 명령 10개', () => {
     state.generals[3]!.cityKey = 1;
     expect(ok(state, 4, 'join_general', { generalId: 3 }).next.generals[4]!.cityKey).toBe(1);
   });
-  it('장수 따라 임관은 시작 3년 안에 장수 10명이 찬 국가를 거절한다', () => {
+  it('시작 3년 안에는 사람이 맡은 장수 10명이 찬 국가에 임관할 수 없고, NPC만 많은 국가에는 들어갈 수 있다', () => {
     const state = commandWorld();
-    for (let id = 5; id <= 12; id++) state.generals[id] = { ...state.generals[3]!, id, name: `장수${id}` };
+    for (const id of [2, 3, 4]) state.generals[id]!.userId = `user-${id}`;
+    for (let id = 5; id <= 12; id++)
+      state.generals[id] = { ...state.generals[3]!, id, name: `장수${id}`, userId: `user-${id}` };
     for (let id = 5; id <= 12; id++) state.campaign!.sources[id] = `test:${id}`;
     const early = 36 * TICKS_PER_MONTH - 1;
+    expect(run(state, 4, 'join_general', { generalId: 3 }, early)).toMatchObject({
+      code: 'PROTECTED',
+      message: '초반 3년에는 사람이 맡은 장수가 10명 이상인 국가에 임관할 수 없습니다.',
+    });
+    expect(code(run(state, 4, 'join', { nationId: 2 }, early))).toBe('PROTECTED');
+    // 한 자리라도 NPC면 사람은 들어가고, 스스로 임관하는 NPC는 원작대로 모두 세어 막힌다.
+    state.generals[12]!.userId = null;
+    expect(code(run(state, 4, 'join_general', { generalId: 3 }, early))).toBeNull();
+    expect(code(run(state, 4, 'join', { nationId: 2 }, early))).toBeNull();
+    state.generals[4]!.userId = null;
     expect(run(state, 4, 'join_general', { generalId: 3 }, early)).toMatchObject({
       code: 'PROTECTED',
       message: '초반 3년에는 장수가 10명 이상인 국가에 임관할 수 없습니다.',

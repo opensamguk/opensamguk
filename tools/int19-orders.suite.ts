@@ -499,7 +499,7 @@ export function defineInt19OrdersSuite(mode: 'authz' | 'scenario') {
           signal();
           await db.user.update({ where: { id: blocked.userId }, data: { status: 'SANCTIONED' } });
           signal();
-          // 초반 3년은 장수가 열 명 이상인 국가에 임관할 수 없으니 두 사람이 들어갈 자리가 남는 국가만 고른다.
+          // 초반 3년은 사람이 맡은 장수가 열 명 이상인 국가에 임관할 수 없으니 두 사람이 들어갈 자리가 남는 국가만 고른다.
           const members = (id: number) =>
             initial.generals.filter((g) => g.nationId === id && g.activeFromYear <= 191).length;
           const count = (id: number, capital: number | null) =>

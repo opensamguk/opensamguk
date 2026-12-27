@@ -13,6 +13,7 @@ import { RouterProvider } from '@tanstack/react-router';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { router } from './router';
+import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { installKit } from './ui/kit';
 import { queryClient, TRPCProvider, trpcClient } from './trpc';
 
@@ -21,6 +22,14 @@ if (!root) throw new Error('#root가 없습니다');
 
 // 쇼케이스 UI 키트 그림 주소를 CSS 변수로 올린다(styles/kit.css가 쓴다).
 installKit();
+
+// 탭 그림도 게임 배포에 넣지 않고(D-060) 승인한 이미지 주소를 쓴다.
+document.head.append(
+  Object.assign(document.createElement('link'), {
+    rel: 'icon',
+    href: publicImageUrl('apps/web/src/art/log/icons/found.webp'),
+  }),
+);
 
 createRoot(root).render(
   <StrictMode>

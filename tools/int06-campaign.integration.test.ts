@@ -36,7 +36,7 @@ const now = Date.now(),
   origin = 'http://127.0.0.1:5173';
 const app = await buildServer({ db, logging: false, publicOrigin: origin, now: () => now });
 const seed = 'int06-formal-http-191';
-// 초반 3년에는 장수가 10명 이상인 국가에 임관할 수 없어, 두 사람이 들어갈 수 있는 여덟 명 국가를 쓴다.
+// 장수가 여덟 명뿐인 작은 국가를 쓴다. 초반 3년에는 사람이 맡은 장수가 10명 이상인 국가에 임관할 수 없다.
 const homeNationId = 8;
 const worldIds: string[] = [],
   users: string[] = [],

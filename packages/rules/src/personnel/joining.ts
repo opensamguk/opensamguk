@@ -14,24 +14,33 @@ export const JOIN_OPENING = { years: 3, members: 10 } as const;
 export const joinOpening = (view: WorldView, tick: number): boolean =>
   toGameDate(view.startYear, tick).year < view.startYear + JOIN_OPENING.years;
 
-export function presentMembers(view: WorldView, nationId: number, tick: number): number {
+/** 국가에 지금 있는 장수 수. peopleOnly면 사람이 맡은 장수만 센다. */
+export function presentMembers(view: WorldView, nationId: number, tick: number, peopleOnly = false): number {
   const { year } = toGameDate(view.startYear, tick);
   return Object.values(view.generals).filter(
-    (row) => row.nationId === nationId && row.removedAt === undefined && row.activeFromYear <= year,
+    (row) =>
+      row.nationId === nationId &&
+      row.removedAt === undefined &&
+      row.activeFromYear <= year &&
+      (!peopleOnly || row.userId !== null),
   ).length;
 }
 
-/** 임관, 무작위 임관, 장수 따라 임관, 등용 수락이 함께 쓰는 국가 쪽 제한. */
-export function nationJoinFailure(view: WorldView, nationId: number, tick: number): Failure | null {
+/**
+ * 임관, 무작위 임관, 장수 따라 임관, 등용 수락이 함께 쓰는 국가 쪽 제한.
+ * 사람이 임관할 때는 사람이 맡은 장수만 센다(D-125). NPC가 임관할 때는 원작대로 모든 장수를 센다.
+ */
+export function nationJoinFailure(view: WorldView, nationId: number, tick: number, generalId: number): Failure | null {
   if (
     view.commandMeta?.lastNationRecruitmentLock?.blockedNationId === nationId ||
     nationRestrictions(view.nations[nationId]).recruitmentBlocked
   )
     return fail('PROTECTED', '이 국가에는 임관할 수 없습니다.');
-  return joinOpening(view, tick) && presentMembers(view, nationId, tick) >= JOIN_OPENING.members
+  const person = view.generals[generalId]!.userId !== null;
+  return joinOpening(view, tick) && presentMembers(view, nationId, tick, person) >= JOIN_OPENING.members
     ? fail(
         'PROTECTED',
-        `초반 ${JOIN_OPENING.years}년에는 장수가 ${JOIN_OPENING.members}명 이상인 국가에 임관할 수 없습니다.`,
+        `초반 ${JOIN_OPENING.years}년에는 ${person ? '사람이 맡은 ' : ''}장수가 ${JOIN_OPENING.members}명 이상인 국가에 임관할 수 없습니다.`,
       )
     : null;
 }

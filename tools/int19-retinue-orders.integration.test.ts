@@ -68,7 +68,7 @@ it('AC-INT-19B 정식191년21국491명에서 사람 생성·정상출사·NPC지
     payload,
     result: { general, activeTick: 0 },
   });
-  // 초반 3년은 장수가 열 명 이상인 국가에 임관할 수 없다.
+  // 초반 3년은 사람이 맡은 장수가 열 명 이상인 국가에 임관할 수 없다.
   const nation = initial.nations.find(
     ({ id }) => initial.generals.filter((g) => g.nationId === id && g.activeFromYear <= initial.startYear).length < 10,
   )!;

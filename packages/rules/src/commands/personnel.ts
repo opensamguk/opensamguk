@@ -12,10 +12,10 @@ import { relocateGeneral } from '../general/relocate';
 import type { WorldState, WorldView } from '../model/world';
 import { commandMeta, defineCommand, fail, noArgs, ownCity, positive, success, targetGeneral } from './support';
 
-function recruitmentCandidates(view: WorldView, tick: number) {
+function recruitmentCandidates(view: WorldView, tick: number, generalId: number) {
   return Object.values(view.nations).filter(
     (nation) =>
-      nationJoinFailure(view, nation.id, tick) === null &&
+      nationJoinFailure(view, nation.id, tick, generalId) === null &&
       // 방랑군은 도시가 없어도 사람을 받는다. 그래야 건국할 사람을 모을 수 있다.
       ((isWandering(view, nation.id) && rulerOf(view, nation.id) !== undefined) ||
         (nation.capitalCityKey !== null && view.cities[nation.capitalCityKey]?.nationId === nation.id)),
@@ -46,17 +46,25 @@ const join = (random: boolean) =>
       const waiting = joinWaitFailure(view, actor.generalId, actor.tick ?? 0);
       if (waiting) return waiting;
       const tick = actor.tick ?? 0,
-        candidates = recruitmentCandidates(view, tick);
+        candidates = recruitmentCandidates(view, tick, actor.generalId);
       if (random ? candidates.length > 0 : candidates.some((nation) => nation.id === args.nationId)) return null;
       const closed = random ? view.commandMeta?.lastNationRecruitmentLock?.blockedNationId : args.nationId;
       return (
-        (closed !== undefined && view.nations[closed] ? nationJoinFailure(view, closed, tick) : null) ??
-        fail('BAD_TARGET', '임관할 국가가 없습니다.')
+        (closed !== undefined && view.nations[closed]
+          ? nationJoinFailure(view, closed, tick, actor.generalId)
+          : null) ?? fail('BAD_TARGET', '임관할 국가가 없습니다.')
       );
     },
     change(state, actor, args, rng) {
       const nation = random
-        ? state.nations[randomJoinNation(state, actor.generalId, recruitmentCandidates(state, actor.tick ?? 0), rng)]!
+        ? state.nations[
+            randomJoinNation(
+              state,
+              actor.generalId,
+              recruitmentCandidates(state, actor.tick ?? 0, actor.generalId),
+              rng,
+            )
+          ]!
         : state.nations[args.nationId!]!;
       const general = state.generals[actor.generalId]!;
       general.experience += joinExperience(state, nation.id, actor.tick ?? 0);
@@ -154,7 +162,7 @@ export const personnelCommands = [
       const id = view.commandMeta?.offers[general.id];
       const nation = id === undefined ? undefined : view.nations[id];
       if (nation && nation.id === general.nationId) return fail('BAD_STATE', '이미 그 나라 장수입니다.');
-      const closed = nation ? nationJoinFailure(view, nation.id, actor.tick ?? 0) : null;
+      const closed = nation ? nationJoinFailure(view, nation.id, actor.tick ?? 0, general.id) : null;
       if (closed) return closed;
       return nation && nation.capitalCityKey !== null && view.cities[nation.capitalCityKey]?.nationId === nation.id
         ? null

@@ -16,6 +16,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import sys
 
 from PIL import Image
@@ -94,17 +95,16 @@ def update_catalog(dest: str, repo: pathlib.Path, sha: str) -> int:
     manifest['imageRevision'] = sha
     manifest['imageBaseUrl'] = f'{RAW}/{sha}'
     manifest['svgImageBaseUrl'] = f'{SVG_RAW}/{sha}'
-    listed = {image['source'] for image in manifest['bundledImages'] + manifest['mapImages']}
-    added = [entry for entry in catalog if entry['source'] not in listed]
-    for image in manifest['mapImages']:
-        image['sha256'] = by_source.get(image['source'], image)['sha256']
-    manifest['mapImages'] += [{'sha256': entry['sha256'], 'source': entry['source']} for entry in added]
+    # 승인 목록 둘은 카탈로그와 늘 같은 집합이다. 있던 차례를 지키고, 카탈로그에서 뺀 그림은 함께 뺀다.
+    bundled = {image['source'] for image in manifest['bundledImages']}
+    text = APPROVED.read_text(encoding='utf-8')
+    start, end = text.index('= [') + 3, text.rindex('] as const;')
+    listed = re.findall(r"'([^']+)'", text[start:end])
+    order = [source for source in dict.fromkeys(listed + sorted(by_source)) if source in by_source and source not in bundled]
+    manifest['mapImages'] = [{'sha256': by_source[source]['sha256'], 'source': source} for source in order]
     MANIFEST.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n', encoding='utf-8', newline='\n')
-    if added:
-        text = APPROVED.read_text(encoding='utf-8')
-        end = text.rindex('] as const;')
-        text = text[:end] + ''.join(f"  '{entry['source']}',\n" for entry in added) + text[end:]
-        APPROVED.write_text(text, encoding='utf-8', newline='\n')
+    text = text[:start] + '\n' + ''.join(f"  '{source}',\n" for source in order) + text[end:]
+    APPROVED.write_text(text, encoding='utf-8', newline='\n')
     return count
 
 

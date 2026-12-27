@@ -347,7 +347,7 @@ const joinGeneral = defineBasic({
     const target = args.generalId === actor.generalId ? undefined : targetGeneral(view, args.generalId);
     if (!target || target.nationId === null || !view.nations[target.nationId])
       return fail('BAD_TARGET', '국가에 소속된 장수를 골라야 합니다.');
-    return nationJoinFailure(view, target.nationId, tick);
+    return nationJoinFailure(view, target.nationId, tick, actor.generalId);
   },
   change(state, actor, args) {
     const general = state.generals[actor.generalId]!,

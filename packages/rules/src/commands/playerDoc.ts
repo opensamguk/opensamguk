@@ -22,7 +22,7 @@ const recruitCost = '모집 인원과 병종에 따른 금, 모집 인원만큼�
 // 원장이 있는 월드에서만 걸린다.
 const joinWait = '하야하거나 나라를 해산했다면 그 뒤 12턴';
 const twoTurns = '연속해서 두 번 실행(다른 명령이 성공하면 처음부터)';
-const joinOpening = `시작 뒤 ${JOIN_OPENING.years}년 동안은 장수가 ${JOIN_OPENING.members}명 미만인 국가`;
+const joinOpening = `시작 뒤 ${JOIN_OPENING.years}년 동안은 사람이 맡은 장수가 ${JOIN_OPENING.members}명 미만인 국가`;
 const founding = [joinWait, '시작 뒤 3년 안', '건국 보호 기간이 끝난 뒤'];
 const stratagem = ['계략을 쓸 수 있는 월드', ownCity, '불가침 중이 아닌 다른 국가의 도시'];
 const strategyCost = '실행한 뒤 9개월 동안 국가 전략 금지, 같은 전략은 더 오래 금지';

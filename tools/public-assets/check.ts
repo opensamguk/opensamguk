@@ -175,6 +175,10 @@ const nonResourceIdentifiers = new Set([
   'https://github.com/trpc/trpc/issues/new',
 ]);
 
+// 사료집의 명승이 출처로 적는 백과 글 주소다. 화면이 받는 자원이 아니라 읽는 이가 눌러 여는 문서 링크다 (D-120).
+const citationUrl =
+  /^https:\/\/(?:(?:en|ja|ko|vi|zh)\.wikipedia\.org\/wiki\/|encykorea\.aks\.ac\.kr\/Article\/)[^\s?#]+$/;
+
 function constantString(node: ts.Node): string | undefined {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
   if (ts.isParenthesizedExpression(node)) return constantString(node.expression);
@@ -253,7 +257,7 @@ export function inspectAssetText(
     if (/^\/\/[a-z0-9[]/i.test(value.trim())) urls.push(value.trim().split(/[\s"'<>]/)[0]!);
     for (const url of urls) {
       if (approvedUrls.has(url)) continue;
-      const documentation = url.startsWith('https://react.dev/errors/');
+      const documentation = url.startsWith('https://react.dev/errors/') || citationUrl.test(url);
       if (
         !resource &&
         !assetExtension.test(url) &&

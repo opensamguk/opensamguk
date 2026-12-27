@@ -998,6 +998,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
             commandKey: command.key,
             cityKey,
             gold: resource.gold,
+            generalGold: general.gold,
             requiredGold,
             population: city.population,
             requiredPopulation: recruiting ? Number(command.args.amount) : 0,
@@ -1007,9 +1008,10 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           const previousPreconditions = (evidence.cityCommandPreconditions ?? []) as unknown[];
           previousPreconditions.push(evidence.fundingPrecondition);
           evidence.cityCommandPreconditions = previousPreconditions;
+          // NPC 군주가 도시 금을 먼저 다 쓸 수 있다. 모자란 만큼은 명령한 장수의 개인 금으로 낸다(D-117).
           expect(
-            resource.gold,
-            `${command.key}: NPC 실행 뒤 실제 도시 금이 필요비용 이상이어야 한다`,
+            resource.gold + general.gold,
+            `${command.key}: NPC 실행 뒤 도시 금과 장수 금을 더해 필요비용 이상이어야 한다`,
           ).toBeGreaterThanOrEqual(requiredGold);
           if (recruiting) expect(city.population).toBeGreaterThanOrEqual(Number(command.args.amount));
           else {
@@ -1050,8 +1052,8 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
               before.state.nations[id]!.rice,
             ]);
           expect([after.state.generals[actor.generalId]!.gold, after.state.generals[actor.generalId]!.rice]).toEqual([
-            before.state.generals[actor.generalId]!.gold,
-            before.state.generals[actor.generalId]!.rice,
+            general.gold - Math.max(0, requiredGold - resource.gold),
+            general.rice,
           ]);
           expect(await turns(main, protectedActor)).toEqual(protectedTurns);
           expect(

@@ -410,6 +410,9 @@ describe('배포 문서의 자원 참조', () => {
     ['원작 저장소', 'const a="https://cdn.jsdelivr.net/gh/peppone-choi/opensamguk-images@48163bd"'],
     ['문서 주소의 이미지', 'const a="https://react.dev/errors/a.png"'],
     ['문서 주소를 src로 사용', 'const a={src:"https://react.dev/errors/123"}'],
+    ['백과 그림', 'const a="https://zh.wikipedia.org/wiki/a.png"'],
+    ['백과 글을 src로 사용', 'const a={src:"https://zh.wikipedia.org/wiki/%E9%89%B4%E6%B1%9F"}'],
+    ['백과를 닮은 주소', 'const a="https://zh.wikipedia.org.outside.example/wiki/a"'],
   ])('%s를 거부한다', (_name, input) => {
     expect(inspectAssetText(input, 'assets/main.js', files).length).toBeGreaterThan(0);
   });
@@ -417,6 +420,14 @@ describe('배포 문서의 자원 참조', () => {
     expect(
       inspectAssetText(
         'const a="http://www.w3.org/2000/svg";const b="https://react.dev/errors/123";const c={placeholder:"https://discord.com/api/webhooks/…"};',
+        'main.js',
+        files,
+      ),
+    ).toEqual([]);
+    // 사료집의 명승이 출처로 적는 백과 글 주소도 자원이 아니다.
+    expect(
+      inspectAssetText(
+        'const a={source:"https://zh.wikipedia.org/wiki/%E9%89%B4%E6%B1%9F"},b={source:"https://encykorea.aks.ac.kr/Article/E0034740"};',
         'main.js',
         files,
       ),
