@@ -1142,6 +1142,8 @@ it('P24 현행 origin3의 12개월 골든과 수출 바이트를 보존한다', 
     turnTermMinutes: 60,
     endYear: null,
     replayFormat: 3,
+    featureData: original.origin.featureData,
+    exactFeatureData: true,
   });
   await db.world.update({ where: { id: worldId }, data: { status: 'RUNNING', clockAnchorAt: new Date() } });
   await (await loopFor(worldId)).advanceTo(12 * TICKS_PER_MONTH);

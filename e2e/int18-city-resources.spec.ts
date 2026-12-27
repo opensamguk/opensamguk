@@ -1052,8 +1052,8 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
               before.state.nations[id]!.rice,
             ]);
           expect([after.state.generals[actor.generalId]!.gold, after.state.generals[actor.generalId]!.rice]).toEqual([
-            general.gold - Math.max(0, requiredGold - resource.gold),
-            general.rice,
+            expected.state.generals[actor.generalId]!.gold,
+            expected.state.generals[actor.generalId]!.rice,
           ]);
           expect(await turns(main, protectedActor)).toEqual(protectedTurns);
           expect(
