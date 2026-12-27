@@ -1081,6 +1081,36 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           expectedUserId: actor.userId,
           payload: { cityKey, unitId: actor.unitId, crewType: 1100, amount: 10 },
         };
+        const setOwnLevel = async (officerLevel: number, reason: string) => {
+          const { officerLevel: before } = await db.general.findUniqueOrThrow({
+            where: { worldId_id: { worldId: main.id, id: actor.generalId } },
+          });
+          if (before === officerLevel) return;
+          if (!main.hold) throw new Error('자기 사람만의 권한 고정물을 만들지 못했습니다.');
+          cityRun.controller.signal.throwIfAborted();
+          await db.$transaction(async (tx) => {
+            await lockLease(tx, main.hold!.lease);
+            await tx.$queryRaw`SELECT id FROM "World" WHERE id=${main.id} FOR UPDATE`;
+            cityRun.controller.signal.throwIfAborted();
+            await tx.general.update({
+              where: { worldId_id: { worldId: main.id, id: actor.generalId } },
+              data: { officerLevel },
+            });
+            await assertLease(tx, main.hold!.lease);
+            cityRun.controller.signal.throwIfAborted();
+          });
+          controlledChanges.push({
+            worldId: main.id,
+            generalId: actor.generalId,
+            field: 'officerLevel',
+            before,
+            after: officerLevel,
+            reason,
+            fullSeasonEvidence: false,
+          });
+        };
+        // NPC 군주가 앞선 달에 사람 장수를 수뇌로 앉힐 수 있어, 거부를 보기 전에 일반 장수로 되돌린다.
+        await setOwnLevel(1, '일반 장수의 배속 거부를 보는 고정물');
         const eventCount = await db.inputEvent.count({
           where: { worldId: main.id },
         });
@@ -1121,28 +1151,8 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
               (general) => general.nationId === nationId && general.officerLevel === level,
             ),
         );
-        if (role === undefined || !main.hold) throw new Error('자기 사람만의 권한 고정물을 만들지 못했습니다.');
-        cityRun.controller.signal.throwIfAborted();
-        await db.$transaction(async (tx) => {
-          await lockLease(tx, main.hold!.lease);
-          await tx.$queryRaw`SELECT id FROM "World" WHERE id=${main.id} FOR UPDATE`;
-          cityRun.controller.signal.throwIfAborted();
-          await tx.general.update({
-            where: { worldId_id: { worldId: main.id, id: actor.generalId } },
-            data: { officerLevel: role },
-          });
-          await assertLease(tx, main.hold!.lease);
-          cityRun.controller.signal.throwIfAborted();
-        });
-        controlledChanges.push({
-          worldId: main.id,
-          generalId: actor.generalId,
-          field: 'officerLevel',
-          before: 1,
-          after: role,
-          reason: '실제 생성, 출사 뒤 배속 권한 UI 고정물',
-          fullSeasonEvidence: false,
-        });
+        if (role === undefined) throw new Error('자기 사람만의 권한 고정물을 만들지 못했습니다.');
+        await setOwnLevel(role, '실제 생성, 출사 뒤 배속 권한 UI 고정물');
         await actor.page.reload();
         await actor.page.bringToFront();
         expect((await board(main, actor, cityKey)).canAllocate).toBe(true);

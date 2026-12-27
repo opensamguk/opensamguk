@@ -181,9 +181,18 @@ test('AC-INT-19C 정식491명 장수 지시 발송·수락 실행·거절·NPC �
     await expect(panel(target)).toContainText('실행 완료');
     const executed = (await apiQuery<Orders>(target, 'campaign.orders', { worldId })).orders[0]!;
     expect(executed).toMatchObject({ issuerId: ownerId, recipientId: targetId, status: 'EXECUTED' });
-    expect(await db.generalLog.count({ where: { worldId, generalId: targetId, tick: due, commandKey: 'farm' } })).toBe(
-      1,
-    );
+    // 의술, 환약, 보물 발견 줄도 같은 명령으로 남으므로 개간 줄만 센다.
+    expect(
+      await db.generalLog.count({
+        where: {
+          worldId,
+          generalId: targetId,
+          tick: due,
+          commandKey: 'farm',
+          text: { startsWith: '농지 개간 작업으로' },
+        },
+      }),
+    ).toBe(1);
     // 지시가 다음 한 칸을 대신 사용했고 나머지 예약은 기존처럼 한 칸 당겨졌다.
     const shifted = await turns(targetId);
     expect(shifted).toHaveLength(30);

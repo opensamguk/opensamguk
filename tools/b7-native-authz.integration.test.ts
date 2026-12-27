@@ -18,6 +18,7 @@ import {
   isLocalOffice,
   localOfficeAbility,
   localOfficeTitle,
+  officeNote,
   isOfficeResident,
   STRATEGY_KEYS,
 } from '../packages/rules/src/index';
@@ -262,6 +263,11 @@ function courtCandidates(officerLevel: number, members: Rows['generals']) {
   };
 }
 
+function withNote(officerLevel: number, title: string) {
+  const note = officeNote(officerLevel, title);
+  return note ? { title, note } : { title };
+}
+
 function expectRead(path: Path, data: unknown, f: Fixture, rows: Rows, foreign = false) {
   const actor = rows.generals.find((general) => general.userId === users[foreign ? 1 : f.owner])!;
   if (path === 'personnel.officers') {
@@ -275,7 +281,11 @@ function expectRead(path: Path, data: unknown, f: Fixture, rows: Rows, foreign =
       officeCities: rows.cities
         .filter((city) => city.nationId === actor.nationId && (city.kind === null || city.kind === 'CITY'))
         .sort((a, b) => a.cityKey - b.cityKey)
-        .map(({ cityKey, name }) => ({ cityKey, name })),
+        .map((city) => {
+          const nation = rows.nations.find((row) => row.id === actor.nationId)!;
+          const seat = (level: 2 | 3 | 4) => withNote(level, localOfficeTitle(level, city, nation));
+          return { cityKey: city.cityKey, name: city.name, offices: { 2: seat(2), 3: seat(3), 4: seat(4) } };
+        }),
       appoint: { ok: true },
       expel: { ok: true },
       levels: levels.slice(1).flatMap((officerLevel) => {
@@ -286,7 +296,7 @@ function expectRead(path: Path, data: unknown, f: Fixture, rows: Rows, foreign =
           : [
               {
                 officerLevel,
-                title: title ?? officerTitle(officerLevel),
+                ...withNote(officerLevel, title ?? officerTitle(officerLevel)!),
                 holderId: holder?.id ?? null,
                 ...courtCandidates(officerLevel, members),
               },
@@ -596,7 +606,7 @@ it('호족은 잠긴 빈 직책을 조회하거나 임명할 수 없다', async 
   const f = await fixture('personnel.appoint', { courtRank: true });
   const board = await request('personnel.officers', { worldId: f.worldId }, cookies[0]);
   expect(board.status).toBe(200);
-  expect(board.data).toHaveProperty('levels.0.title', '참모');
+  expect(board.data).toHaveProperty('levels.0.title', '군승');
   expect(board.data).not.toHaveProperty('levels.2');
   const appoint = await request(
     'personnel.appoint',
@@ -756,7 +766,7 @@ describe('B7 기존 대기 활동과 새 인사 접수의 실제 DB 회귀', () 
             : {
                 generalId: 2,
                 officerLevel: path === 'personnel.appoint' ? 11 : path === 'personnel.expel' ? 0 : 1,
-                title: path === 'personnel.appoint' ? '참모' : path === 'personnel.expel' ? '재야' : '장수',
+                title: path === 'personnel.appoint' ? '장사' : path === 'personnel.expel' ? '재야' : '장수',
               };
         expect(applied.inputs[1]).toEqual({
           ...admission,

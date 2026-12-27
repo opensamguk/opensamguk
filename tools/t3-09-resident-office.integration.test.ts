@@ -299,7 +299,17 @@ it('AC-M3-12 실제 HTTP 임명·교체·이동·해임과 12개월 정산 해�
   });
   expect(await call('personnel.officers', { worldId }, ruler)).toMatchObject({
     data: {
-      officeCities: expect.arrayContaining([{ cityKey: 1, name: '도시1' }]),
+      officeCities: expect.arrayContaining([
+        {
+          cityKey: 1,
+          name: '도시1',
+          offices: {
+            2: expect.objectContaining({ title: '공조' }),
+            3: expect.objectContaining({ title: '군승' }),
+            4: expect.objectContaining({ title: '태수' }),
+          },
+        },
+      ]),
       members: expect.arrayContaining([expect.objectContaining({ generalId: 3, officerCityKey: 1, resident: true })]),
     },
   });

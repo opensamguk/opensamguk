@@ -930,12 +930,10 @@ it.for(['2060', '2070'])(
         });
         expect((await currentWorld()).status).toBe('RUNNING');
         const recruit = await createPlayer('공백지장수', { commandKey: 'join', args: { nationId } });
-        // 재야 NPC도 이 방랑군에 모인다. 초반 3년의 정원 10명이 먼저 차면 임관할 수 없다.
+        // 재야 NPC도 이 방랑군에 모인다. 초반 3년의 정원 10명은 사람 장수만 세므로 NPC가 많아도 임관한다.
         const members = await db.general.count({ where: { worldId, nationId, id: { not: recruit.id } } });
         expect(members).toBeGreaterThan(1);
-        expect(recruit).toMatchObject(
-          members >= 10 ? { nationId: null, officerLevel: 0 } : { nationId, officerLevel: 1 },
-        );
+        expect(recruit).toMatchObject({ nationId, officerLevel: 1 });
         const tick = (await currentWorld()).clockTick;
         await advance((Math.floor(tick / TICKS_PER_MONTH) + 1) * TICKS_PER_MONTH);
         expect((await currentWorld()).status).toBe('RUNNING');

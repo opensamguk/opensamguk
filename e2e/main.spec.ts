@@ -172,7 +172,7 @@ test.describe('장수가 있는 계정', () => {
     // 명령 목록은 30칸 편집기, 장수·국가·도시 정보
     await expect(editor(page).locator('tr[data-slot]')).toHaveCount(30);
     const general = page.getByRole('region', { name: '장수 정보', exact: true });
-    await expect(general.getByText(ctx.home.general.name, { exact: true })).toBeVisible();
+    await expect(general.getByText(ctx.home.general.name, { exact: true }).first()).toBeVisible();
     await expect(
       page.getByRole('region', { name: '국가 정보', exact: true }).getByText(ctx.home.nation!.name).first(),
     ).toBeVisible();

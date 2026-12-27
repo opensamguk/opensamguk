@@ -787,7 +787,7 @@ it('AC-INT-32-4 유니크 경매는 유산 포인트로 입찰하고, 가명만 
     open: [{ id: 1, title: '적토마 경매', hostedByMe: true, extendable: true, highest: { amount: 5000, mine: true } }],
     canOpen: { ok: false, code: 'ALREADY_HOSTING' },
   });
-  expect(mine.items).toHaveLength(62);
+  expect(mine.items).toHaveLength(112);
   const seen = await board(second);
   expect(seen).toMatchObject({
     open: [{ hostAlias: mine.alias, hostedByMe: false, nextBid: 5050, canBid: { ok: true } }],

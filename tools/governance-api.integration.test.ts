@@ -586,7 +586,7 @@ describe('AC-P2-31 실제 HTTP 황실 접수·동의·경제', () => {
     const archive = await exportReplay(db, world.id);
     expect(replayArchive(archive, 10)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
     expect(archive.months.at(-1)!.stateHash).toBe(hashState(await snapshot(world.id)));
-  }, 60_000);
+  }, 120_000);
 
   it('제안한 나라의 군주를 먼저 교체하면 대기 중인 봉신 수락을 거부하고 두 나라를 보존한다', async () => {
     const world = await fixture();

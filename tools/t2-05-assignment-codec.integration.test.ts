@@ -426,7 +426,7 @@ it('G4 종료 행은 그대로 두고 외부 결함 주입의 실제 count 0을 
           closedOffers: [accepted()],
         }),
       ),
-    ).rejects.toThrow('before');
+    ).rejects.toThrow('저장된 발령 제안이 처리하기 전 상태와 다릅니다.');
     expect(staleCalls).toEqual([]);
     expect(await db.assignmentOffer.findMany({ where: { worldId } })).toEqual(terminal);
     const faultOffer = { ...next, id: 'opaque:g4-fault' };
@@ -555,7 +555,7 @@ it('G5 World 잠금 뒤 fresh before는 쓰기 0이며 낡은 B는 거부한다'
           closedOffers: [accepted()],
         }),
       ),
-    ).rejects.toThrow('before');
+    ).rejects.toThrow('저장된 발령 제안이 처리하기 전 상태와 다릅니다.');
     expect(calls).toEqual([]);
     expect(await db.assignmentOffer.findMany({ where: { worldId } })).toEqual(committed);
   }));

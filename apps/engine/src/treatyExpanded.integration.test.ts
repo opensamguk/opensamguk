@@ -207,14 +207,14 @@ it.each(['만료', '파기'] as const)(
         keptB = Math.round(acceptedB.gold * 0.99);
       expect(await nation(1)).toMatchObject({ gold: keptA - 100, rice: 8 });
       expect(await nation(2)).toMatchObject({ gold: keptB + 100, rice: acceptedB.rice });
-      const expectedAidFailure = '조약 ' + treatyId + ' 월 원조 실패 · 쌀 20 · 주는 나라의 국고가 모자람';
+      const expectedAidFailure = `조약 ${treatyId}번의 이달 원조 실패: 쌀 20, 주는 나라의 국고가 모자람`;
       async function expectAidFailure(tick: number) {
         for (const nationId of [1, 2]) {
           const { data } = await db.nationHistory.findUniqueOrThrow({
             where: { worldId_tick_nationId: { worldId, nationId, tick } },
           });
           const events = (data as { events: string[] }).events;
-          expect(events.filter((event) => event.includes('월 원조 실패'))).toEqual([expectedAidFailure]);
+          expect(events.filter((event) => event.includes('이달 원조 실패'))).toEqual([expectedAidFailure]);
         }
       }
       await expectAidFailure(10000);

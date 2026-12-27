@@ -756,7 +756,7 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
         expect(troops(resource)).toBe(troops(previous) + amount);
         expect(after.cities[world.cityKey]!.population).toBe(before.cities[world.cityKey]!.population - amount);
         const bought = await db.generalLog.count({
-          where: { worldId: world.id, generalId: ruler.id, tick, text: { contains: '모자란 물자 구입에 도시 금' } },
+          where: { worldId: world.id, generalId: ruler.id, tick, text: { contains: '모자란 물자 구입에 금' } },
         });
         expect(bought).toBe(index === 2 ? 1 : 0);
         await advance(world.id, Math.ceil(tick / TICKS_PER_MONTH) * TICKS_PER_MONTH);
@@ -826,7 +826,7 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
       select: { commandKey: true, kind: true, text: true },
     });
     expect(
-      logs.some((row) => row.commandKey === 'recruit' && row.text.includes('모자란 물자 구입에 도시 금')),
+      logs.some((row) => row.commandKey === 'recruit' && row.text.includes('모자란 물자 구입에 금')),
       JSON.stringify(logs),
     ).toBe(true);
     const key = String(world.cityKey);

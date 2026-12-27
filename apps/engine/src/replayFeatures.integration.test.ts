@@ -33,13 +33,14 @@ async function user(id = `t226-${randomUUID()}`) {
   users.push(id);
   return id;
 }
-async function create(format: 3 = 3, initial?: WorldInit) {
+async function create(format: 3 = 3, initial?: WorldInit, featureData?: ReplayArchiveV3['origin']['featureData']) {
   const state = initial ?? (await monthlyFixture());
   const { worldId } = await saveInitialWorld(db, state, {
     replayFormat: format,
     name: '재생 기능 통합',
     turnTermMinutes: 60,
     endYear: null,
+    ...(featureData ? { featureData, exactFeatureData: true } : {}),
   });
   worlds.push(worldId);
   await controlClock(db, worldId, 'start');
@@ -210,7 +211,7 @@ describe('T2-26 실제 DB 형식·C2', () => {
     ))
       await user(userId);
     const actor = await user();
-    const value = await create(3, archive.origin.initial);
+    const value = await create(3, archive.origin.initial, archive.origin.featureData);
     await db.world.update({
       where: { id: value.worldId },
       data: {
