@@ -14,6 +14,9 @@ import { buildServer } from '../server';
 import type { AppRouter } from '../router';
 import { newSession } from '../auth/session';
 import { authzCase } from '../authz/case';
+// 통합 시험의 계정 정리만 엔진 시험 도우미를 쓴다.
+// eslint-disable-next-line opensamguk/no-cross-package-relative
+import { deleteAllTestUsers } from '../../../engine/test/deleteTestUsers';
 
 type Out = inferRouterOutputs<AppRouter>;
 type Results = {
@@ -185,7 +188,7 @@ async function fixtureWorld(label: string) {
 
 beforeAll(async () => {
   await db.world.deleteMany();
-  await db.user.deleteMany();
+  await deleteAllTestUsers(db);
   state = await readFixture();
   // 조회 공개 범위 검사는 생성 기록과 별도로 병력이 있는 상태를 직접 저장한다.
   for (let index = 0; index < 4; index++) {
@@ -206,7 +209,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany();
-  await db.user.deleteMany();
+  await deleteAllTestUsers(db);
   await db.$disconnect();
 });
 

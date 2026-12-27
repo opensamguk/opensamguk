@@ -485,6 +485,32 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         }),
     );
   }
+  // NPC 군주는 후방에 여섯 달 넘게 머문 사람에게 전선 발령을 제안하고, 두 달 동안 답이 없으면 수락으로 본다.
+  // 이 인수는 같은 도시에서 명령을 이어 가므로 두 사람이 제안을 직접 거절한다.
+  async function refuseAssignments(world: OwnedWorld, people: readonly Actor[]) {
+    for (const person of people) {
+      const where = { worldId: world.id, targetGeneralId: person.generalId, status: 'PENDING' } as const;
+      const offer = await db.assignmentOffer.findFirst({
+        where,
+        select: { id: true, cityKey: true, createdTick: true },
+      });
+      if (!offer) continue;
+      expect(
+        await api(
+          person.page,
+          'offers.respond',
+          { worldId: world.id, requestId: randomUUID(), offerId: offer.id, accept: false },
+          true,
+        ),
+      ).toMatchObject({ http: 200 });
+      await drain(world);
+      expect(await db.assignmentOffer.count({ where })).toBe(0);
+      evidence.refusedAssignments = [
+        ...((evidence.refusedAssignments ?? []) as unknown[]),
+        { generalId: person.generalId, ...offer },
+      ];
+    }
+  }
   async function snapshot(world: OwnedWorld) {
     return db.$transaction((tx) => loadReplayState(tx, world.id), {
       isolationLevel: 'RepeatableRead',
@@ -950,6 +976,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           },
         ];
         for (const command of commands) {
+          await refuseAssignments(main, [actor, protectedActor]);
           const fields: Record<string, string> =
             command.key === 'recruit' || command.key === 'conscript'
               ? // 모병, 징병의 기본 모집 대상은 부곡(unitId)이다. 이 인수는 현재 도시 수비병 갈래를 본다.

@@ -16,3 +16,12 @@ export async function deleteTestUsers(db: PrismaClient, ids: readonly string[]) 
   await db.heritageAccount.deleteMany({ where: { userId } });
   await db.user.deleteMany({ where: { id: { in: [...ids] } } });
 }
+
+/** 한 DB를 이어 쓰는 시험이 시작하고 끝날 때 남은 계정을 모두 지운다. 앞 시험이 남긴 유산 장부도 함께 지운다. */
+export async function deleteAllTestUsers(db: PrismaClient) {
+  const users = await db.user.findMany({ select: { id: true } });
+  await deleteTestUsers(
+    db,
+    users.map((user) => user.id),
+  );
+}

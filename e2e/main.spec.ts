@@ -87,8 +87,14 @@ async function save(page: Page) {
   await expect(draftState(page)).toHaveText('저장된 목록');
 }
 
+// 시험 월드는 시계가 가므로 NPC가 도시를 차지한다. 소유국은 견주기 직전에 다시 받는다.
+async function readMap(page: Page) {
+  ctx.map = await query<MapData>(page.request, 'world.map', { worldId: ctx.worldId });
+}
+
 test.describe('장수가 있는 계정', () => {
   test.use({ storageState: STORAGE });
+  test.beforeEach(({ page }) => readMap(page));
 
   // INT-20 첫 턴 안내: 닫은 기억은 localStorage에 월드별로 남고, 도움말의 다시 보기 링크가 그 기억을 지운다.
   test('첫 턴 안내는 닫으면 새로고침 뒤에도 안 뜨고, 도움말 다시 보기에서 다시 뜬다', async ({ page }) => {
@@ -150,10 +156,16 @@ test.describe('장수가 있는 계정', () => {
 
     // 지도: 94도시, 소유국 색, 연결선, 보급, 내 위치
     const map = page.getByTestId('world-map');
-    const owned = new Map<number, number>();
-    for (const c of ctx.map.cities) if (c.nationId !== null) owned.set(c.nationId, (owned.get(c.nationId) ?? 0) + 1);
-    for (const [nationId, count] of owned)
-      await expect(map.locator(`[data-nation-id="${nationId}"]`)).toHaveCount(count);
+    await expect(async () => {
+      await readMap(page);
+      const owned = new Map<number, number>();
+      for (const c of ctx.map.cities) if (c.nationId !== null) owned.set(c.nationId, (owned.get(c.nationId) ?? 0) + 1);
+      for (const [nationId, count] of owned)
+        await expect(map.locator(`[data-nation-id="${nationId}"]`)).toHaveCount(count, { timeout: 1000 });
+      // 보급 끊김은 국가 도시만 표시한다. 공백지는 늘 보급이 없다.
+      const cut = ctx.map.cities.filter((c) => !c.supplied && c.nationId !== null).length;
+      await expect(map.locator('[data-cut="true"]')).toHaveCount(cut, { timeout: 1000 });
+    }).toPass({ timeout: 60_000 });
     const firstOwned = ctx.map.cities.find((c) => c.nationId !== null)!;
     const color = ctx.map.nations.find((n) => n.id === firstOwned.nationId)!.color;
     const fill = await map
@@ -164,9 +176,6 @@ test.describe('장수가 있는 계정', () => {
     const rgb = `rgb(${pigment(color).join(', ')})`;
     expect(fill).toBe(rgb);
     expect(await map.locator('line').count()).toBeGreaterThan(90);
-    // 보급 끊김은 국가 도시만 표시한다. 공백지는 늘 보급이 없다.
-    const cut = ctx.map.cities.filter((c) => !c.supplied && c.nationId !== null).length;
-    await expect(map.locator('[data-cut="true"]')).toHaveCount(cut);
     await expect(map.locator('[data-mine="true"]')).toHaveAttribute('data-city-key', String(ctx.home.general.cityKey));
 
     // 명령 목록은 30칸 편집기, 장수·국가·도시 정보

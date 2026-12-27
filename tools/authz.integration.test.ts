@@ -17,6 +17,7 @@ import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { loadReplayState } from '../apps/engine/src/monthly';
 import { exportReplay, replayArchive } from '../apps/engine/src/replay';
+import { deleteAllTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -163,7 +164,7 @@ async function snapshot() {
 
 beforeAll(async () => {
   await db.world.deleteMany();
-  await db.user.deleteMany();
+  await deleteAllTestUsers(db);
   const passwordHash = await hashPassword(password);
   users = [];
   for (let index = 0; index < 5; index++)
@@ -226,7 +227,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany();
-  await db.user.deleteMany();
+  await deleteAllTestUsers(db);
   await db.$disconnect();
 });
 
