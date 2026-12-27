@@ -112,6 +112,8 @@ interface Props {
   equipment?: EquipmentRead | undefined;
   // 넣을 수 없을 때의 이유. null이면 넣을 수 있다.
   blockedReason: string | null;
+  /** 막힌 채로 바로 넣는 명령을 눌렀을 때 부른다. */
+  onBlocked?: (() => void) | undefined;
   targetLabel: string;
   // 명령 고르기의 첫 초점 자리(띠의 첫 패). 예턴 칸에서 Enter를 누르면 여기로 온다.
   focusRef?: RefObject<HTMLButtonElement | null> | undefined;
@@ -170,6 +172,7 @@ export function CommandPicker({
   recruitment,
   equipment,
   blockedReason,
+  onBlocked,
   targetLabel,
   focusRef,
   onPut,
@@ -377,7 +380,8 @@ export function CommandPicker({
         ? fieldsFor(nextSchema, item.key).length === 0
         : false;
     if (direct) {
-      if (!blockedReason) (onSave ?? onPut)({ commandKey: item.key, args: {}, explicit: true });
+      if (blockedReason) onBlocked?.();
+      else (onSave ?? onPut)({ commandKey: item.key, args: {}, explicit: true });
     } else {
       // 인자 칸이 그려진 뒤 옮긴다.
       requestAnimationFrame(() => firstArgRef.current?.focus());
@@ -461,7 +465,11 @@ export function CommandPicker({
     if (!raw) return undefined;
     if (field.kind === 'city') return cityOptions.find((option) => String(option.key) === raw)?.name;
     if (field.kind === 'nation') return nations.find((nation) => String(nation.id) === raw)?.name;
-    if (field.kind === 'unit') return units.name(Number(raw));
+    // 숙련 전환은 병종이 아니라 병종 계열을 고른다.
+    if (field.kind === 'unit')
+      return field.key === 'crewType'
+        ? units.name(Number(raw))
+        : field.options.find((option) => option.value === raw)?.label;
     if (field.key === 'generalId') return screenGenerals?.find((general) => String(general.id) === raw)?.name;
     return raw;
   };
@@ -896,9 +904,14 @@ export function CommandPicker({
       </div>
 
       {command && !needsScreen ? (
-        <div className={styles.argForm}>
+        <div className={styles.argForm} data-notice>
           {schema ? <p className={styles.muted}>따로 고를 것이 없는 명령입니다.</p> : null}
-          {ready && precheck && ready.commandKey !== 'rest' ? <PrecheckWarning query={precheck(ready)} /> : null}
+          {ready && precheck && ready.commandKey !== 'rest' ? (
+            <>
+              <CostPreview query={precheck(ready)} />
+              <PrecheckWarning query={precheck(ready)} />
+            </>
+          ) : null}
           {/* 띠에서 누르면 바로 들어간다. 찾기로 고른 명령은 여기서 넣는다. */}
           {query.trim() !== '' ? <div className={styles.found}>{proposeButton ?? putButton}</div> : null}
         </div>
@@ -1017,6 +1030,10 @@ export function CommandPicker({
             )}
             {/* 확인 단계: 고른 값을 다시 보이고 군사의 조언을 듣는다 (D-100, 원작의 군사 조언). */}
             <div className={styles.argStep} {...stepProps('confirm')}>
+              {/* 수량이 있는 명령은 수량 칸 옆에 이미 적었다. */}
+              {ready && precheck && !fields.some((field) => field.key === 'amount') ? (
+                <CostPreview query={precheck(ready)} />
+              ) : null}
               <AdvisorVerdict query={ready && precheck ? precheck(ready) : null} propose={propose?.to} />
             </div>
           </form>
@@ -1028,7 +1045,7 @@ export function CommandPicker({
         proposeButton ? (
           <div className={styles.putRow}>{proposeButton}</div>
         ) : putReason !== null ? (
-          <p className={styles.putReason} role="note">
+          <p className={styles.putReason} role="note" data-notice>
             {putReason}
           </p>
         ) : null
@@ -1234,7 +1251,7 @@ function CostPreview({ query }: { query: SourceQuery<Check> }) {
   return (
     <p className={styles.costPreview} data-testid="cost-preview">
       예상 금 <span className="num">{preview.goldCost.toLocaleString('ko-KR')}</span>
-      {preview.ownGold ? ` (개인 금 ${preview.ownGold.toLocaleString('ko-KR')} 포함)` : null}
+      {preview.ownGold ? `, 이 가운데 개인 금 ${preview.ownGold.toLocaleString('ko-KR')}` : null}
     </p>
   );
 }

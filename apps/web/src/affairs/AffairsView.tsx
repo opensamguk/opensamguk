@@ -2,14 +2,13 @@ import {
   EQUIPMENT_SLOT_NAMES,
   INVASION_LEVEL_NAMES,
   type AffairBoard,
-  type EquipmentSlotName,
   type InvasionLevelName,
   type SimpleAffair,
 } from '@opensamguk/shared';
 import { Link } from '@tanstack/react-router';
 import { useId, useState, type ReactNode } from 'react';
 import styles from '../contest/Contest.module.css';
-import { ActionButton, ContestStatus, Section } from '../contest/ContestParts';
+import { ActionButton, Confirmed, ContestStatus, Section } from '../contest/ContestParts';
 import { formatWhen, number } from '../contest/contestView';
 import type { ContestNotice } from '../contest/useContestRequest';
 import { Portrait } from '../portrait/Portrait';
@@ -20,55 +19,12 @@ import { CandidatePicker, type CandidatePick } from './CandidatePicker';
 
 export type AffairActions = {
   simple: (type: SimpleAffair) => void;
-  drop: (slot: EquipmentSlotName) => void;
+  drop: (item: AffairBoard['items'][number]) => void;
   checkOwner: (generalId: number) => void;
   portrait: (portraitId: number | null) => void;
   invade: (level: InvasionLevelName) => void;
   repick: (pick: { window: number; index: number; personality: string }) => void;
 };
-
-/** 되돌릴 수 없는 일은 한 번 더 물은 뒤에 보낸다. */
-function Confirmed({
-  allowed,
-  busy,
-  label,
-  question,
-  onConfirm,
-}: {
-  allowed: AffairBoard['allowed'][SimpleAffair];
-  busy: boolean;
-  label: string;
-  question: string;
-  onConfirm: () => void;
-}) {
-  const [asking, setAsking] = useState(false);
-  if (!asking || !allowed.ok)
-    return (
-      <ActionButton allowed={allowed} busy={busy} kind="danger" onClick={() => setAsking(true)}>
-        {label}
-      </ActionButton>
-    );
-  return (
-    <div className={own.confirm} role="group" aria-label={`${label} 확인`}>
-      <span>{question}</span>
-      <button
-        type="button"
-        className="kit-button"
-        data-kind="danger"
-        disabled={busy}
-        onClick={() => {
-          setAsking(false);
-          onConfirm();
-        }}
-      >
-        네, {label}
-      </button>
-      <button type="button" className="kit-button" data-kind="secondary" onClick={() => setAsking(false)}>
-        그만두기
-      </button>
-    </div>
-  );
-}
 
 function Row({ title, note, children }: { title: string; note: ReactNode; children: ReactNode }) {
   return (
@@ -239,7 +195,7 @@ export function AffairsView({
           <ul className={own.rows}>
             {board.items.map((item) => (
               <Row
-                key={item.slot}
+                key={`${item.slot}:${item.key}`}
                 title={item.name}
                 note={`${EQUIPMENT_SLOT_NAMES[item.slot]}${item.unique ? ', 세상에 하나뿐인 유니크' : ''}`}
               >
@@ -252,7 +208,7 @@ export function AffairsView({
                   busy={working}
                   label="버리기"
                   question={`${item.name}, 정말 버립니까?`}
-                  onConfirm={() => actions.drop(item.slot)}
+                  onConfirm={() => actions.drop(item)}
                 />
               </Row>
             ))}

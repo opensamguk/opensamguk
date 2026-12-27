@@ -8,7 +8,7 @@ import { ResourceAuctionView, UniqueAuctionView } from './AuctionView';
 import styles from './Contest.module.css';
 import { AUCTION_TABS, number } from './contestView';
 import { contestPollMs, Loaded } from './TournamentPage';
-import { useContestRequest } from './useContestRequest';
+import { actorOf, useContestRequest } from './useContestRequest';
 
 const route = getRouteApi('/w/$worldId/auction');
 const icon = publicImageUrl('apps/web/src/art/ui/han/icon-auction.webp');
@@ -28,8 +28,10 @@ export function AuctionPage() {
     ...trpc.auction.uniqueDetail.queryOptions({ worldId, auctionId: picked ?? 0 }),
     retry: retryUnlessClientError,
     enabled: tab === 'unique' && picked !== null,
+    // 남이 값을 올리면 부를 수 있는 값도 바뀐다. 목록과 같은 때에 새로 읽는다.
+    refetchInterval: () => Math.min(15_000, contestPollMs(query.data)),
   });
-  const { busy, notice, send } = useContestRequest(worldId, 'auction');
+  const { busy, notice, send } = useContestRequest(worldId, 'auction', actorOf(query.data));
   return (
     <section className={styles.page}>
       <div className={styles.head}>
@@ -65,6 +67,7 @@ export function AuctionPage() {
             <UniqueAuctionView
               board={board}
               detail={detail.data ?? null}
+              detailError={picked !== null && detail.isError ? () => void detail.refetch() : null}
               picked={picked}
               onPick={setPicked}
               busy={busy}

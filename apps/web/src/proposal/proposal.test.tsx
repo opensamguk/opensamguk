@@ -19,8 +19,8 @@ const client = {
   worldProposal: { list: { query: api.list }, create: { mutate: api.create }, act: { mutate: api.act } },
   admin: { worldProposal: { decide: { mutate: api.decide }, setPolicy: { mutate: api.setPolicy } } },
 };
-const query = (key: string, queryFn: () => unknown) => ({
-  queryOptions: () => ({ queryKey: [key], queryFn }),
+const query = (key: string, queryFn: (input?: unknown) => unknown) => ({
+  queryOptions: (input?: unknown) => ({ queryKey: [key, input], queryFn: () => queryFn(input) }),
   queryKey: () => [key],
 });
 const trpc = { worldProposal: { list: query('list', api.list), options: query('options', api.options) } };
@@ -54,7 +54,11 @@ const row = (id: string, extra: Partial<Proposal> = {}): Proposal => ({
 });
 const board = (rows: Proposal[], policy: Partial<ProposalBoard['policy']> = {}): ProposalBoard => ({
   policy: { enabled: true, lifetimeDays: 7, endorsementThreshold: null, ...policy },
-  rows,
+  rows: rows.filter((item) => item.status === 'PENDING'),
+  results: rows
+    .filter((item) => item.status !== 'PENDING')
+    .map((item) => ({ ...item, decidedAt: '2026-12-02T00:00:00Z' })),
+  nextResult: null,
 });
 const options: ProposalOption[] = [
   {
@@ -130,6 +134,23 @@ describe('새 월드 신청 (AC-INT-32-6)', () => {
     expect(screen.getByText('받아들여 새 월드를 열었습니다.')).toBeTruthy();
     expect(api.options).not.toHaveBeenCalled();
   });
+});
+
+it('처리된 신청이 많아도 기다리는 신청은 모두 보이고, 지난 결과는 이어서 읽는다', async () => {
+  const next = { at: '2026-12-02T00:00:00Z', id: '최근' };
+  api.list.mockImplementation(async (input: { before: unknown }) =>
+    input.before === null
+      ? { ...board([row('대기'), row('최근', { status: 'REJECTED' })]), nextResult: next }
+      : board([row('대기'), row('예전', { status: 'REJECTED' })]),
+  );
+  show(<ProposalPage />);
+  expect(await screen.findByText(/최근 기수/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '이전 결과' }));
+  expect(await screen.findByText(/예전 기수/)).toBeTruthy();
+  expect(api.list).toHaveBeenLastCalledWith({ before: next });
+  expect(screen.getByText(/대기 기수/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '최근 결과' }));
+  expect(await screen.findByText(/최근 기수/)).toBeTruthy();
 });
 
 describe('관리자 월드 신청 처리 (AC-INT-32-6)', () => {

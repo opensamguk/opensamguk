@@ -7,7 +7,7 @@ import {
 } from '@opensamguk/shared';
 import { EmptyState } from '../ui/States';
 import styles from './Contest.module.css';
-import { ActionButton, Bracket, ContestStatus, GroupCards, Person, Section } from './ContestParts';
+import { ActionButton, Bracket, Confirmed, ContestStatus, GroupCards, Person, Section } from './ContestParts';
 import { formatWhen, number, sections } from './contestView';
 import type { ContestNotice } from './useContestRequest';
 
@@ -15,7 +15,7 @@ export type TournamentActions = {
   join: (seq: number) => void;
   setAuto: (enabled: boolean) => void;
   start: () => void;
-  cancel: () => void;
+  cancel: (seq: number) => void;
 };
 
 const rewardText = (rewards: TournamentReward[]) =>
@@ -98,9 +98,14 @@ export function TournamentBoardView({
               >
                 대회 열기
               </ActionButton>
-              <ActionButton allowed={board.admin.canCancel} busy={busy !== null} kind="danger" onClick={actions.cancel}>
-                대회 멈추기
-              </ActionButton>
+              <Confirmed
+                key={current?.seq ?? 0}
+                allowed={board.admin.canCancel}
+                busy={busy !== null || !current}
+                label="대회 멈추기"
+                question={current ? `${number(current.seq)}번 대회를 지금 멈춥니까?` : ''}
+                onConfirm={() => current && actions.cancel(current.seq)}
+              />
             </span>
           ) : null}
         </div>

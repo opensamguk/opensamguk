@@ -11,7 +11,7 @@ import type {
 } from '@opensamguk/shared';
 import { useId, useState } from 'react';
 import { DataTable } from '../ui/DataTable';
-import { EmptyState } from '../ui/States';
+import { EmptyState, ErrorState } from '../ui/States';
 import styles from './Contest.module.css';
 import { ActionButton, ContestStatus, Section } from './ContestParts';
 import { formatWhen, number, readAmount } from './contestView';
@@ -77,7 +77,11 @@ function BidForm({
         입찰
       </ActionButton>
       <span className={styles.muted}>
-        {min < max ? `${number(min)}부터 ${number(max)}까지 부를 수 있습니다.` : `${number(min)}부터 부를 수 있습니다.`}
+        {min < max
+          ? `${number(min)}부터 ${number(max)}까지 부를 수 있습니다.`
+          : min === max
+            ? `${number(min)}만 부를 수 있습니다.`
+            : `${number(min)}부터 부를 수 있는데 낼 수 있는 값은 ${number(Math.max(0, max))}까지입니다.`}
       </span>
     </form>
   );
@@ -470,6 +474,7 @@ function UniqueOpenForm({
 export function UniqueAuctionView({
   board,
   detail,
+  detailError,
   picked,
   onPick,
   busy,
@@ -479,6 +484,8 @@ export function UniqueAuctionView({
 }: {
   board: Board;
   detail: UniqueAuctionDetail | null;
+  /** 고른 경매를 읽지 못했으면 다시 읽는 함수다. */
+  detailError: (() => void) | null;
   picked: number | null;
   onPick: (id: number) => void;
   busy: string | null;
@@ -503,6 +510,7 @@ export function UniqueAuctionView({
         </dl>
         <ContestStatus board={board} notice={notice} />
       </div>
+      {detailError ? <ErrorState title="경매 내용을 새로 불러오지 못했습니다" onRetry={detailError} /> : null}
       {detail ? (
         <Section title={`${detail.id}번, ${detail.title}`}>
           <dl className={styles.facts}>
@@ -538,9 +546,9 @@ export function UniqueAuctionView({
               label={detail.item.name}
               unit="유산 포인트"
               min={detail.nextBid}
-              max={Math.max(detail.nextBid, detail.points)}
+              max={detail.maxBid}
               allowed={detail.canBid}
-              busy={busy !== null}
+              busy={busy !== null || detailError !== null}
               extendable={detail.extendable}
               onBid={(amount, extend) => onBid(detail.id, amount, extend)}
             />

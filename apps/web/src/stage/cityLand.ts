@@ -94,6 +94,15 @@ export function facilityIcon(building: string): string | null {
 export const buildingName = (land: CityLand, key: string) =>
   land.buildings.find((spec) => spec.key === key)?.name ?? key;
 
+/** 도면에서 그 칸을 찾는 말. 도면과 같은 차례(왼쪽에서 오른쪽, 위에서 아래)로 센다. */
+export function slotPlace(land: CityLand, slotId: string): string | null {
+  const slot = land.slots.find((entry) => entry.id === slotId);
+  if (!slot) return null;
+  const order = (axis: 'i' | 'j') =>
+    [...new Set(land.slots.map((entry) => entry[axis]))].sort((a, b) => a - b).indexOf(slot[axis]) + 1;
+  return `${slot.zone === 'inside' ? '성 안' : '성 밖'}, 도면 위에서 ${order('j')}번째 줄 왼쪽에서 ${order('i')}번째 칸`;
+}
+
 /** 승인 목록에 있는 그림 주소. 없으면 null. */
 export const stageArt = (source: string) => {
   const path = `apps/web/src/art/${source}`;

@@ -481,6 +481,7 @@ export function NationTargetPicker({
               nations={map.nations}
               myCityKey={context.here}
               focusKey={context.here}
+              marchFrom={context.here}
               selectedKey={capital}
               onSelect={(key) => {
                 const owner = cities.find((city) => city.key === key)?.nationId ?? null;

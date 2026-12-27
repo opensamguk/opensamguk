@@ -1,4 +1,9 @@
-import { PLAYER_PORTRAIT_MIN_ID, PORTRAIT_ID_MAX, PORTRAIT_ID_MIN } from '@opensamguk/shared';
+import {
+  isPortraitId as hasPortrait,
+  PLAYER_PORTRAIT_MIN_ID,
+  PORTRAIT_ID_MAX,
+  PORTRAIT_ID_MIN,
+} from '@opensamguk/shared';
 import { resolveImageBaseUrl } from './imageBase';
 
 export { DEFAULT_IMAGE_BASE_URL, resolveImageBaseUrl } from './imageBase';
@@ -20,8 +25,9 @@ export type PortraitVariant = keyof typeof PORTRAIT_VARIANTS;
 // 공개 빌드에서는 vite.config.ts가 https 주소인지 보고, 공개 자산 검사가 승인 목록(remoteImageBases)과 대조한다.
 export const imageBaseUrl = resolveImageBaseUrl(import.meta.env.VITE_IMAGE_BASE_URL);
 
+/** 그림이 있는 기본 초상 번호인지. 사이에 빈 번호가 있어 범위만으로는 가리지 못한다. */
 export function isPortraitId(id: number | null | undefined): id is number {
-  return typeof id === 'number' && Number.isInteger(id) && id >= PORTRAIT_ID_MIN && id <= PORTRAIT_ID_MAX;
+  return typeof id === 'number' && hasPortrait(id);
 }
 
 // 범위 밖이거나 null이면 null을 돌려준다. 이때 화면은 기본 이미지를 쓴다.

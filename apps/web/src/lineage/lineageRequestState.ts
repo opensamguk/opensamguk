@@ -37,15 +37,15 @@ function readEquipmentSlots(value: unknown): NonNullable<SuccessionPreview['equi
   for (const slot of slots) {
     if (!Object.hasOwn(raw, slot)) continue;
     const key = raw[slot];
-    if (typeof key !== 'string' || !new RegExp(`^${slot}_(0[1-6]|15)$`).test(key)) return undefined;
+    // 유니크와 이름난 장비까지 packages/rules의 장비 열쇠 모양을 따른다. 있는 물건인지는 서버가 다시 가린다.
+    if (typeof key !== 'string' || !new RegExp(`^${slot}_\\d{2}(_[가-힣0-9]+)?$`).test(key)) return undefined;
     result[slot] = key;
   }
   if (Object.hasOwn(raw, 'tool')) {
     const tool = record(raw.tool);
     if (!tool || !exactKeys(tool, ['key', 'charges'])) return undefined;
-    if (tool.key === 'tool_01' && int(tool.charges, 1, 3)) result.tool = { key: tool.key, charges: tool.charges };
-    else if (tool.key === 'tool_02' && tool.charges === 1) result.tool = { key: tool.key, charges: tool.charges };
-    else return undefined;
+    if (typeof tool.key !== 'string' || !/^tool_\d{2}$/.test(tool.key) || !int(tool.charges, 1, 99)) return undefined;
+    result.tool = { key: tool.key as NonNullable<typeof result.tool>['key'], charges: tool.charges };
   }
   return result;
 }

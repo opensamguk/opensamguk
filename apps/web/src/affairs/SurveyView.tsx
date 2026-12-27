@@ -22,7 +22,7 @@ export type SurveyDraft = {
   endsAt: string | null;
 };
 type Actions = {
-  vote: (id: number, choices: number[]) => void;
+  vote: (id: number, revision: number, choices: number[]) => void;
   comment: (id: number, text: string) => Promise<boolean>;
   create: (draft: SurveyDraft, closePrevious: boolean) => Promise<boolean>;
   update: (id: number, draft: SurveyDraft) => Promise<boolean>;
@@ -174,11 +174,13 @@ function Ballot({
   survey,
   board,
   busy,
+  changed,
   onVote,
 }: {
   survey: SurveyItem;
   board: SurveyBoard;
   busy: boolean;
+  changed: boolean;
   onVote: (choices: number[]) => void;
 }) {
   const [choices, setChoices] = useState<number[]>(survey.mine ?? []);
@@ -202,6 +204,11 @@ function Ballot({
         if (votable && choices.length > 0) onVote(choices);
       }}
     >
+      {changed ? (
+        <p className={styles.notice} data-tone="info" role="status">
+          설문 내용이 바뀌어 고른 항목을 비웠습니다. 다시 읽고 골라 주세요.
+        </p>
+      ) : null}
       <fieldset className={own.options} disabled={!votable}>
         <legend className={styles.muted}>
           {choiceText(survey.multiple)}. {number(survey.voters)}명이 투표했습니다.
@@ -241,7 +248,9 @@ function Ballot({
       ) : null}
       <p className={styles.muted}>
         {survey.mine !== null
-          ? '투표를 마쳤습니다.'
+          ? survey.mine.length > 0
+            ? '투표를 마쳤습니다.'
+            : '이 장수의 앞 주인이 이미 투표했습니다.'
           : !survey.open
             ? '끝난 설문입니다.'
             : board.me === null
@@ -276,6 +285,9 @@ export function SurveyView({
   const [text, setText] = useState('');
   const commentId = useId();
   const survey = board.rows.find((row) => row.id === surveyId) ?? null;
+  // 이 설문을 처음 열었을 때의 내용 번호. 달라지면 고른 항목을 비우고 알린다.
+  const [seen, setSeen] = useState({ id: survey?.id, revision: survey?.revision });
+  if (survey && seen.id !== survey.id) setSeen({ id: survey.id, revision: survey.revision });
   return (
     <>
       {notice ? (
@@ -329,11 +341,12 @@ export function SurveyView({
         >
           {survey.body ? <p className={own.body}>{survey.body}</p> : null}
           <Ballot
-            key={`${survey.id}:${survey.mine === null}`}
+            key={`${survey.id}:${survey.revision}:${survey.mine === null}`}
             survey={survey}
             board={board}
             busy={busy}
-            onVote={(choices) => actions.vote(survey.id, choices)}
+            changed={survey.revision !== seen.revision && survey.id === seen.id && survey.mine === null}
+            onVote={(choices) => actions.vote(survey.id, survey.revision, choices)}
           />
           <h3>의견 {number(survey.comments)}</h3>
           {comments === null ? null : (

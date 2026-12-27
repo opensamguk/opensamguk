@@ -83,10 +83,12 @@ describe('별명과 초상 (AC-INT-32-6)', () => {
 });
 
 describe('관리자 초상 관리 (AC-INT-32-6)', () => {
+  const portrait = { id: 1_000_002, revision: 4 };
   it('사유를 적어야 지우고 막을 수 있다', async () => {
     api.list.mockResolvedValue({
-      rows: [{ userId: 'u2', nickname: '봉추', portraitId: 1_000_002, block: null }],
+      rows: [{ userId: 'u2', nickname: '봉추', portrait, boardImages: 3, block: null }],
       next: null,
+      nextBlocked: null,
     });
     api.manage.mockResolvedValue({ changed: true });
     render(<PortraitReview viewerId="u1" />);
@@ -95,14 +97,60 @@ describe('관리자 초상 관리 (AC-INT-32-6)', () => {
     expect(block.disabled).toBe(true);
     fireEvent.change(screen.getByLabelText('처리 사유'), { target: { value: '남의 얼굴' } });
     fireEvent.click(block);
+    // 게시판 그림은 따로 골라야 지운다.
+    expect(api.manage).not.toHaveBeenCalled();
+    expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '게시판에 올린 그림 3장도 지우기' }).checked).toBe(
+      false,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '네, 막기' }));
     await waitFor(() =>
       expect(api.manage).toHaveBeenCalledWith({
         expectedUserId: 'u1',
         userId: 'u2',
         action: 'block',
         reason: '남의 얼굴',
+        portrait,
+        deleteBoardImages: false,
       }),
     );
     expect((await screen.findByRole('status')).textContent).toContain('막았습니다');
+  });
+  it('보는 사이 초상이 바뀌었으면 새 목록을 다시 보고 정하게 한다', async () => {
+    const page = (revision: number) => ({
+      rows: [{ userId: 'u2', nickname: '봉추', portrait: { ...portrait, revision }, boardImages: 0, block: null }],
+      next: null,
+      nextBlocked: null,
+    });
+    api.list.mockResolvedValueOnce(page(4)).mockResolvedValue(page(5));
+    api.manage.mockRejectedValueOnce(Object.assign(new Error('초상이 바뀌었습니다.'), { data: { code: 'CONFLICT' } }));
+    render(<PortraitReview viewerId="u1" />);
+    fireEvent.click(screen.getByRole('button', { name: '올린 초상 보기' }));
+    fireEvent.change(await screen.findByLabelText('처리 사유'), { target: { value: '남의 얼굴' } });
+    fireEvent.click(await screen.findByRole('button', { name: '지우기' }));
+    await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+    api.manage.mockResolvedValue({ changed: true });
+    const again = await screen.findByRole<HTMLButtonElement>('button', { name: '지우기' });
+    await waitFor(() => expect(again.disabled).toBe(false));
+    fireEvent.click(again);
+    await waitFor(() =>
+      expect(api.manage).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: 'reset', portrait: { ...portrait, revision: 5 } }),
+      ),
+    );
+  });
+  it('막은 계정도 24명 뒤를 이어서 읽는다', async () => {
+    const nextBlocked = { at: '2026-12-01T00:00:00Z', userId: 'u9' };
+    const block = { reason: '사유', at: '2026-12-01T00:00:00Z' };
+    const rows = [{ userId: 'u9', nickname: '봉추', portrait: null, boardImages: 0, block }];
+    api.list.mockResolvedValue({ rows, next: null, nextBlocked });
+    render(<PortraitReview viewerId="u1" />);
+    fireEvent.click(screen.getByRole('button', { name: '막은 계정 보기' }));
+    fireEvent.click(await screen.findByRole('button', { name: '더 보기' }));
+    await waitFor(() =>
+      expect(api.list).toHaveBeenLastCalledWith(
+        { blocked: true, before: null, blockedBefore: nextBlocked },
+        expect.anything(),
+      ),
+    );
   });
 });

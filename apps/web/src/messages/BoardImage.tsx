@@ -56,15 +56,31 @@ function Preview({ png }: { png: string }) {
   return <canvas ref={canvas} role="img" aria-label="붙일 그림" width={240} height={1} style={{ display: 'block' }} />;
 }
 
-/** 글이나 댓글에 붙일 그림 한 장을 고른다. */
+/** 글이나 댓글에 붙일 그림 한 장을 고른다. 쓰던 글이 바뀌면 key를 바꿔 준다. 늦게 바뀐 그림은 버린다. */
 export function BoardImageField({
   image,
   onChange,
+  onBusy,
 }: {
   image: string | null;
   onChange: (image: string | null) => void;
+  /** 고른 그림을 바꾸는 동안 true다. 그동안 글을 등록하면 그림이 빠지므로 막는다. */
+  onBusy: (busy: boolean) => void;
 }) {
   const [error, setError] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  // 마지막으로 고른 그림의 차례. 먼저 고른 그림이 늦게 바뀌어도 덮어쓰지 않는다.
+  const turn = useRef(0);
+  const busy = (now: boolean) => {
+    setReading(now);
+    onBusy(now);
+  };
+  useEffect(
+    () => () => {
+      turn.current++;
+    },
+    [],
+  );
   return (
     <div>
       <label>
@@ -76,18 +92,38 @@ export function BoardImageField({
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
             if (!file) return;
+            const mine = ++turn.current;
             setError(null);
-            readBoardImage(file).then(onChange, (reason: unknown) =>
-              setError(reason instanceof ImageFileError ? reason.message : '그림을 붙이지 못했습니다.'),
-            );
+            busy(true);
+            readBoardImage(file)
+              .then(
+                (png) => {
+                  if (turn.current === mine) onChange(png);
+                },
+                (reason: unknown) => {
+                  if (turn.current === mine)
+                    setError(reason instanceof ImageFileError ? reason.message : '그림을 붙이지 못했습니다.');
+                },
+              )
+              .finally(() => {
+                if (turn.current === mine) busy(false);
+              });
           }}
         />
       </label>
       {error ? <p role="alert">{error}</p> : null}
+      {reading ? <p role="status">그림을 준비하고 있습니다.</p> : null}
       {image ? (
         <>
           <Preview png={image} />
-          <button type="button" onClick={() => onChange(null)}>
+          <button
+            type="button"
+            onClick={() => {
+              turn.current++;
+              busy(false);
+              onChange(null);
+            }}
+          >
             그림 빼기
           </button>
         </>

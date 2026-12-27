@@ -59,13 +59,26 @@ it('T4-23 AC-P2-32 장비 미리보기는 탭 복원 뒤에도 서버의 칸 순
   );
 });
 
+it('시나리오가 준 이름난 장비와 새 도구를 이어받는 미리보기도 복원한다', () => {
+  const storage = memory(),
+    key = lineageStorageKey(USER, WORLD);
+  const equipment = {
+    from: { weapon: 'weapon_15_의천검', horse: 'horse_15_적토마' },
+    heir: null,
+    inherited: { weapon: 'weapon_15_의천검', horse: 'horse_15_적토마' },
+  };
+  const pending = { ...confirm, payload: { ...confirm.payload, expected: { equipment, ...preview } } };
+  storage.setItem(key, JSON.stringify(pending));
+  expect(readLineagePending(storage, key)).not.toBeNull();
+});
+
 it.each([
   undefined,
   null,
   {},
   { from: {}, heir: null, inherited: null },
   { from: { weapon: 'horse_01' }, heir: null, inherited: null },
-  { from: { weapon: 'weapon_07' }, heir: null, inherited: null },
+  { from: { weapon: 'weapon_7' }, heir: null, inherited: null },
   { from: { extra: 'weapon_01' }, heir: null, inherited: null },
   { from: null, heir: null, inherited: null, extra: true },
 ])('T4-23 AC-P2-32 잘못된 장비 미리보기 %j는 복원하지 않는다', (equipment) => {

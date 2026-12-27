@@ -13,6 +13,17 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [image, setImage] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  // 그림은 고른 글이나 댓글에만 붙는다. 쓰는 곳이 바뀌면 고른 그림과 준비하던 그림을 함께 버린다.
+  const target = `${worldId}:${nationId}:${confidential}:${replyTo ?? ''}`;
+  const dropImage = () => {
+    setImage(null);
+    setReading(false);
+  };
+  const chooseReply = (postId: string | undefined) => {
+    if (postId !== replyTo) dropImage();
+    setReplyTo(postId);
+  };
   const list = useQuery({
     ...trpc.nationBoard.list.queryOptions({ worldId, nationId, confidential, cursor }),
     gcTime: 0,
@@ -22,8 +33,8 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
       onSuccess: async () => {
         setTitle('');
         setBody('');
-        setImage(null);
-        setReplyTo(undefined);
+        dropImage();
+        chooseReply(undefined);
         await queryClient.invalidateQueries({ queryKey: trpc.nationBoard.list.pathKey() });
       },
     }),
@@ -31,10 +42,10 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
   const selectBoard = (next: boolean) => {
     setConfidential(next);
     setCursor(undefined);
-    setReplyTo(undefined);
+    chooseReply(undefined);
     setTitle('');
     setBody('');
-    setImage(null);
+    dropImage();
     write.reset();
   };
   return (
@@ -87,7 +98,7 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
             </details>
           ) : null}
           {canWrite ? (
-            <button type="button" disabled={write.isPending} onClick={() => setReplyTo(post.id)}>
+            <button type="button" disabled={write.isPending} onClick={() => chooseReply(post.id)}>
               댓글 쓰기
             </button>
           ) : null}
@@ -99,7 +110,7 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
           disabled={write.isPending}
           onClick={() => {
             setCursor(undefined);
-            setReplyTo(undefined);
+            chooseReply(undefined);
           }}
         >
           최신 글
@@ -111,7 +122,7 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
           disabled={write.isPending}
           onClick={() => {
             setCursor(list.data?.next ?? undefined);
-            setReplyTo(undefined);
+            chooseReply(undefined);
           }}
         >
           이전 글
@@ -121,6 +132,7 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
         <form
           onSubmit={(event) => {
             event.preventDefault();
+            if (reading) return;
             write.mutate({
               worldId,
               nationId,
@@ -137,7 +149,7 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
             {replyTo ? (
               <>
                 <p>{list.data.items.find((post) => post.id === replyTo)?.title}</p>
-                <button type="button" onClick={() => setReplyTo(undefined)}>
+                <button type="button" onClick={() => chooseReply(undefined)}>
                   댓글 취소
                 </button>
               </>
@@ -149,8 +161,10 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
             <label>
               본문 <textarea required maxLength={1000} value={body} onChange={(event) => setBody(event.target.value)} />
             </label>
-            <BoardImageField image={image} onChange={setImage} />
-            <button type="submit">{replyTo ? '댓글 등록' : '게시물 등록'}</button>
+            <BoardImageField key={target} image={image} onChange={setImage} onBusy={setReading} />
+            <button type="submit" disabled={reading}>
+              {replyTo ? '댓글 등록' : '게시물 등록'}
+            </button>
             {write.error ? <p role="alert">{write.error.message}</p> : null}
           </fieldset>
         </form>

@@ -20,10 +20,12 @@ export function RecruitmentNotice({ worldId, nation }: { worldId: string; nation
             save.mutate(
               { worldId, nationId: nation.id, body: draft },
               {
-                onSuccess: ({ recruitmentNotice }) => {
-                  queryClient.setQueryData(trpc.nation.get.queryKey({ worldId, nationId: nation.id }), (prior) =>
-                    prior ? { ...prior, recruitmentNotice } : prior,
-                  );
+                onSuccess: async ({ recruitmentNotice }) => {
+                  // 저장하기 전에 떠난 조회가 늦게 와서 옛 글로 되돌리지 않게 먼저 멈춘다.
+                  const queryKey = trpc.nation.get.queryKey({ worldId, nationId: nation.id });
+                  await queryClient.cancelQueries({ queryKey });
+                  queryClient.setQueryData(queryKey, (prior) => (prior ? { ...prior, recruitmentNotice } : prior));
+                  void queryClient.invalidateQueries({ queryKey });
                   void queryClient.invalidateQueries({ queryKey: trpc.world.map.queryKey({ worldId }) });
                   setDraft(null);
                 },
@@ -33,7 +35,13 @@ export function RecruitmentNotice({ worldId, nation }: { worldId: string; nation
         >
           <label>
             공개 권유문
-            <textarea rows={3} maxLength={1000} value={draft} onChange={(event) => setDraft(event.target.value)} />
+            <textarea
+              rows={3}
+              maxLength={1000}
+              value={draft}
+              readOnly={save.isPending}
+              onChange={(event) => setDraft(event.target.value)}
+            />
           </label>
           {save.error ? <p role="alert">{serverMessage(save.error) ?? '권유문을 저장하지 못했습니다.'}</p> : null}
           <button type="submit" disabled={save.isPending}>

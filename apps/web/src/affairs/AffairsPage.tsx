@@ -1,10 +1,10 @@
-import type { AffairBoard, EquipmentSlotName, InvasionLevelName, SimpleAffair } from '@opensamguk/shared';
+import type { AffairBoard, InvasionLevelName, SimpleAffair } from '@opensamguk/shared';
 import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { useQuery } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import styles from '../contest/Contest.module.css';
 import { Loaded } from '../contest/TournamentPage';
-import { useContestRequest } from '../contest/useContestRequest';
+import { actorOf, useContestRequest } from '../contest/useContestRequest';
 import { retryUnlessClientError } from '../game/errors';
 import { useTRPC, useTRPCClient } from '../trpc';
 import { AffairsView } from './AffairsView';
@@ -32,7 +32,7 @@ export function AffairsPage() {
     retry: retryUnlessClientError,
     refetchInterval: (state) => affairPollMs(state.state.data),
   });
-  const { busy, notice, send } = useContestRequest(worldId, 'affair');
+  const { busy, notice, send } = useContestRequest(worldId, 'affair', actorOf(query.data));
   type Action = Parameters<typeof api.affair.submit.mutate>[0]['action'];
   const act = (board: AffairBoard, action: Action, done: string) =>
     send(
@@ -56,7 +56,8 @@ export function AffairsPage() {
             worldId={worldId}
             actions={{
               simple: (type) => void act(board, { type }, DONE[type]),
-              drop: (slot: EquipmentSlotName) => void act(board, { type: 'dropItem', slot }, '장비를 버렸습니다.'),
+              drop: (item) =>
+                void act(board, { type: 'dropItem', slot: item.slot, itemKey: item.key }, '장비를 버렸습니다.'),
               checkOwner: (generalId) => void act(board, { type: 'checkOwner', generalId }, '주인을 알아냈습니다.'),
               portrait: (portraitId) => void act(board, { type: 'portrait', portraitId }, '초상을 바꿨습니다.'),
               invade: (level: InvasionLevelName) =>

@@ -65,6 +65,49 @@ export function ActionButton({
   );
 }
 
+/** 되돌릴 수 없는 일은 한 번 더 물은 뒤에 보낸다. */
+export function Confirmed({
+  allowed,
+  busy,
+  label,
+  question,
+  onConfirm,
+}: {
+  allowed: ContestAllowed;
+  busy: boolean;
+  label: string;
+  question: string;
+  onConfirm: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  if (!asking || !allowed.ok)
+    return (
+      <ActionButton allowed={allowed} busy={busy} kind="danger" onClick={() => setAsking(true)}>
+        {label}
+      </ActionButton>
+    );
+  return (
+    <div className={styles.confirm} role="group" aria-label={`${label} 확인`}>
+      <span>{question}</span>
+      <button
+        type="button"
+        className="kit-button"
+        data-kind="danger"
+        disabled={busy}
+        onClick={() => {
+          setAsking(false);
+          onConfirm();
+        }}
+      >
+        네, {label}
+      </button>
+      <button type="button" className="kit-button" data-kind="secondary" onClick={() => setAsking(false)}>
+        그만두기
+      </button>
+    </div>
+  );
+}
+
 /** 요청 결과와, 화면을 다시 열었을 때 아직 처리되지 않은 내 요청을 알린다. */
 export function ContestStatus({
   board,

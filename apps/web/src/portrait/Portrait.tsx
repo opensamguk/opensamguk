@@ -9,6 +9,8 @@ const APART_SIZE = 40;
 
 interface PortraitProps {
   id: number | null | undefined;
+  // 같은 번호의 계정 초상이 바뀐 차례. 주면 브라우저가 앞서 읽은 그림을 다시 쓰지 않는다.
+  revision?: number | undefined;
   name: string;
   variant?: PortraitVariant;
   // icon만 원형으로 쓸 수 있다 (D-085). 메인은 portrait, 목록·요약은 원형 icon, 표는 thumb.
@@ -23,6 +25,7 @@ interface PortraitProps {
 // 초상 ID가 없거나 범위 밖이면, 또는 파일을 못 불러오면 실루엣에 이름 첫 글자를 얹어 보여 준다 (FR-IMG-03).
 export function Portrait({
   id,
+  revision,
   name,
   variant = 'portrait',
   shape = 'square',
@@ -30,7 +33,8 @@ export function Portrait({
   decorative = false,
   className,
 }: PortraitProps) {
-  const src = portraitUrl(id, variant);
+  const url = portraitUrl(id, variant);
+  const src = url !== null && revision !== undefined ? `${url}?v=${revision}` : url;
   // 실패한 주소를 기억한다. 주소가 바뀌면(다른 장수, 다른 base) 다시 시도한다.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const fallback = src === null || failedSrc === src;

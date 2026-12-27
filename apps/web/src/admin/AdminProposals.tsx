@@ -22,7 +22,7 @@ export function ProposalReview({ viewerId }: { viewerId: string }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const read = () => void query.read((signal) => client.worldProposal.list.query(undefined, { signal }));
+  const read = () => void query.read((signal) => client.worldProposal.list.query({ before: null }, { signal }));
   async function run(work: () => Promise<unknown>, done: string) {
     if (busy) return;
     setBusy(true);
@@ -39,7 +39,7 @@ export function ProposalReview({ viewerId }: { viewerId: string }) {
   }
   const { decide, setPolicy } = client.admin.worldProposal;
   const text = reason.trim();
-  const pending = query.data?.rows.filter((row) => row.status === 'PENDING') ?? [];
+  const pending = query.data?.rows ?? [];
   return (
     <section>
       <h2>월드 신청</h2>

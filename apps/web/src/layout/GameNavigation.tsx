@@ -16,7 +16,7 @@ const NAV = [
   { to: '/w/$worldId/map', label: '지도', icon: navIcon('map') },
   { to: '/w/$worldId/nation/personnel', label: '국가', icon: navIcon('nation') },
   { to: '/w/$worldId/diplomacy', label: '외교', icon: navIcon('diplomacy') },
-  { to: '/w/$worldId/inbox', label: '제안함', icon: navIcon('inbox') },
+  { to: '/w/$worldId/inbox', label: '제안함', icon: hanImage('letter') },
   { to: '/w/$worldId/operations', label: '작전', icon: navIcon('operations') },
   { to: '/w/$worldId/records', label: '기록', icon: navIcon('records') },
   { to: '/w/$worldId/ranking', label: '순위', icon: navIcon('ranking') },
@@ -25,7 +25,7 @@ const NAV = [
   { to: '/w/$worldId/auction', label: '경매장', icon: navIcon('auction') },
   { to: '/w/$worldId/affairs', label: '신상', icon: navIcon('affairs') },
   { to: '/w/$worldId/survey', label: '설문', icon: navIcon('survey') },
-  { to: '/w/$worldId/simulator', label: '전투 시뮬레이터', icon: navIcon('simulator') },
+  { to: '/w/$worldId/simulator', label: '전투 시뮬레이터', icon: navIcon('military') },
 ] as const;
 
 // 물건 그림. 이름 글자가 링크의 접근 이름이므로 그림은 비워 읽힌다.

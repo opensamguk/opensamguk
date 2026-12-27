@@ -32,7 +32,7 @@ export function moodFilter(conds: readonly string[]): string | undefined {
   if (conds.includes('ruin')) return 'saturate(0.35) brightness(0.8) sepia(0.2)';
   if (conds.includes('battle')) return 'saturate(0.8) brightness(0.86) sepia(0.28)';
   if (conds.includes('plague')) return 'saturate(0.55) brightness(0.88)';
-  if (conds.includes('locust')) return 'saturate(0.75) sepia(0.32) brightness(0.92)';
+  if (conds.includes('locust') || conds.includes('famine')) return 'saturate(0.75) sepia(0.32) brightness(0.92)';
   if (conds.includes('flood') || conds.includes('typhoon')) return 'saturate(0.7) brightness(0.82)';
   if (conds.includes('cold')) return 'saturate(0.7) brightness(1.03) hue-rotate(-8deg)';
   if (conds.includes('harvest') || conds.includes('boom')) return 'saturate(1.12) brightness(1.03)';

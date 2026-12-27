@@ -16,11 +16,11 @@ async function current(): Promise<PushSubscription | null> {
   return (await registration?.pushManager.getSubscription()) ?? null;
 }
 
-/** 이 브라우저의 구독을 서버 목록과 맞춰 볼 값. 주소 자체는 아니다. */
-export async function browserHash(): Promise<string | null> {
+/** 이 브라우저의 구독을 서버 목록과 맞춰 볼 값. 주소 자체는 아니다. 서버 열쇠가 바뀐 구독은 없는 것으로 본다. */
+export async function browserHash(publicKey: string): Promise<string | null> {
   if (!pushSupported()) return null;
   const subscription = await current();
-  if (!subscription) return null;
+  if (!subscription || !sameKey(subscription.options.applicationServerKey, bytes(publicKey))) return null;
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(subscription.endpoint));
   return [...new Uint8Array(digest)].map((value) => value.toString(16).padStart(2, '0')).join('');
 }

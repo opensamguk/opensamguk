@@ -2,7 +2,7 @@
 // 왼쪽 위는 상태 띠와 내 장수 목록, 위 가운데는 지금 보는 성, 오른쪽 위는 둥근 메뉴 다섯이다.
 // 보이는 값은 home.get과 campaign.get 그대로다. 계산해서 지어낸 값은 두지 않는다.
 import { Link } from '@tanstack/react-router';
-import { publicImageUrl } from '@opensamguk/shared/public-images';
+import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import type { CSSProperties, ReactNode } from 'react';
 import { displayName, seatName } from '../game/names';
 import type { Home } from '../game/types';
@@ -137,13 +137,14 @@ export interface RailGeneral {
   intel: number;
   politics?: number | undefined;
   charm?: number | undefined;
-  /** 거느린 병력. 부곡을 맡지 않았으면 0이다. */
-  troops: number;
+  /** 거느린 병력. 부곡을 맡지 않았으면 0이고, 볼 수 없으면 null이다. */
+  troops: number | null;
 }
 
 /** 왼쪽 장수 목록. 얼굴을 누르면 그 장수가 있는 곳으로 간다. 줄을 누르면 그 장수를 고른다. */
 export function GeneralRail({
   home,
+  troops,
   retinue,
   cityName,
   countdown,
@@ -153,6 +154,8 @@ export function GeneralRail({
   children,
 }: {
   home: Home;
+  /** 내가 실제로 거느린 병력. 아직 모르면 null이다. */
+  troops: number | null;
   retinue: readonly RailGeneral[];
   cityName: (key: number) => string;
   countdown: string;
@@ -188,12 +191,21 @@ export function GeneralRail({
             <strong>{name}</strong>
             <span title="병력">
               <Glyph name="troops" size={17} />
-              {n(general.troops)}
+              {general.troops === null ? '—' : n(general.troops)}
             </span>
           </span>
           <span className={styles.generalDoing}>
             <span>
-              {place} <b>{mine ? (doing ?? '예턴 없음') : general.troops > 0 ? '부곡 지휘' : '대기'}</b>
+              {place}{' '}
+              <b>
+                {mine
+                  ? (doing ?? '예턴 없음')
+                  : general.troops === null
+                    ? ''
+                    : general.troops > 0
+                      ? '부곡 지휘'
+                      : '대기'}
+              </b>
             </span>
             {mine ? <time>{countdown}</time> : null}
           </span>
@@ -208,7 +220,7 @@ export function GeneralRail({
         {row(
           {
             ...me,
-            troops: me.crew,
+            troops,
             politics: 'politics' in me && typeof me.politics === 'number' ? me.politics : undefined,
             charm: 'charm' in me && typeof me.charm === 'number' ? me.charm : undefined,
           },
@@ -315,7 +327,9 @@ export function CityStrip({
         )}
         {conditions.slice(0, 3).map((key) => (
           <span key={key} className={styles.condition}>
-            <img src={publicImageUrl(`apps/web/src/art/city/state/${key}.webp`)} alt="" width={26} height={26} />
+            {hasPublicImage(`apps/web/src/art/city/state/${key}.webp`) ? (
+              <img src={publicImageUrl(`apps/web/src/art/city/state/${key}.webp`)} alt="" width={26} height={26} />
+            ) : null}
             {CONDITION_LABEL[key]}
           </span>
         ))}

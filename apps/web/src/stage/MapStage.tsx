@@ -113,6 +113,8 @@ export function MapStage() {
 
   // 큰 판은 모두 닫고 연다. 늘 보이는 것은 가장자리의 작은 판뿐이다.
   const [panel, setPanel] = useState<Panel | null>(null);
+  // 도시 판이 보일 성을 따로 정했을 때의 번호. 없으면 지도에서 고른 성을 보인다.
+  const [infoCity, setInfoCity] = useState<number | null>(null);
   const [turnsOpen, setTurnsOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheetFull, setSheetFull] = useState(false);
@@ -144,15 +146,21 @@ export function MapStage() {
 
   // 모바일 서랍은 한 번에 하나만 연다.
   const openPanel = useCallback(
-    (key: Panel | null) => {
-      const next = key === null || panel === key ? null : key;
+    (key: Panel | null, cityKey?: number | null) => {
+      const next = key === null || (panel === key && (cityKey === undefined || cityKey === infoCity)) ? null : key;
       sound.play(next ? 'open' : 'close');
       setPanel(next);
+      setInfoCity(cityKey ?? null);
       if (narrow && next !== null) setTurnsOpen(false);
       setSheetFull(false);
     },
-    [narrow, panel, sound],
+    [infoCity, narrow, panel, sound],
   );
+  // 빠른 명령을 바로 저장하지 못했다. 까닭과 고를 칸이 보이도록 예턴 판을 연다.
+  const showTurns = useCallback(() => {
+    setTurnsOpen(true);
+    if (narrow) setPanel(null);
+  }, [narrow]);
   const toggleTurns = useCallback(() => {
     sound.play(turnsOpen ? 'close' : 'open');
     setTurnsOpen(!turnsOpen);
@@ -215,6 +223,7 @@ export function MapStage() {
     (key: number) => {
       void navigate({ search: (prev) => ({ ...prev, city: key }), replace: true, resetScroll: false });
       setPanel('city');
+      setInfoCity(null);
       if (narrow) setTurnsOpen(false);
       sound.play('tap');
     },
@@ -290,11 +299,14 @@ export function MapStage() {
     .filter((link) => link.masterId === campaign.data?.actorId)
     .flatMap((link) => {
       const person = campaign.data?.people.find((row) => row.id === link.personId);
-      const troops = (campaign.data?.units ?? [])
-        .filter((unit) => unit.commanderId === link.personId)
-        .reduce((sum, unit) => sum + unit.troops, 0);
-      return person ? [{ ...person, troops }] : [];
+      return person ? [{ ...person, troops: person.commanded }] : [];
     });
+  // 내 병력도 부곡까지 센 값이다. 부곡이 없는 월드는 장수가 직접 거느린 병사 수다.
+  const myTroops = campaign.data
+    ? (campaign.data.people.find((row) => row.id === campaign.data?.actorId)?.commanded ?? null)
+    : errorCode(campaign.error) === 'PRECONDITION_FAILED'
+      ? (general?.crew ?? null)
+      : null;
   const clock = left === null ? '—' : countdown.waiting ? '정산 중' : formatRemaining(left);
   // 얼굴을 누르면 그 장수가 있는 곳으로 간다. 내 성이면 성 화면, 아니면 전체 지도가 날아간다.
   const visit = (key: number) => {
@@ -309,6 +321,9 @@ export function MapStage() {
     setFly((old) => ({ key, seq: (old?.seq ?? 0) + 1 }));
     void navigate({ search: (prev) => ({ ...prev, city: key }), replace: true, resetScroll: false });
   };
+  // 성 화면의 도시 판은 전에 지도에서 고른 성이 아니라 보고 있는 내 성으로 연다. 열려 있으면 닫는다.
+  const openFromMenu = (key: Panel) =>
+    openPanel(key, key === 'city' && view === 'city' && panel !== 'city' ? myCityKey : undefined);
   const pickGeneral = (id: number) => {
     if (id !== general?.id) return openPanel('retinue');
     sound.play('tap');
@@ -362,12 +377,14 @@ export function MapStage() {
           <RetinueOrdersPanel worldId={worldId} />
         </>
       ));
-    if (key === 'city')
-      return cityKey !== null ? (
-        <CityInfo worldId={worldId} cityKey={cityKey} nations={nations} onSelectCity={selectCity} summary />
+    if (key === 'city') {
+      const target = infoCity ?? cityKey;
+      return target !== null ? (
+        <CityInfo worldId={worldId} cityKey={target} nations={nations} onSelectCity={selectCity} summary />
       ) : (
         <EmptyState title="지도에서 도시를 고르세요" />
       );
+    }
     if (key === 'nation')
       return withHome((home) => (
         <NationInfo worldId={worldId} nation={home.nation} cities={cities} nations={nations} presence={home.presence} />
@@ -464,7 +481,7 @@ export function MapStage() {
                   label: labelOf(item),
                   icon: item.icon,
                   on: panel === key,
-                  onPress: () => openPanel(key),
+                  onPress: () => openFromMenu(key),
                 };
               })),
           {
@@ -502,7 +519,7 @@ export function MapStage() {
           nation={shownNation}
           city={shownKey === data?.city?.key ? (data?.city ?? null) : null}
           empty={shownKey === myCity?.key ? data?.land?.slots.filter((slot) => !slot.building).length : undefined}
-          onOpen={() => openPanel('city')}
+          onOpen={() => openPanel('city', view === 'city' ? myCityKey : null)}
         />
       ) : null}
 
@@ -518,7 +535,7 @@ export function MapStage() {
                   aria-pressed={panel === item.key}
                   onClick={() => {
                     setMenuOpen(false);
-                    openPanel(item.key);
+                    openFromMenu(item.key);
                   }}
                 >
                   <Thing name={item.icon} size={34} />
@@ -563,6 +580,7 @@ export function MapStage() {
       {data && !narrow && !turnsOpen ? (
         <GeneralRail
           home={data}
+          troops={myTroops}
           retinue={retinue}
           cityName={cityName}
           countdown={clock}
@@ -721,6 +739,8 @@ export function MapStage() {
               )}
               pickerTarget={view === 'city' ? bandSlot : null}
               pickRequest={pick}
+              onPickHeld={showTurns}
+              collapsed={!turnsOpen}
             />
           </div>
         </div>
@@ -734,7 +754,7 @@ export function MapStage() {
             type="button"
             className={styles.tabButton}
             aria-pressed={panel === item.key}
-            onClick={() => openPanel(item.key)}
+            onClick={() => openFromMenu(item.key)}
           >
             <Thing name={item.icon} />
             <span>{item.label}</span>

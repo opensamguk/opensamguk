@@ -36,7 +36,13 @@ function Settings({ data }: { data: PushSettings }) {
   const api = useTRPCClient().notification.push;
   const queries = useQueryClient();
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const hash = useQuery({ queryKey: ['browser-push-hash'], queryFn: browserHash, staleTime: 0, gcTime: 0 });
+  const { publicKey } = data;
+  const hash = useQuery({
+    queryKey: ['browser-push-hash', publicKey],
+    queryFn: () => (publicKey === null ? null : browserHash(publicKey)),
+    staleTime: 0,
+    gcTime: 0,
+  });
   const save = useMutation({
     mutationFn: ({ work }: { work: () => Promise<PushSettings>; done: string }) => work(),
     onMutate: () => setNotice(null),
@@ -51,7 +57,6 @@ function Settings({ data }: { data: PushSettings }) {
       }),
     onSettled: () => queries.invalidateQueries({ queryKey: ['browser-push-hash'] }),
   });
-  const { publicKey } = data;
   const mine = data.browsers.find((row) => row.hash === hash.data);
   const busy = save.isPending;
   return (

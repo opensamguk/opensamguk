@@ -1,7 +1,7 @@
 // 병종 고르기(D-122). 왼쪽에 고른 병종의 군세와 능력, 오른쪽에 병종 카드를 병과별로 둔다.
 // 병종표의 수치와 서버가 계산한 모집 조건 사유를 그대로 보인다. 못 뽑는 병종은 그림을 어둡게 하고 까닭을 카드에 적는다.
 import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
-import type { CSSProperties } from 'react';
+import { useId, type CSSProperties } from 'react';
 import type { ArgContext } from './CommandArgsScreen';
 import styles from './UnitPicker.module.css';
 
@@ -57,6 +57,8 @@ export function UnitPicker({
   onChange: (value: string) => void;
   note?: string | null;
 }) {
+  // 한 화면에 고르기 판이 둘이면(전환 전과 후) 라디오 묶음이 섞이지 않게 이름을 따로 짓는다.
+  const group = useId();
   const unitSet = context.unitSet;
   const allowed = new Set(options.map((option) => option.value));
   const rows = (unitSet?.crewTypes ?? []).filter((unit) => allowed.has(String(unit.id)));
@@ -170,7 +172,7 @@ export function UnitPicker({
                 <label key={option.value} className={styles.plain}>
                   <input
                     type="radio"
-                    name="crew-type-fallback"
+                    name={group}
                     value={option.value}
                     checked={option.value === value}
                     onChange={() => onChange(option.value)}
@@ -197,7 +199,7 @@ export function UnitPicker({
                           >
                             <input
                               type="radio"
-                              name="crew-type"
+                              name={group}
                               value={unit.id}
                               checked={checked}
                               onChange={() => onChange(String(unit.id))}

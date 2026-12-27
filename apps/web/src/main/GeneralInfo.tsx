@@ -95,6 +95,8 @@ export function GeneralInfo({
   const personality = g.personalityEffects;
   const specialty = g.domesticSpecialty;
   const specialtyDetails = domesticSpecialtyDetails(specialty);
+  // 유산으로 초기화한 전투 특기는 서버가 null로 준다. 타고난 특기(special)로 메우지 않는다.
+  const combat = g.combatSpecialty;
   const signed = (value: number) => (value > 0 ? `+${value}` : String(value));
   const personalityDetails = personality
     ? [
@@ -156,8 +158,8 @@ export function GeneralInfo({
           { label: '성격', value: personality?.name || g.personality || '—', title: personalityDetails },
           {
             label: '특기',
-            value: specialty?.name || g.combatSpecialty?.name || g.special || '—',
-            title: specialtyDetails ?? g.combatSpecialty?.description,
+            value: [specialty?.name, combat?.name].filter(Boolean).join(', ') || '—',
+            title: [specialtyDetails, combat?.description].filter(Boolean).join(' / ') || undefined,
           },
           ...(g.troop
             ? [

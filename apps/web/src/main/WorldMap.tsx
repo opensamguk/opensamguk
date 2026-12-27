@@ -93,6 +93,7 @@ export function WorldMap({
   fill = false,
   focusKey = null,
   focusSeq = 0,
+  marchFrom = null,
   generals,
   stage = false,
   onModeChange,
@@ -113,6 +114,8 @@ export function WorldMap({
   focusKey?: number | null;
   /** 바뀔 때마다 focusKey 거점으로 날아간다. 같은 거점을 다시 눌러도 된다. */
   focusSeq?: number | undefined;
+  /** 여기서 고른 거점까지 가는 행군을 미리 보인다(인자 입력 화면). 3D 지도만 쓴다. */
+  marchFrom?: number | null | undefined;
   /** 지도 바탕 화면(INT-29). WebGL2가 되면 주소와 상관없이 3D로, 화면을 꽉 채워 그린다. */
   stage?: boolean;
   /** 전체/세부 모드(3D 지도만, INT-29). */
@@ -138,6 +141,7 @@ export function WorldMap({
           generals={generals}
           fill={fill}
           focusKey={focusKey}
+          marchFrom={marchFrom}
           stage={stage}
           onModeChange={onModeChange}
           modeRequest={modeRequest}

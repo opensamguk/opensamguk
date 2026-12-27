@@ -958,3 +958,58 @@ it('AC-INT-32-6 천도 도시를 고르면 걸리는 턴과 국고 조건을 알
   fireEvent.click(within(screen.getByRole('radiogroup', { name: '대상 도시' })).getAllByRole('radio')[1]!);
   expect(await screen.findByText(note)).toBeTruthy();
 });
+
+it('수량 칸이 없는 사기 진작도 넣기 전에 드는 금과 그 가운데 개인 금을 적는다', async () => {
+  const schema = { type: 'object', properties: { cityKey: { type: 'integer' } }, required: ['cityKey'] };
+  const input = props({
+    commands: [
+      { key: 'morale', name: '사기 진작', category: 'military', argsSchema: { type: 'object', properties: {} } },
+      { key: 'move', name: '이동', category: 'personal', argsSchema: schema },
+    ],
+    precheck: (turn) => ({
+      queryKey: ['cost', turn],
+      queryFn: async () => ({ ok: true, preview: { stats: [], goldCost: 1200, ownGold: 300 } }),
+      select: (data) => data as never,
+    }),
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={client}>
+      <CommandPicker {...input} />
+    </QueryClientProvider>,
+  );
+  fireEvent.click(commandButton('사기 진작'));
+  expect((await screen.findByTestId('cost-preview')).textContent).toBe('예상 금 1,200, 이 가운데 개인 금 300');
+  // 고를 것이 있는 명령은 확인 단계에 적는다.
+  fireEvent.click(commandButton('이동'));
+  fireEvent.click(within(screen.getByRole('radiogroup', { name: '대상 도시' })).getAllByRole('radio')[0]!);
+  const cost = await screen.findByTestId('cost-preview');
+  expect(cost.closest('[data-arg-step]')?.getAttribute('data-arg-step')).toBe('confirm');
+});
+
+it('숙련 전환은 바꿀 병종과 받을 병종을 따로 고르고 병종 계열 이름으로 확인한다', () => {
+  const arm = { type: 'integer', enum: [1, 2] };
+  const input = props({
+    commands: [
+      {
+        key: 'convert',
+        name: '숙련 전환',
+        category: 'personal',
+        argsSchema: {
+          type: 'object',
+          properties: { srcArmType: arm, destArmType: arm },
+          required: ['srcArmType', 'destArmType'],
+        },
+      },
+    ],
+  });
+  render(<CommandPicker {...input} />);
+  fireEvent.click(commandButton('숙련 전환'));
+  const radios = screen.getAllByRole<HTMLInputElement>('radio').filter((radio) => radio.closest('[data-arg-step]'));
+  const names = [...new Set(radios.map((radio) => radio.name))];
+  expect(names).toHaveLength(2);
+  for (const [index, name] of names.entries()) fireEvent.click(radios.filter((radio) => radio.name === name)[index]!);
+  // 두 번째 묶음을 골라도 첫 번째 묶음의 선택이 남는다.
+  expect(radios.filter((radio) => radio.checked)).toHaveLength(2);
+  expect(document.body.textContent).not.toMatch(/병종 [12](?!\d)/);
+});

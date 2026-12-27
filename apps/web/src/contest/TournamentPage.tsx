@@ -13,7 +13,7 @@ import { NationBettingDetailView, NationBettingList } from './NationBettingView'
 import { TournamentBettingView } from './TournamentBettingView';
 import { TournamentBoardView } from './TournamentBoardView';
 import { TournamentDetailView, TournamentHistoryList, TournamentRankingsView } from './TournamentRecordsView';
-import { useContestRequest } from './useContestRequest';
+import { actorOf, useContestRequest } from './useContestRequest';
 
 const route = getRouteApi('/w/$worldId/tournament');
 const icon = publicImageUrl('apps/web/src/art/ui/han/icon-tournament.webp');
@@ -68,7 +68,7 @@ function BoardTab({ worldId }: { worldId: string }) {
     retry: retryUnlessClientError,
     refetchInterval: (state) => contestPollMs(state.state.data),
   });
-  const { busy, notice, send } = useContestRequest(worldId, 'tournament');
+  const { busy, notice, send } = useContestRequest(worldId, 'tournament', actorOf(query.data));
   return (
     <Loaded query={query} title="토너먼트">
       {(board) => {
@@ -97,10 +97,10 @@ function BoardTab({ worldId }: { worldId: string }) {
                   (requestId) => api.tournament.start.mutate({ worldId, requestId }),
                   '대회를 열었습니다.',
                 ),
-              cancel: () =>
+              cancel: (seq) =>
                 void send(
-                  'cancel',
-                  (requestId) => api.tournament.cancel.mutate({ worldId, requestId }),
+                  `cancel:${seq}`,
+                  (requestId) => api.tournament.cancel.mutate({ worldId, requestId, seq }),
                   '대회를 멈췄습니다.',
                 ),
             }}
@@ -119,7 +119,7 @@ function BettingTab({ worldId }: { worldId: string }) {
     retry: retryUnlessClientError,
     refetchInterval: (state) => contestPollMs(state.state.data),
   });
-  const { busy, notice, send } = useContestRequest(worldId, 'tournament');
+  const { busy, notice, send } = useContestRequest(worldId, 'tournament', actorOf(query.data));
   return (
     <Loaded query={query} title="우승 베팅">
       {(board) => (
@@ -183,7 +183,7 @@ function NationDetail({ worldId, bettingId }: { worldId: string; bettingId: numb
     retry: retryUnlessClientError,
     refetchInterval: (state) => contestPollMs(state.state.data),
   });
-  const { busy, notice, send } = useContestRequest(worldId, 'betting');
+  const { busy, notice, send } = useContestRequest(worldId, 'betting', actorOf(query.data));
   return (
     <Loaded query={query} title="국가 베팅">
       {(board) => (

@@ -41,10 +41,10 @@ const settings = (extra: Partial<PushSettings> = {}): PushSettings => ({
 const mine = { id: 'b1', hash: HASH, createdAt: '2026-12-01T00:00:00Z' };
 
 /** 알림을 받을 수 있는 브라우저를 흉내 낸다. */
-function browser(permission: NotificationPermission = 'granted', held = false) {
+function browser(permission: NotificationPermission = 'granted', held = false, key = [1, 2, 3]) {
   const subscription = {
     endpoint: ENDPOINT,
-    options: { applicationServerKey: new Uint8Array([1, 2, 3]).buffer },
+    options: { applicationServerKey: new Uint8Array(key).buffer },
     unsubscribe: vi.fn().mockResolvedValue(true),
     toJSON: () => ({ endpoint: ENDPOINT, expirationTime: null, keys: { p256dh: 'P', auth: 'A' } }),
   };
@@ -132,6 +132,22 @@ describe('브라우저 알림 (AC-INT-32-6)', () => {
     fireEvent.click(await screen.findByRole('button', { name: '이 브라우저에서 끄기' }));
     await waitFor(() => expect(api.unsubscribe).toHaveBeenCalledWith({ id: 'b1' }));
     expect(subscription.unsubscribe).toHaveBeenCalled();
+  });
+});
+
+describe('바뀐 서버 열쇠', () => {
+  it('옛 열쇠로 등록된 브라우저는 받는다고 하지 않고 새 열쇠로 다시 등록한다', async () => {
+    const { subscription, manager } = browser('granted', true, [9, 9, 9]);
+    api.get.mockResolvedValue(settings({ browsers: [mine] }));
+    api.subscribe.mockResolvedValue(settings({ browsers: [mine] }));
+    show();
+    const button = await screen.findByRole('button', { name: '이 브라우저에서 받기' });
+    await waitFor(() => expect(button).toHaveProperty('disabled', false));
+    expect(screen.queryByRole('button', { name: '이 브라우저에서 끄기' })).toBeNull();
+    fireEvent.click(button);
+    await waitFor(() => expect(api.subscribe).toHaveBeenCalled());
+    expect(subscription.unsubscribe).toHaveBeenCalled();
+    expect(manager.subscribe).toHaveBeenCalled();
   });
 });
 

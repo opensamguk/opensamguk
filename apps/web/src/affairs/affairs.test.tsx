@@ -28,7 +28,7 @@ const board = (extra: Partial<AffairBoard> = {}): AffairBoard => ({
   pending: [],
   points: 5000,
   costs: { buyUnique: 3000, checkOwner: 1000 },
-  items: [{ slot: 'weapon', name: '의천검', unique: true }],
+  items: [{ slot: 'weapon', key: 'weapon_15', name: '의천검', unique: true }],
   allowed: { buyUnique: yes, vacation: yes, retreat: no('이미 아군 도시입니다.'), leave: yes, uprise: yes },
   uniqueOrdered: false,
   portrait: { current: null, own: 1_000_001 },
@@ -57,7 +57,16 @@ describe('신상 화면 (AC-INT-32-6)', () => {
     fireEvent.click(screen.getByRole('button', { name: '버리기' }));
     expect(act.drop).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '네, 버리기' }));
-    expect(act.drop).toHaveBeenCalledWith('weapon');
+    expect(act.drop).toHaveBeenCalledWith(expect.objectContaining({ slot: 'weapon', key: 'weapon_15' }));
+  });
+  it('확인하는 사이 장비가 바뀌면 확인을 처음부터 다시 받는다', () => {
+    const act = actions();
+    const { rerender } = show(board(), act);
+    fireEvent.click(screen.getByRole('button', { name: '버리기' }));
+    const items: AffairBoard['items'] = [{ slot: 'weapon', key: 'weapon_01', name: '단도', unique: false }];
+    rerender(<AffairsView board={board({ items })} busy={null} notice={null} worldId="w" actions={act} />);
+    expect(screen.queryByRole('button', { name: '네, 버리기' })).toBeNull();
+    expect(act.drop).not.toHaveBeenCalled();
   });
   it('휴가, 무작위 유니크, 주인 확인, 초상을 보낸다', () => {
     const act = actions();
@@ -135,6 +144,7 @@ describe('장수 후보 (AC-INT-32-6)', () => {
 
 const survey = (extra: Partial<SurveyItem> = {}): SurveyItem => ({
   id: 5,
+  revision: 2,
   title: '다음 기수',
   body: '',
   options: ['60분', '30분', '10분'],
@@ -183,8 +193,35 @@ describe('설문 화면 (AC-INT-32-6)', () => {
     for (const name of ['30분', '60분', '10분']) fireEvent.click(screen.getByRole('checkbox', { name }));
     expect(screen.getByRole<HTMLInputElement>('checkbox', { name: '10분' }).checked).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: '투표' }));
-    expect(act.vote).toHaveBeenCalledWith(5, [0, 1]);
+    expect(act.vote).toHaveBeenCalledWith(5, 2, [0, 1]);
     expect(screen.queryByRole('group', { name: '설문 관리' })).toBeNull();
+  });
+  it('고르는 사이 설문이 바뀌면 고른 항목을 비우고 알린다', () => {
+    const act = surveyActions();
+    const page = (item: SurveyItem) => (
+      <SurveyView
+        board={surveys([item])}
+        surveyId={5}
+        comments={[]}
+        busy={false}
+        notice={null}
+        onPick={vi.fn()}
+        actions={act}
+      />
+    );
+    const { rerender } = render(page(survey()));
+    fireEvent.click(screen.getByRole('checkbox', { name: '60분' }));
+    rerender(page(survey({ revision: 3, options: ['10분', '30분', '60분'] })));
+    expect(screen.getByText(/설문 내용이 바뀌어/)).toBeTruthy();
+    for (const box of screen.getAllByRole<HTMLInputElement>('checkbox')) expect(box.checked).toBe(false);
+    fireEvent.click(screen.getByRole('checkbox', { name: '60분' }));
+    fireEvent.click(screen.getByRole('button', { name: '투표' }));
+    expect(act.vote).toHaveBeenCalledWith(5, 3, [2]);
+  });
+  it('장수의 앞 주인이 이미 투표했으면 그렇게 알리고 투표하지 못하게 한다', () => {
+    showSurvey(surveys([survey({ mine: [], voters: 1 })]));
+    expect(screen.getByText(/앞 주인이 이미 투표했습니다/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '투표' })).toBeNull();
   });
   it('투표한 뒤에는 결과를 보이고 다시 투표하지 못한다', () => {
     showSurvey(surveys([survey({ mine: [0], voters: 4, counts: [3, 1, 0] })]));

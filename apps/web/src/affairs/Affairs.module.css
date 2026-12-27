@@ -29,8 +29,7 @@
 .row p {
   margin: 0;
 }
-.faces,
-.confirm {
+.faces {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

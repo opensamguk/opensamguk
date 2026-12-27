@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useRouter } from '@tanstack/react-router';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useTRPCClient } from '../trpc';
+import { unsubscribeBrowser } from '../notifications/pushSubscription';
 import { publicFailure, retryAfterSeconds } from '../auth/credentials';
 import { AccountFrame } from './AccountParts';
 import { AccountProfile } from './AccountProfile';
@@ -215,6 +216,7 @@ export function AccountPage({ viewerId }: { viewerId: string }) {
         return;
       }
       terminal.current = 'done';
+      void unsubscribeBrowser().catch(() => {});
       setPhase('done');
       setMessage(null);
     } catch (error) {

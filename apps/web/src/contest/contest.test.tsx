@@ -96,6 +96,24 @@ describe('토너먼트 화면 (AC-INT-32-1)', () => {
     expect(act.start).toHaveBeenCalledOnce();
     expect(screen.getByText('지난 대회 결과')).toBeTruthy();
   });
+  it('대회 멈추기는 보고 있는 대회 번호로 확인받고, 그사이 다음 대회가 열리면 확인을 거둔다', () => {
+    const act = actions();
+    const ok = { ok: true } as const;
+    const base = tournamentBoard(8);
+    const at = (seq: number) => ({
+      ...base,
+      current: { ...base.current!, seq },
+      admin: { canStart: ok, canCancel: ok },
+    });
+    const { rerender } = render(<TournamentBoardView board={at(5)} {...idle} actions={act} />);
+    fireEvent.click(screen.getByRole('button', { name: '대회 멈추기' }));
+    expect(screen.getByText(/5번 대회를 지금 멈춥니까/)).toBeTruthy();
+    rerender(<TournamentBoardView board={at(6)} {...idle} actions={act} />);
+    expect(screen.queryByRole('button', { name: '네, 대회 멈추기' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '대회 멈추기' }));
+    fireEvent.click(screen.getByRole('button', { name: '네, 대회 멈추기' }));
+    expect(act.cancel.mock.calls).toEqual([[6]]);
+  });
   it('랭킹은 종목을 바꿔 보고, 끝난 대회는 상금과 조별 순위를 다시 보인다', () => {
     render(<TournamentRankingsView rankings={rankings()} />);
     expect(screen.getAllByRole('row')).toHaveLength(13);
@@ -178,8 +196,9 @@ describe('경매 화면 (AC-INT-32-4)', () => {
       ...uniqueRow(4),
       bids: [{ alias: '하후옥', amount: 6000, mine: false, at: when(1) }],
       points: 9000,
+      maxBid: 9000,
     };
-    render(<UniqueAuctionView board={uniqueBoard()} detail={detail} {...view} />);
+    render(<UniqueAuctionView board={uniqueBoard()} detail={detail} detailError={null} {...view} />);
     fireEvent.click(screen.getByRole('checkbox'));
     fireEvent.click(screen.getByRole('button', { name: '입찰' }));
     expect(onBid).toHaveBeenCalledWith(4, 6060, true);
@@ -194,9 +213,25 @@ describe('경매 화면 (AC-INT-32-4)', () => {
     fireEvent.click(open);
     expect(onOpen).toHaveBeenCalledWith('weapon_15', 5500);
   });
+  it('유니크 입찰은 서버가 준 한도까지만 받고, 상세를 못 읽으면 다시 읽게 한다', () => {
+    const view = { ...idle, picked: 4, onPick: vi.fn(), onBid: vi.fn(async () => true), onOpen: vi.fn() };
+    const detail = { ...uniqueRow(4), bids: [], points: 90_000, maxBid: 7000 };
+    const { rerender } = render(
+      <UniqueAuctionView board={uniqueBoard()} detail={detail} detailError={null} {...view} />,
+    );
+    const amount = screen.getByRole('spinbutton', { name: /^입찰가/ });
+    fireEvent.change(amount, { target: { value: '7001' } });
+    expect(screen.getByRole('button', { name: '입찰' })).toHaveProperty('disabled', true);
+    fireEvent.change(amount, { target: { value: '7000' } });
+    expect(screen.getByRole('button', { name: '입찰' })).toHaveProperty('disabled', false);
+    const retry = vi.fn();
+    rerender(<UniqueAuctionView board={uniqueBoard()} detail={null} detailError={retry} {...view} />);
+    fireEvent.click(screen.getByRole('button', { name: /다시/ }));
+    expect(retry).toHaveBeenCalledOnce();
+  });
   it('장비가 없는 월드는 까닭을 보인다', () => {
     const idleView = { ...idle, picked: null, onPick: vi.fn(), onBid: vi.fn(), onOpen: vi.fn() };
-    render(<UniqueAuctionView board={auctionBoard()} detail={null} {...idleView} />);
+    render(<UniqueAuctionView board={auctionBoard()} detail={null} detailError={null} {...idleView} />);
     expect(screen.getByText('이 월드에는 유니크 장비가 없습니다.')).toBeTruthy();
   });
 });

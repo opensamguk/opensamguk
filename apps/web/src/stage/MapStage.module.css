@@ -325,6 +325,14 @@
 .band > section > * {
   pointer-events: auto;
 }
+/* 고른 명령의 예상 비용과 경고. 성 그림 위에서 읽히도록 판을 깐다. */
+.band [data-notice] {
+  width: fit-content;
+  margin: 0 auto var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  background: rgb(13 8 5 / 88%);
+  border: 1px solid #a8752f;
+}
 /* 직위는 왼쪽 위 상태 띠에 이미 있다. */
 .band [role='group'] > span:first-child {
   display: none;

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getRouteApi } from '@tanstack/react-router';
 import { useState } from 'react';
 import styles from '../contest/Contest.module.css';
-import { useContestRequest, type ContestNotice } from '../contest/useContestRequest';
+import { actorOf, useContestRequest, type ContestNotice } from '../contest/useContestRequest';
 import { retryUnlessClientError } from '../game/errors';
 import { useTRPC, useTRPCClient } from '../trpc';
 import { serverMessage } from '../turns/apiError';
@@ -27,7 +27,7 @@ export function SurveyPage() {
   });
   const [picked, setPicked] = useState<number | null>(null);
   const [saved, setSaved] = useState<ContestNotice | null>(null);
-  const { busy, notice, send } = useContestRequest(worldId, 'affair');
+  const { busy, notice, send } = useContestRequest(worldId, 'affair', actorOf(query.data));
   const surveyId = picked ?? query.data?.rows[0]?.id ?? null;
   const comments = useQuery({
     ...trpc.survey.comments.queryOptions({ worldId, surveyId: surveyId ?? 0 }),
@@ -71,16 +71,17 @@ export function SurveyPage() {
             setSaved(null);
           }}
           actions={{
-            vote: (id, choices) => {
+            vote: (id, revision, choices) => {
               const me = (query.data as SurveyBoard).me;
               if (!me) return;
               setSaved(null);
               void send(
-                `vote:${id}`,
+                `vote:${id}:${revision}:${choices.join('-')}`,
                 (requestId) =>
                   api.survey.vote.mutate({
                     worldId,
                     surveyId: id,
+                    revision,
                     requestId,
                     expectedGeneralId: me.generalId,
                     choices,

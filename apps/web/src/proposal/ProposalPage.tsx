@@ -1,5 +1,5 @@
 import type { AppRouter } from '@opensamguk/server/router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { inferRouterInputs } from '@trpc/server';
 import { useState } from 'react';
@@ -8,7 +8,7 @@ import { AccountFrame } from '../account/AccountParts';
 import { useTRPC, useTRPCClient } from '../trpc';
 import { serverMessage } from '../turns/apiError';
 import { EmptyState, ErrorState, LoadingState } from '../ui/States';
-import { ProposalCard, type ProposalOption } from './ProposalCard';
+import { ProposalCard, type ProposalBoard, type ProposalOption } from './ProposalCard';
 import styles from './Proposal.module.css';
 
 type Draft = inferRouterInputs<AppRouter>['worldProposal']['create'];
@@ -19,7 +19,12 @@ export function ProposalPage() {
   const api = useTRPCClient().worldProposal;
   const queries = useQueryClient();
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const list = useQuery(trpc.worldProposal.list.queryOptions());
+  // 처리된 신청은 나누어 읽는다. 기다리는 신청은 어느 쪽에서나 모두 온다.
+  const [before, setBefore] = useState<ProposalBoard['nextResult']>(null);
+  const list = useQuery({
+    ...trpc.worldProposal.list.queryOptions({ before }),
+    placeholderData: keepPreviousData,
+  });
   const save = useMutation({
     mutationFn: ({ work }: { work: () => Promise<unknown>; done: string }) => work(),
     onMutate: () => setNotice(null),
@@ -38,7 +43,7 @@ export function ProposalPage() {
         )}
       </AccountFrame>
     );
-  const { policy, rows } = list.data;
+  const { policy, rows, results, nextResult } = list.data;
   const act = (id: string, action: 'endorse' | 'withdraw', done: string) =>
     save.mutate({ work: () => api.act.mutate({ id, action }), done });
   const waiting = rows.some((row) => row.mine && row.status === 'PENDING');
@@ -65,18 +70,14 @@ export function ProposalPage() {
         )}
       </section>
       <section className={account.panel}>
-        <h2>올라온 신청</h2>
+        <h2>기다리는 신청</h2>
         {rows.length === 0 ? (
-          <EmptyState title="올라온 신청이 없습니다" />
+          <EmptyState title="기다리는 신청이 없습니다" />
         ) : (
           <ul className={styles.list}>
             {rows.map((row) => (
               <ProposalCard key={row.id} row={row} threshold={policy.endorsementThreshold}>
-                {row.creation?.worldId ? (
-                  <Link to="/lobby" className="kit-button">
-                    로비에서 보기
-                  </Link>
-                ) : row.status !== 'PENDING' ? null : row.mine ? (
+                {row.mine ? (
                   <button
                     type="button"
                     className="kit-button"
@@ -101,6 +102,38 @@ export function ProposalPage() {
           </ul>
         )}
       </section>
+      {results.length > 0 || before ? (
+        <section className={account.panel}>
+          <h2>처리된 신청</h2>
+          <ul className={styles.list}>
+            {results.map((row) => (
+              <ProposalCard key={row.id} row={row} threshold={policy.endorsementThreshold}>
+                {row.creation?.worldId ? (
+                  <Link to="/lobby" className="kit-button">
+                    로비에서 보기
+                  </Link>
+                ) : null}
+              </ProposalCard>
+            ))}
+          </ul>
+          {before ? (
+            <button type="button" className="kit-button" data-kind="secondary" onClick={() => setBefore(null)}>
+              최근 결과
+            </button>
+          ) : null}
+          {nextResult ? (
+            <button
+              type="button"
+              className="kit-button"
+              data-kind="secondary"
+              disabled={list.isPlaceholderData}
+              onClick={() => setBefore(nextResult)}
+            >
+              이전 결과
+            </button>
+          ) : null}
+        </section>
+      ) : null}
     </AccountFrame>
   );
 }

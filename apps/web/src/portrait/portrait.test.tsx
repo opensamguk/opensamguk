@@ -42,6 +42,10 @@ describe('portraitUrl', () => {
     }
   });
 
+  it('번호 사이에 비어 그림이 없는 둘은 기본 이미지를 쓴다', () => {
+    for (const id of [12058, 13105]) expect(portraitUrl(id, 'portrait', BASE)).toBeNull();
+  });
+
   it('base를 주지 않으면 설정값을 쓴다', () => {
     expect(portraitUrl(10006, 'portrait')).toBe(`${imageBaseUrl}/portraits/portrait/10006.png`);
   });

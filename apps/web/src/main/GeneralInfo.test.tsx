@@ -184,4 +184,17 @@ describe('장수 정보 칸 원작 정보', () => {
     await waitFor(() => expect(cell('전공')?.textContent).toBe('승리 3, 점령 2'));
     expect(cell('전공')?.parentElement?.getAttribute('title')).toBe('191년 12월 정산 기준');
   });
+
+  it('내정 특기와 전투 특기를 함께 적는다', () => {
+    mocks.summary = summary(192, 1);
+    renderCard(undefined, {
+      ...home,
+      general: {
+        ...home.general,
+        domesticSpecialty: { name: '경작', commands: ['farm'], score: 1.1, cost: 1, successBonus: 0.1 },
+        combatSpecialty: { key: 'charge', name: '돌격', description: '공격을 돕습니다.' },
+      },
+    } as unknown as Home);
+    expect(cell('특기')?.textContent).toBe('경작, 돌격');
+  });
 });

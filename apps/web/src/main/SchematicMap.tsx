@@ -1,7 +1,7 @@
 // 도식 축소 지도 (D-101, D-102). 그림 지도 대신 세력색 칸과 길 선으로 그린다. 대상 도시 고르기와 전체 축소에 쓴다.
 // 후보만 밝히고 나머지는 흐리게 둔다. 현(단계 2)은 거점(큰 도시) 칸 옆 "+N"으로 접고, 그 칸을 누르면 딸린 현 펼침판이 열린다.
 // 부모와 주인이 다른 현(이반 현)은 묶지 않고 따로 그린다.
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useCallback, useMemo, useState, type KeyboardEvent } from 'react';
 import type { PublicGeography } from '@opensamguk/shared';
 import { pigmentHex } from '../ui/color';
 import { isPaintedMap, PAINTED, routePaths } from './paintedMapModel';
@@ -108,11 +108,17 @@ export function SchematicMap({
   const pickable = (key: number) => candidates === null || candidates.has(key);
 
   // 이반 현: 부모와 주인이 다르면 따로 그린다.
-  const detached = (city: SchematicCity) => {
-    const parent = byKey.get(parents.get(city.key) ?? -1);
-    return parent !== undefined && parent.nationId !== city.nationId;
-  };
-  const visible = cities.filter((city) => !isCounty(city) || detached(city) || !parents.has(city.key));
+  const detached = useCallback(
+    (city: SchematicCity) => {
+      const parent = byKey.get(parents.get(city.key) ?? -1);
+      return parent !== undefined && parent.nationId !== city.nationId;
+    },
+    [byKey, parents],
+  );
+  const drawable = useMemo(
+    () => cities.filter((city) => !isCounty(city) || detached(city) || !parents.has(city.key)),
+    [cities, detached, parents],
+  );
   const clusters = useMemo(() => {
     const out = new Map<number, SchematicCity[]>();
     for (const city of cities) {
@@ -124,24 +130,28 @@ export function SchematicMap({
     }
     return out;
   }, [cities, parents, byKey]);
-  // 보이는 칸 사이의 길. 묶인 현의 길은 부모 칸으로 모아 그린다.
-  const shown = (key: number) => {
-    const city = byKey.get(key);
-    if (!city) return null;
-    if (isCounty(city) && !detached(city) && parents.has(key)) return parents.get(key)!;
-    return key;
-  };
-  const edges = new Map<string, { a: SchematicCity; b: SchematicCity; mode: RouteMode }>();
-  for (const city of cities)
-    for (const other of city.links) {
-      const a = shown(city.key);
-      const b = shown(other);
-      if (a === null || b === null || a === b) continue;
-      const id = a < b ? `${a}-${b}` : `${b}-${a}`;
-      if (edges.has(id)) continue;
-      const raw = city.key < other ? `${city.key}-${other}` : `${other}-${city.key}`;
-      edges.set(id, { a: byKey.get(a)!, b: byKey.get(b)!, mode: routeModes?.get(raw) ?? 'LAND' });
-    }
+  // 보이는 칸 사이의 길. 묶인 현의 길은 부모 칸으로 모아 그린다. 그림 지도는 제 길을 그리므로 세지 않는다.
+  const edges = useMemo(() => {
+    const out = new Map<string, { a: SchematicCity; b: SchematicCity; mode: RouteMode }>();
+    if (painted) return out;
+    const shown = (key: number) => {
+      const city = byKey.get(key);
+      if (!city) return null;
+      if (isCounty(city) && !detached(city) && parents.has(key)) return parents.get(key)!;
+      return key;
+    };
+    for (const city of cities)
+      for (const other of city.links) {
+        const a = shown(city.key);
+        const b = shown(other);
+        if (a === null || b === null || a === b) continue;
+        const id = a < b ? `${a}-${b}` : `${b}-${a}`;
+        if (out.has(id)) continue;
+        const raw = city.key < other ? `${city.key}-${other}` : `${other}-${city.key}`;
+        out.set(id, { a: byKey.get(a)!, b: byKey.get(b)!, mode: routeModes?.get(raw) ?? 'LAND' });
+      }
+    return out;
+  }, [byKey, cities, detached, painted, parents, routeModes]);
 
   // 처음에는 후보와 현재 도시가 모인 범위로 확대해 보인다. "전체 보기"로 천하 전체를 본다.
   const focusSet =
@@ -164,6 +174,10 @@ export function SchematicMap({
   const width = Math.max(spanX + pad * 2, 160);
   const height = Math.max(spanY + pad * 2, 110);
   const unit = Math.max(width, height) / 70;
+  // 내 성 둘레만 보이는 축소 지도는 틀 밖 거점을 그리지 않는다. 눈에 안 보이는 단추가 초점을 받지 않게 한다.
+  const visible = center
+    ? drawable.filter((city) => city.x >= minX && city.x <= minX + width && city.y >= minY && city.y <= minY + height)
+    : drawable;
 
   const color = (city: SchematicCity) =>
     pigmentHex((city.nationId === null ? null : nationById.get(city.nationId)?.color) ?? '#8a857c');

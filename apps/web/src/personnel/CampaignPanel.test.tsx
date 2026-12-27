@@ -37,6 +37,7 @@ const base: Board = {
       politics: 55,
       charm: 55,
       renownCost: 10,
+      commanded: null,
     },
   ],
   candidates: [2],
