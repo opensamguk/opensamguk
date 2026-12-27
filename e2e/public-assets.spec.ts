@@ -307,7 +307,7 @@ test('/login 화면을 새로고침해도 승인한 CDN 그림과 dist만 다시
     page.evaluate(async (url) => {
       const img = new Image();
       img.src = url;
-      await img.decode();
+      await img.decode().catch(() => undefined); // 한 번 끊긴 그림은 poll이 다시 받는다.
       return img.naturalWidth;
     }, keyart);
   const fetched = () => seen.assets.filter((asset) => asset.type === 'image' && asset.path === keyart).length;
@@ -334,16 +334,15 @@ test('고정 커밋의 SVG를 실제 브라우저가 CDN에서 읽는다', async
   const seen = await watch(page);
   await page.goto(`${origin}/login`, { waitUntil: 'networkidle' });
   // 제품 화면을 더하지 않고 시험 안에서만 그림 하나를 읽는다. Portrait 렌더링의 증거로 쓰지 않는다.
-  const width = await page.evaluate(
-    async (src) => {
+  const svg = meta.remoteImages.find((image) => image.source === FALLBACK_SOURCE)!.url;
+  const drawn = () =>
+    page.evaluate(async (src) => {
       const img = new Image();
       img.src = src;
-      await img.decode();
+      await img.decode().catch(() => undefined);
       return img.naturalWidth;
-    },
-    meta.remoteImages.find((image) => image.source === FALLBACK_SOURCE)!.url,
-  );
-  expect(width).toBeGreaterThan(0);
+    }, svg);
+  await expect.poll(drawn).toBeGreaterThan(0);
   await settle(page, seen);
 
   expectOnlyDistAssets(seen);

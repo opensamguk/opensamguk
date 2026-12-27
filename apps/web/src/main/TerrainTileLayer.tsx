@@ -49,6 +49,10 @@ function loadGrid(url: string, colors: TerrainPalette): Promise<Grid> {
       };
       image.onerror = () => reject(new Error('image'));
       image.src = url;
+    }).catch((error) => {
+      // 실패를 담아 두면 새로고침할 때까지 다시 받지 못한다.
+      grids.delete(url);
+      throw error;
     });
     grids.set(url, grid);
   }
