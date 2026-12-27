@@ -69,6 +69,8 @@ export function applyCityUnitRecruitment(view: WorldView, actor: Actor, key: 're
   return { ...recruited, text: `부곡${unit.id} ${key === 'conscript' ? '징병' : '모병'} ${args.amount}명` };
 }
 
+const ownGoldNote = (own: number) => (own > 0 ? `, 개인 금 ${own.toLocaleString('ko-KR')} 보탬` : '');
+
 export function applyCityPreparation(view: WorldView, actor: Actor, key: CityPreparationKey, value: unknown) {
   const fail = (code: Failure['code'], message: string) => ({ ok: false as const, code, message });
   const armyTypes = actor.unitSet?.crewTypes.filter((row) => row.armType > 0).map((row) => row.id);
@@ -121,18 +123,21 @@ export function applyCityPreparation(view: WorldView, actor: Actor, key: CityPre
       city.trust = Math.max(0, city.trust - BALANCE.CONSCRIPT_TRUST_LOSS);
       addGeneralProficiency(state.generals[general.id]!, crewType.armType, amount);
     }
-    text = `${key === 'conscript' ? '징병' : '모병'}: 도시 수비병 ${amount}명 모집${spent.gold > 0 ? `, 모자란 물자 구입에 금 ${spent.gold.toLocaleString('ko-KR')}` : ''}${own > 0 ? `, 개인 금 ${own.toLocaleString('ko-KR')} 보탬` : ''}`;
+    text = `${key === 'conscript' ? '징병' : '모병'}: 도시 수비병 ${amount}명 모집${spent.gold > 0 ? `, 모자란 물자 구입에 금 ${spent.gold.toLocaleString('ko-KR')}` : ''}${ownGoldNote(own)}`;
   } else {
     const row = resource.garrison.find((entry) => entry.crewType === crewType.id);
     if (!row || row.troops === 0) return fail('NO_CREW', '준비할 도시 수비병이 없습니다.');
     const field = key === 'morale' ? 'atmos' : 'train';
     if (row[field] >= 100) return fail('AT_MAX', '이미 최대치입니다.');
-    if (resource.gold < BALANCE.DRILL_COST) return fail('NO_GOLD', '도시 금이 부족합니다.');
-    resource.gold -= BALANCE.DRILL_COST;
+    // 모집과 같이 도시 금을 먼저 쓰고 모자란 만큼은 명령한 장수의 개인 금으로 보탠다(D-127).
+    const own = Math.max(0, BALANCE.DRILL_COST - resource.gold);
+    if (general.gold < own) return fail('NO_GOLD', '도시 금과 개인 금을 합쳐도 비용이 모자랍니다.');
+    resource.gold -= BALANCE.DRILL_COST - own;
+    state.generals[general.id]!.gold -= own;
     const before = row[field];
     row[field] = Math.min(100, before + drillGain(view, general, key === 'morale', row.troops));
     addGeneralProficiency(state.generals[general.id]!, crewType.armType, row[field] - before);
-    text = `도시 수비병 ${key === 'morale' ? '사기진작' : '훈련'}: ${row[field]}`;
+    text = `도시 수비병 ${key === 'morale' ? '사기진작' : '훈련'}: ${row[field]}${ownGoldNote(own)}`;
   }
   readCityResourcesState(ledger, state, armyTypes);
   return { ok: true as const, state, text };

@@ -131,6 +131,18 @@ describe('AC-INT-18A 도시 모집·준비·배속의 보존과 권한', () => {
     before.generals[1]!.proficiency = { 1: gain };
     expect(result.state.generals).toEqual(before.generals);
   });
+  it.each(['train', 'morale'] as const)('%s 비용은 도시 금이 모자란 만큼만 개인 금으로 보탠다(D-127)', (key) => {
+    const world = fixture(),
+      args = { target: 'city', crewType: 1100 };
+    world.cityResources!.cities['1']!.gold = 30;
+    world.generals[1]!.gold = BALANCE.DRILL_COST - 30;
+    const result = applied(applyCityPreparation(deepFreeze(structuredClone(world)), actor, key, args));
+    expect(result.state.cityResources!.cities['1']!.gold).toBe(0);
+    expect(result.state.generals[1]!.gold).toBe(0);
+    expect(result.text).toContain(`개인 금 ${BALANCE.DRILL_COST - 30} 보탬`);
+    world.generals[1]!.gold--;
+    expect(applyCityPreparation(deepFreeze(world), actor, key, args)).toMatchObject({ ok: false, code: 'NO_GOLD' });
+  });
   it.each(['no-city-gold', 'population', 'supply', 'enemy', 'bad-type', 'unit-arg'] as const)(
     '모집의 %s 반례는 입력을 보존한다',
     (kind) => {

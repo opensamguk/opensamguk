@@ -38,6 +38,7 @@ it('INT-18C AC-INT-18C 도시 갈래가 없는 스키마와 잘못된 union은 �
   expect(cityPreparationSchema({ anyOf: [unit, unit] }, 'unit')).toBeNull();
   expect(cityPreparationNote('recruit', 'city')).toContain('도시 수비병');
   expect(cityPreparationNote('morale', 'unit')).toContain('개인 금');
+  expect(cityPreparationNote('train', 'city')).toContain('내 금으로 보탭니다');
 });
 
 // 서버 commands.list의 모병 인자(z.union([cityRecruitArgs, campaignRecruitArgs])의 z.toJSONSchema 결과).

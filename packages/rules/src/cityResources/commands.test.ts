@@ -57,7 +57,7 @@ describe('AC-INT-18A/B 도시 명령 연결과 실제 NPC 의사결정', () => {
     expect(final.cityResources!.cities['1']!.garrison).toEqual([]);
     expect(world).toEqual(before);
   });
-  it('부곡 대상 훈련은 기존 개인 금을 쓰고 도시 대상 훈련만 도시 금을 쓴다', () => {
+  it('부곡 대상 훈련은 개인 금을 쓰고 도시 대상 훈련은 도시 금을 먼저 쓴다', () => {
     const world = fixture();
     world.campaign!.units = [{ id: 1, ownerId: 1, commanderId: 1, troops: 100, crewType: 1100, train: 0, atmos: 50 }];
     world.campaign!.nextUnitId = 2;
