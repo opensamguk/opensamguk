@@ -113,6 +113,17 @@ function baseStylesFirst(): Plugin {
   };
 }
 
+// 개발 서버도 API 서버(72초)보다 오래 쉬는 연결을 둔다. Node 기본값은 6초쯤에 끊어, 그 순간에 보낸 요청이 ECONNRESET으로 떨어진다.
+function keepIdleConnections(): Plugin {
+  return {
+    name: 'opensamguk:keep-idle-connections',
+    apply: 'serve',
+    configureServer({ httpServer }) {
+      if (httpServer && 'keepAliveTimeout' in httpServer) httpServer.keepAliveTimeout = 75_000;
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, repoRoot, '');
   const apiTarget = resolveApiTarget(process.env, env);
@@ -121,7 +132,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: isPublic
       ? [react(), packedImages(), baseStylesFirst(), publicBuildMeta(imageBase)]
-      : [react(), packedImages(), baseStylesFirst()],
+      : [react(), packedImages(), baseStylesFirst(), keepIdleConnections()],
     // 환경변수는 루트 .env 하나로 모은다. 화면에는 VITE_로 시작하는 공개값만 들어간다.
     envDir: repoRoot,
     server: {
