@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
-import { useContext, useEffect } from 'react';
+import { useContext, useEffect, type ReactNode } from 'react';
 import {
   Outlet,
   createRootRouteWithContext,
@@ -9,38 +9,14 @@ import {
   redirect,
   useRouter,
   useRouterState,
+  type RouteComponent,
 } from '@tanstack/react-router';
-import { BattleSimPage } from './battleSim/BattleSimPage';
-import { DiplomacyPage, parseDiplomacySearch } from './diplomacy/DiplomacyPage';
-import { InboxPage } from './inbox/InboxPage';
-import { CreateGeneralPage } from './general/CreateGeneralPage';
-import { HelpPage } from './help/HelpPage';
-import { GameLayout } from './layout/GameLayout';
-import { LobbyPage } from './lobby/LobbyPage';
-import { MessagesPage } from './messages/MessagesPage';
-import { NotificationSettingsPage } from './notifications/NotificationSettingsPage';
-import { DevUiPage } from './pages/DevUiPage';
-import { LoginPage } from './pages/LoginPage';
-import { MainPage } from './pages/MainPage';
-import { MapStage } from './stage/MapStage';
-import { CampaignPage, GovernancePage, MePage } from './pages/MyPages';
-import { SignupPage } from './pages/SignupPage';
-import { NationTurnsPage } from './personnel/NationTurnsPage';
-import { PersonnelPage } from './personnel/PersonnelPage';
-import { CityPage, MapPage, NationPage, RecordsPage } from './pages/WorldPages';
-import { RankingPage } from './ranking/RankingPage';
+import { parseDiplomacySearch } from './diplomacy/DiplomacyPage';
+import { parseAuctionSearch, parseTournamentSearch } from './contest/contestView';
+import { parseLoreSearch } from './lore/loreView';
 import { parseRankingSearch } from './ranking/rankingView';
-import { SharedTimelapsePage } from './timelapse/SharedTimelapsePage';
 import { queryClient, trpc, trpcClient, type Trpc } from './trpc';
-import { InspectionPage } from './operations/InspectionPage';
-import { OperationDetailPage } from './operations/OperationDetailPage';
-import { OperationsPage } from './operations/OperationsPage';
-import { TurnsPage } from './turns/TurnsPage';
 import { EmptyState, ErrorState, StateIconsContext } from './ui/States';
-import { ForgotPasswordPage } from './account/ForgotPasswordPage';
-import { ResetPasswordPage } from './account/ResetPasswordPage';
-import { VerifyEmailPage } from './account/VerifyEmailPage';
-import { AccountPage } from './account/AccountPage';
 import { takeTokenFragment } from './account/tokenEntry';
 import {
   accountNext,
@@ -49,9 +25,56 @@ import {
   needsConsent,
   needsEmailVerification,
 } from './account/access';
-import { LegalDocumentPage } from './legal/LegalDocumentPage';
-import { LegalAgreePage } from './legal/LegalAgreePage';
 import { publicFailure } from './auth/credentials';
+
+// 화면은 들어갈 때 받는다. 첫 화면 묶음에 게임 화면 전부가 실리지 않게 한다.
+const BattleSimPage = lazyRouteComponent(() => import('./battleSim/BattleSimPage'), 'BattleSimPage');
+const DiplomacyPage = lazyRouteComponent(() => import('./diplomacy/DiplomacyPage'), 'DiplomacyPage');
+const InboxPage = lazyRouteComponent(() => import('./inbox/InboxPage'), 'InboxPage');
+const CreateGeneralPage = lazyRouteComponent(() => import('./general/CreateGeneralPage'), 'CreateGeneralPage');
+const HelpPage = lazyRouteComponent(() => import('./help/HelpPage'), 'HelpPage');
+const GameLayout = lazyRouteComponent(() => import('./layout/GameLayout'), 'GameLayout');
+const LobbyPage = lazyRouteComponent(() => import('./lobby/LobbyPage'), 'LobbyPage');
+const MessagesPage = lazyRouteComponent(() => import('./messages/MessagesPage'), 'MessagesPage');
+const NotificationSettingsPage = lazyRouteComponent(
+  () => import('./notifications/NotificationSettingsPage'),
+  'NotificationSettingsPage',
+);
+const DevUiPage = lazyRouteComponent(() => import('./pages/DevUiPage'), 'DevUiPage');
+const LoginPage = lazyRouteComponent(() => import('./pages/LoginPage'), 'LoginPage');
+const MainPage = lazyRouteComponent(() => import('./pages/MainPage'), 'MainPage');
+const MapStage = lazyRouteComponent(() => import('./stage/MapStage'), 'MapStage');
+const CampaignPage = lazyRouteComponent(() => import('./pages/MyPages'), 'CampaignPage');
+const GovernancePage = lazyRouteComponent(() => import('./pages/MyPages'), 'GovernancePage');
+const MePage = lazyRouteComponent(() => import('./pages/MyPages'), 'MePage');
+const SignupPage = lazyRouteComponent(() => import('./pages/SignupPage'), 'SignupPage');
+const NationTurnsPage = lazyRouteComponent(() => import('./personnel/NationTurnsPage'), 'NationTurnsPage');
+const PersonnelPage = lazyRouteComponent(() => import('./personnel/PersonnelPage'), 'PersonnelPage');
+const CityPage = lazyRouteComponent(() => import('./pages/WorldPages'), 'CityPage');
+const MapPage = lazyRouteComponent(() => import('./pages/WorldPages'), 'MapPage');
+const NationPage = lazyRouteComponent(() => import('./pages/WorldPages'), 'NationPage');
+const RecordsPage = lazyRouteComponent(() => import('./pages/WorldPages'), 'RecordsPage');
+const RankingPage = lazyRouteComponent(() => import('./ranking/RankingPage'), 'RankingPage');
+const SharedTimelapsePage = lazyRouteComponent(() => import('./timelapse/SharedTimelapsePage'), 'SharedTimelapsePage');
+const InspectionPage = lazyRouteComponent(() => import('./operations/InspectionPage'), 'InspectionPage');
+const OperationDetailPage = lazyRouteComponent(() => import('./operations/OperationDetailPage'), 'OperationDetailPage');
+const OperationsPage = lazyRouteComponent(() => import('./operations/OperationsPage'), 'OperationsPage');
+const TurnsPage = lazyRouteComponent(() => import('./turns/TurnsPage'), 'TurnsPage');
+const ForgotPasswordPage = lazyRouteComponent(() => import('./account/ForgotPasswordPage'), 'ForgotPasswordPage');
+const ResetPasswordPage = lazyRouteComponent(() => import('./account/ResetPasswordPage'), 'ResetPasswordPage');
+const VerifyEmailPage = lazyRouteComponent(() => import('./account/VerifyEmailPage'), 'VerifyEmailPage');
+const AccountPage = lazyRouteComponent(() => import('./account/AccountPage'), 'AccountPage');
+const LegalDocumentPage = lazyRouteComponent(() => import('./legal/LegalDocumentPage'), 'LegalDocumentPage');
+const LegalAgreePage = lazyRouteComponent(() => import('./legal/LegalAgreePage'), 'LegalAgreePage');
+
+// 주소 값을 넘기려고 한 번 감싼 화면도 라우터가 미리 받게 한다. 그래야 넘어갈 때 빈 화면이 끼지 않는다.
+function withPage(route: () => ReactNode, ...pages: Pick<RouteComponent, 'preload'>[]): RouteComponent {
+  return Object.assign(route, {
+    preload: async () => {
+      await Promise.all(pages.map((page) => page.preload?.()));
+    },
+  });
+}
 
 // 주소 체계: docs/plans/T1-13.md. 로그인 가드: docs/frontend-ui-guidelines.md §4.
 interface RouterContext {
@@ -185,11 +208,19 @@ const loginRoute = createRoute({
     if (needsConsent(account)) return { consentUserId: user.id };
     throw redirect({ href: destination, replace: true });
   },
-  component: function LoginRoute() {
-    const { consentUserId } = loginRoute.useRouteContext();
-    const { next } = loginRoute.useSearch();
-    return consentUserId ? <LegalAgreePage key={consentUserId} viewerId={consentUserId} next={next} /> : <LoginPage />;
-  },
+  component: withPage(
+    function LoginRoute(): ReactNode {
+      const { consentUserId } = loginRoute.useRouteContext();
+      const { next } = loginRoute.useSearch();
+      return consentUserId ? (
+        <LegalAgreePage key={consentUserId} viewerId={consentUserId} next={next} />
+      ) : (
+        <LoginPage />
+      );
+    },
+    LoginPage,
+    LegalAgreePage,
+  ),
   errorComponent: GuardError,
 });
 const signupRoute = createRoute({
@@ -211,10 +242,10 @@ const resetPasswordRoute = createRoute({
     accountToken: takeTokenFragment(location.hash, !preload),
     tokenEntryKey: crypto.randomUUID(),
   }),
-  component: function ResetTokenRoute() {
+  component: withPage(function ResetTokenRoute(): ReactNode {
     const { tokenEntryKey } = resetPasswordRoute.useRouteContext();
     return <ResetPasswordPage key={tokenEntryKey} />;
-  },
+  }, ResetPasswordPage),
 });
 const verifyEmailRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -229,10 +260,10 @@ const verifyEmailRoute = createRoute({
       throw redirect({ to: '/login', search: { next: search.next ?? '/verify-email' } });
     return { accountToken, tokenEntryKey: crypto.randomUUID() };
   },
-  component: function VerifyTokenRoute() {
+  component: withPage(function VerifyTokenRoute(): ReactNode {
     const { tokenEntryKey } = verifyEmailRoute.useRouteContext();
     return <VerifyEmailPage key={tokenEntryKey} />;
-  },
+  }, VerifyEmailPage),
   errorComponent: GuardError,
 });
 const accountRoute = createRoute({
@@ -243,22 +274,38 @@ const accountRoute = createRoute({
     if (!user) throw redirect({ to: '/login', search: { next: '/account' } });
     return { accountUserId: user.id };
   },
-  component: function AccountRoute() {
+  component: withPage(function AccountRoute(): ReactNode {
     const { accountUserId } = accountRoute.useRouteContext();
     return <AccountPage key={accountUserId} viewerId={accountUserId} />;
+  }, AccountPage),
+  errorComponent: GuardError,
+});
+// 지난 플레이 기록 (INT-32). 본인 기록만 보므로 계정 화면과 같은 로그인 확인을 거친다.
+const PastPlaysPage = lazyRouteComponent(() => import('./account/PastPlaysPage'), 'PastPlaysPage');
+const pastPlaysRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'account/plays',
+  beforeLoad: async () => {
+    const { user } = await trpcClient.auth.me.query();
+    if (!user) throw redirect({ to: '/login', search: { next: '/account/plays' } });
+    return { accountUserId: user.id };
   },
+  component: withPage(function PastPlaysRoute(): ReactNode {
+    const { accountUserId } = pastPlaysRoute.useRouteContext();
+    return <PastPlaysPage key={accountUserId} viewerId={accountUserId} />;
+  }, PastPlaysPage),
   errorComponent: GuardError,
 });
 
 const termsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'legal/terms',
-  component: () => <LegalDocumentPage docType="TERMS" />,
+  component: withPage(() => <LegalDocumentPage docType="TERMS" />, LegalDocumentPage),
 });
 const privacyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'legal/privacy',
-  component: () => <LegalDocumentPage docType="PRIVACY" />,
+  component: withPage(() => <LegalDocumentPage docType="PRIVACY" />, LegalDocumentPage),
 });
 const legalAgreeRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -281,6 +328,24 @@ const notificationSettingsRoute = createRoute({
   },
   component: NotificationSettingsPage,
   errorComponent: GuardError,
+});
+
+// 새 월드 신청 (INT-32). 월드에 들어가지 않은 사람도 신청하고 추천한다.
+const proposalsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'proposals',
+  beforeLoad: async ({ context, location }) => {
+    await requireGameAccess(context, location.href);
+  },
+  component: lazyRouteComponent(() => import('./proposal/ProposalPage'), 'ProposalPage'),
+  errorComponent: GuardError,
+});
+
+// 전투 연습장 (INT-31). 서버에 묻지 않고 결과를 저장하지 않으므로 로그인 없이 연다.
+const practiceRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: 'practice',
+  component: lazyRouteComponent(() => import('./clash/ClashPage'), 'ClashPage'),
 });
 
 // 게임 화면은 모두 로그인이 필요하다. 로그인 뒤 원래 주소로 돌아오도록 next에 담는다.
@@ -308,10 +373,14 @@ const worldIndexRoute = createRoute({
   getParentRoute: () => worldRoute,
   path: '/',
   validateSearch: worldMainSearch,
-  component: function WorldMainRoute() {
-    const { ui } = worldIndexRoute.useSearch();
-    return ui === 'map' ? <MapStage /> : <MainPage />;
-  },
+  component: withPage(
+    function WorldMainRoute(): ReactNode {
+      const { ui } = worldIndexRoute.useSearch();
+      return ui === 'map' ? <MapStage /> : <MainPage />;
+    },
+    MainPage,
+    MapStage,
+  ),
 });
 
 // 아래 주소는 직접 접근·새로고침 호환용 보조 화면이다. 핵심 조작은 메인에서 한다 (소유자 UI 정정 2026-10-21).
@@ -326,19 +395,19 @@ const turnsRoute = createRoute({
 const cityRoute = createRoute({
   getParentRoute: () => worldRoute,
   path: 'city/$cityKey',
-  component: function CityRoute() {
+  component: withPage(function CityRoute(): ReactNode {
     const { cityKey } = cityRoute.useParams();
     return <CityPage key={cityKey} cityKeyParam={cityKey} />;
-  },
+  }, CityPage),
 });
 
 const nationRoute = createRoute({
   getParentRoute: () => worldRoute,
   path: 'nation/$nationId',
-  component: function NationRoute() {
+  component: withPage(function NationRoute(): ReactNode {
     const { nationId } = nationRoute.useParams();
     return <NationPage key={nationId} nationIdParam={nationId} />;
-  },
+  }, NationPage),
 });
 
 // 인사부와 국가 예턴 (T2-06). nation/:nationId보다 고정 경로가 먼저 맞는다.
@@ -364,10 +433,10 @@ const recordsRoute = createRoute({
     tab: RECORD_TABS.includes(search.tab as RecordTab) ? (search.tab as RecordTab) : 'general',
     city: mainSearch(search).city,
   }),
-  component: function RecordsRoute() {
+  component: withPage(function RecordsRoute(): ReactNode {
     const { tab, city } = recordsRoute.useSearch();
     return <RecordsPage tab={tab} {...(city === undefined ? {} : { city })} />;
-  },
+  }, RecordsPage),
 });
 
 // 순위 (T2-23). 주소: /w/:worldId/ranking?tab=generals|nations&by=…
@@ -378,6 +447,40 @@ const rankingRoute = createRoute({
   component: RankingPage,
 });
 
+// 토너먼트와 베팅, 경매장 (INT-32). 자주 여는 화면이 아니라 따로 불러온다.
+const tournamentRoute = createRoute({
+  getParentRoute: () => worldRoute,
+  path: 'tournament',
+  validateSearch: parseTournamentSearch,
+  component: lazyRouteComponent(() => import('./contest/TournamentPage'), 'TournamentPage'),
+});
+const auctionRoute = createRoute({
+  getParentRoute: () => worldRoute,
+  path: 'auction',
+  validateSearch: parseAuctionSearch,
+  component: lazyRouteComponent(() => import('./contest/AuctionPage'), 'AuctionPage'),
+});
+
+// 사료집 (D-120). 주소: /w/:worldId/lore?tab=people|places|years|terms&name=…
+const loreRoute = createRoute({
+  getParentRoute: () => worldRoute,
+  path: 'lore',
+  validateSearch: parseLoreSearch,
+  component: lazyRouteComponent(() => import('./lore/LorePage'), 'LorePage'),
+});
+
+// 내 신상과 설문 (INT-32).
+const affairsRoute = createRoute({
+  getParentRoute: () => worldRoute,
+  path: 'affairs',
+  component: lazyRouteComponent(() => import('./affairs/AffairsPage'), 'AffairsPage'),
+});
+const surveyRoute = createRoute({
+  getParentRoute: () => worldRoute,
+  path: 'survey',
+  component: lazyRouteComponent(() => import('./affairs/SurveyPage'), 'SurveyPage'),
+});
+
 // 전투 시뮬레이터 (T4-34). 사용자가 넣은 가정으로 교전 한 번을 Web Worker에서 계산하는 보조 화면이다.
 const simulatorRoute = createRoute({ getParentRoute: () => worldRoute, path: 'simulator', component: BattleSimPage });
 
@@ -386,10 +489,10 @@ const diplomacyRoute = createRoute({
   getParentRoute: () => worldRoute,
   path: 'diplomacy',
   validateSearch: parseDiplomacySearch,
-  component: function DiplomacyRoute() {
+  component: withPage(function DiplomacyRoute(): ReactNode {
     const { tab } = diplomacyRoute.useSearch();
     return <DiplomacyPage tab={tab} />;
-  },
+  }, DiplomacyPage),
 });
 // 받은 제안함 (INT-20). 발령·휘하·외교 제안을 모아 보고 답하는 화면으로 잇는다.
 const inboxRoute = createRoute({ getParentRoute: () => worldRoute, path: 'inbox', component: InboxPage });
@@ -405,10 +508,10 @@ const operationsRoute = createRoute({
 const operationRoute = createRoute({
   getParentRoute: () => worldRoute,
   path: 'operations/$operationId',
-  component: function OperationRoute() {
+  component: withPage(function OperationRoute(): ReactNode {
     const { operationId } = operationRoute.useParams();
     return <OperationDetailPage key={operationId} operationId={operationId} />;
-  },
+  }, OperationDetailPage),
 });
 const inspectionRoute = createRoute({
   getParentRoute: () => worldRoute,
@@ -435,25 +538,25 @@ const createGeneralRoute = createRoute({
 const helpRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'help',
-  component: () => <HelpPage doc="index" />,
+  component: withPage(() => <HelpPage doc="index" />, HelpPage),
 });
 const helpDocRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'help/$doc',
-  component: function HelpDocRoute() {
+  component: withPage(function HelpDocRoute(): ReactNode {
     const { doc } = helpDocRoute.useParams();
     return <HelpPage doc={doc} />;
-  },
+  }, HelpPage),
 });
 
 // 종료 월드 영토 재생 공유 (T4-37). 로그인 없이 연다. 종료 월드가 아니면 공개 조회가 거부하고 화면이 안내한다.
 const sharedTimelapseRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: 'share/timelapse/$worldId',
-  component: function SharedTimelapseRoute() {
+  component: withPage(function SharedTimelapseRoute(): ReactNode {
     const { worldId } = sharedTimelapseRoute.useParams();
     return <SharedTimelapsePage key={worldId} worldId={worldId} />;
-  },
+  }, SharedTimelapsePage),
 });
 
 const devUiRoute = createRoute({ getParentRoute: () => rootRoute, path: 'dev/ui', component: DevUiPage });
@@ -464,15 +567,6 @@ const mapEditorRoute = import.meta.env.DEV
       getParentRoute: () => rootRoute,
       path: 'dev/map-editor',
       component: lazyRouteComponent(() => import('./mapEditor/MapEditorPage'), 'MapEditorPage'),
-    })
-  : null;
-
-// 성 화면 확인 판(INT-29). 서버 없이 양식, 등급, 건물 단계를 바꿔 본다.
-const devCastleRoute = import.meta.env.DEV
-  ? createRoute({
-      getParentRoute: () => rootRoute,
-      path: 'dev/castle',
-      component: lazyRouteComponent(() => import('./stage/DevCastlePage'), 'DevCastlePage'),
     })
   : null;
 
@@ -518,6 +612,18 @@ const adminWorldsRoute = createRoute({
   component: lazyRouteComponent(() => import('./admin/AdminWorlds'), 'AdminWorlds'),
 });
 
+const adminPortraitsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'portraits',
+  component: lazyRouteComponent(() => import('./admin/AdminPortraits'), 'AdminPortraits'),
+});
+
+const adminProposalsRoute = createRoute({
+  getParentRoute: () => adminRoute,
+  path: 'proposals',
+  component: lazyRouteComponent(() => import('./admin/AdminProposals'), 'AdminProposals'),
+});
+
 const adminReleasesRoute = createRoute({
   getParentRoute: () => adminRoute,
   path: 'releases',
@@ -533,10 +639,13 @@ const routeTree = rootRoute.addChildren([
   resetPasswordRoute,
   verifyEmailRoute,
   accountRoute,
+  pastPlaysRoute,
   termsRoute,
   privacyRoute,
   legalAgreeRoute,
   notificationSettingsRoute,
+  proposalsRoute,
+  practiceRoute,
   helpRoute,
   helpDocRoute,
   sharedTimelapseRoute,
@@ -546,6 +655,8 @@ const routeTree = rootRoute.addChildren([
     adminAuditRoute,
     adminNoticesRoute,
     adminWorldsRoute,
+    adminPortraitsRoute,
+    adminProposalsRoute,
     adminReleasesRoute,
   ]),
   worldRoute.addChildren([
@@ -558,6 +669,11 @@ const routeTree = rootRoute.addChildren([
     nationTurnsRoute,
     recordsRoute,
     rankingRoute,
+    tournamentRoute,
+    auctionRoute,
+    loreRoute,
+    affairsRoute,
+    surveyRoute,
     simulatorRoute,
     diplomacyRoute,
     inboxRoute,
@@ -573,7 +689,6 @@ const routeTree = rootRoute.addChildren([
   ...(import.meta.env.DEV ? [devUiRoute] : []),
   ...(mapEditorRoute ? [mapEditorRoute] : []),
   ...(campaignMapEditorRoute ? [campaignMapEditorRoute] : []),
-  ...(devCastleRoute ? [devCastleRoute] : []),
 ]);
 
 export const router = createRouter({ routeTree, context: { queryClient, trpc } });

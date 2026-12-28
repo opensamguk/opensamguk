@@ -9,7 +9,7 @@ import {
   type LogisticsConfig,
   type WorldInit,
 } from '../packages/rules/src/index';
-import { BALANCE } from '../packages/rules/src/balance';
+import { developmentCost } from '../packages/rules/src/commands/developmentCost';
 import { logisticsConfigSchema } from '../packages/rules/src/logistics/state';
 import { unitSetSchema } from '../packages/rules/src/world/resources';
 import { hashState } from '../packages/shared/src/node/hashState';
@@ -26,7 +26,10 @@ import { settlePendingBattle } from '../apps/engine/test/tacticalSettlement';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { loadReplayState } from '../apps/engine/src/monthly';
 import { exportReplay, replayArchive } from '../apps/engine/src/replay';
+import { seatFoundedNation, takeFoundedNation } from './foundedNation';
 import { initializeSan10Resources } from './san10-resources';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { holdNpcDraft } from './npc-draft-fixture';
 
 // AC-P2-30·35: 실제 HTTP와 원생성부터 사람 생성·건국·물류. 조정한 NPC 차례는 origin에 기록한다.
 // 정식491명 원본 스케줄·전체 기수·화면·CF의 증거는 아니다.
@@ -178,13 +181,12 @@ async function fixture({ fundedRecruitment = false, expandedRecruitment = false 
     (city) =>
       (city.kind === undefined || city.kind === 'CITY') &&
       city.nationId === null &&
-      city.population > 0 &&
-      city.commerce > 0 &&
-      (!fundedRecruitment || (city.population >= 100_000 && city.commerce >= 1000)),
+      // 세수에서 봉급을 먼저 주므로 작은 도시는 첫 달에 남는 금이 없을 수 있다.
+      city.population >= 100_000 &&
+      city.commerce >= 1000,
   );
   if (!neutral.length) throw new Error('건국할 빈 도시가 없습니다.');
-  let playerId = '',
-    cityKey = 0;
+  let founder: ReturnType<typeof buildCreatedGeneral> | undefined;
   for (let i = 0; i < 2000; i++) {
     const candidate = randomUUID();
     const preview = buildCreatedGeneral({
@@ -201,12 +203,14 @@ async function fixture({ fundedRecruitment = false, expandedRecruitment = false 
       unitSet: initial.unitSet,
     });
     if (preview.nextTurnTick < 10_000 && neutral.some((city) => city.cityKey === preview.cityKey)) {
-      playerId = candidate;
-      cityKey = preview.cityKey;
+      founder = preview;
       break;
     }
   }
-  if (!playerId) throw new Error('건국 가능한 생성 시드를 찾지 못했습니다.');
+  if (!founder) throw new Error('건국 가능한 생성 시드를 찾지 못했습니다.');
+  const { cityKey } = founder,
+    player = await user(founder.userId!);
+  seatFoundedNation(source, founder, { name: '물류국', color: '#16324f' });
   const config = logisticsConfig(cityKey);
   if (expandedRecruitment) {
     await initializeSan10Resources(db);
@@ -234,24 +238,18 @@ async function fixture({ fundedRecruitment = false, expandedRecruitment = false 
   );
   const id = saved.worldId;
   worldIds.push(id);
-  const player = await user(playerId);
   await controlClock(db, id, 'start');
-  const general = await createHuman(id, player, payload.name);
-  expect(general.cityKey).toBe(cityKey);
-  const slots = Array.from({ length: 30 }, (_, slot) =>
-    slot === 0 ? { commandKey: 'found', args: { name: '물류국', color: '#16324f' } } : null,
-  );
-  const edited = await rpc('turns.set', { worldId: id, revision: general.turnRevision, slots }, player);
-  expect(edited.status, JSON.stringify(edited.error)).toBe(200);
+  await takeFoundedNation(db, id, player.id, founder.id);
+  await advance(id, 0);
   let beforeTaxGold: number | undefined;
   if (fundedRecruitment) {
-    await advance(id, general.nextTurnTick);
+    await advance(id, founder.nextTurnTick);
     const founded = await snapshot(id);
-    expect(founded.state.generals[general.id]!.officerLevel).toBe(12);
+    expect(founded.state.generals[founder.id]!.officerLevel).toBe(12);
     beforeTaxGold = founded.state.cityResources!.cities[String(cityKey)]!.gold;
   }
   await advance(id, 10_000);
-  const ruler = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId: id, id: general.id } } });
+  const ruler = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId: id, id: founder.id } } });
   expect(ruler.officerLevel).toBe(12);
   const state = await snapshot(id);
   expect(state.state.logistics!.cities[String(cityKey)]!.wood).toBeGreaterThan(0);
@@ -265,7 +263,7 @@ async function fixture({ fundedRecruitment = false, expandedRecruitment = false 
       generals: source.generals.length,
     }),
   );
-  return { id, player, generalId: general.id, cityKey, seed, config, state };
+  return { id, player, generalId: founder.id, cityKey, seed, config, state };
 }
 async function visitorAtCity(world: Awaited<ReturnType<typeof fixture>>) {
   for (let i = 0; i < 4000; i++) {
@@ -307,7 +305,7 @@ afterAll(async () => {
     await app.close();
     await db.sanction.deleteMany({ where: { userId: { in: userIds } } });
     await db.world.deleteMany({ where: { id: { in: worldIds } } });
-    await db.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteTestUsers(db, userIds);
   } finally {
     await db.$disconnect();
   }
@@ -399,6 +397,7 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
         [defender, source.generals[1]!],
       ] as const) {
         const idempotencyKey = randomUUID();
+        await holdNpcDraft(db, worldId, actor.id, [general.id]);
         const waiting = rpc(
           'entry.possess',
           { worldId, generalId: general.id, expectedUserId: actor.id, idempotencyKey },
@@ -528,7 +527,9 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
     ).toBe(200);
     await advance(world.id, 10_000);
     const before = await snapshot(world.id);
-    expect(before.state.generals[world.generalId]!.gold).toBeGreaterThanOrEqual(BALANCE.DEVEL_COST);
+    expect(before.state.generals[world.generalId]!.gold).toBeGreaterThanOrEqual(
+      developmentCost(before.state, ruler.nextTurnTick),
+    );
     expect(before.state.cities[world.cityKey]!.wall).toBeLessThan(before.state.cities[world.cityKey]!.wallMax);
     const count = await db.logisticsMovement.count({ where: { worldId: world.id } });
     const sequence = (await db.world.findUniqueOrThrow({ where: { id: world.id } })).actionSequence;
@@ -671,7 +672,7 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
     expect(replayed.at(-1)!.stateHash).toBe(hashState(state));
   });
 
-  describe('D-072 창극병·차병 공개 비용과 부족 실패 재생', () => {
+  describe('D-072 창극병과 차병의 공개 비용, D-116 부족분 구입 재생', () => {
     let world: Awaited<ReturnType<typeof fixture>>;
     let preparedMonths = 0;
     // 실측: 실제 36개월 준비만 28.7초이므로 각 연도 진행과 비용·재생 검증을 나눈다.
@@ -684,7 +685,7 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
       preparedMonths = months;
       console.info(JSON.stringify({ event: 'logistics-D072-progress', months, ms: performance.now() - started }));
     });
-    it('공개 비용의 실제 모집·부족 실패와 39개월 전체 재생을 보존한다', async () => {
+    it('공개 비용의 실제 모집과 부족분 구입, 39개월 전체 재생을 보존한다', async () => {
       if (preparedMonths !== 36) throw Error('36개월 모집 재고 준비가 끝나지 않았습니다.');
       const recruitmentTick = 36 * TICKS_PER_MONTH;
       const purchase = await rpc(
@@ -729,7 +730,8 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
           { good: 'iron', delta: -4 },
           { good: 'wood', delta: -20 },
         ],
-        [],
+        // 철이 떨어져 남은 목재만 쓰고 철은 도시 금으로 산다.
+        [{ good: 'wood', delta: -10 }],
       ].entries()) {
         const { nextTurnTick: tick } = await db.general.findUniqueOrThrow({ where: generalKey });
         const before = (await snapshot(world.id)).state;
@@ -749,20 +751,14 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
         });
         const resource = after.cityResources!.cities[key]!;
         const previous = before.cityResources!.cities[key]!;
-        if (expected.length) {
-          const { amount, crewType } = commands[index]!.args;
-          expect(resource.garrison.find((row) => row.crewType === crewType)?.troops).toBe(amount);
-          expect(after.cities[world.cityKey]!.population).toBe(before.cities[world.cityKey]!.population - amount);
-        } else {
-          expect(resource).toEqual(previous);
-          expect(after.cities[world.cityKey]!.population).toBe(before.cities[world.cityKey]!.population);
-          expect(
-            await db.generalLog.findFirst({ where: { worldId: world.id, generalId: ruler.id, tick, kind: 'failure' } }),
-          ).toMatchObject({
-            commandKey: 'recruit',
-            text: expect.stringContaining('도시의 철, 목재, 말이 부족합니다.'),
-          });
-        }
+        const { amount, crewType } = commands[index]!.args;
+        const troops = (state: typeof resource) => state.garrison.find((row) => row.crewType === crewType)?.troops ?? 0;
+        expect(troops(resource)).toBe(troops(previous) + amount);
+        expect(after.cities[world.cityKey]!.population).toBe(before.cities[world.cityKey]!.population - amount);
+        const bought = await db.generalLog.count({
+          where: { worldId: world.id, generalId: ruler.id, tick, text: { contains: '모자란 물자 구입에 금' } },
+        });
+        expect(bought).toBe(index === 2 ? 1 : 0);
         await advance(world.id, Math.ceil(tick / TICKS_PER_MONTH) * TICKS_PER_MONTH);
       }
       const archive = await exportReplay(db, world.id);
@@ -772,7 +768,7 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
     });
   });
 
-  it('예약 뒤 재고가 사라지면 모집을 거부하고 금·인구·수비병·재화는 보존한다', async () => {
+  it('예약 뒤 재고가 사라지면 남은 재고를 먼저 쓰고 모자란 만큼 도시 금으로 사서 모집한다', async () => {
     const world = await fixture({ fundedRecruitment: true });
     const trade = async (good: 'iron' | 'horses', side: 'buy' | 'sell', amount: number) => {
       const requestId = randomUUID();
@@ -830,17 +826,19 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
       select: { commandKey: true, kind: true, text: true },
     });
     expect(
-      logs.some((row) => row.commandKey === 'recruit' && row.text.includes('도시의 철, 목재, 말이 부족합니다.')),
+      logs.some((row) => row.commandKey === 'recruit' && row.text.includes('모자란 물자 구입에 금')),
       JSON.stringify(logs),
     ).toBe(true);
-    expect(after.state.logistics).toEqual(before.state.logistics);
-    expect(after.state.cityResources).toEqual(before.state.cityResources);
-    expect(after.state.cities[world.cityKey]!.population).toBe(before.state.cities[world.cityKey]!.population);
-    for (const key of ['gold', 'rice', 'crew'] as const)
-      expect(after.state.generals[world.generalId]![key]).toBe(before.state.generals[world.generalId]![key]);
-    expect(
-      await db.logisticsMovement.count({ where: { worldId: world.id, tick: due.nextTurnTick, reason: 'CONSUME' } }),
-    ).toBe(0);
+    const key = String(world.cityKey);
+    expect(after.state.logistics!.cities[key]!.iron).toBe(0);
+    expect(after.state.cityResources!.cities[key]!.gold).toBeLessThan(before.state.cityResources!.cities[key]!.gold);
+    expect(after.state.cities[world.cityKey]!.population).toBe(before.state.cities[world.cityKey]!.population - 101);
+    const consumed = await db.logisticsMovement.findMany({
+      where: { worldId: world.id, tick: due.nextTurnTick, reason: 'CONSUME' },
+      select: { good: true, delta: true },
+    });
+    expect(consumed.map(({ good }) => good)).toEqual(['horses']);
+    expect(after.state.logistics!.cities[key]!.horses).toBe(3 + consumed[0]!.delta);
     await advance(world.id, 20_000);
     const archive = await exportReplay(db, world.id);
     expect(replayArchive(archive, 2).map((row) => row.stateHash)).toEqual(archive.months.map((row) => row.stateHash));

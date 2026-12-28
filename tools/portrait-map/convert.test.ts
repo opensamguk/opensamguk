@@ -48,4 +48,13 @@ describe('AC-M1-20 초상 이름 대응', () => {
     expect(() => parseRegistry(header + '9999\t曹操\tソウソウ')).toThrow('행');
     expect(() => parseRegistry(header + '10001\t曹操\tソウソウ\n10001\t劉備\tリュウビ')).toThrow('행');
   });
+  it('AC-INT-27 큰 지도의 초상 표는 이름마다 다른 초상을 하나씩 준다', () => {
+    const { portraits } = JSON.parse(
+      readFileSync(new URL('../../resources/portraits/san10-expanded-map.json', import.meta.url), 'utf8'),
+    ) as { portraits: Record<string, number> };
+    const ids = Object.values(portraits);
+    expect(ids.length).toBe(3109);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(portraits).toMatchObject({ '조조(曹操)': 10405, '이풍(李豊)': 10458, 응소: 10375, 유변: 11001 });
+  });
 });

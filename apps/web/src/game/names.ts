@@ -53,8 +53,24 @@ export function officerName(level: number, hasNation = level !== 0): string {
   return `관직 ${level}단계`;
 }
 
+// 서버가 준 관직 이름이 있으면 그것을 쓴다. 군주는 등급이 바뀌어도 군주로 부른다 (D-119).
+export function seatName(general: {
+  officerLevel: number;
+  nationId: number | null;
+  courtTitle?: string | null;
+}): string {
+  const { officerLevel, courtTitle } = general;
+  return courtTitle && officerLevel >= 2 && officerLevel <= 11
+    ? courtTitle
+    : officerName(officerLevel, general.nationId !== null);
+}
+
 // 장수 이름 표시 (D-085). 괄호와 그 안을 뺀다. 조조(曹操) → 조조, 유도(145년생) → 유도.
 export function displayName(name: string): string {
   const stripped = name.replace(/\s*[（(][^()（）]*[)）]\s*/g, '').trim();
   return stripped === '' ? name : stripped;
 }
+
+/** 서버가 만든 기록 글에서 이름 뒤의 한자와 생년 꼬리만 뺀다. 다른 괄호는 그대로 둔다. */
+export const plainNames = (text: string): string =>
+  text.replace(/([가-힣])[（(](?:[\u3400-\u9fff]+|\d+년생)[)）]/gu, '$1');

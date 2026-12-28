@@ -22,7 +22,10 @@ import {
 
 function expectedActor(ctx: Context, expectedUserId: string) {
   if (!ctx.user || ctx.user.id !== expectedUserId)
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인한 계정이 바뀌었습니다. 다시 확인하세요.' });
+    throw new TRPCError({
+      code: 'UNAUTHORIZED',
+      message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.',
+    });
 }
 type Request = Prisma.WorldCreateRequestGetPayload<Record<string, never>>;
 function response(request: Request) {
@@ -43,74 +46,85 @@ function response(request: Request) {
 }
 function publicError(error: unknown): never {
   if (error instanceof TRPCError) throw error;
-  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '월드 생성 요청을 처리하지 못했습니다.' });
+  throw new TRPCError({
+    code: 'INTERNAL_SERVER_ERROR',
+    message: '월드 생성 요청을 처리하지 못했습니다.',
+    cause: error,
+  });
+}
+/** 월드 생성 요청 한 줄을 남긴다. 부르는 쪽이 requestedBy가 지금 관리자인지 확인하고 잠근다. */
+export async function createWorldRequest(
+  tx: Prisma.TransactionClient,
+  requestedBy: string,
+  input: z.infer<typeof requestWorldCreateInput>,
+) {
+  const intent = worldCreateIntent(input),
+    intentHash = hashState(intent);
+  // User 잠금 뒤 요청 행은 MVCC로만 읽어 엔진의 request→User 순서와 교착하지 않는다.
+  const prior = await tx.worldCreateRequest.findUnique({
+    where: { requestedBy_idempotencyKey: { requestedBy, idempotencyKey: input.idempotencyKey } },
+  });
+  if (prior) {
+    if (prior.intentHash !== intentHash)
+      throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 요청에 쓴 번호입니다.' });
+    return response(prior);
+  }
+  const expandedMap = await tx.gameResource.findFirst({
+    where: artifactMapVersion,
+    orderBy: { version: 'desc' },
+    select: { id: true },
+  });
+  if (expandedMap) {
+    const { scenarioKey } = intent;
+    const mapRef = intent.mapKey ? parseResourceKey(intent.mapKey) : null;
+    const scenarioRef = scenarioKey ? parseResourceKey(scenarioKey) : null;
+    const usesArtifactSelection = Object.entries(artifactSelection).every(([key, value]) =>
+      key === 'mapKey' ? mapRef?.name === value : intent[key as keyof typeof artifactSelection] === value,
+    );
+    const scenario =
+      usesArtifactSelection &&
+      scenarioRef &&
+      mapRef &&
+      scenarioRef.version === mapRef.version &&
+      [1, 2, 3, 4].includes(mapRef.version) &&
+      new RegExp(artifactScenarioPattern).test(scenarioRef.name)
+        ? await tx.gameResource.findFirst({
+            where: { kind: 'SCENARIO', ...scenarioRef, ...artifactPublication },
+            select: { content: true },
+          })
+        : null;
+    if ((scenario?.content as { requiredMap?: string } | null)?.requiredMap !== artifactSelection.mapKey)
+      throw new TRPCError({ code: 'BAD_REQUEST', message: 'SAN10 확장 확정판 지도와 시나리오를 선택하세요.' });
+  }
+  const request = await tx.worldCreateRequest.create({
+    data: {
+      requestedBy,
+      idempotencyKey: input.idempotencyKey,
+      intentHash,
+      intent,
+      ...{ officeEffects: defaultOfficeEffects },
+      effectiveSeed: intent.seed ?? randomBytes(16).toString('hex'),
+      plannedWorldId: randomUUID(),
+    },
+  });
+  await tx.auditLog.create({
+    data: {
+      actorKind: 'ADMIN',
+      actorUserId: requestedBy,
+      action: 'world.create.requested',
+      targetType: 'WorldCreateRequest',
+      targetId: request.id,
+      payload: { requestId: request.id, idempotencyKey: input.idempotencyKey, intentHash },
+    },
+  });
+  return response(request);
 }
 export async function requestWorldCreate(ctx: Context, input: z.infer<typeof requestWorldCreateInput>) {
   expectedActor(ctx, input.expectedUserId);
-  const intent = worldCreateIntent(input),
-    intentHash = hashState(intent);
   try {
-    return await ctx.db.$transaction(async (tx) => {
-      const requestedBy = await requireCurrentAdmin(tx, ctx, true);
-      // User 잠금 뒤 요청 행은 MVCC로만 읽어 엔진의 request→User 순서와 교착하지 않는다.
-      const prior = await tx.worldCreateRequest.findUnique({
-        where: { requestedBy_idempotencyKey: { requestedBy, idempotencyKey: input.idempotencyKey } },
-      });
-      if (prior) {
-        if (prior.intentHash !== intentHash)
-          throw new TRPCError({ code: 'CONFLICT', message: '이 요청 번호는 다른 내용에 썼습니다.' });
-        return response(prior);
-      }
-      const expandedMap = await tx.gameResource.findFirst({
-        where: artifactMapVersion,
-        orderBy: { version: 'desc' },
-        select: { id: true },
-      });
-      if (expandedMap) {
-        const { scenarioKey } = intent;
-        const mapRef = intent.mapKey ? parseResourceKey(intent.mapKey) : null;
-        const scenarioRef = scenarioKey ? parseResourceKey(scenarioKey) : null;
-        const usesArtifactSelection = Object.entries(artifactSelection).every(([key, value]) =>
-          key === 'mapKey' ? mapRef?.name === value : intent[key as keyof typeof artifactSelection] === value,
-        );
-        const scenario =
-          usesArtifactSelection &&
-          scenarioRef &&
-          mapRef &&
-          scenarioRef.version === mapRef.version &&
-          [1, 2, 3].includes(mapRef.version) &&
-          new RegExp(artifactScenarioPattern).test(scenarioRef.name)
-            ? await tx.gameResource.findFirst({
-                where: { kind: 'SCENARIO', ...scenarioRef, ...artifactPublication },
-                select: { content: true },
-              })
-            : null;
-        if ((scenario?.content as { requiredMap?: string } | null)?.requiredMap !== artifactSelection.mapKey)
-          throw new TRPCError({ code: 'BAD_REQUEST', message: 'SAN10 확장 확정판 지도와 시나리오를 선택하세요.' });
-      }
-      const request = await tx.worldCreateRequest.create({
-        data: {
-          requestedBy,
-          idempotencyKey: input.idempotencyKey,
-          intentHash,
-          intent,
-          ...{ officeEffects: defaultOfficeEffects },
-          effectiveSeed: intent.seed ?? randomBytes(16).toString('hex'),
-          plannedWorldId: randomUUID(),
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          actorKind: 'ADMIN',
-          actorUserId: requestedBy,
-          action: 'world.create.requested',
-          targetType: 'WorldCreateRequest',
-          targetId: request.id,
-          payload: { requestId: request.id, idempotencyKey: input.idempotencyKey, intentHash },
-        },
-      });
-      return response(request);
-    });
+    return await ctx.db.$transaction(async (tx) =>
+      createWorldRequest(tx, await requireCurrentAdmin(tx, ctx, true), input),
+    );
   } catch (error) {
     publicError(error);
   }

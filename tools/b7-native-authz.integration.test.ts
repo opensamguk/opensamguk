@@ -11,9 +11,14 @@ import {
   canExecuteCityNationCommand,
   canExecuteCityUpgradeCommand,
   canExecuteResearchNationCommand,
+  canExecuteBasicNationCommand,
+  commandPlayerDocs,
+  courtAbilityRequirement,
   courtOfficeTitle,
   isLocalOffice,
+  localOfficeAbility,
   localOfficeTitle,
+  officeNote,
   isOfficeResident,
   STRATEGY_KEYS,
 } from '../packages/rules/src/index';
@@ -30,6 +35,7 @@ import { worldResolver } from '../apps/server/src/game/resolver';
 import { submitPersonnelRequest } from '../apps/server/src/game/personnelAdmission';
 import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -41,6 +47,7 @@ const paths = [
   'personnel.officers',
   'personnel.appoint',
   'personnel.dismiss',
+  'personnel.expel',
   'personnel.request',
   'personnel.recent',
   'offers.mine',
@@ -80,7 +87,7 @@ afterEach(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany({ where: { id: { in: [...worldIds] } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 
@@ -91,7 +98,7 @@ async function fixture(path: Path, options: { owner?: number; requestId?: string
   // 형식 3의 기원은 NPC만 담는다. 접속 계정 연결은 생성 후 현재 DB 상태에만 둔다.
   for (const general of state.generals) general.userId = null;
   state.generals[0]!.officerLevel = path.startsWith('offers.') ? 5 : 12;
-  state.generals[1]!.officerLevel = path.startsWith('offers.') ? 12 : 5;
+  state.generals[1]!.officerLevel = path.startsWith('offers.') ? 12 : path === 'personnel.expel' ? 1 : 5;
   state.generals[2]!.officerLevel = 12;
   state.generals[2]!.cityKey = state.cities[1]!.cityKey;
   state.generals[3]!.officerLevel = 1;
@@ -174,7 +181,7 @@ async function fixture(path: Path, options: { owner?: number; requestId?: string
 function input(path: Path, f: Fixture): Record<string, unknown> {
   const { worldId, requestId, offerId } = f;
   if (path === 'personnel.appoint') return { worldId, requestId, generalId: 2, officerLevel: 11 };
-  if (path === 'personnel.dismiss') return { worldId, requestId, generalId: 2 };
+  if (path === 'personnel.dismiss' || path === 'personnel.expel') return { worldId, requestId, generalId: 2 };
   if (path === 'personnel.request') return { worldId, requestId };
   if (path === 'offers.respond') return { worldId, requestId, offerId, accept: true };
   const office = { nationId: 1, officerLevel: 12, tenure: 0 };
@@ -243,6 +250,24 @@ async function snapshot(worldId: string) {
 const levels = [12, 11, 10, 9, 8, 7, 6, 5];
 const restSlots = () => Array.from({ length: 12 }, () => ({ commandKey: 'nation_rest', args: {}, name: '휴식' }));
 
+// 서버 함수에 기대지 않고 devsam의 수뇌 자격(무력직 무력 70, 지력직 지력 70)을 직접 센다.
+function courtCandidates(officerLevel: number, members: Rows['generals']) {
+  const need = courtAbilityRequirement(officerLevel);
+  return {
+    qualification: need
+      ? `${need.stat === 'strength' ? '무력' : '지력'} ${need.minimum} 이상인 장수만 표시합니다.`
+      : '군주를 제외한 장수 중에서 임명할 수 있습니다.',
+    eligibleIds: members
+      .filter((row) => row.officerLevel !== 12 && (!need || row[need.stat] >= need.minimum))
+      .map(({ id }) => id),
+  };
+}
+
+function withNote(officerLevel: number, title: string) {
+  const note = officeNote(officerLevel, title);
+  return note ? { title, note } : { title };
+}
+
 function expectRead(path: Path, data: unknown, f: Fixture, rows: Rows, foreign = false) {
   const actor = rows.generals.find((general) => general.userId === users[foreign ? 1 : f.owner])!;
   if (path === 'personnel.officers') {
@@ -252,17 +277,30 @@ function expectRead(path: Path, data: unknown, f: Fixture, rows: Rows, foreign =
       .sort((a, b) => b.officerLevel - a.officerLevel || a.id - b.id);
     expect(data).toEqual({
       actorId: actor.id,
+      localOfficeMinimum: 65,
       officeCities: rows.cities
         .filter((city) => city.nationId === actor.nationId && (city.kind === null || city.kind === 'CITY'))
         .sort((a, b) => a.cityKey - b.cityKey)
-        .map(({ cityKey, name }) => ({ cityKey, name })),
+        .map((city) => {
+          const nation = rows.nations.find((row) => row.id === actor.nationId)!;
+          const seat = (level: 2 | 3 | 4) => withNote(level, localOfficeTitle(level, city, nation));
+          return { cityKey: city.cityKey, name: city.name, offices: { 2: seat(2), 3: seat(3), 4: seat(4) } };
+        }),
       appoint: { ok: true },
+      expel: { ok: true },
       levels: levels.slice(1).flatMap((officerLevel) => {
         const holder = members.find((general) => general.officerLevel === officerLevel);
         const title = courtOfficeTitle(rank, officerLevel);
         return title === null && !holder
           ? []
-          : [{ officerLevel, title: title ?? officerTitle(officerLevel), holderId: holder?.id ?? null }];
+          : [
+              {
+                officerLevel,
+                ...withNote(officerLevel, title ?? officerTitle(officerLevel)!),
+                holderId: holder?.id ?? null,
+                ...courtCandidates(officerLevel, members),
+              },
+            ];
       }),
       members: members.map((general) => {
         const city = rows.cities.find((row) => row.cityKey === general.cityKey)!;
@@ -274,10 +312,13 @@ function expectRead(path: Path, data: unknown, f: Fixture, rows: Rows, foreign =
             ? localOfficeTitle(general.officerLevel)
             : (courtOfficeTitle(rank, general.officerLevel) ?? officerTitle(general.officerLevel)),
           isHuman: general.userId !== null,
+          expellable: general.officerLevel < 5 && general.id !== actor.id,
           city: { cityKey: city.cityKey, name: city.name },
           dedication: general.dedication,
           officerCityKey: general.officerCityKey,
           resident: isOfficeResident(general, city.nationId),
+          eligibleLocalOffices: ([2, 3, 4] as const).filter((level) => localOfficeAbility(general, level, 65)),
+          tenureYears: 1,
         };
       }),
     });
@@ -352,6 +393,7 @@ function expectRead(path: Path, data: unknown, f: Fixture, rows: Rows, foreign =
             canExecuteNationCommand(actor.officerLevel, def.key) ||
             canExecuteCityNationCommand(rows.world, actor.officerLevel, def.key) ||
             canExecuteCityUpgradeCommand(rows.world, actor.officerLevel, def.key) ||
+            canExecuteBasicNationCommand(rows.world, actor.officerLevel, def.key) ||
             canExecuteResearchNationCommand(rows.world, actor.officerLevel, def.key),
         )
         .map((def) => ({
@@ -359,17 +401,25 @@ function expectRead(path: Path, data: unknown, f: Fixture, rows: Rows, foreign =
           name: def.name,
           category: def.category,
           argsSchema: def.args.toJSONSchema({ io: 'input' }),
+          description: commandPlayerDocs[def.key]!.summary,
+          cost: commandPlayerDocs[def.key]!.cost,
+          requirements: commandPlayerDocs[def.key]!.requires,
+          turns: commandPlayerDocs[def.key]!.turns === undefined ? 1 : commandPlayerDocs[def.key]!.turns,
+          group: expect.stringMatching(/^(rest|personnel|diplomacy|special|strategy|other)$/),
+          ...(def.key === 'nation_troop_expel' ? { troopTargets: [] } : {}),
           ...(STRATEGY_KEYS.some((key) => key === def.key)
             ? { cooldown: { remainingMonths: 0, availableAt: null } }
             : {}),
-          ...(!def.args.safeParse({}).success
-            ? { available: null, reason: '대상이나 값을 고르면 실행 가능 여부를 확인합니다.' }
-            : def.key === 'nation_rest'
-              ? { available: true, reason: null }
-              : {
-                  available: expect.any(Boolean),
-                  reason: expect.toSatisfy((value) => value === null || typeof value === 'string'),
-                }),
+          ...(def.key === 'nation_troop_expel'
+            ? { available: false, reason: '탈퇴를 지시할 부대원이 없습니다.' }
+            : !def.args.safeParse({}).success
+              ? { available: null, reason: '대상이나 값을 고르면 실행할 수 있는지 알려 드립니다.' }
+              : def.key === 'nation_rest'
+                ? { available: true, reason: null }
+                : {
+                    available: expect.any(Boolean),
+                    reason: expect.toSatisfy((value) => value === null || typeof value === 'string'),
+                  }),
         })),
     );
   } else if (path === 'nationCommands.precheck') {
@@ -381,7 +431,7 @@ async function expectWrite(path: Path, data: unknown, f: Fixture, before: Rows) 
   const after = await readRows(f.worldId);
   const events = after.inputs;
   const expected = structuredClone(before);
-  if (path === 'personnel.appoint' || path === 'personnel.dismiss' || path === 'offers.respond') {
+  if (path.startsWith('personnel.') || path === 'offers.respond') {
     expect(data).toEqual({ status: 'pending', requestId: f.requestId });
     expect(events).toHaveLength(2);
     const admission = events[0]!;
@@ -402,7 +452,7 @@ async function expectWrite(path: Path, data: unknown, f: Fixture, before: Rows) 
       payload:
         path === 'personnel.appoint'
           ? { generalId: 2, officerLevel: 11 }
-          : path === 'personnel.dismiss'
+          : path === 'personnel.dismiss' || path === 'personnel.expel'
             ? { generalId: 2 }
             : { offerId: f.offerId, accept: true },
     });
@@ -497,7 +547,7 @@ async function expectRetryBoundary(path: Path, f: Fixture, first: unknown) {
     const changed =
       path === 'personnel.appoint'
         ? { officerLevel: 10 }
-        : path === 'personnel.dismiss'
+        : path === 'personnel.dismiss' || path === 'personnel.expel'
           ? { generalId: 4 }
           : { accept: false };
     await expectNoWriteRejection(path, { ...input(path, f), ...changed }, f, 'CONFLICT', 409);
@@ -534,6 +584,7 @@ async function expectLowerRole(path: Path, f: Fixture) {
     ![
       'personnel.appoint',
       'personnel.dismiss',
+      'personnel.expel',
       'nationTurns.get',
       'nationTurns.set',
       'nationTurns.edit',
@@ -555,7 +606,7 @@ it('호족은 잠긴 빈 직책을 조회하거나 임명할 수 없다', async 
   const f = await fixture('personnel.appoint', { courtRank: true });
   const board = await request('personnel.officers', { worldId: f.worldId }, cookies[0]);
   expect(board.status).toBe(200);
-  expect(board.data).toHaveProperty('levels.0.title', '참모');
+  expect(board.data).toHaveProperty('levels.0.title', '군승');
   expect(board.data).not.toHaveProperty('levels.2');
   const appoint = await request(
     'personnel.appoint',
@@ -593,7 +644,7 @@ describe('B7 실제 HTTP·PostgreSQL 인가 기록', () => {
             }
           } else if (category === 'otherUser') {
             const rejection =
-              path === 'personnel.appoint' || path === 'personnel.dismiss'
+              path === 'personnel.appoint' || path === 'personnel.dismiss' || path === 'personnel.expel'
                 ? (['BAD_REQUEST', 400] as const)
                 : path === 'personnel.request' || path === 'offers.respond'
                   ? (['NOT_FOUND', 404] as const)
@@ -622,7 +673,7 @@ describe('B7 실제 HTTP·PostgreSQL 인가 기록', () => {
 });
 
 describe('B7 기존 대기 활동과 새 인사 접수의 실제 DB 회귀', () => {
-  it.each(['personnel.appoint', 'personnel.dismiss', 'offers.respond'] as const)(
+  it.each(['personnel.appoint', 'personnel.dismiss', 'personnel.expel', 'offers.respond'] as const)(
     '%s는 기존 활동을 보존해 접수하고 엔진에서 잠근 tick으로 처리한다',
     async (path) => {
       const f = await fixture(path);
@@ -714,8 +765,8 @@ describe('B7 기존 대기 활동과 새 인사 접수의 실제 DB 회귀', () 
               }
             : {
                 generalId: 2,
-                officerLevel: path === 'personnel.appoint' ? 11 : 1,
-                title: path === 'personnel.appoint' ? '참모' : '장수',
+                officerLevel: path === 'personnel.appoint' ? 11 : path === 'personnel.expel' ? 0 : 1,
+                title: path === 'personnel.appoint' ? '장사' : path === 'personnel.expel' ? '재야' : '장수',
               };
         expect(applied.inputs[1]).toEqual({
           ...admission,
@@ -725,6 +776,7 @@ describe('B7 기존 대기 활동과 새 인사 접수의 실제 DB 회귀', () 
           result: { ...result, tick: 100 },
         });
         const expectedGenerals = structuredClone(before.generals);
+        const expectedNations = structuredClone(before.nations);
         const actor = expectedGenerals.find((general) => general.id === 1)!;
         actor.lastActiveTick = 105;
         actor.lastActiveAt = existing.createdAt;
@@ -735,13 +787,26 @@ describe('B7 기존 대기 활동과 새 인사 접수의 실제 DB 회귀', () 
           expect(applied.offers).toEqual([
             { ...before.offers[0]!, status: 'ACCEPTED', resolvedBy: 'RESPONSE', resolvedTick: 100 },
           ]);
+        } else if (path === 'personnel.expel') {
+          const target = expectedGenerals.find((general) => general.id === 2)!;
+          // 1,000을 넘는 금과 쌀은 있던 나라로 돌아간다.
+          const nation = expectedNations.find((row) => row.id === 1)!;
+          for (const resource of ['gold', 'rice'] as const) {
+            nation[resource] += target[resource] - 1000;
+            target[resource] = 1000;
+          }
+          Object.assign(target, { nationId: null, officerLevel: 0, nationJoinedTick: null });
+          actor.injury = 1;
+          expect(applied.world.nationStrategyState).toMatchObject({
+            basic: { generals: { 2: { betrayals: 1, formerNations: [1] } } },
+          });
         } else
           expectedGenerals.find((general) => general.id === 2)!.officerLevel = path === 'personnel.appoint' ? 11 : 1;
         expect(digest(applied.generals)).toBe(digest(expectedGenerals));
         expect(applied.world).toMatchObject({ clockTick: 100, actionSequence: 2 });
         expect(applied.generalTurns).toEqual(before.generalTurns);
         expect(applied.cities).toEqual(before.cities);
-        expect(applied.nations).toEqual(before.nations);
+        expect(applied.nations).toEqual(expectedNations);
         expect(applied.accounts.map(digest)).toEqual(before.accounts.map(digest));
         expect(applied.sessions.map(digest)).toEqual(before.sessions.map(digest));
         const after = await snapshot(f.worldId);

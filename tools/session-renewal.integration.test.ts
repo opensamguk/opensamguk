@@ -8,6 +8,7 @@ import { createDb } from '../packages/db/src/index';
 import { buildServer } from '../apps/server/src/server';
 import { hashPassword } from '../apps/server/src/auth/password';
 import { hashToken, newSession, SESSION_RENEW_MS, SESSION_SECONDS } from '../apps/server/src/auth/session';
+import { worldResolver } from '../apps/server/src/game/resolver';
 import { displaySlots } from '../apps/server/src/game/slots';
 import { readFixture } from '../apps/server/test/readFixture';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
@@ -65,9 +66,11 @@ async function send(base: string, path = 'turns.set', body: unknown = mutation()
     body: await response.json(),
   };
 }
+// 시험 월드는 기본 명령만 쓴다.
+const { resolver } = worldResolver({ preset: null, replayOrigin: null });
 const mutation = (revision = baseRevision) => ({ 0: { worldId, revision, slots } });
 const success = (revision = baseRevision + 1) => [
-  { result: { data: { ok: true, revision, slots: displaySlots(slots) } } },
+  { result: { data: { ok: true, revision, slots: displaySlots(slots, resolver) } } },
 ];
 async function businessSnapshot() {
   return {
@@ -84,6 +87,7 @@ async function withServer(fn: (base: string) => Promise<void>) {
     db,
     publicOrigin: origin,
     production: true,
+    emailVerificationRequired: true,
     now: () => now,
     logStream,
     legalPolicy,
@@ -251,7 +255,9 @@ describe('T3-04 세션 갱신 장애와 실제 HTTP·PostgreSQL 커밋', () => {
           expect(retry.status).toBe(200);
           expect(retry.body).toEqual([
             {
-              result: { data: { ok: false, reason: 'STALE', revision: baseRevision + 1, slots: displaySlots(slots) } },
+              result: {
+                data: { ok: false, reason: 'STALE', revision: baseRevision + 1, slots: displaySlots(slots, resolver) },
+              },
             },
           ]);
           expect(retry.cookie).toBeNull();

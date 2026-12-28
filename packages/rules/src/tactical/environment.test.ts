@@ -34,7 +34,9 @@ describe('AC-INT-28 야전 칸·날씨·불·시야', () => {
       );
       hashes.push(battleStateHash(b));
     }
-    expect(hashes).toEqual(['b8237e10f92d6adb', '6cfb98ea30bba966', '97d2f492a046f89d', '042a0aa2a9b89a04']);
+    // INT-32에서 부대마다 장수의 전투 자질(병종, 능력치)을 싣고 준 피해를 세어 값을 다시 쟀다.
+    // 전장을 열 때의 부상과 명품 효과, 맞붙은 상대를 더해 다시 쟀다. 그 칸들을 빼면 앞의 값과 같다.
+    expect(hashes).toEqual(['228b29c10f3ecb33', 'dc5fc44f88174c6a', 'd5b6efbdb3cc7c75', 'e72a718115fce558']);
   });
 
   it('화계 예약은 참모·지형·호우·자료 없는 좌표를 검증한다', () => {

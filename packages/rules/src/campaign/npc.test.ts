@@ -18,6 +18,7 @@ function fixture() {
 describe('AC-INT-09 부곡 병력 정본의 기존 NPC 턴', () => {
   it('NPC가 병력 복제 없이 모병·사기·훈련 뒤 실제 출병·점령까지 실행한다', () => {
     let state = fixture();
+    Object.assign(state.cities[1]!, { population: 200000, populationMax: 400000 });
     const currentResolver = resolverForRuleFeatures(state)!;
     state.nations[1]!.isNpc = true;
     state.cityResources!.cities['1']!.gold = 100000;
@@ -61,8 +62,8 @@ describe('AC-INT-09 부곡 병력 정본의 기존 NPC 턴', () => {
     Object.assign(world.generals[2]!, { nationId: 1, cityKey: 1, officerLevel: 1 });
     world.campaign!.links = [{ masterId: 1, personId: 2, relation: 'LIEUTENANT' }];
     world.campaign!.units = [
-      { id: 1, ownerId: 1, commanderId: 2, troops: 1000, crewType: 1100, train: 80, atmos: 80 },
-      { id: 2, ownerId: 2, commanderId: 2, troops: 9000, crewType: 1100, train: 80, atmos: 80 },
+      { id: 1, ownerId: 1, commanderId: 2, troops: 1500, crewType: 1100, train: 90, atmos: 90 },
+      { id: 2, ownerId: 2, commanderId: 2, troops: 8500, crewType: 1100, train: 90, atmos: 90 },
     ];
     world.campaign!.nextUnitId = 3;
     const decision = chooseGeneralTurn(world, world.generals[1]!, rngFor('capacity'), context);

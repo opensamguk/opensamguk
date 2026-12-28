@@ -159,7 +159,7 @@ export function usePersonnelAction({ worldId, kinds, nameOf }: Options) {
           refusal = await guard();
         } catch (error) {
           login = errorCode(error) === 'UNAUTHORIZED';
-          refusal = '지금 장수를 확인하지 못했습니다. 요청을 보내지 않았습니다.';
+          refusal = '지금 장수를 확인하지 못해 요청을 보내지 않았습니다.';
         }
         if (!current()) return;
         if (refusal !== null) {

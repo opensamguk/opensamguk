@@ -1,7 +1,6 @@
 import type { AppRouter } from '@opensamguk/server/router';
-import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { inferRouterOutputs } from '@trpc/server';
+import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Portrait } from '../portrait/Portrait';
@@ -23,26 +22,26 @@ import {
   checkHeritage,
   HERITAGE_INSUFFICIENT_MESSAGE,
   withBonus,
+  pointText,
   type HeritageBonus,
   type HeritageRules,
 } from './heritage';
 import { HeritageAllocation } from './HeritageAllocation';
+import { HeritageBirthFields } from './HeritageBirthFields';
+import { ImageFileError, readPortraitFile } from '../portrait/readPortraitFile';
+import { CandidateEntry } from './CandidateEntry';
 import { NpcPossession } from './NpcPossession';
 import { stepStat, summarizeStats } from './statSummary';
+import { hanImage } from '../ui/kit';
 import { WorldGlanceMap, WorldStatusLine } from './WorldGlance';
 
-// 키트 B 그림(INT-29 화면 개편): 얼굴 틀과 능력치 아이콘. 승인 목록에 없으면 그리지 않는다.
-const kitB = (name: string) => {
-  const source = `apps/web/src/art/ui/kit-b/${name}.webp`;
-  return hasPublicImage(source) ? publicImageUrl(source) : null;
-};
-const FACE_FRAME_URL = kitB('portrait-frame');
-const STAT_ICON_URL: Partial<Record<StatKey, string | null>> = {
-  leadership: kitB('icon-stat-leadership'),
-  strength: kitB('icon-stat-strength'),
-  intel: kitB('icon-stat-intel'),
-  politics: kitB('icon-stat-politics'),
-  charm: kitB('icon-stat-charm'),
+// 능력치 그림(D-122): 지휘 깃발, 고리칼, 죽간과 붓, 구리 인장, 옥패. 승인 목록에 없으면 그리지 않는다.
+const STAT_ICON_URL: Partial<Record<StatKey, string | undefined>> = {
+  leadership: hanImage('stat-leadership'),
+  strength: hanImage('stat-strength'),
+  intel: hanImage('stat-intel'),
+  politics: hanImage('stat-politics'),
+  charm: hanImage('stat-charm'),
 };
 // 능력치 막대 채움 비율(0~100). 숫자가 아니면 비운다.
 const gaugePercent = (value: string | undefined, max: number) => {
@@ -58,16 +57,28 @@ interface Draft {
   portraitId: number | null;
   // 가문 월드에서만 보내는 성별. 기본 선택이 없어 고르기 전에는 ''이다.
   sex: '' | 'MALE' | 'FEMALE';
+  personality: string;
   // 유산 월드에서만 쓰는 능력치별 유산 배분. 0인 능력치는 키가 없다.
   bonus: HeritageBonus;
+  birth: BirthSelection;
   // 유산 월드에서 이 입력을 시작한 계정(creationRules.heritage.userId). 보낼 때 expectedUserId로 쓴다. 다른 월드는 null이다.
   owner: string | null;
 }
 
 type HeritageState = 'ok' | 'stale' | 'refreshed';
 type Mine = inferRouterOutputs<AppRouter>['general']['mine'];
+type BirthSelection = NonNullable<inferRouterInputs<AppRouter>['general']['create']['heritageBirth']>;
 
-const EMPTY_DRAFT: Draft = { name: '', stats: EVEN, portraitId: null, sex: '', bonus: {}, owner: null };
+const EMPTY_DRAFT: Draft = {
+  name: '',
+  stats: EVEN,
+  portraitId: null,
+  sex: '',
+  personality: '',
+  bonus: {},
+  birth: {},
+  owner: null,
+};
 const SEX_REQUIRED = '성별을 선택하세요.';
 
 // 유산 월드에서 서버가 알려 준 현재 세션 계정. 다른 월드는 null이다.
@@ -139,6 +150,25 @@ function CreateGeneral({ worldId }: { worldId: string }) {
     void navigate({ to: '/w/$worldId', params: { worldId } });
   }, [general, creationStarted, navigate, queryClient, trpc, worldId]);
 
+  const onPending = async () => {
+    // 보내기 전에 시작한 조회가 늦게 와서 pending을 덮지 않게 멈춘다. 결과는 다시 묻기로 받는다.
+    await queryClient.cancelQueries({ queryKey: mineKey });
+    if (!mine.data) return;
+    queryClient.setQueryData(mineKey, {
+      general: null,
+      creation: { status: 'pending' as const },
+      creationRules: mine.data.creationRules,
+    });
+  };
+  // 계정이 바뀌었다는 CONFLICT도 여기서 다시 읽는다. 새 계정이 오면 위에서 입력을 버리고 다시 보내지 않는다.
+  const onFailed = () => void queryClient.invalidateQueries({ queryKey: mineKey });
+  const onCreated = (created: Created) => {
+    if (mine.data)
+      queryClient.setQueryData(mineKey, { general: created, creation: null, creationRules: mine.data.creationRules });
+    void queryClient.invalidateQueries({ queryKey: trpc.home.get.queryKey({ worldId }) });
+    void navigate({ to: '/w/$worldId', params: { worldId } });
+  };
+
   let body;
   if (mine.isError) {
     const code = errorCode(mine.error);
@@ -177,7 +207,7 @@ function CreateGeneral({ worldId }: { worldId: string }) {
       <>
         {accountChanged ? (
           <p ref={accountNotice} className={styles.alert} role="alert" tabIndex={-1}>
-            계정이 바뀌어 이전 계정에서 넣은 입력과 유산 배분을 지웠습니다. 현재 계정으로 다시 입력하세요.
+            계정이 바뀌어 앞서 넣은 내용과 유산 배분을 지웠습니다. 지금 계정으로 다시 입력하세요.
           </p>
         ) : null}
         {/* 계정이 바뀌면 폼을 새로 그려 이전 계정의 요청 상태·오류·알림이 남지 않게 한다. */}
@@ -187,10 +217,23 @@ function CreateGeneral({ worldId }: { worldId: string }) {
           onPendingChange={setNpcPending}
         />
         {npcPending ? null : (
+          <CandidateEntry<Created>
+            key={`candidate-${draft.owner ?? ''}`}
+            worldId={worldId}
+            owner={draft.owner}
+            onSubmitting={() => setCreationStarted(true)}
+            onPending={() => void onPending()}
+            onFailed={onFailed}
+            onCreated={onCreated}
+          />
+        )}
+        {npcPending ? null : (
           <CreateForm
             key={draft.owner ?? ''}
             worldId={worldId}
             rules={mine.data.creationRules}
+            personalities={mine.data.creationRules.personalities}
+            birthRules={mine.data.creationRules.heritageBirth}
             heritage={'heritage' in mine.data.creationRules ? mine.data.creationRules.heritage : undefined}
             currentOwner={owner}
             heritageState={heritageState}
@@ -209,26 +252,9 @@ function CreateGeneral({ worldId }: { worldId: string }) {
               setCreationStarted(true);
               setHeritageState((prev) => (prev === 'refreshed' ? 'ok' : prev));
             }}
-            onPending={async () => {
-              // 보내기 전에 시작한 조회가 늦게 와서 pending을 덮지 않게 멈춘다. 결과는 다시 묻기로 받는다.
-              await queryClient.cancelQueries({ queryKey: mineKey });
-              queryClient.setQueryData(mineKey, {
-                general: null,
-                creation: { status: 'pending' as const },
-                creationRules: mine.data!.creationRules,
-              });
-            }}
-            // 계정이 바뀌었다는 CONFLICT도 여기서 다시 읽는다. 새 계정이 오면 위에서 입력을 버리고 다시 보내지 않는다.
-            onFailed={() => void queryClient.invalidateQueries({ queryKey: mineKey })}
-            onCreated={(created) => {
-              queryClient.setQueryData(mineKey, {
-                general: created,
-                creation: null,
-                creationRules: mine.data!.creationRules,
-              });
-              void queryClient.invalidateQueries({ queryKey: trpc.home.get.queryKey({ worldId }) });
-              void navigate({ to: '/w/$worldId', params: { worldId } });
-            }}
+            onPending={onPending}
+            onFailed={onFailed}
+            onCreated={onCreated}
           />
         )}
       </>
@@ -242,7 +268,12 @@ function CreateGeneral({ worldId }: { worldId: string }) {
         <h1 className="kit-title">장수 생성</h1>
         <p className={styles.lead}>한 월드에 장수는 하나입니다.</p>
         {/* 원작 장수 선택 화면의 안내와 서버 정보 (INT-25 단계 3). 새 장수는 무작위 도시에서 재야로 시작한다. */}
-        <p className={styles.lead}>무작위 도시에서 재야로 시작합니다. 임관과 건국은 들어간 뒤 명령으로 합니다.</p>
+        <p className={styles.lead}>
+          {mine.data?.creationRules.heritageBirth
+            ? '시작 도시를 지정하지 않으면 무작위 도시에서 재야로 시작합니다.'
+            : '무작위 도시에서 재야로 시작합니다.'}{' '}
+          임관과 거병은 들어간 뒤 명령으로 합니다.
+        </p>
         <WorldStatusLine worldId={worldId} />
       </div>
       <WorldGlanceMap worldId={worldId} />
@@ -264,9 +295,26 @@ function Relogin({ worldId }: { worldId: string }) {
 
 type Created = NonNullable<inferRouterOutputs<AppRouter>['general']['mine']['general']>;
 
+type PersonalityChoice = NonNullable<Mine['creationRules']['personalities']>[number];
+
+function personalityText(choice: PersonalityChoice): string {
+  const signed = (value: number) => `${value > 0 ? '+' : ''}${value}`;
+  return [
+    choice.train === undefined ? '' : `훈련 ${signed(choice.train)}`,
+    choice.morale === undefined ? '' : `사기 ${signed(choice.morale)}`,
+    choice.recruitPercent === undefined ? '' : `모병과 징병 비용 ${choice.recruitPercent}%`,
+    choice.experiencePercent === undefined ? '' : `경험 획득 ${choice.experiencePercent}%`,
+    choice.dedicationPercent === undefined ? '' : `공헌 획득 ${choice.dedicationPercent}%`,
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 function CreateForm({
   worldId,
   rules,
+  personalities,
+  birthRules,
   heritage,
   currentOwner,
   heritageState,
@@ -282,6 +330,8 @@ function CreateForm({
 }: {
   worldId: string;
   rules: CreationRules;
+  personalities: Mine['creationRules']['personalities'];
+  birthRules: Mine['creationRules']['heritageBirth'];
   // heritage-v1 월드에만 있다. 없으면 유산 첩도 heritage 키도 없다.
   heritage: HeritageRules | undefined;
   // 마지막으로 읽은 세션 계정. 입력을 묶은 draft.owner와 다르면 보내지 않는다.
@@ -312,24 +362,7 @@ function CreateForm({
     setUploading(true);
     setUploadError(null);
     try {
-      if (file.size > 5_000_000) {
-        setUploadError('5MB 이하의 이미지 파일을 선택하세요.');
-        return;
-      }
-      const image = await createImageBitmap(file);
-      const canvas = document.createElement('canvas');
-      try {
-        const scale = Math.min(1, 256 / Math.max(image.width, image.height));
-        canvas.width = Math.max(1, Math.round(image.width * scale));
-        canvas.height = Math.max(1, Math.round(image.height * scale));
-        const context = canvas.getContext('2d');
-        if (!context) throw new Error('초상 이미지를 처리하지 못했습니다.');
-        context.drawImage(image, 0, 0, canvas.width, canvas.height);
-      } finally {
-        image.close();
-      }
-      const png = canvas.toDataURL('image/png').split(',')[1];
-      if (!png) throw new Error('초상 이미지를 처리하지 못했습니다.');
+      const png = await readPortraitFile(file);
       const saved = await upload.mutateAsync({ expectedUserId: userId, png });
       const key = trpc.account.get.queryKey();
       await queryClient.cancelQueries({ queryKey: key });
@@ -338,13 +371,17 @@ function CreateForm({
       );
       setPortraitRevision((revision) => revision + 1);
     } catch (error) {
-      setUploadError(serverMessage(error) ?? '초상 이미지를 등록하지 못했습니다.');
+      setUploadError(
+        (error instanceof ImageFileError ? error.message : serverMessage(error)) ??
+          '초상 이미지를 등록하지 못했습니다.',
+      );
     } finally {
       setUploading(false);
     }
   }
   // 입력은 화면(CreateGeneral)이 갖는다. 기다리는 동안 폼이 사라졌다가 거절로 돌아와도 보낸 값이 남는다.
-  const { name, stats, sex, bonus } = draft;
+  const { name, stats, sex, bonus, personality, birth } = draft;
+  const chosenPersonality = personalities?.find((choice) => choice.name === personality);
   const setName = (value: string) => onDraft((prev) => ({ ...prev, name: value }));
   const setStats = (update: (prev: StatValues) => StatValues) =>
     onDraft((prev) => ({ ...prev, stats: update(prev.stats) }));
@@ -358,16 +395,26 @@ function CreateForm({
     });
   const [touched, setTouched] = useState(false);
   const check = checkCreation(name, stats, rules);
-  const heritageCheck = heritage ? checkHeritage(bonus, stats, rules, heritage, heritageState === 'stale') : null;
+  const birthCost = birthRules
+    ? Object.entries(birthRules.costs).reduce(
+        (sum, [key, price]) => sum + (birth[key as keyof BirthSelection] === undefined ? 0 : price),
+        0,
+      )
+    : 0;
+  const heritageCheck = heritage
+    ? checkHeritage(bonus, stats, rules, heritage, heritageState === 'stale', birthCost)
+    : null;
   const problems = [...check.problems, ...(sex === '' ? [SEX_REQUIRED] : []), ...(heritageCheck?.problems ?? [])];
   const problemsId = useId();
   const nameId = useId();
+  const personalityId = useId();
+  const personalityHelpId = useId();
   const statId = useId();
   const sexHelpId = useId();
   // 유산 월드에서는 유산을 더한 최종 능력치로 요약한다. 보낼 능력치는 기본값 그대로다.
   const summary = summarizeStats(heritage ? withBonus(stats, bonus) : stats, rules);
-  const spent = heritageCheck?.spent ?? 0;
-  const submitLabel = spent > 0 ? `장수 만들기 (유산 ${spent}점 사용)` : '장수 만들기';
+  const spent = heritageCheck?.cost ?? birthCost;
+  const submitLabel = spent > 0 ? `장수 만들기 (유산 ${pointText(spent)} 사용)` : '장수 만들기';
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -375,7 +422,7 @@ function CreateForm({
     if (!check.stats || problems.length > 0 || create.isPending || uploading || draft.owner !== currentOwner) return;
     // 0인 능력치는 빼고 합이 0이면 heritage 키를 보내지 않는다. 보너스는 서버가 기본값에 더한다.
     const heritagePayload =
-      heritageCheck && spent > 0
+      heritageCheck && heritageCheck.spent > 0
         ? {
             heritage: Object.fromEntries(
               heritageCheck.rows.filter((row) => row.bonus > 0).map((row) => [row.key, row.bonus]),
@@ -391,7 +438,9 @@ function CreateForm({
         ...check.stats,
         portraitId,
         ...(sex !== '' ? { sex } : {}),
+        ...(chosenPersonality ? { personality: chosenPersonality.name } : {}),
         ...heritagePayload,
+        ...(birthCost ? { heritageBirth: birth } : {}),
         // 유산 월드에서는 입력을 시작한 계정을 함께 보낸다. 세션이 바뀌었으면 서버가 입력·잔액을 건드리기 전에 거절한다.
         ...(portraitId !== null && account.data
           ? { expectedUserId: account.data.userId }
@@ -428,7 +477,7 @@ function CreateForm({
 
       {/* 왼쪽 기둥: 얼굴 틀과 초상 고르기, 내 초상 올리기(시안의 「얼굴 고르기」). */}
       <div className={styles.faceColumn}>
-        <span className={styles.faceFrame} data-frame={FACE_FRAME_URL ? 'true' : 'false'}>
+        <span className={styles.faceFrame}>
           <Portrait
             key={`${portraitId ?? 'none'}-${portraitRevision}`}
             id={portraitId}
@@ -437,7 +486,6 @@ function CreateForm({
             decorative
             className={styles.facePic}
           />
-          {FACE_FRAME_URL ? <img className={styles.faceRing} src={FACE_FRAME_URL} alt="" /> : null}
         </span>
         <fieldset className={styles.portraits}>
           <legend>초상</legend>
@@ -522,9 +570,32 @@ function CreateForm({
           ))}
         </fieldset>
         <p id={sexHelpId} className={styles.hint}>
-          이 월드는 가문 규칙을 써서 혼인과 출생이 남녀 짝으로만 됩니다. 성별은 만든 뒤 바꿀 수 없습니다. 「미상」은
-          출처가 성별을 밝히지 않은 시나리오 인물에게만 붙으며 고를 수 없습니다.
+          이 월드는 가문 규칙을 써서 남녀 짝만 혼인하고 자녀를 얻습니다. 성별은 만든 뒤 바꿀 수 없습니다. 「미상」은
+          출처에 성별이 나오지 않은 시나리오 인물에게만 붙고 고를 수는 없습니다.
         </p>
+
+        {personalities ? (
+          <div className={styles.field}>
+            <label htmlFor={personalityId}>성격</label>
+            <select
+              id={personalityId}
+              className={`kit-input ${styles.input}`}
+              value={personality}
+              aria-describedby={personalityHelpId}
+              onChange={(e) => onDraft((prev) => ({ ...prev, personality: e.target.value }))}
+            >
+              <option value="">선택 안 함</option>
+              {personalities.map(({ name }) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+            <p id={personalityHelpId} className={styles.hint}>
+              {chosenPersonality ? personalityText(chosenPersonality) : '성격을 고르면 효과가 보입니다.'}
+            </p>
+          </div>
+        ) : null}
 
         <fieldset className={styles.stats} aria-describedby={problemsId}>
           <legend>
@@ -624,6 +695,13 @@ function CreateForm({
           </p>
         ) : null}
 
+        {birthRules && heritage ? (
+          <HeritageBirthFields
+            rules={birthRules}
+            value={birth}
+            onChange={(update) => onDraft((prev) => ({ ...prev, birth: update }))}
+          />
+        ) : null}
         {heritage && heritageCheck ? (
           <HeritageAllocation
             heritage={heritage}
@@ -655,7 +733,7 @@ function CreateForm({
                 </Link>
               </>
             ) : (
-              (serverMessage(error) ?? '생성 요청을 보내지 못했습니다. 연결을 확인하고 다시 누르세요.')
+              (serverMessage(error) ?? '생성 요청을 보내지 못했습니다. 인터넷 연결을 살피고 다시 누르세요.')
             )}
           </div>
         ) : null}
@@ -671,7 +749,7 @@ function CreateForm({
               {spent > 0 ? <p className={styles.muted}>유산을 더한 최종 능력치로 봅니다.</p> : null}
             </>
           ) : (
-            <p className={styles.muted}>능력치를 모두 정수로 넣으면 이 장수의 강점을 보입니다.</p>
+            <p className={styles.muted}>능력치를 모두 정수로 넣으면 이 장수의 강점이 나옵니다.</p>
           )}
         </aside>
 

@@ -58,8 +58,12 @@
   cursor: pointer;
 }
 .primary {
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 .secondary {
   background: var(--color-surface);
@@ -96,7 +100,8 @@
   width: 100%;
   resize: vertical;
   padding: var(--space-2);
-  border: 2px solid var(--color-ink);
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
   border-radius: var(--radius);
   background: var(--color-surface-raised);
   color: var(--color-text);

@@ -30,7 +30,8 @@ it('AC-P2-20 게시 1030 관계는 생성 원본에서 재적재·재생하고 �
   expect(initial.generals).toHaveLength(491);
   const options = { name: '인물 관계 원본 검증', turnTermMinutes: 60, endYear: null, replayFormat: 3 } as const;
   const relations = createRelationsData(initial);
-  expect(relations.pairs).toHaveLength(18);
+  // 손으로 고른 쌍 18개는 그대로 있고, 모드에서 가져온 쌍은 ref가 P로 시작한다.
+  expect(relations.pairs.filter(({ ref }) => !ref.startsWith('P'))).toHaveLength(18);
   expect(relations.pairs.map(({ ref }) => ref)).not.toContain('J3');
   expect(relations.pairs.map(({ ref }) => ref)).not.toContain('J5');
   expect(createRelationsData({ ...initial, scenarioKey: '1030@2' })).toEqual(relations);
@@ -45,7 +46,7 @@ it('AC-P2-20 게시 1030 관계는 생성 원본에서 재적재·재생하고 �
     expect(cloneWorld(state).relations).toEqual(relations);
     expect(cloneWorld(state).relations).not.toBe(state.relations);
     expect((await db.$transaction((tx) => readView(tx, worldId))).relations).toEqual(relations);
-    expect(await db.worldExtSlice.count({ where: { worldId } })).toBe(1);
+    expect(await db.worldExtSlice.count({ where: { worldId } })).toBe(2);
 
     if (origin.version !== 3) throw new Error('형식 3 생성 기록이 필요합니다.');
     const tampered = structuredClone(origin);
@@ -142,7 +143,9 @@ it('AC-P2-20 초기화는 이전 원본의 관계 사본을 새 월드에 보존
   const ids = [source.worldId];
   try {
     const reset = await prepareWorldReset(db, source.worldId, 'relations-reset-target', new AbortController().signal);
-    const target = await db.$transaction((tx) => savePreparedInitialWorld(tx, reset.prepared));
+    const target = await db.$transaction((tx) => savePreparedInitialWorld(tx, reset.prepared), {
+      timeout: 30_000,
+    });
     ids.push(target.worldId);
     expect(target.stateHash).not.toBe(source.stateHash);
     const origin = readArchive(await exportReplay(db, target.worldId)).origin;

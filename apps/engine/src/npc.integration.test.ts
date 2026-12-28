@@ -11,6 +11,7 @@ import { controlClock } from './world/clock';
 import { acquireLease, LeaseLostError, renewLease } from './lease';
 import { TurnLoop } from './turnLoop';
 import { exportReplay, replayArchive } from './replay';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -18,7 +19,7 @@ const db = createDb(url);
 const humanId = randomUUID();
 afterAll(async () => {
   await db.world.deleteMany();
-  await db.user.deleteMany({ where: { id: humanId } });
+  await deleteTestUsers(db, [humanId]);
   await db.$disconnect();
 });
 
@@ -60,7 +61,8 @@ describe('AC-M1-17 실제 PostgreSQL NPC 턴', () => {
     expect(replayArchive(archive).map((entry) => entry.stateHash)).toEqual(
       archive.months.map((month) => month.stateHash),
     );
-    expect(await db.inputEvent.count({ where: { worldId } })).toBe(1);
+    // 부대장을 붙인 월드 사건은 사람의 입력이 아니다.
+    expect(await db.inputEvent.count({ where: { worldId, kind: { not: 'events.step' } } })).toBe(1);
   });
   it.each(['error', 'fencing'])(
     'NPC 선택 뒤 %s이면 상태·로그·메모리를 롤백하고 같은 명령을 재실행한다',

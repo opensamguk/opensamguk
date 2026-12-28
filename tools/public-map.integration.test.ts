@@ -3,6 +3,8 @@ import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { createDb, type Prisma } from '../packages/db/src/index';
 import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { withEventsStep } from '../apps/engine/test/eventsStep';
 import { monthlyFixture } from '../apps/engine/test/monthlyFixture';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
 import { prepareInitialWorld, savePreparedInitialWorld } from '../apps/engine/src/world/persistence';
@@ -42,7 +44,7 @@ beforeEach(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany();
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await deleteTestUsers(db, userIds);
   await db.$disconnect();
 });
 async function world() {
@@ -395,7 +397,11 @@ it('밀린 월드는 사본의 실제 반영 tick을 쓰고 12개월 stateHash·
   while (pure.monthlyTick < 120_000) {
     const next = runReplayAction(pure, initial.seed, initial.unitSet);
     expect(next).not.toBe(pure);
-    pure = next;
+    // 마지막 달의 해시는 월드 사건이 이어지기 전 상태다.
+    pure =
+      next.monthlyTick > pure.monthlyTick && next.monthlyTick < 120_000
+        ? await withEventsStep(db, worldId, next.monthlyTick, next)
+        : next;
   }
   const finalMonthly = archive.months[11]!;
   expect(finalMonthly.stateHash).toBe(hashState(pure));

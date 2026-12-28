@@ -68,6 +68,10 @@ it('AC-P2-26 남는 동적 자원 소비자는 확인한 위치와 개수 그대
     // D-087: 공개 빌드도 같은 초상 주소를 쓰는지 확인하는 단위 시험.
     'apps/web/src/portrait/public.test.tsx': 1,
     'e2e/portrait.spec.ts': 1,
+    // INT-32: 실제 지도에서 전장 배치를 확인하는 단위 시험.
+    'packages/rules/src/tactical/deployment.test.ts': 1,
+    // D-120: 사료집 자료가 지도, 용어와 맞는지 확인하는 단위 시험.
+    'packages/shared/src/lore.test.ts': 1,
     'tools/battle-sim-resources.integration.test.ts': 1,
     'tools/create-options-resources.integration.test.ts': 1,
     'tools/int27-server-map.integration.test.ts': 1,

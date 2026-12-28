@@ -28,10 +28,10 @@ export function setPolicyErrorMessage(error: unknown): PolicyChangeError {
   const code = errorCode(error);
   if (code === 'UNAUTHORIZED') return { kind: 'auth' };
   if (code === 'CONFLICT')
-    return { kind: 'error', message: '먼저 고른 방침을 아직 처리하는 중입니다. 처리된 뒤에 다시 고르세요.' };
+    return { kind: 'error', message: '앞서 고른 방침이 아직 적용되지 않았습니다. 적용된 뒤에 다시 고르세요.' };
   return {
     kind: 'error',
-    message: serverMessage(error) ?? '방침을 보내지 못했습니다. 연결을 확인하고 다시 고르세요.',
+    message: serverMessage(error) ?? '방침을 보내지 못했습니다. 인터넷 연결을 살피고 다시 고르세요.',
   };
 }
 

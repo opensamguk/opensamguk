@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Prisma } from '@opensamguk/db';
 import { readCityResourcesState, type CityResourcesState, type WorldView } from '@opensamguk/rules';
 import { readCampaignArmyTypes } from './campaignState';
+import { plainCityRows } from './worldReadRows';
 
 type CityWorld = Pick<WorldView, 'cities'>;
 
@@ -25,11 +26,11 @@ export async function assertStoredCityResources(
   loadedCities?: Prisma.CityGetPayload<Record<string, never>>[],
 ): Promise<void> {
   if (world.replayFormat !== 3) throw new Error('도시 자원은 새 판 재생 형식에서만 쓸 수 있습니다.');
-  const cities = loadedCities ?? (await tx.city.findMany({ where: { worldId: world.id }, omit: { kind: true } }));
+  const cities = loadedCities ?? (await tx.city.findMany({ where: { worldId: world.id } }));
   readStoredCityResources(
     world.cityResourcesState,
     {
-      cities: Object.fromEntries(cities.map((city) => [city.cityKey, city])),
+      cities: Object.fromEntries(plainCityRows(cities).map((city) => [city.cityKey, city])),
     },
     armyTypes ?? readCampaignArmyTypes(world),
   );

@@ -1,5 +1,7 @@
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { battleBusy } from '../tactical/world';
+import { relocateGeneral } from '../general/relocate';
+import { endExpeditionAtHome } from '../campaign/expedition';
 import { canExecuteNationCommand } from './permissions';
 import {
   ASSIGNMENT_EXPIRY_MONTHS,
@@ -67,7 +69,7 @@ export function assignGeneral(
   const target = view.generals[generalId];
   const city = view.cities[cityKey];
   if (!target || target.nationId !== actor.nationId || !city || city.nationId !== actor.nationId)
-    return personnelFailure('BAD_TARGET', '소속 장수와 자기 국가 도시를 골라야 합니다.');
+    return personnelFailure('BAD_TARGET', '자국 장수와 자국 도시를 골라야 합니다.');
   const previous = view.assignmentOffers?.[generalId];
   if (previous && assignmentCancelReason(view, generalId, previous))
     throw new PersonnelInvariantError('발령 전에 유효하지 않은 제안을 닫아야 합니다.');
@@ -88,7 +90,8 @@ export function assignGeneral(
     });
   }
   if (target.userId === null) {
-    state.generals[generalId]!.cityKey = cityKey;
+    relocateGeneral(state.generals[generalId]!, cityKey);
+    endExpeditionAtHome(state, [generalId]);
     changed.logs.push({
       generalId,
       commandKey: 'nation_assign',
@@ -128,7 +131,7 @@ export function respondAssignment(
 ): PersonnelResult<RespondResult> {
   assertTick(tick);
   if (typeof accept !== 'boolean' || typeof offerId !== 'string')
-    return personnelFailure('BAD_ARGS', '발령 응답이 잘못됐습니다.');
+    return personnelFailure('BAD_ARGS', '발령을 수락할지 거절할지 다시 골라 주세요.');
   if (accept && battleBusy(view, { generalIds: [actorId] })) return personnelFailure('BATTLE_BUSY', '전투 중');
   const target = view.generals[actorId];
   if (!target) return personnelFailure('NO_ACTOR', '장수가 없습니다.');
@@ -139,8 +142,10 @@ export function respondAssignment(
   const state = clonePersonnel(view);
   const changed = state.generals[actorId]!;
   const dedicationLost = accept ? 0 : assignmentRejectCost(changed.dedication);
-  if (accept) changed.cityKey = offer.cityKey;
-  else changed.dedication -= dedicationLost;
+  if (accept) {
+    relocateGeneral(changed, offer.cityKey);
+    endExpeditionAtHome(state, [actorId]);
+  } else changed.dedication -= dedicationLost;
   const city = state.cities[changed.cityKey];
   if (!city) throw new PersonnelInvariantError('발령 응답 장수의 도시가 없습니다.');
   removeOffer(state, actorId);
@@ -157,7 +162,7 @@ export function respondAssignment(
         generalId: actorId,
         commandKey: 'offer.respond',
         kind: 'success',
-        text: accept ? `${city.name} 발령 수락` : `발령 거절, 공헌 ${dedicationLost} 감소`,
+        text: accept ? `${city.name} 발령 수락` : `발령을 거절해 공헌이 ${dedicationLost} 깎였습니다.`,
       },
     ],
   };
@@ -203,7 +208,8 @@ export function expireAssignments(view: PersonnelView, tick: number): PersonnelC
     if (offer.expiresTick > tick) continue;
     if (battleBusy(result.state, { generalIds: [generalId] })) continue;
     const target = result.state.generals[generalId]!;
-    target.cityKey = offer.cityKey;
+    relocateGeneral(target, offer.cityKey);
+    endExpeditionAtHome(result.state, [generalId]);
     removeOffer(result.state, generalId);
     result.closedOffers.push({
       id: offer.id,
@@ -216,7 +222,7 @@ export function expireAssignments(view: PersonnelView, tick: number): PersonnelC
       generalId,
       commandKey: 'offer.expire',
       kind: 'success',
-      text: `${result.state.cities[offer.cityKey]!.name} 발령 기한이 지나 수락했습니다.`,
+      text: `${result.state.cities[offer.cityKey]!.name} 발령 기한이 지나 자동으로 수락됐습니다.`,
     });
   }
   return result;

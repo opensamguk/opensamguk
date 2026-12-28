@@ -71,9 +71,28 @@ it.each([false, true])('AC-P2-33 %s 능력치 생성의 유산 배분·최종 �
   }
   const next = applyRecordedInput(initialReplayState(initial, origin.featureData), recorded);
   expect(next.state.generals[general.id]).toEqual(general);
-  expect(recorded.result.heritage.cost).toBe(6);
+  expect(recorded.result.heritage.cost).toBe(6000);
   expect(Object.hasOwn(general, 'heritage')).toBe(false);
   expect(five ? [general.politics, general.charm] : [general.leadership, general.intel]).toEqual([58, 58]);
+});
+
+it('INT-26 선택한 성격과 기존 입력을 같은 생성 원장에서 재생한다', () => {
+  const { initial, options, recorded, origin } = fixture(true);
+  const payload = { ...options.payload, personality: '대의' };
+  expect(
+    validateGeneralCreation({ ...payload, personality: '없는 성격' }, initial.statRules, true, true),
+  ).toMatchObject({ code: 'BAD_PERSONALITY' });
+  expect(validateGeneralCreation(payload, initial.statRules, true, true)).toMatchObject({ ok: true });
+  const replay = initialReplayState(initial, origin.featureData);
+  const general = buildCreatedGeneral({ ...options, payload });
+  const withPersonality = { ...recorded, payload, result: { ...recorded.result, general } };
+  expect(() => heritageFeature.checkArchive!({ origin, inputs: [withPersonality] })).not.toThrow();
+  expect(() => fiveStatsFeature.checkArchive!({ origin, inputs: [withPersonality] })).not.toThrow();
+  expect(applyRecordedInput(replay, withPersonality).state.generals[general.id]!.personality).toBe('대의');
+  expect(applyRecordedInput(replay, recorded).state.generals[general.id]!.personality).toBeNull();
+  expect(() =>
+    applyRecordedInput(replay, { ...withPersonality, payload: { ...payload, personality: '의협' } }),
+  ).toThrow('성격 생성 입력과 결과가 다릅니다.');
 });
 it('AC-P2-33 유산은 기존 도시·친화·턴 offset 난수 소비를 바꾸지 않는다', () => {
   const { options, general } = fixture();
@@ -95,8 +114,8 @@ it('AC-P2-33 유산은 기존 도시·친화·턴 offset 난수 소비를 바꾸
 it.each(['cost', 'bonus', 'stats', 'missing'] as const)('AC-P2-33 고정 생성 기록의 %s 위조를 거부한다', (field) => {
   const { initial, recorded, origin } = fixture();
   const bad = structuredClone(recorded);
-  if (field === 'cost') bad.result.heritage.cost = 5;
-  else if (field === 'bonus') bad.result.heritage.bonus.leadership = 2;
+  if (field === 'cost') bad.result.heritage.cost = 5000;
+  else if (field === 'bonus') bad.result.heritage.bonus!.leadership = 2;
   else if (field === 'stats') bad.result.general.strength++;
   else Reflect.deleteProperty(bad.result, 'heritage');
   expect(() => heritageFeature.checkArchive!({ origin, inputs: [bad] })).toThrow();
@@ -116,4 +135,18 @@ it('AC-P2-33 유산 기능은 정책 기능과 명시한 version1 설정을 요�
   const { initial } = fixture();
   expect(() => heritageFeature.checkOrigin!({ initial, data: { version: 1 } })).not.toThrow();
   expect(() => heritageFeature.checkOrigin!({ initial, data: { version: 2 } })).toThrow();
+});
+it('AC-INT-32-5 능력치 1점을 1포인트로 적은 옛 생성 기록도 그대로 재생한다', () => {
+  const { initial, recorded, general, origin } = fixture();
+  const old = {
+    ...recorded,
+    result: { ...recorded.result, heritage: { version: 1, bonus: recorded.payload.heritage, cost: 6 } },
+  };
+  expect(() => heritageFeature.checkArchive!({ origin, inputs: [old] })).not.toThrow();
+  expect(applyRecordedInput(initialReplayState(initial, origin.featureData), old).state.generals[general.id]).toEqual(
+    general,
+  );
+  const forged = structuredClone(old);
+  forged.result.heritage.cost = 6000;
+  expect(() => heritageFeature.checkArchive!({ origin, inputs: [forged] })).toThrow();
 });

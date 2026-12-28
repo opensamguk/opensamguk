@@ -1,0 +1,561 @@
+/* 토너먼트, 베팅, 경매 (INT-32). 한지 바탕에 순위 화면과 같은 틀을 쓴다. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.head h1 {
+  margin: 0;
+}
+.tabs,
+.eventTabs,
+.toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.tabs a {
+  text-decoration: none;
+}
+.summary,
+.section,
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border: var(--frame);
+  box-shadow: var(--frame-inset), var(--shadow-step);
+}
+.summary dl,
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+}
+.summary dt,
+.facts dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.summary dd,
+.facts dd {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+  text-align: left;
+}
+.actions,
+.admin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+}
+.admin {
+  padding-left: var(--space-4);
+  border-left: 2px solid var(--color-border);
+}
+.check {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+}
+.check input {
+  width: 20px;
+  height: 20px;
+}
+.muted {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+}
+.notice {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-surface-raised);
+  border-left: 4px solid var(--color-info);
+}
+.notice[data-tone='ok'] {
+  border-color: var(--color-success);
+}
+.notice[data-tone='error'] {
+  border-color: var(--color-danger);
+}
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+.sectionHead h2 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.champion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.person {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.personName {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 조별 순위 */
+.groupTabs,
+.roundTabs {
+  display: none;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.groups {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+.group {
+  min-width: 0;
+  padding: var(--space-2);
+  background: var(--color-surface-raised);
+  border: 0;
+}
+.group[data-mine='true'] {
+  border-color: var(--color-gold);
+  box-shadow: 0 0 0 1px var(--color-gold);
+}
+.group h3 {
+  margin: 0 0 var(--space-1);
+  padding-bottom: var(--space-1);
+  font-size: var(--text-lg);
+  text-align: center;
+  border-bottom: 2px solid var(--color-ink);
+}
+.group ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.group li {
+  display: grid;
+  grid-template-columns: 1.2em 36px minmax(0, 1fr);
+  align-items: center;
+  gap: 0 var(--space-2);
+  min-height: 54px;
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.group li[data-mine='true'] {
+  background: color-mix(in srgb, var(--color-gold) 22%, transparent);
+}
+.group li[data-out='true'] {
+  opacity: 0.62;
+}
+.group li.emptySeat {
+  display: block;
+  color: var(--color-text-muted);
+  line-height: 46px;
+}
+.standing {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  grid-column: 3;
+  gap: 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+.group li > :global(.num) {
+  grid-row: 1 / 3;
+}
+.face {
+  grid-row: 1 / 3;
+}
+.standing em {
+  margin-left: var(--space-1);
+  color: var(--color-accent);
+  font-style: normal;
+  font-weight: 700;
+}
+.linkButton {
+  min-height: 32px;
+  padding: 0;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.linkButton[aria-pressed='true'] {
+  color: var(--color-text);
+}
+
+/* 경기 기록 */
+.fight {
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-raised);
+  border: 0;
+}
+.fight h3 {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+.fightHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) 0;
+}
+.versus {
+  color: var(--color-text-muted);
+}
+.fightHead strong {
+  color: var(--color-accent);
+}
+.fightLines {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  font-size: var(--text-sm);
+  line-height: 1.7;
+  list-style: none;
+}
+
+/* 대진. 앞 라운드 두 경기의 한가운데에 다음 경기가 오도록 칸을 고르게 나눈다. */
+.bracket {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+.round {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.round h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-md);
+  text-align: center;
+}
+.round ol {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.round li {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-height: 82px;
+}
+.round li::before,
+.round li::after {
+  position: absolute;
+  width: calc(var(--space-6) / 2);
+  border: 0 solid var(--color-border-strong);
+  content: '';
+}
+/* 다음 라운드로 가는 줄 */
+.round li::after {
+  left: 100%;
+}
+.round li:nth-child(odd)::after {
+  top: 50%;
+  height: 50%;
+  border-width: 2px 2px 0 0;
+}
+.round li:nth-child(even)::after {
+  bottom: 50%;
+  height: 50%;
+  border-width: 0 2px 2px 0;
+}
+.round li::before {
+  top: 50%;
+  right: 100%;
+  border-top-width: 2px;
+}
+.round[data-stage='7'] li::before,
+.round[data-stage='10'] li::after {
+  content: none;
+}
+.match {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: var(--color-surface-raised);
+  border: 0;
+}
+button.match {
+  cursor: pointer;
+}
+button.match:hover,
+button.match[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--color-gold);
+}
+.seat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 34px;
+  padding: 0 var(--space-2);
+}
+.seat + .seat {
+  border-top: 1px solid var(--color-border);
+}
+.seat[data-state='win'] {
+  box-shadow: inset 4px 0 0 var(--color-accent);
+}
+.seat[data-state='lose'] {
+  opacity: 0.55;
+}
+.seat[data-mine='true'] {
+  background: color-mix(in srgb, var(--color-gold) 22%, transparent);
+}
+
+/* 베팅 */
+.betGrid,
+.nationGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--space-2);
+}
+/* 16강이라 한 줄에 네 사람씩 둔다. */
+.betGrid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.betCard,
+.nationCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: 72px;
+  padding: var(--space-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: var(--color-surface-raised);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
+  cursor: pointer;
+}
+.nationCard {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-content: start;
+  row-gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.betCard[aria-pressed='true'],
+.nationCard[aria-pressed='true'],
+.nationCard[data-won='true'] {
+  outline: 3px solid var(--color-accent);
+  outline-offset: -3px;
+}
+.nationCard:disabled {
+  color: inherit;
+  cursor: default;
+}
+.nationCard[data-fallen='true'] {
+  opacity: 0.6;
+}
+.nationCard strong {
+  color: var(--color-accent);
+}
+.odds {
+  font-size: var(--text-xl);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.betLine,
+.betMine {
+  grid-column: 1 / -1;
+  font-size: var(--text-sm);
+}
+.betMine {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+.form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border-top: 1px solid var(--color-border);
+}
+.form input {
+  width: 120px;
+  min-height: 44px;
+}
+.field {
+  display: grid;
+  gap: var(--space-1);
+  font-size: var(--text-sm);
+}
+.presets {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.preset {
+  min-width: 44px;
+  min-height: 36px;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-sm);
+  background: var(--color-surface-raised);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
+  cursor: pointer;
+}
+.bettingList,
+.recent {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bettingList button {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-2);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+}
+.bettingList button:hover,
+.bettingList button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-gold) 22%, transparent);
+}
+.recent li {
+  padding: var(--space-1) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.bettingList :global(.num) {
+  text-align: left;
+}
+.recent li[data-outcome='unsold'],
+.recent li[data-outcome='cancelled'] {
+  color: var(--color-text-muted);
+}
+.guide summary {
+  font-weight: 700;
+  cursor: pointer;
+}
+.guide ul {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.2em;
+  line-height: 1.8;
+}
+
+@media (max-width: 1100px) {
+  .groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .summary,
+  .section,
+  .guide {
+    padding: var(--space-3);
+  }
+  .groupTabs,
+  .roundTabs {
+    display: flex;
+  }
+  .groupTabs button,
+  .roundTabs button,
+  .tabs a,
+  .linkButton,
+  .preset {
+    min-height: 44px;
+  }
+  .groups,
+  .bracket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .group[data-shown='false'],
+  .round[data-shown='false'] {
+    display: none;
+  }
+  .round li {
+    min-height: 0;
+    padding-bottom: var(--space-2);
+  }
+  .round li::before,
+  .round li::after {
+    content: none;
+  }
+  .seat {
+    min-height: 44px;
+  }
+  .betGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .nationGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* 두 줄로 나눠 이름이 잘리지 않게 한다. */
+  .betCard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bettingList button {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-2);
+  }
+  .admin {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { connect, createServer, type Socket } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { createDb } from '@opensamguk/db';
@@ -13,6 +15,7 @@ import { controlClock } from './world/clock';
 import { saveInitialWorld } from './world/persistence';
 import { loadInitialWorldFromDb } from './world/resources';
 import { requestShutdown } from './process-lifecycle';
+import { attachFixtureOwners } from '../test/worldFixture';
 import { SUPERVISOR_TEST_WORLD_PREFIX } from '../test/supervisorScope';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -114,10 +117,10 @@ async function create(second = false) {
   return result.worldId;
 }
 
-function supervisor() {
+function supervisor(databaseUrl = url!) {
   const child = spawn(process.execPath, ['--import', 'tsx', 'apps/engine/test/supervisorWorker.ts'], {
     cwd: new URL('../../../', import.meta.url),
-    env: { ...process.env, DATABASE_URL: url, TEST_DATABASE_URL: url },
+    env: { ...process.env, DATABASE_URL: databaseUrl, TEST_DATABASE_URL: databaseUrl },
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
   });
   const events: SupervisorEvent[] = [];
@@ -128,6 +131,45 @@ function supervisor() {
   const result = { child, events, output };
   supervisors.push(result);
   return result;
+}
+
+// DB로 가는 연결만 끊었다 잇는다. DB 자체는 다른 시험도 쓰므로 멈추지 않는다.
+async function databaseProxy() {
+  const target = new URL(url!);
+  const sockets = new Set<Socket>();
+  const server = createServer((client) => {
+    const upstream = connect(Number(target.port || 5432), target.hostname);
+    const close = () => {
+      for (const socket of [client, upstream]) {
+        socket.destroy();
+        sockets.delete(socket);
+      }
+    };
+    for (const socket of [client, upstream]) {
+      sockets.add(socket);
+      socket.on('error', close);
+      socket.on('close', close);
+    }
+    client.pipe(upstream);
+    upstream.pipe(client);
+  });
+  const listen = async (port: number) => {
+    server.listen(port, '127.0.0.1');
+    await once(server, 'listening');
+    return (server.address() as { port: number }).port;
+  };
+  const port = await listen(0);
+  const proxied = new URL(url!);
+  proxied.hostname = '127.0.0.1';
+  proxied.port = String(port);
+  const down = async () => {
+    if (!server.listening) return;
+    const closed = once(server, 'close');
+    server.close();
+    for (const socket of sockets) socket.destroy();
+    await closed;
+  };
+  return { url: proxied.href, down, up: () => listen(port) };
 }
 
 async function ready(worldId: string) {
@@ -296,6 +338,75 @@ describe('AC-M2-01 실제 PostgreSQL·감독·자식 프로세스', () => {
     },
     45_000,
   );
+
+  it('AC-INT-31-3 DB가 65초 끊겼다 돌아오면 사람 손 없이 엔진이 다시 돈다', async () => {
+    const proxy = await databaseProxy();
+    try {
+      const a = await create();
+      const managed = supervisor(proxy.url);
+      await ready(a);
+      await proxy.down();
+      // 고치기 전에는 5번 거듭 죽어 60초 무렵 영구 정지했다.
+      await delay(65_000);
+      expect(managed.events.filter((event) => event.kind === 'halted')).toEqual([]);
+      const retries = managed.events.filter((event) => event.kind === 'retry');
+      expect(retries.length).toBeGreaterThan(0);
+      expect(retries.every((event) => event.cause === 'database' && event.delayMs! <= 60_000)).toBe(true);
+      await proxy.up();
+      const before = starts(managed.events, a).length;
+      await until(() => starts(managed.events, a).length > before, 90_000);
+      await db.world.update({
+        where: { id: a },
+        data: { clockTick: TICKS_PER_MONTH, clockRevision: { increment: 1 } },
+      });
+      await until(
+        async () => (await db.world.findUniqueOrThrow({ where: { id: a } })).monthlyTick === TICKS_PER_MONTH,
+        60_000,
+      );
+      expect(managed.events.filter((event) => event.kind === 'halted')).toEqual([]);
+      await until(
+        async () => (await db.engineHeartbeat.findUniqueOrThrow({ where: { worldId: a } })).lastError === null,
+        60_000,
+      );
+      await stop(managed.child);
+    } finally {
+      await proxy.down();
+    }
+  }, 300_000);
+
+  it('AC-INT-31-3 준비 중 월드에 쌓인 방침 요청을 감독이 엔진을 띄워 끝낸다', async () => {
+    const a = await create();
+    await db.world.update({ where: { id: a }, data: { status: 'PREOPEN', clockAnchorAt: null } });
+    const user = await db.user.create({
+      data: { email: `${randomUUID()}@example.test`, passwordHash: 'fixture-only' },
+    });
+    try {
+      // 장수를 직접 붙이면 활동 tick이 빠져 엔진이 월드를 읽지 못한다. 실제 맡기 입력으로 붙인다.
+      await attachFixtureOwners(db, a, [{ id: 1, userId: user.id }]);
+      const input = await db.inputEvent.create({
+        data: {
+          worldId: a,
+          userId: user.id,
+          generalId: 1,
+          kind: 'general.setPolicy',
+          idempotencyKey: `general.setPolicy:${randomUUID()}`,
+          payload: { policy: 'none' },
+          status: 'PENDING',
+        },
+      });
+      const managed = supervisor();
+      await until(
+        async () => (await db.inputEvent.findUniqueOrThrow({ where: { id: input.id } })).status === 'APPLIED',
+        60_000,
+      );
+      expect(starts(managed.events, a).length).toBeGreaterThan(0);
+      expect((await db.world.findUniqueOrThrow({ where: { id: a } })).status).toBe('PREOPEN');
+      await stop(managed.child);
+    } finally {
+      await deleteOwnedWorld(a);
+      await db.user.delete({ where: { id: user.id } });
+    }
+  }, 90_000);
 
   it('감독 둘의 중복 자식도 한 리스만 쓰고 소유 감독 종료 뒤 낡은 토큰을 거부한다', async () => {
     const a = await create();

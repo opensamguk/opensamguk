@@ -2,7 +2,7 @@
 
 > AC-INT-29(초안) · 화면 Claude · 사용자 직접 요청 2026-11-14 · 짝 계획 [INT-27 3D 군략도](./INT-27.md)·[INT-28 영지 칸 내정](./INT-28.md)
 > 시안: [지도 바탕 게임 화면 시안](https://claude.ai/artifact/6Se9kqc8b6WXQ3uMyhTi4K)(실제 3D 군략도 위에 UI를 얹은 1920×1080).
-> 상태: 사용자 승인 2026-11-14, 결정 [D-093](../product/decisions.md). 1단계 진행 중(`?ui=map`).
+> 상태: 사용자 승인 2026-11-14, 결정 [D-093](../product/decisions.md). 배치와 틀은 2026-12-27 [D-122](../product/decisions.md#d-122-화면을-지도가-가득한-한-벌의-게임-틀로-바꾸고-쇠맛을-뺀다-2026-12-27)로 바뀌었다.
 
 ## 사용자 요청 (2026-11-14)
 
@@ -223,3 +223,14 @@ Prisma migration은 GeneralLog·PublicNationEvent·BattleLog에 nullable 열만 
 PostgreSQL 통합 시험에는 null·미지원 버전 조회, 같은 tick의 개인·국가 사건 쪽 넘김, 평판·국가 혼합 원장 쪽 넘김, 소속국 격리, 전투 메타데이터를 추가한다. 새 절차도 기존 HTTP 권한 검사 대상에 넣는다. 로컬 PC에는 PostgreSQL과 Docker가 없어 실제 DB 검증은 CI에서 해야 한다. 정확한 커밋의 CI와 Claude 독립 리뷰, main 병합 전이므로 AC는 미완료다.
 
 후속은 공개 행동 동향 확대, 공격자 전투 기록, 장수 열전, 합별 전투 기록, 공개 국가열전, 연감 월별 동향이다. 화면의 조각 렌더러·옛 개행 분리·현지 시각 HH:MM 표시는 Claude가 맡는다.
+
+## 지도가 가득한 화면으로 다시 짜기 (2026-12-27, D-122~D-124)
+
+이 절이 지금 화면의 기록이다. 위의 배치 표와 1단계 결과는 그때의 기록으로 남긴다. 자리와 틀의 정본은 [화면 정체성](../design/visual-identity.md)이다.
+
+- `apps/web/src/stage/StageHud.tsx`가 상태 띠, 장수 목록, 성 한 줄 띠, 둥근 메뉴, 얼굴 둘레 명령을 그린다. `MapStage.tsx`는 자료를 읽고 성 전경과 전체 지도를 바꾼다.
+- `apps/web/src/stage/CityScene.tsx`는 성 전경 한 장 위에 구역 패를 건다. 예전 건물 배치 화면과 미리 보기 도구는 지웠다.
+- `apps/web/src/main/PaintedMapLayers.tsx`와 `paintedMapModel.ts`가 큰 지도를 그린다. 조작은 `OperationalWorldMap.tsx`가 그대로 맡는다.
+- `apps/web/src/clash/`는 여섯 국면 전투 연습 화면이다. 주소 `/practice`로 로그인 없이 연다.
+- 로비의 들어가기는 `?ui=map`으로 간다. 주소에 값이 없으면 기존 메인이 열린다.
+- 확인한 크기: 1600×900, 1280×800, 1100×760, 768×1024, 812×375, 375×812. 768×1024 세로에서는 들판 패의 끝이 잘린다.

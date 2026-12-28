@@ -7,7 +7,7 @@ import type { WorldState } from '../../../model/world';
 import { createCommandResolver, createCommandResolverWithCommands } from '../../resolve';
 import type { Actor, Failure } from '../../types';
 import { createExtStateWithRegistry } from '../state';
-import { buildIntelRecord, INTEL, intelDistance, intelLevel, techCompare } from './base';
+import { buildIntelRecord, intelDistance, intelLevel, spyCost, techCompare } from './base';
 import { intelBindings, intelCommands, intelSlices } from './index';
 import { intelSlice, type IntelRecord, type IntelSliceValue, type IntelTech } from './record';
 import { makeSpyCommand, spy } from './spy';
@@ -18,6 +18,7 @@ const command = makeSpyCommand((view) => cloneWorldWithRegistry(view, registry))
 const resolver = createCommandResolverWithCommands(enabled, [command]);
 const actor = { generalId: 1, tick: 120_000 };
 const args = { cityKey: 2 };
+const SPY_COST = spyCost(commandWorld(), actor);
 
 function world() {
   const state = commandWorld();
@@ -121,8 +122,8 @@ describe('AC-P2-07 첩보 규칙', () => {
     expect(output.intel).toEqual({ '1': { '2': golden(level) } });
     expect(output.state.generals[1]).toEqual({
       ...state.generals[1],
-      gold: 100000 - INTEL.COST_GOLD,
-      rice: 100000 - INTEL.COST_RICE,
+      gold: 100000 - SPY_COST,
+      rice: 100000 - SPY_COST,
       experience: 72,
       dedication: 49,
     });
@@ -314,11 +315,11 @@ describe('AC-P2-07 첩보 규칙', () => {
     (badArgs) => {
       expect(resolver.precheck(world(), actor, 'spy', badArgs)).toEqual({
         code: 'BAD_ARGS',
-        message: '명령 인자가 잘못되었습니다.',
+        message: '명령에 넣은 값이 맞지 않습니다.',
       });
       expect(resolver.run(world(), actor, 'spy', badArgs, createRng('bad'))).toEqual({
         code: 'BAD_ARGS',
-        message: '명령 인자가 잘못되었습니다.',
+        message: '명령에 넣은 값이 맞지 않습니다.',
       });
     },
   );
@@ -326,7 +327,7 @@ describe('AC-P2-07 첩보 규칙', () => {
     const state = world();
     expect(resolver.run(state, { ...actor, target: 'nation' }, 'spy', args, createRng('bad'))).toEqual({
       code: 'BAD_ARGS',
-      message: '명령 대상이 다릅니다.',
+      message: '여기서는 쓸 수 없는 명령입니다.',
     });
     const off = createCommandResolverWithCommands(null, intelCommands);
     expect(off.run(state, actor, 'spy', args, createRng('bad'))).toEqual({
@@ -382,12 +383,12 @@ describe('AC-P2-07 첩보 규칙', () => {
         s.cities[2]!.nationId = 1;
       },
       code: 'BAD_TARGET',
-      message: '자기 국가 도시는 첩보할 수 없습니다.',
+      message: '자국 도시는 첩보할 수 없습니다.',
     },
     {
       name: '금 부족',
       prepare: (s) => {
-        s.generals[1]!.gold = INTEL.COST_GOLD - 1;
+        s.generals[1]!.gold = SPY_COST - 1;
       },
       code: 'NO_GOLD',
       message: '금이 부족합니다.',
@@ -395,7 +396,7 @@ describe('AC-P2-07 첩보 규칙', () => {
     {
       name: '쌀 부족',
       prepare: (s) => {
-        s.generals[1]!.rice = INTEL.COST_RICE - 1;
+        s.generals[1]!.rice = SPY_COST - 1;
       },
       code: 'NO_RICE',
       message: '쌀이 부족합니다.',
@@ -419,7 +420,7 @@ describe('AC-P2-07 첩보 규칙', () => {
     Object.assign(state.generals[1]!, { gold: 0, rice: 0 });
     expect(command.check(state, actor, { cityKey: 99 })?.code).toBe('BAD_TARGET');
     expect(command.check(state, actor, args)?.code).toBe('NO_GOLD');
-    state.generals[1]!.gold = INTEL.COST_GOLD;
+    state.generals[1]!.gold = SPY_COST;
     expect(command.check(state, actor, args)?.code).toBe('NO_RICE');
   });
   it('X2 출발 도시 소유·보급·대상 불가침을 검사하지 않는다', () => {
@@ -431,12 +432,13 @@ describe('AC-P2-07 첩보 규칙', () => {
   });
   it('X6 비용과 정확히 같은 금·쌀은 0까지 소비한다', () => {
     const state = world();
-    Object.assign(state.generals[1]!, { gold: INTEL.COST_GOLD, rice: INTEL.COST_RICE });
+    Object.assign(state.generals[1]!, { gold: SPY_COST, rice: SPY_COST });
     expect(run(state).state.generals[1]).toMatchObject({ gold: 0, rice: 0 });
-    expect(run(state, { ...actor, tick: TICKS_PER_MONTH * 12 * 20 }).state.generals[1]).toMatchObject({
-      gold: 0,
-      rice: 0,
-    });
+    // 20년 뒤에는 개발비가 60으로 올라 첩보에 180이 든다.
+    const late = { ...actor, tick: TICKS_PER_MONTH * 12 * 20 };
+    expect(command.check(state, late, args)?.code).toBe('NO_GOLD');
+    Object.assign(state.generals[1]!, { gold: 180, rice: 180 });
+    expect(run(state, late).state.generals[1]).toMatchObject({ gold: 0, rice: 0 });
   });
   it('X7 조각 누락은 예외이고 RNG를 소비하지 않는다', () => {
     const state = commandWorld();

@@ -124,14 +124,23 @@ describe('T2-02 프리셋 계약', () => {
 describe('T2-02 초반 보호', () => {
   it.each([
     ['attack', 1, { cityKey: 2 }, 24, 'general'],
-    ['nation_declare', 1, { nationId: 2 }, 24, 'nation'],
+    // 선포는 보호가 풀리기 24개월 전부터 받는다(D-117).
+    ['nation_declare', 1, { nationId: 2 }, 12, 'nation'],
     ['found', 4, { name: '새나라', color: '#123456' }, 12, 'general'],
-    ['uprising', 4, { name: '새나라', color: '#123456' }, 12, 'general'],
+    ['uprising', 4, {}, 12, 'general'],
   ] as const)('%s는 마지막 보호 tick까지 사전 검사·실행에서 막힌다', (key, generalId, args, months, target) => {
     const world = commandWorld();
-    if (key === 'attack' || key === 'uprising') world.generals[generalId]!.crew = 10000;
+    if (key === 'attack') world.generals[generalId]!.crew = 10000;
+    if (key === 'found') {
+      world.nations[3] = { ...structuredClone(world.nations[1]!), id: 3, name: '방랑군', capitalCityKey: null };
+      world.nationLifecycle!.nations['3'] = { sinceTick: 0, uprising: true };
+      world.cities[3]!.level = 5;
+      Object.assign(world.generals[4]!, { nationId: 3, officerLevel: 12 });
+      Object.assign(world.generals[3]!, { nationId: 3, officerLevel: 1 });
+    }
     if (key === 'nation_declare') world.diplomacies = [];
     world.presetRules = rules();
+    if (key === 'nation_declare') world.presetRules.protection.peaceMonths = 36;
     const before = JSON.stringify(world);
     const actor = { generalId, target, tick: months * TICKS_PER_MONTH - 1, unitSet: testUnits };
     const command = commandRegistry.get(key)!;
@@ -173,7 +182,7 @@ describe('T2-02 NPC 출병 후보 가중치', () => {
     const world = commandWorld();
     Object.assign(
       world.campaign!.units.find((unit) => unit.ownerId === 1)!,
-      { train: 59, troops: 2000 },
+      { train: 60, troops: 2000 },
     );
     Object.assign(world.generals[1]!, { leadership: 60, strength: 60 });
     const resolver = resolverForRuleFeatures(world);

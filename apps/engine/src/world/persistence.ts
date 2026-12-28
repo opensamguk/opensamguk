@@ -1,7 +1,14 @@
 import { initialCityUpgrade } from '@opensamguk/rules';
 import { providedRuleData } from '@opensamguk/rules';
 import { buildSupplyLedger } from '@opensamguk/rules';
-import { OFFICE_EFFECTS_FEATURE, officeEffectsSchema } from '@opensamguk/rules';
+import {
+  initialCityOfficeVolunteers,
+  OFFICE_EFFECTS_FEATURE,
+  officeEffectsSchema,
+  storedHeritageSpecialty,
+  storedBattleWins,
+  storedHeritageTurnTime,
+} from '@opensamguk/rules';
 import type { PrismaClient, Prisma } from '@opensamguk/db';
 import type { WorldInit } from '@opensamguk/rules';
 import {
@@ -22,9 +29,12 @@ import {
   readOpeningCityProfile,
   attachOperationalKinds,
   emptyCampaignState,
+  initialStaffOffices,
+  STAFF_OFFICES_FEATURE,
   emptyCityResourcesState,
   initialCityRuins,
   initialNationStrategy,
+  basicLedgerPart,
   initialPreparedTurns,
   initialNationResearch,
   initialNationLifecycle,
@@ -36,6 +46,14 @@ import {
   equipmentConfigSchema,
   initialGovernanceState,
   initialLineageState,
+  readRelationsData,
+  RELATIONS_FEATURE,
+  CONTEST_FEATURE,
+  WORLD_EVENTS_FEATURE,
+  initialWorldEvents,
+  worldEventsConfigSchema,
+  initialContestState,
+  readContestConfig,
   initialStratagemCards,
   readStratagemCardsConfig,
   storedGeneralSex,
@@ -58,6 +76,8 @@ export type InitialWorldOptions = {
   replayFormat?: 'legacy' | 'policy' | 1 | 3;
 
   featureData?: Record<string, JsonValue>;
+  // 초기화는 원본 생성 자료를 그대로 복원한다. 원본에 없던 기능의 기본 자료를 더하면 자원 해시가 달라진다.
+  exactFeatureData?: boolean;
   treatyFormat?: 1;
   extFormat?: 1;
   preset?: { key: string; value: WorldPreset };
@@ -96,7 +116,10 @@ export function prepareInitialWorld(
     throw new Error('별도 기능 생성 옵션은 지원하지 않습니다.');
   const frozen = structuredClone(state);
   const base = frozen;
-  const featureData = { ...providedRuleData(frozen, options.turnTermMinutes), ...options.featureData };
+  const featureData: Record<string, JsonValue> = {
+    ...(options.exactFeatureData ? {} : providedRuleData(frozen, options.turnTermMinutes)),
+    ...options.featureData,
+  };
   if ((featureData.policy as { turnTermMinutes?: number } | null)?.turnTermMinutes !== options.turnTermMinutes)
     throw new Error('정책 턴 간격과 월드 턴 간격이 다릅니다.');
   assertInitialNationLifecycle(frozen, true);
@@ -175,11 +198,20 @@ export function prepareInitialWorld(
               ? {}
               : { cityUpgrade: initialCityUpgrade(creationState, featureData['city-upgrade-v1']) }),
             ...(creationState.operationalMap ? { supplyLedger: buildSupplyLedger(creationState.operationalMap) } : {}),
+            ...(featureData[STAFF_OFFICES_FEATURE] === undefined
+              ? {}
+              : { staffOffices: initialStaffOffices(featureData[STAFF_OFFICES_FEATURE]) }),
           } as Prisma.InputJsonValue,
         },
         ...{ cityResourcesState: emptyCityResourcesState(toWorldState(creationState)) as Prisma.InputJsonValue },
         ...{ cityRuinsState: initialCityRuins(creationState) as Prisma.InputJsonValue },
-        ...{ nationStrategyState: initialNationStrategy() as Prisma.InputJsonValue },
+        ...{ cityOfficeVolunteers: initialCityOfficeVolunteers() as Prisma.InputJsonValue },
+        ...{
+          nationStrategyState: {
+            ...initialNationStrategy(),
+            ...basicLedgerPart(featureData['turn-commands-v1']),
+          } as Prisma.InputJsonValue,
+        },
         ...{ preparedTurnsState: initialPreparedTurns() as Prisma.InputJsonValue },
         ...{ nationResearchState: initialNationResearch() as Prisma.InputJsonValue },
         ...{ nationLifecycleState: initialNationLifecycle(initial.nations) as Prisma.InputJsonValue },
@@ -203,7 +235,7 @@ export function prepareInitialWorld(
         ...{
           lineageState: initialLineageState(
             featureData?.['lineage-v1'],
-            toWorldState(creationState),
+            { ...toWorldState(creationState), relations: readRelationsData(initial, featureData[RELATIONS_FEATURE]) },
             creationState.seed,
           ) as Prisma.InputJsonValue,
         },
@@ -214,6 +246,22 @@ export function prepareInitialWorld(
             creationState.seed,
           ) as Prisma.InputJsonValue,
         },
+        ...(featureData[CONTEST_FEATURE] === undefined
+          ? {}
+          : {
+              contestState: initialContestState(
+                readContestConfig(featureData[CONTEST_FEATURE]),
+                creationState.seed,
+              ) as Prisma.InputJsonValue,
+            }),
+        ...(featureData[WORLD_EVENTS_FEATURE] === undefined
+          ? {}
+          : {
+              eventState: initialWorldEvents(
+                worldEventsConfigSchema.parse(featureData[WORLD_EVENTS_FEATURE]),
+                creationState.seed,
+              ) as Prisma.InputJsonValue,
+            }),
         ...(creationState.operationalMap
           ? { operationalMap: creationState.operationalMap as Prisma.InputJsonValue }
           : {}),
@@ -221,7 +269,12 @@ export function prepareInitialWorld(
       },
     });
     const worldId = world.id;
-    await tx.worldExtSlice.create({ data: { worldId, key: 'intel', value: {} } });
+    await tx.worldExtSlice.createMany({
+      data: [
+        { worldId, key: 'intel', value: {} },
+        { worldId, key: 'troop', value: { troops: {} } },
+      ],
+    });
     // 국가↔수도 순환 참조는 같은 트랜잭션에서 도시를 만든 뒤 연결한다.
     await tx.nation.createMany({
       data: creationState.nations.map((nation) => ({ ...nation, worldId, capitalCityKey: null })),
@@ -238,6 +291,7 @@ export function prepareInitialWorld(
       data: creationState.generals.map((general) => ({
         ...general,
         worldId,
+        ...(general.nationId === null ? {} : { nationJoinedTick: 0 }),
         ...{ defaultPolicy: 'none', lastActiveTick: general.userId === null ? null : 0 },
       })),
     });
@@ -313,12 +367,20 @@ export async function readWorldState(db: PrismaClient, worldId: string): Promise
         cityScale = origin.initial.cityScale;
       }
       const ext = await loadExt(tx, worldId);
-      const cities = await tx.city.findMany({ where: { worldId }, orderBy: { cityKey: 'asc' } });
+      const cities = await tx.city.findMany({
+        where: { worldId },
+        orderBy: { cityKey: 'asc' },
+        omit: { warCasualties: true, conflict: true, conflictOrder: true },
+      });
       const nations = await tx.nation.findMany({
         where: { worldId },
         orderBy: { id: 'asc' },
         omit: {
           notice: true,
+          recruitmentNotice: true,
+          npcSettings: true,
+          financeRates: true,
+          restrictions: true,
           noticeDirective: true,
           noticeRevision: true,
           noticeUpdatedAt: true,
@@ -328,7 +390,18 @@ export async function readWorldState(db: PrismaClient, worldId: string): Promise
       const generals = await tx.general.findMany({
         where: { worldId },
         orderBy: { id: 'asc' },
-        omit: { noticeSeen: true, defaultPolicy: true, lastActiveTick: true, lastActiveAt: true, residenceTick: true },
+        omit: {
+          noticeSeen: true,
+          defaultPolicy: true,
+          lastActiveTick: true,
+          lastActiveAt: true,
+          residenceTick: true,
+          nationJoinedTick: true,
+          defenseThreshold: true,
+          proficiency: true,
+          statExperience: true,
+          heritageBenefits: true,
+        },
       });
       const diplomacies = await tx.diplomacy.findMany({
         where: { worldId },
@@ -359,24 +432,46 @@ export async function readWorldState(db: PrismaClient, worldId: string): Promise
         statRules,
         unitSet: unitSetSchema.parse(world.unitSet),
         cities: attachOperationalKinds(cities.map(stripWorldId), operationalMap, world.campaignState),
-        nations: nations.map((nation) => {
+        nations: nations.map(({ diplomaticAidUntilMonth, ...nation }) => {
+          void diplomaticAidUntilMonth;
           return { ...stripWorldId(nation), capitalCityKey: nation.capitalCityKey };
         }),
-        generals: generals.map(({ turnRevision, battleWins, captures, officerCityKey, ...general }) => {
-          void turnRevision;
-          void battleWins;
-          void captures;
-          return storedGeneralStats(
-            storedGeneralRemoval(
-              storedGeneralSex(
-                { ...stripWorldId(general), ...(officerCityKey == null ? {} : { officerCityKey }) },
-                true,
+        generals: generals.map(
+          ({
+            turnRevision,
+            battleWins,
+            captures,
+            stratagemSuccesses,
+            officerCityKey,
+            combatSpecial,
+            heritageSpecialty,
+            heritageTurnTime,
+            heritageStatReset,
+            ...general
+          }) => {
+            void turnRevision;
+            void captures;
+            void stratagemSuccesses;
+            return storedGeneralStats(
+              storedGeneralRemoval(
+                storedGeneralSex(
+                  {
+                    ...stripWorldId(general),
+                    ...(officerCityKey == null ? {} : { officerCityKey }),
+                    ...storedHeritageSpecialty(heritageSpecialty),
+                    ...(heritageSpecialty == null ? {} : { combatSpecial }),
+                    ...storedHeritageTurnTime(heritageTurnTime),
+                    ...storedBattleWins(battleWins),
+                    ...(heritageStatReset === true ? { heritageStatReset: true as const } : {}),
+                  },
+                  true,
+                ),
+                world.replayFormat,
               ),
-              world.replayFormat,
-            ),
-            statRules.count === 5,
-          );
-        }),
+              statRules.count === 5,
+            );
+          },
+        ),
         diplomacies: diplomacies.map(stripWorldId),
         ...(await loadCommandState(tx, worldId)),
       };

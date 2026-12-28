@@ -1,6 +1,6 @@
 import { setTimeout as delay, setImmediate as yieldImmediate } from 'node:timers/promises';
 import { errorDiagnostic } from '@opensamguk/shared/node';
-import type { PrismaClient } from '@opensamguk/db';
+import { isDatabaseUnavailable, WORLD_WAIT_TIMEOUT_MS, type PrismaClient } from '@opensamguk/db';
 import {
   acquireLease,
   assertLease,
@@ -16,24 +16,34 @@ import { TurnLoop, type PollBatch } from './turnLoop';
 import { engineMetricSink } from './metrics';
 
 export const HEARTBEAT_MS = 30_000;
+// 감독이 읽는 종료 코드다. DB에 닿지 못한 종료만 이 값을 쓰고 그 밖의 실패는 1이다 (sysexits의 EX_TEMPFAIL).
+export const DATABASE_UNAVAILABLE_EXIT_CODE = 75;
+
+export function engineExitCode(error: unknown): number {
+  return isDatabaseUnavailable(error) ? DATABASE_UNAVAILABLE_EXIT_CODE : 1;
+}
 
 export async function writeHeartbeat(db: PrismaClient, lease: Lease, lagMs: number): Promise<void> {
-  await db.$transaction(async (tx) => {
-    await lockLease(tx, lease);
-    const world = await tx.world.findUniqueOrThrow({ where: { id: lease.worldId }, select: { clockTick: true } });
-    const data = {
-      at: await databaseNow(tx),
-      lastTick: world.clockTick,
-      lagMs: Math.min(2_147_483_647, Math.max(0, Math.floor(lagMs))),
-      lastError: null,
-    };
-    await tx.engineHeartbeat.upsert({
-      where: { worldId: lease.worldId },
-      create: { worldId: lease.worldId, ...data },
-      update: data,
-    });
-    await assertLease(tx, lease);
-  });
+  await db.$transaction(
+    async (tx) => {
+      await lockLease(tx, lease);
+      const world = await tx.world.findUniqueOrThrow({ where: { id: lease.worldId }, select: { clockTick: true } });
+      const data = {
+        at: await databaseNow(tx),
+        lastTick: world.clockTick,
+        lagMs: Math.min(2_147_483_647, Math.max(0, Math.floor(lagMs))),
+        lastError: null,
+      };
+      await tx.engineHeartbeat.upsert({
+        where: { worldId: lease.worldId },
+        create: { worldId: lease.worldId, ...data },
+        update: data,
+      });
+      await assertLease(tx, lease);
+    },
+    // 긴 턴이 리스 행을 잡은 동안 기다린다. Prisma 기본값 5초로는 정상인 엔진이 스스로 종료한다.
+    { maxWait: 10_000, timeout: WORLD_WAIT_TIMEOUT_MS },
+  );
 }
 
 export function engineFailureMessage(error: unknown): string {
@@ -106,6 +116,7 @@ export async function runEngine(
         }
       }
     })();
+    let failed = false;
     let heartbeatError: unknown;
     const heartbeat = (async () => {
       let due = performance.now();
@@ -147,6 +158,7 @@ export async function runEngine(
       }
       return;
     } catch (error) {
+      failed = true;
       if (!signal.aborted) throw error;
       return;
     } finally {
@@ -154,8 +166,9 @@ export async function runEngine(
       signal.removeEventListener('abort', forwardAbort);
       await renewal;
       await heartbeat;
-      await releaseLease(db, lease);
-      report('실행권 해제');
+      const released = releaseLease(db, lease).then(() => report('실행권 해제'));
+      // 해제에 실패해도 리스는 만료된다. 먼저 난 오류의 종류를 DB 오류로 덮지 않는다.
+      await (failed ? released.catch(() => undefined) : released);
     }
   }
 }

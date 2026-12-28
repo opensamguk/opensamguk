@@ -13,7 +13,7 @@ vi.mock('./worldLoader', () => ({ loadWorld: vi.fn().mockResolvedValue({}) }));
 vi.mock('./lease', async (original) => ({
   ...(await original<typeof import('./lease')>()),
   lockLease: vi.fn(),
-  assertLease: vi.fn(),
+  keepLease: vi.fn(),
   databaseNow: vi.fn().mockResolvedValue(new Date(0)),
 }));
 
@@ -52,7 +52,10 @@ function fixture(status: 'PAUSED' | 'RUNNING', human: boolean, modern = false) {
         return [world];
       }
       if (locked && sql === 'SELECT "key", "value" FROM "WorldExtSlice" WHERE "worldId" = ? ORDER BY "key"')
-        return [{ key: 'intel', value: {} }];
+        return [
+          { key: 'intel', value: {} },
+          { key: 'troop', value: { troops: {} } },
+        ];
       throw new Error(`예상하지 않은 원시 조회: ${sql}`);
     }),
     world: { findUniqueOrThrow: vi.fn().mockResolvedValue(world) },

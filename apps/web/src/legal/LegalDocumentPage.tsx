@@ -31,7 +31,7 @@ export function LegalDocumentPage({ docType }: { docType: ConsentDocument }) {
       ) : (
         <>
           <p>
-            판 {document.version} · 시행{' '}
+            판 {document.version}, 시행{' '}
             <time dateTime={document.effectiveAt}>
               {new Date(document.effectiveAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
             </time>

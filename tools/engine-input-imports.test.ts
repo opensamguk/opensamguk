@@ -10,6 +10,9 @@ it.each([
   'logistics/input',
   'proposalRecord',
   'stratagemCards/input',
+  'contest/input',
+  'worldEvents/invasion',
+  'affairs/input',
   'entryInput',
 ])('AC-INT-27 %s부터 읽어도 순환 import 등록표가 초기화된다', (name) => {
   // 모듈 캐시가 초기화 순서 결함을 가리지 않도록 파일마다 새 프로세스에서 읽는다.

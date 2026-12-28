@@ -94,6 +94,7 @@ test('첫 정산 전에는 at이 null이고 아직 월간 정산 전이라고 �
     top: [],
     me: null,
     at: null,
+    pagination: null,
   });
   expect(await query(page, 'ranking.nations', { worldId, by: 'cities' })).toEqual({ items: [], at: null });
 
@@ -173,7 +174,7 @@ test('국가 표와 응답에 국고·군량이 없다', async () => {
   expect(data.items.length).toBeGreaterThan(0);
   for (const item of data.items) {
     expect(Object.keys(item).sort()).toEqual(
-      ['cities', 'color', 'generals', 'name', 'nationId', 'philosophy', 'power', 'rank', 'value'].sort(),
+      ['cities', 'color', 'generals', 'name', 'nationId', 'philosophy', 'power', 'rank', 'rankTitle', 'value'].sort(),
     );
   }
   expect(JSON.stringify(data)).not.toMatch(/gold|rice|국고|군량/);

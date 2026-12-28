@@ -5,26 +5,26 @@ import { cityDistances } from '../cityAffiliation';
 
 const disasters: Record<number, readonly (readonly [number, string])[]> = {
   1: [
-    [4, '역병이 발생하여 도시가 황폐해지고 있습니다.'],
-    [5, '지진으로 피해가 속출하고 있습니다.'],
-    [3, '추위가 풀리지 않아 얼어죽는 백성들이 늘어나고 있습니다.'],
-    [9, '황건적이 출현해 도시를 습격하고 있습니다.'],
+    [4, '역병이 돌아 도시가 황폐해졌습니다.'],
+    [5, '지진이 나서 피해가 잇따르고 있습니다.'],
+    [3, '추위가 풀리지 않아 얼어 죽는 백성이 늘고 있습니다.'],
+    [9, '황건적이 나타나 도시를 습격했습니다.'],
   ],
   4: [
-    [7, '홍수로 인해 피해가 급증하고 있습니다.'],
-    [5, '지진으로 피해가 속출하고 있습니다.'],
-    [6, '태풍으로 인해 피해가 속출하고 있습니다.'],
+    [7, '홍수가 나서 피해가 빠르게 늘고 있습니다.'],
+    [5, '지진이 나서 피해가 잇따르고 있습니다.'],
+    [6, '태풍이 몰아쳐 피해가 잇따르고 있습니다.'],
   ],
   7: [
-    [8, '메뚜기 떼가 발생하여 도시가 황폐해지고 있습니다.'],
-    [5, '지진으로 피해가 속출하고 있습니다.'],
-    [8, '흉년이 들어 굶어죽는 백성들이 늘어나고 있습니다.'],
+    [8, '메뚜기 떼가 몰려와 도시가 황폐해졌습니다.'],
+    [5, '지진이 나서 피해가 잇따르고 있습니다.'],
+    [8, '흉년이 들어 굶어 죽는 백성이 늘고 있습니다.'],
   ],
   10: [
-    [3, '혹한으로 도시가 황폐해지고 있습니다.'],
-    [5, '지진으로 피해가 속출하고 있습니다.'],
+    [3, '혹한이 닥쳐 도시가 황폐해졌습니다.'],
+    [5, '지진이 나서 피해가 잇따르고 있습니다.'],
     [3, '눈이 많이 쌓여 도시가 황폐해지고 있습니다.'],
-    [9, '황건적이 출현해 도시를 습격하고 있습니다.'],
+    [9, '황건적이 나타나 도시를 습격했습니다.'],
   ],
 };
 export type DisasterLog = { kind: 'disaster' | 'boom'; text: string; generalId?: number };
@@ -52,7 +52,7 @@ export function settleDisaster(state: WorldState, date: GameDate, rng: Rng): Dis
   if (!targets.length) return logs;
   const [code, body] = rng.pick(
     good
-      ? [[date.month === 4 ? 2 : 1, `${date.month === 4 ? '호황' : '풍작'}으로 도시가 번창하고 있습니다.`] as const]
+      ? [[date.month === 4 ? 2 : 1, `${date.month === 4 ? '호황' : '풍작'}으로 활기가 넘칩니다.`] as const]
       : disasters[date.month]!,
   );
   const affected = targets.filter((city) => city.level !== 1 || (!good && (code === 6 || code === 7)));
@@ -94,7 +94,7 @@ export function settleDisaster(state: WorldState, date: GameDate, rng: Rng): Dis
         for (const unit of state.campaign.units.filter((unit) => unit.commanderId === general.id))
           for (const field of ['troops', 'atmos', 'train'] as const) unit[field] = Math.round(unit[field] * 0.98);
       }
-      logs.push({ kind, generalId: general.id, text: '재난으로 인해 부상을 당했습니다.' });
+      logs.push({ kind, generalId: general.id, text: '재난에 휘말려 부상을 입었습니다.' });
     }
   }
   if (state.campaign && logs.some((log) => log.generalId !== undefined)) state.campaign.revision++;

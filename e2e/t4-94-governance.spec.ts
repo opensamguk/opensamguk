@@ -129,7 +129,7 @@ async function fixture(stack: LegalStack, browser: Browser) {
     await expect.poll(async () => (await orders()).length).toBe(count);
     await advance((await stack.db.world.findUniqueOrThrow({ where: { id: worldId } })).clockTick);
     await expect.poll(async () => (await orders()).filter((row) => row.status === 'APPLIED').length).toBe(count);
-    await expect(panel(page).getByText('요청 처리 대기', { exact: true })).toHaveCount(0);
+    await expect(panel(page).getByText('결과 기다리는 중', { exact: true })).toHaveCount(0);
   };
   await page.goto(`/w/${worldId}/nation/governance`);
   await expect(panel(page)).toBeVisible();
@@ -204,7 +204,7 @@ test('AC-P2-31 명시 즉위·확인 초점·대기 새로고침은 실제 요�
   const first = (await game.orders())[0]!;
   expect((await game.state()).throne.emperorGeneralId).toBeNull();
   await page.reload();
-  await expect(panel(page).getByText('요청 처리 대기', { exact: true })).toBeVisible();
+  await expect(panel(page).getByText('결과 기다리는 중', { exact: true })).toBeVisible();
   expect((await game.orders()).map((row) => row.idempotencyKey)).toEqual([first.idempotencyKey]);
   await expect(panel(page).getByRole('button', { name: '즉위 요청', exact: true })).toHaveCount(0);
   await game.apply(1);

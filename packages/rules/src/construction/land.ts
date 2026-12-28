@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { WorldView, WorldState } from '../model/world';
 import type { Actor, CommandDef, Failure } from '../commands/types';
 import { cloneWorld } from '../model/clone';
-import { checkCityGoods, consumeCityGoods } from '../logistics/consumption';
+import { checkCityGoods, cityGoodsChecker, consumeCityGoods, payCityGoods } from '../logistics/consumption';
 import {
   BUILDINGS,
   buildingSpec,
@@ -88,9 +88,9 @@ export function buildingFailure(
     slot = slots.find((slot) => slot.id === slotId);
   const spec = buildingSpec(building);
   if (spec.styles && !spec.styles.includes(castleStyle(city))) return deny('이 지역에서만 지을 수 있는 건물입니다.');
-  if (!slot || slot.zone !== spec.zone) return deny('성 안팎의 건설 자리가 맞지 않습니다.');
+  if (!slot || slot.zone !== spec.zone) return deny('이 건물은 그 자리에 지을 수 없습니다. 성 안팎을 다시 보세요.');
   const rows = readCityLand(world).cities[String(cityKey)] ?? [];
-  if (rows.some((row) => row.slotId === slotId)) return deny('이미 건물 또는 공사가 있는 자리입니다.');
+  if (rows.some((row) => row.slotId === slotId)) return deny('이미 건물이 있거나 공사 중인 자리입니다.');
   if (spec.unique && rows.some((row) => row.building === building)) return deny('도시당 하나만 지을 수 있습니다.');
   if (spec.limit && rows.filter((row) => row.building === building).length >= spec.limit)
     return deny(`도시당 ${spec.limit}개까지 지을 수 있습니다.`);
@@ -111,7 +111,7 @@ export function buildingFailure(
   )
     return deny('솟대 별읍 둘레 두 칸에는 군사 시설을 지을 수 없습니다.');
   if (building === 'grand_market' && (city.kind === 'PASS' || city.kind === 'FIELD' || city.level < 7))
-    return deny('대 이상 도시에만 지을 수 있습니다.');
+    return deny('규모가 대 이상인 도시에만 지을 수 있습니다.');
   if (building === 'bronze_terrace' && city.name !== '업') return deny('동작대는 업에만 지을 수 있습니다.');
   const { waterside, sea, mountain } = landTerrain(world, cityKey);
   const edge = Math.max(...slots.map((slot) => Math.abs(slot.i)));
@@ -130,21 +130,22 @@ export function buildingFailure(
     ].includes(building) &&
     (!waterside || Math.max(Math.abs(slot.i), Math.abs(slot.j)) !== edge)
   )
-    return deny('물가 거점의 바깥 가장자리에 지을 수 있습니다.');
+    return deny('물가 거점의 바깥 가장자리에만 지을 수 있습니다.');
   if (
     ['saltworks', 'sea_drying_rack'].includes(building) &&
     (!sea || Math.max(Math.abs(slot.i), Math.abs(slot.j)) !== edge)
   )
-    return deny('바닷가 자료가 필요합니다.');
+    return deny('바닷가 거점의 바깥 가장자리에만 지을 수 있습니다.');
   if (
     ['ironworks', 'rockfall', 'cinnabar_lacquer', 'mountain_forge', 'cliff_stronghold'].includes(building) &&
     !mountain
   )
-    return deny('산·구릉 자료가 필요합니다.');
-  if (building === 'iron_ingot_forge' && !mountain && !waterside) return deny('산 또는 물가 자료가 필요합니다.');
+    return deny('산이나 구릉이 있는 거점에만 지을 수 있습니다.');
+  if (building === 'iron_ingot_forge' && !mountain && !waterside)
+    return deny('산이나 물가가 있는 거점에만 지을 수 있습니다.');
   if (military(building)) {
     if (slots.some((other) => other.zone === 'inside' && distance(slot, other) <= 2))
-      return deny('성·관문 둘레 두 칸에는 군사 시설을 지을 수 없습니다.');
+      return deny('성과 관문 둘레 두 칸에는 군사 시설을 지을 수 없습니다.');
     if (
       !trap(building) &&
       rows.some(
@@ -157,7 +158,7 @@ export function buildingFailure(
           ) < 2,
       )
     )
-      return deny('군사 시설은 두 칸 간격을 둡니다.');
+      return deny('군사 시설끼리는 두 칸 이상 떨어져야 합니다.');
   }
   return null;
 }
@@ -278,9 +279,9 @@ function actorFailure(world: WorldView, actor: Actor): Failure | null {
   const general = world.generals[actor.generalId];
   if (!general || general.removedAt !== undefined) return { code: 'NO_ACTOR', message: '행동할 장수가 없습니다.' };
   if (general.nationId === null || world.cities[general.cityKey]?.nationId !== general.nationId)
-    return { code: 'NOT_OWN_CITY', message: '자기 국가 거점에서만 건설할 수 있습니다.' };
+    return { code: 'NOT_OWN_CITY', message: '자국 거점에서만 건설할 수 있습니다.' };
   if (!world.cities[general.cityKey]!.supplied) return { code: 'NO_SUPPLY', message: '보급이 끊겼습니다.' };
-  if (!world.campaign || !world.logistics) return { code: 'BAD_STATE', message: '건설 원장과 물류가 필요합니다.' };
+  if (!world.campaign || !world.logistics) return { code: 'BAD_STATE', message: '이 월드에서는 건설할 수 없습니다.' };
   return null;
 }
 export const build: CommandDef<z.infer<typeof argsSchema>> = {
@@ -308,7 +309,7 @@ export const build: CommandDef<z.infer<typeof argsSchema>> = {
       spec = BUILDINGS.find((spec) => spec.key === args.building)!;
     const spent = consumeCityGoods(world, general.cityKey, { iron: 0, wood: spec.wood, horses: 0 });
     if (!spent.ok) throw new Error(spent.message);
-    state.logistics = spent.logistics;
+    payCityGoods(state, spent);
     general.gold -= spec.gold;
     state.campaign!.land = readCityLand(world);
     (state.campaign!.land.cities[String(general.cityKey)] ??= []).push({
@@ -363,7 +364,7 @@ export const demolish: CommandDef<z.infer<typeof demolishArgs>> = {
     sumLandCity(state, key);
     return {
       effects: [{ kind: 'world', state }],
-      logs: [{ kind: 'success', text: '건물을 철거했습니다. 자원은 돌려주지 않습니다.' }],
+      logs: [{ kind: 'success', text: '건물을 철거했습니다. 자원은 돌려받지 못합니다.' }],
     };
   },
 };
@@ -371,6 +372,9 @@ export function cityLandInfo(world: WorldView, cityKey: number, actor: Actor) {
   const city = world.cities[cityKey]!,
     rows = readCityLand(world).cities[String(cityKey)] ?? [];
   const grade = cityGrade(city.kind, city.level);
+  // 빈 터마다 건물마다 묻는다. 장수와 물자 확인은 터와 상관없으니 되풀이하지 않는다.
+  const denied = actorFailure(world, actor);
+  const goodsFailure = cityGoodsChecker(world, cityKey);
   return {
     cityKey,
     upgrade: cityUpgradeInfo(world, cityKey, actor),
@@ -395,11 +399,11 @@ export function cityLandInfo(world: WorldView, cityKey: number, actor: Actor) {
           slotId: slot.id,
           capacity: facilityCapacity(world, cityKey, slot.id, spec.key),
           failure:
-            actorFailure(world, actor) ??
+            denied ??
             buildingFailure(world, cityKey, slot.id, spec.key) ??
             (world.generals[actor.generalId]!.gold < spec.gold
               ? { code: 'NO_GOLD', message: '금이 부족합니다.' }
-              : checkCityGoods(world, cityKey, { iron: 0, wood: spec.wood, horses: 0 })),
+              : goodsFailure({ iron: 0, wood: spec.wood, horses: 0 })),
         })),
     })),
   };

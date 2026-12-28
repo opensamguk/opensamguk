@@ -146,7 +146,7 @@ test.describe('게시된 che@1', () => {
     for (const spot of riverSpots) await clickMap(page, ...spot);
     await expect(page.getByRole('group', { name: '그리기' })).toContainText('강 점 3개');
     await page.getByRole('button', { name: '그리기 마치기' }).click();
-    await expect(page.getByTestId('terrain-panel')).toContainText('강 1 · 점 3개');
+    await expect(page.getByTestId('terrain-panel')).toContainText('강 1, 점 3개');
     await expect(page.locator('[data-layer="rivers"] [data-shape-index="0"]')).toHaveCount(1);
 
     // 검증 오류: 새 도시 이름을 업으로 바꾸면 이름이 겹친다. 오류를 누르면 그 도시를 고른다.

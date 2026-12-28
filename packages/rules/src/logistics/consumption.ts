@@ -1,5 +1,6 @@
 import type { Failure } from '../commands/types';
-import type { DeepReadonly, WorldView } from '../model/world';
+import type { DeepReadonly, WorldState, WorldView } from '../model/world';
+import { missingGoodsGold } from './costs';
 import { assertLogisticsConserved, type LogisticsMovement } from './ledger';
 import {
   LOGISTICS_GOODS,
@@ -9,57 +10,76 @@ import {
   type LogisticsState,
 } from './state';
 
-export { recruitGoods } from './costs';
-
-export function affordableByGoods(
-  stock: Readonly<LogisticsGoods>,
-  per100: Readonly<LogisticsGoods>,
-  limit: number,
-): number {
-  for (const good of LOGISTICS_GOODS) {
-    logisticsQuantity.parse(stock[good]);
-    logisticsQuantity.parse(per100[good]);
-  }
-  logisticsQuantity.max(1_000_000).parse(limit);
-  return LOGISTICS_GOODS.reduce(
-    (amount, good) => (per100[good] === 0 ? amount : Math.min(amount, Math.floor(stock[good] / per100[good]) * 100)),
-    limit,
-  );
-}
+export { missingGoodsGold, recruitGoods } from './costs';
 
 function current(view: WorldView): LogisticsState {
   return readLogisticsState(view.logistics, view);
 }
 
+// 물자를 사는 데 쓸 수 있는 금. 따로 주지 않으면 도시 금 전부다.
+const marketFunds = (view: WorldView, cityKey: number) => view.cityResources?.cities[String(cityKey)]?.gold ?? 0;
+
 function costFailure(
   state: DeepReadonly<LogisticsState>,
   cityKey: number,
   cost: Readonly<LogisticsGoods>,
+  funds: number,
 ): Failure | null {
   if (LOGISTICS_GOODS.some((good) => !Number.isSafeInteger(cost[good]) || cost[good] < 0))
     throw new Error('물류 소비 비용은 음수가 아닌 안전 정수여야 합니다.');
   const stock = state.cities[String(cityKey)];
   if (!stock) throw new Error('물류 소비 거점이 없습니다.');
-  if (LOGISTICS_GOODS.some((good) => stock[good] < cost[good]))
-    return { code: 'NO_GOODS', message: '도시의 철, 목재, 말이 부족합니다.' };
-  if (LOGISTICS_GOODS.some((good) => cost[good] > 0) && !logisticsQuantity.safeParse(state.revision + 1).success)
+  const gold = missingGoodsGold(state.config.trade, stock, cost);
+  if (gold > funds)
+    return {
+      code: 'NO_GOODS',
+      message: `철, 목재, 말을 사들일 금 ${gold.toLocaleString('ko-KR')}이 모자랍니다.`,
+    };
+  if (
+    LOGISTICS_GOODS.some((good) => Math.min(stock[good], cost[good]) > 0) &&
+    !logisticsQuantity.safeParse(state.revision + 1).success
+  )
     return { code: 'BAD_STATE', message: '물류 변경 횟수의 한도에 도달했습니다.' };
   return null;
 }
 
 export function checkCityGoods(view: WorldView, cityKey: number, cost: Readonly<LogisticsGoods>): Failure | null {
-  return costFailure(current(view), cityKey, cost);
+  return cityGoodsChecker(view, cityKey)(cost);
 }
 
-export function consumeCityGoods(view: WorldView, cityKey: number, cost: Readonly<LogisticsGoods>) {
+/** 같은 월드에서 여러 비용을 물을 때 쓴다. 물류 전체 검사는 처음 물을 때 한 번만 한다. */
+export function cityGoodsChecker(view: WorldView, cityKey: number) {
+  let state: LogisticsState | undefined;
+  return (cost: Readonly<LogisticsGoods>) =>
+    costFailure((state ??= current(view)), cityKey, cost, marketFunds(view, cityKey));
+}
+
+/** 창고 재고를 먼저 쓰고 모자란 만큼은 도시 금으로 산다. 부른 쪽은 payCityGoods로 재고와 금을 함께 반영한다. */
+export function consumeCityGoods(
+  view: WorldView,
+  cityKey: number,
+  cost: Readonly<LogisticsGoods>,
+  funds = marketFunds(view, cityKey),
+) {
   const logistics = current(view);
-  const failure = costFailure(logistics, cityKey, cost);
+  const failure = costFailure(logistics, cityKey, cost, funds);
   if (failure) return { ok: false as const, ...failure };
-  if (LOGISTICS_GOODS.some((good) => cost[good] > 0)) {
-    for (const good of LOGISTICS_GOODS) logistics.cities[String(cityKey)]![good] -= cost[good];
-    logistics.revision++;
+  const stock = logistics.cities[String(cityKey)]!;
+  const gold = missingGoodsGold(logistics.config.trade, stock, cost);
+  let used = false;
+  for (const good of LOGISTICS_GOODS) {
+    const amount = Math.min(stock[good], cost[good]);
+    if (amount === 0) continue;
+    stock[good] -= amount;
+    used = true;
   }
-  return { ok: true as const, logistics };
+  if (used) logistics.revision++;
+  return { ok: true as const, logistics, gold, cityKey };
+}
+
+export function payCityGoods(state: WorldState, spent: Extract<ReturnType<typeof consumeCityGoods>, { ok: true }>) {
+  state.logistics = spent.logistics;
+  if (spent.gold > 0) state.cityResources!.cities[String(spent.cityKey)]!.gold -= spent.gold;
 }
 
 // 한 차례의 개인·국가 명령을 모두 반영한 뒤 한 번 기록한다. 이동·교역은 별도 입력 경로다.

@@ -34,6 +34,8 @@ export interface AdviceSkipped {
 }
 export interface AdviceContext {
   tick: number;
+  // 도시마다 다른 상인과 시세를 정하는 월드 시드다. 없으면 군량매매를 권하지 않는다.
+  worldSeed?: string | undefined;
   unitSet: UnitSetResource;
   resolver: CommandResolver;
   operations?: readonly AdviceOperation[];
@@ -94,7 +96,7 @@ function describe(args: Record<string, JsonValue>, view: WorldView, unitSet: Uni
               : '설정한 값';
       return (labels[key] ?? '선택값') + ' ' + text;
     })
-    .join(' · ');
+    .join(', ');
 }
 
 export function adviseGeneral(view: WorldView, generalId: number, context: AdviceContext) {
@@ -103,7 +105,7 @@ export function adviseGeneral(view: WorldView, generalId: number, context: Advic
     seen = new Set<string>();
   const general = view.generals[generalId];
   if (!general || !lineageActive(view, generalId, context.tick)) return { items, skipped };
-  const actor = { generalId, tick: context.tick, unitSet: context.unitSet };
+  const actor = { generalId, tick: context.tick, unitSet: context.unitSet, worldSeed: context.worldSeed };
   function append(
     source: AdviceItem['source'],
     candidate: SuggestedTurn,
@@ -116,14 +118,14 @@ export function adviseGeneral(view: WorldView, generalId: number, context: Advic
     const failure = !definition
       ? { code: 'COMMAND_DISABLED', message: '이 월드에서 꺼진 명령입니다.' }
       : !json?.success
-        ? { code: 'BAD_ARGS', message: '명령의 선택값을 확인하세요.' }
+        ? { code: 'BAD_ARGS', message: '명령에서 고른 값이 맞지 않습니다.' }
         : context.resolver.precheck(view, actor, candidate.commandKey, json.data);
     if (failure || !definition || !json?.success) {
       if (source !== 'ai')
         skipped.push({
           source,
           commandKey: candidate.commandKey,
-          ...(failure ?? { code: 'BAD_ARGS', message: '명령의 선택값을 확인하세요.' }),
+          ...(failure ?? { code: 'BAD_ARGS', message: '명령에서 고른 값이 맞지 않습니다.' }),
         });
       return;
     }

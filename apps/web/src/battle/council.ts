@@ -10,13 +10,13 @@ export const ROUTES: ReadonlyArray<{ key: RouteKey; label: string; turnLimit: nu
 
 export const DEFENSES: ReadonlyArray<{ key: DefenseKey; label: string; note: string }> = [
   { key: 'intercept', label: '요격', note: '야전에서 맞선다. 부대를 배치할 수 있다.' },
-  { key: 'ambush', label: '기습', note: '야전에서 기습한다. 공격측의 진로 효과가 없어진다.' },
-  { key: 'hold', label: '농성', note: '야전 없이 성에 들어가 공성전으로 바로 넘어간다.' },
+  { key: 'ambush', label: '기습', note: '야전에서 기습한다. 공격측은 진로 효과를 받지 못한다.' },
+  { key: 'hold', label: '농성', note: '야전을 건너뛰고 성에서 바로 공성전을 치른다.' },
 ];
 
 export function routeNote(key: RouteKey): string {
   const route = ROUTES.find((entry) => entry.key === key)!;
-  return `달성하면 사기 변동 ±${route.moraleSwing}. 유효 기간 ${route.turnLimit}턴.`;
+  return `달성하면 사기 ±${route.moraleSwing}. ${route.turnLimit}턴 안에 해내야 한다.`;
 }
 
 /** 진로 화살표: 판 크기에 맞춘 경로 점(칸 좌표). 공격측은 판의 아래 모서리에서 출발해 위 모서리의 성으로 간다. */

@@ -22,7 +22,9 @@ it('AC-P2-32·AC-INT-28 설정1의 5능력치 12개월 출생과 전체 상태 �
     births.push(result.effects.births.length);
   }
   expect(births).toEqual([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+  // 시작 상태에 도시 관직 지원, 부대, 장비 도구 설정이 늘고 고정 장수의 부상이 0이 됐다. 출생 규칙은 그대로다.
+  // INT-32: 시작 상태에 추가 명령과 겨루기 조각이 더해져 다시 쟀다. 출생 달과 수는 그대로다.
   // commandFixture의 부곡 전환으로 부모의 개인 병력이 0이다. 월간 공식 계산으로 갱신한다.
-  expect(hashState(world)).toMatchInlineSnapshot(`"236014bb59e942a59f5f9be22702c6f018b1e028d322e8be78a84eb4461c137a"`);
+  expect(hashState(world)).toMatchInlineSnapshot(`"a23cad1784480f34691051aadc9b90e9dcd638918e6c4d3d901afc3d8dbc7ec9"`);
   expect(world.lineage!.config.version).toBe(1);
 });

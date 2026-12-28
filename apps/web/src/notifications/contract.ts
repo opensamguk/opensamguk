@@ -1,10 +1,11 @@
+import type { NotificationEvent } from '@opensamguk/shared/notifications';
 import { trpcClient } from '../trpc';
 
 // T2-20(Codex)의 알림 설정 계약 초안을 옮긴 임시 타입과 호출이다.
 // 기준: docs/plans/T2-20.md "API 계약"과 "화면(T2-21)이 기대하는 응답 모양" 절 (검토 R63-11R 반영본).
 // Codex API가 main에 들어오면 이 파일을 지우고 AppRouter 타입(useTRPC의 notification)으로 바꾼다.
 
-export type NotificationEvent = 'turn.failed' | 'attacked' | 'diplomacy.offer' | 'turns.low';
+export type { NotificationEvent };
 
 export type NotificationResponse = {
   discord: {

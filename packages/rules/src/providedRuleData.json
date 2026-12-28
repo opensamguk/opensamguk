@@ -694,7 +694,12 @@
       }
     ],
     "sellRateBp": 5000,
-    "tradeExperience": 10
+    "tradeExperience": 10,
+    "treatmentTool": true,
+    "moraleTool": true,
+    "rareEquipment": true,
+    "fullRareEquipment": true,
+    "rareTools": true
   },
   "stratagem-cards-v1": {
     "version": 1,

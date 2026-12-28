@@ -1,9 +1,9 @@
 import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-const diplomacyIcon = publicImageUrl('apps/web/src/art/icons/diplomacy.png');
-const messagesIcon = publicImageUrl('apps/web/src/art/icons/messages.png');
-const personnelIcon = publicImageUrl('apps/web/src/art/icons/personnel.png');
+const diplomacyIcon = publicImageUrl('apps/web/src/art/ui/han/icon-diplomacy.webp');
+const messagesIcon = publicImageUrl('apps/web/src/art/ui/han/letter.webp');
+const personnelIcon = publicImageUrl('apps/web/src/art/ui/han/icon-personnel.webp');
 import { fetchTreatyPage } from '../diplomacy/contract';
 import { treatyListBlocked } from '../diplomacy/DiplomacyPage';
 import { nationName } from '../diplomacy/TreatyCard';
@@ -40,7 +40,7 @@ export function InboxPage() {
   return (
     <section className={styles.page}>
       <div className={styles.heading}>
-        <img className="pixel-art" src={messagesIcon} alt="" width={48} height={48} />
+        <img src={messagesIcon} alt="" width={48} height={48} />
         <h1>받은 제안함</h1>
       </div>
       {body}
@@ -86,7 +86,7 @@ export function Inbox({ worldId, hasNation, campaign }: { worldId: string; hasNa
 
       {retinue.length > 0 ? (
         <section className={styles.card} aria-labelledby="inbox-retinue">
-          <img className="pixel-art" src={personnelIcon} alt="" width={48} height={48} />
+          <img src={personnelIcon} alt="" width={48} height={48} />
           <div className={styles.cardBody}>
             <h2 id="inbox-retinue" className={styles.cardTitle}>
               휘하 제안 <span className="num">{retinue.length}</span>
@@ -111,7 +111,7 @@ export function Inbox({ worldId, hasNation, campaign }: { worldId: string; hasNa
             </ul>
           </div>
           <Link to="/w/$worldId/campaign" params={{ worldId }} className={styles.button}>
-            휘하·부곡에서 답하기
+            휘하와 부곡에서 답하기
           </Link>
         </section>
       ) : null}
@@ -119,7 +119,7 @@ export function Inbox({ worldId, hasNation, campaign }: { worldId: string; hasNa
 
       {incoming.length > 0 ? (
         <section className={styles.card} aria-labelledby="inbox-treaties">
-          <img className="pixel-art" src={diplomacyIcon} alt="" width={48} height={48} />
+          <img src={diplomacyIcon} alt="" width={48} height={48} />
           <div className={styles.cardBody}>
             <h2 id="inbox-treaties" className={styles.cardTitle}>
               외교 제안 <span className="num">{incoming.length}</span>
@@ -127,7 +127,7 @@ export function Inbox({ worldId, hasNation, campaign }: { worldId: string; hasNa
             <ul className={styles.rows}>
               {incoming.map((treaty) => (
                 <li key={treaty.id}>
-                  {nationName(treaty.from, treaty.fromNationId)}의 조약 제안 · 응답 기한{' '}
+                  {nationName(treaty.from, treaty.fromNationId)}의 조약 제안, 응답 기한{' '}
                   {formatYearMonth(treaty.respondBy)}
                 </li>
               ))}

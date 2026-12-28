@@ -85,15 +85,12 @@ it.each([false, true])(
       },
     });
     const suffix = randomUUID().replaceAll('-', '');
-    const loginName = `t302_engine_login_${suffix}`,
-      resetName = `t302_engine_reset_${suffix}`;
-    const loginUrl = new URL(url!),
-      resetUrl = new URL(url!);
+    const loginName = `t302_engine_login_${suffix}`;
+    const loginUrl = new URL(url!);
     loginUrl.searchParams.set('application_name', loginName);
-    resetUrl.searchParams.set('application_name', resetName);
     const loginDb = createDb(loginUrl.href),
       engineDb = createDb(url!),
-      resetDb = createDb(resetUrl.href);
+      resetDb = createDb(url!);
     const nextPassword = randomUUID();
     const issued = (await issueAccountToken(db, actor.id, 'RESET_PASSWORD', now))!;
     const held = deferred(),
@@ -146,7 +143,8 @@ it.each([false, true])(
       if (resetWaiting) {
         reset = settled(resetPasswordToken(resetDb, issued.token, nextPassword, now + 1));
         requests.push(reset);
-        await waitForLock(resetName);
+        // AC-INT-31-2: 로그인은 이미 저장됐고 활동 기록만 월드를 기다리므로 재설정이 막히지 않는다.
+        expect(await reset).toEqual({ status: 'fulfilled', value: true });
       }
       proceed.resolve();
       const engineResult = await engine,
@@ -172,7 +170,10 @@ it.each([false, true])(
         status: 'APPLIED',
         result: { activeTick: 123 },
       });
-      expect(await db.inputEvent.count({ where: { worldId, kind: 'general.active', status: 'PENDING' } })).toBe(1);
+      // 활동 기록은 로그인 응답 뒤에 이어질 수 있다.
+      await expect
+        .poll(() => db.inputEvent.count({ where: { worldId, kind: 'general.active', status: 'PENDING' } }))
+        .toBe(1);
       expect((await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } })).lastActiveTick).toBe(
         123,
       );

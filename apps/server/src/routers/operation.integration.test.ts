@@ -1,4 +1,4 @@
-import { logisticsConfigSchema, providedRuleData } from '@opensamguk/rules';
+import { AFFAIR_KINDS, logisticsConfigSchema, providedRuleData } from '@opensamguk/rules';
 // 통합 시험은 실제 엔진의 생성·소유자 입력·모집 경로를 사용한다.
 // eslint-disable-next-line opensamguk/no-cross-package-relative
 import { saveFixtureWorld } from '../../../engine/test/worldFixture';
@@ -40,7 +40,9 @@ type Route =
   | 'operation.get'
   | 'operation.suggest'
   | 'operation.close'
-  | 'inspection.members';
+  | 'inspection.members'
+  | 'inspection.memberRecords'
+  | 'nation.setFinanceRates';
 type Result = {
   'operation.create': Output['operation']['create'];
   'operation.list': Output['operation']['list'];
@@ -48,9 +50,11 @@ type Result = {
   'operation.suggest': Output['operation']['suggest'];
   'operation.close': Output['operation']['close'];
   'inspection.members': Output['inspection']['members'];
+  'inspection.memberRecords': Output['inspection']['memberRecords'];
+  'nation.setFinanceRates': Output['nation']['setFinanceRates'];
 };
 async function rpc<R extends Route>(path: R, input: unknown, cookie?: string) {
-  const mutation = path === 'operation.create' || path === 'operation.close';
+  const mutation = ['operation.create', 'operation.close', 'nation.setFinanceRates'].includes(path);
   const encoded = JSON.stringify({ 0: input });
   const response = await fetch(
     `${base}/trpc/${path}?batch=1${mutation ? '' : `&input=${encodeURIComponent(encoded)}`}`,
@@ -182,7 +186,11 @@ function inputFor(route: Route, f: Fixture) {
     ? f.createInput
     : route === 'operation.list' || route === 'inspection.members'
       ? { worldId: f.worldId }
-      : { worldId: f.worldId, id: f.operationId };
+      : route === 'inspection.memberRecords'
+        ? { worldId: f.worldId, generalId: 2 }
+        : route === 'nation.setFinanceRates'
+          ? { worldId: f.worldId, nationId: 1, rates: { taxPercent: 20, salaryPercent: 100 } }
+          : { worldId: f.worldId, id: f.operationId };
 }
 async function gameSnapshot(worldId: string) {
   return {
@@ -204,7 +212,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany({ where: { id: { in: worldIds } } });
-  await db.user.deleteMany({ where: { id: { in: userIds } } });
+  await db.user.deleteMany({ where: { id: { in: userIds }, heritageAccount: { is: null } } });
   await db.$disconnect();
 });
 
@@ -215,6 +223,8 @@ const routes: Route[] = [
   'operation.suggest',
   'operation.close',
   'inspection.members',
+  'inspection.memberRecords',
+  'nation.setFinanceRates',
 ];
 describe.each(routes)('%s 실제 HTTP 권한', (route) => {
   for (const category of ['success', 'unauthenticated', 'otherUser', 'sanctioned', 'invalidInput'] as const) {
@@ -232,6 +242,10 @@ describe.each(routes)('%s 실제 HTTP 권한', (route) => {
                 ? f.sanctioned.cookie
                 : f.alice.cookie;
         const response = await rpc(route, category === 'invalidInput' ? { ...input, actorId: 1 } : input, cookie);
+        if (route === 'nation.setFinanceRates')
+          expect(await db.inputEvent.count({ where: { worldId: f.worldId, kind: route } })).toBe(
+            category === 'success' ? 1 : 0,
+          );
         if (category === 'success') {
           expect(response.status).toBe(200);
           expect(response.data).toBeDefined();
@@ -325,6 +339,37 @@ it('직책 4는 생성과 감찰이 막히고 5는 허용하며 같은 국가 �
   expect(
     (await rpc('operation.close', { worldId: f.worldId, id: f.operationId }, f.outsider.cookie)).data!.status,
   ).toBe('CLOSED');
+});
+
+it('감찰 기록은 같은 국가 직책자만 읽으며 대상 장수가 다른 국가로 옮기면 차단한다', async () => {
+  const f = await fixture();
+  const input = { worldId: f.worldId, generalId: 2 };
+  await db.generalLog.create({
+    data: { ...input, tick: 100, commandKey: 'rest', kind: 'success', text: '감찰 개인 기록' },
+  });
+  await db.battleLog.create({ data: { ...input, tick: 101, attackerId: 3, text: '감찰 전투 기록' } });
+  // 본인에게만 알린 기록이다. 이 고정물에는 장수를 맡은 기록도 함께 남아 있다.
+  await db.generalLog.create({
+    data: { ...input, tick: 102, commandKey: AFFAIR_KINDS.checkOwner, kind: 'success', text: '주인 확인 결과' },
+  });
+  expect((await rpc('inspection.memberRecords', input, f.bob.cookie)).error).toBe('FORBIDDEN');
+  const observed = await rpc('inspection.memberRecords', input, f.alice.cookie);
+  expect(observed.data!.logs.map((log) => log.text)).toEqual(['감찰 개인 기록']);
+  expect(observed.data!.battles.map((log) => log.text)).toEqual(['감찰 전투 기록']);
+  // 앞서 있던 나라에서 남긴 기록은 새 나라의 직책자에게 보이지 않는다.
+  await db.general.update({
+    where: { worldId_id: { worldId: f.worldId, id: 2 } },
+    data: { nationJoinedTick: 100 },
+  });
+  const afterMove = await rpc('inspection.memberRecords', input, f.alice.cookie);
+  expect(afterMove.data!.logs).toEqual([]);
+  expect(afterMove.data!.battles.map((log) => log.text)).toEqual(['감찰 전투 기록']);
+  await db.general.update({ where: { worldId_id: { worldId: f.worldId, id: 2 } }, data: { nationId: null } });
+  expect((await rpc('inspection.memberRecords', input, f.alice.cookie)).error).toBe('NOT_FOUND');
+  // 저장할 수 있는 가장 큰 번호까지만 찾아본다. 그보다 크면 서버 오류 대신 잘못된 입력으로 답한다.
+  const far = (generalId: number) => rpc('inspection.memberRecords', { ...input, generalId }, f.alice.cookie);
+  expect((await far(2_147_483_647)).error).toBe('NOT_FOUND');
+  expect((await far(2_147_483_648)).error).toBe('BAD_REQUEST');
 });
 
 it('지난달·잘못된 월·중복·다른 국가 참여자를 거부하고 현재월과 Int32 밖 목표는 받는다', async () => {

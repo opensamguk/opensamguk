@@ -379,7 +379,7 @@ it('상태·프리셋·정상/오류 heartbeat의 읽기 계약과 오류 원문
         at: new Date(now).toISOString(),
         lastTick: 37,
         lagMs: 123,
-        lastError: status === 'ENDED' ? '엔진 오류가 기록되어 있습니다.' : null,
+        lastError: status === 'ENDED' ? '엔진 오류 기록이 있습니다.' : null,
       },
     });
     expect((response.data as Row[]).find((row) => row.id === worlds[1])!.heartbeat).toBeNull();

@@ -32,14 +32,14 @@ const requestSchema = z.uuid();
 const kindSchema = z.enum(Object.keys(TREATY_INPUTS) as [TreatyRequestKind, ...TreatyRequestKind[]]);
 
 function invalid(): never {
-  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '조약 요청 기록을 확인하지 못했습니다.' });
+  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '조약 요청 기록을 불러오지 못했습니다.' });
 }
 function conflict(): never {
-  throw new TRPCError({ code: 'CONFLICT', message: '다른 조약 요청과 식별자가 겹칩니다.' });
+  throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 조약에 쓴 요청 번호입니다.' });
 }
 function parseRequest(requestId: string): string {
   const parsed = requestSchema.safeParse(requestId);
-  if (!parsed.success) throw new TRPCError({ code: 'BAD_REQUEST', message: '조약 요청 식별자를 확인하세요.' });
+  if (!parsed.success) throw new TRPCError({ code: 'BAD_REQUEST', message: '조약 요청 번호가 맞지 않습니다.' });
   return parsed.data;
 }
 export function normalizeTreatyRequestPayload(kind: TreatyRequestKind, payload: unknown) {
@@ -48,7 +48,7 @@ export function normalizeTreatyRequestPayload(kind: TreatyRequestKind, payload: 
     // JSON 저장에서 -0은 0이 된다. 재전송도 같은 저장 표현으로 비교한다.
     return TREATY_INPUTS[kind].payloadSchema.parse(JSON.parse(JSON.stringify(normalized)));
   } catch {
-    throw new TRPCError({ code: 'BAD_REQUEST', message: '조약 요청 내용을 확인하세요.' });
+    throw new TRPCError({ code: 'BAD_REQUEST', message: '조약에 넣은 내용을 다시 봐 주세요.' });
   }
 }
 function storedPayload(kind: TreatyRequestKind, payload: unknown) {
@@ -109,7 +109,7 @@ export async function submitTreatyRequest(
 ): Promise<{ created: boolean }> {
   const requestId = parseRequest(input.requestId);
   const parsedKind = kindSchema.safeParse(input.kind);
-  if (!parsedKind.success) throw new TRPCError({ code: 'BAD_REQUEST', message: '조약 요청 종류를 확인하세요.' });
+  if (!parsedKind.success) throw new TRPCError({ code: 'BAD_REQUEST', message: '조약 요청 종류가 맞지 않습니다.' });
   const kind = parsedKind.data;
   await requireLiveSession(tx, input);
   const world = await requireWorld(tx, input.worldId, true);
@@ -145,7 +145,7 @@ export async function submitTreatyRequest(
       kind === 'treaty.propose'
         ? 'toNationId' in previous && 'toNationId' in payload && previous.toNationId === payload.toNationId
         : 'treatyId' in previous && 'treatyId' in payload && previous.treatyId === payload.treatyId;
-    if (sameTarget) throw new TRPCError({ code: 'CONFLICT', message: '요청을 처리하는 중입니다.' });
+    if (sameTarget) throw new TRPCError({ code: 'CONFLICT', message: '요청이 아직 진행 중입니다.' });
   }
   await tx.inputEvent.create({
     data: {

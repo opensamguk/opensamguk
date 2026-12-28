@@ -1,5 +1,5 @@
 .panel {
-  border: 1px solid var(--color-border);
+  border: 0;
   background: var(--color-surface);
   padding: var(--space-3);
   min-width: 0;
@@ -27,7 +27,8 @@
   font: inherit;
   min-height: 44px;
   max-width: 100%;
-  border: 1px solid var(--color-border-strong);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
@@ -51,7 +52,8 @@
 .person {
   display: flex;
   gap: var(--space-2);
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-top: 1px solid var(--color-border);
   padding: var(--space-2);
   min-width: 0;
 }
@@ -66,7 +68,8 @@
 .unit {
   padding: var(--space-2);
   margin-top: var(--space-2);
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-top: 1px solid var(--color-border);
 }
 
 @media (max-width: 767px) {

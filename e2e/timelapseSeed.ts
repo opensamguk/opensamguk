@@ -503,7 +503,7 @@ export async function prepareWorlds(db: PrismaClient): Promise<PreparedWorlds> {
       orderBy: { nationId: 'asc' },
       select: { nationId: true, name: true, color: true },
     });
-    check(first.map(({ nationId }) => nationId).join() === '1,2', '첫 정산 저장 국가가 1·2가 아닙니다.');
+    check(first.map(({ nationId }) => nationId).join() === '1,2', '첫 정산 저장 국가가 1, 2가 아닙니다.');
 
     await lease.renewLease(db, held);
     await loop.advanceTo(60_000);

@@ -34,7 +34,7 @@ async function adminEndArchive(features: string[] = []): Promise<ReplayArchiveV3
   if (features.includes('policy')) origin.featureData = rules.providedRuleData(initial, 60);
   origin.resourceHash = resourceHashV3(origin);
   const finalStateHash = hashState(
-    rules.initialReplayStateWithRegistry(initial, rules.ruleRegistry, origin.featureData),
+    rules.closeReplayContests(rules.initialReplayStateWithRegistry(initial, rules.ruleRegistry, origin.featureData)),
   );
   return {
     version: 3,
@@ -366,8 +366,9 @@ describe('AC-M1-14 format3 archive boundaries', () => {
       tick: 120000,
       reason: 'END_YEAR',
       month: 12,
-      finalStateHash: archive.months[11]!.stateHash,
     });
+    // 맡아 둔 금과 쌀을 돌려준 상태로 끝나므로 마지막 달의 해시와 다르다.
+    expect(archive.end!.finalStateHash).not.toBe(archive.months[11]!.stateHash);
     const run = vi.spyOn(rules, 'runArchiveReplayAction');
     expect(replayToEnd(roundTrip(archive))).toEqual(archive.end);
     expect(run).toHaveBeenCalledTimes(archive.end!.sequence);
@@ -418,7 +419,7 @@ describe('AC-M1-14 format3 archive boundaries', () => {
     const initial = await monthlyFixture();
     const tx = storedReaders(initial, 'shape-test');
     const actual = await loadReplayState(tx as unknown as Prisma.TransactionClient, 'shape-test');
-    const expected = rules.initialReplayState(initial);
+    const expected = rules.initialReplayState(initial, rules.providedRuleData(initial, 60));
     expect(actual).toEqual(expected);
     expect(hashState(actual)).toBe(hashState(expected));
   });

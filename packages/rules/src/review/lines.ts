@@ -9,28 +9,28 @@ type PublicSubject = { name: string; city: string | null };
 export const REPUTATION_LINES: Record<ReputationKind, readonly ((value: PublicSubject) => string)[]> = {
   conquest: [
     ({ name, city }) => `${subject(name)} ${city} 점령을 이끌었다.`,
-    ({ name, city }) => `${name}의 ${city} 점령이 기록에 올랐다.`,
-    ({ name, city }) => `${city}의 주인이 바뀐 싸움에 ${name}의 이름이 남았다.`,
+    ({ name, city }) => `${name}의 군사가 ${city} 땅을 차지했다.`,
+    ({ name, city }) => `${city}의 주인이 ${name}의 공격으로 바뀌었다.`,
   ],
   victory: [
     ({ name }) => `${subject(name)} 교전에서 상대 장수를 물리쳤다.`,
-    ({ name }) => `${name}의 승전이 이번 달 기록에 올랐다.`,
-    ({ name }) => `${name}의 교전이 승리로 끝났다.`,
+    ({ name }) => `${name}의 부대가 이번 달 싸움에서 이겼다.`,
+    ({ name }) => `${name}의 승전보가 전해졌다.`,
   ],
   domestic: [
     ({ name }) => `${subject(name)} 내정 목표를 채웠다.`,
-    ({ name }) => `${name}의 내정 성과가 기록에 올랐다.`,
+    ({ name }) => `${name}의 손에서 내정 수치 하나가 끝까지 찼다.`,
     ({ name }) => `${subject(name)} 맡은 내정 수치를 최대치까지 올렸다.`,
   ],
   defeat: [
     ({ name }) => `${subject(name)} 교전에서 패했다.`,
-    ({ name }) => `${name}의 패전이 이번 달 기록에 남았다.`,
+    ({ name }) => `${name}의 부대가 이번 달 싸움에서 졌다.`,
     ({ name }) => `${subject(name)} 교전에서 상대 장수를 막지 못했다.`,
   ],
   betrayal: [
     ({ name }) => `${subject(name)} 소속이나 조약의 약속을 끊었다.`,
-    ({ name }) => `${name}의 하야 또는 조약 파기가 기록에 남았다.`,
-    ({ name }) => `${subject(name)} 따르던 관계를 끝냈다.`,
+    ({ name }) => `${name}의 약속이 이번 달에 깨졌다.`,
+    ({ name }) => `${subject(name)} 맺었던 관계를 끊었다.`,
   ],
 };
 

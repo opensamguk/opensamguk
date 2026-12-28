@@ -33,7 +33,7 @@ export function useTradeCityChoices(worldId: string, hasTrade: boolean) {
               ? targets.data.blocked
               : targets.isError
                 ? (serverMessage(targets.error) ?? '교역 대상을 불러오지 못했습니다.')
-                : '교역 대상 조회 중',
+                : '교역 대상 불러오는 중',
           }
         : null,
     [hasTrade, targets.data, targets.isError, targets.error],

@@ -7,7 +7,7 @@ import {
   PROPOSAL_DEDICATION,
   PROPOSAL_EXPIRY_TICKS,
   PROPOSAL_OPEN_LIMIT,
-  officerTitle,
+  memberTitle,
   unitSetSchema,
 } from '@opensamguk/rules';
 import { TRPCError } from '@trpc/server';
@@ -39,7 +39,7 @@ export async function proposalContext(tx: Tx, worldId: string, userId: string, w
 function parseCommand(world: World, commandKey: string, args: unknown) {
   const def = worldResolver(world).resolver.get(commandKey);
   const parsed = def?.args.safeParse(args === undefined ? {} : args);
-  if (!def || def.target !== 'nation' || !parsed?.success) fail('BAD_REQUEST', '국가 명령과 인자를 확인하세요.');
+  if (!def || def.target !== 'nation' || !parsed?.success) fail('BAD_REQUEST', '국가 명령과 고른 값을 다시 봐 주세요.');
   return { def, args: parsed.data };
 }
 async function eligible(tx: Tx, world: World, nationId: number, key: string) {
@@ -143,9 +143,9 @@ export async function createProposal(
     }
     if (row.proposerId === actor.id) opened++;
     if (row.commandKey === command.def.key && isDeepStrictEqual(row.args, command.args))
-      fail('CONFLICT', '같은 명령과 인자의 제안이 있습니다.');
+      fail('CONFLICT', '똑같은 제안이 이미 올라와 있습니다.');
   }
-  if (opened >= PROPOSAL_OPEN_LIMIT) fail('CONFLICT', '열린 제안은 3건까지 가능합니다.');
+  if (opened >= PROPOSAL_OPEN_LIMIT) fail('CONFLICT', '제안은 한 번에 3건까지 올릴 수 있습니다.');
   const row = await tx.commandProposal.create({
     data: {
       worldId: world.id,
@@ -210,7 +210,7 @@ export async function listProposals(
         id: proposer.id,
         name: proposer.name,
         portraitId: proposer.portraitId,
-        officerTitle: officerTitle(proposer.officerLevel),
+        officerTitle: memberTitle(proposer.officerLevel),
       },
       commandKey: row.commandKey,
       commandName: def?.name ?? row.commandKey,
@@ -252,7 +252,7 @@ export async function respondProposal(
       : !canApproveProposal(world, actor.officerLevel, row.commandKey)
   )
     fail('FORBIDDEN', '이 제안을 처리할 권한이 없습니다.');
-  if ((await effectiveProposalStatus(tx, world, row)) !== 'PENDING') fail('CONFLICT', '종료된 제안입니다.');
+  if ((await effectiveProposalStatus(tx, world, row)) !== 'PENDING') fail('CONFLICT', '이미 끝난 제안입니다.');
   const slot = input.slot ?? row.slot;
   if (input.decision === 'approve') {
     if (slot === null || slot === undefined) fail('BAD_REQUEST', '국가 예턴 칸을 선택하세요.');

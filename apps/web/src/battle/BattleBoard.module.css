@@ -67,7 +67,7 @@
   stroke-width: 1.5;
 }
 .crew {
-  font: 700 12px var(--font-body, sans-serif);
+  font: 700 12px var(--font-sans);
   fill: #fff7e6;
   text-anchor: middle;
   pointer-events: none;
@@ -80,7 +80,7 @@
   fill: rgb(20 14 8 / 78%);
 }
 .troops {
-  font: 600 9px var(--font-body, sans-serif);
+  font: 600 9px var(--font-sans);
   fill: #fff;
   text-anchor: middle;
   pointer-events: none;

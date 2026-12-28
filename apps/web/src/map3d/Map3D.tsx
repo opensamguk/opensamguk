@@ -47,6 +47,8 @@ export type Map3DProps = {
   fill?: boolean | undefined;
   /** 처음 열 때 이 거점을 가운데 두고 focusZoom배로 확대한다 (인자 입력 화면). */
   focusKey?: number | null | undefined;
+  /** 행군을 미리 보일 출발 거점. 거점을 보기만 하는 화면은 주지 않는다. */
+  marchFrom?: number | null | undefined;
   focusZoom?: number | undefined;
   /** 지도 바탕 화면(INT-29): 판이 화면을 꽉 채우고(빈 띠 없이), 배율 단추는 오른쪽 아래 떠 있는 줄, 도움말은 뺀다. */
   stage?: boolean | undefined;
@@ -67,6 +69,7 @@ export default function Map3D({
   generals,
   fill = false,
   focusKey = null,
+  marchFrom = null,
   focusZoom = 3,
   stage = false,
   onModeChange,
@@ -373,7 +376,7 @@ export default function Map3D({
   useEffect(() => {
     const canvas = canvasRef.current;
     const box = frame.current;
-    if (!ready || !canvas || !box || !grid || !basemap) return;
+    if (!ready || !canvas || !box || !grid || !basemap?.palette) return;
     const scene = new MapScene(canvas, {
       map,
       grid,
@@ -482,7 +485,7 @@ export default function Map3D({
     // nonce가 바뀔 때만 움직인다.
   }, [modeRequest?.nonce]);
 
-  // 행군 연출: 인자 입력 화면처럼 출발 거점(focusKey)이 있으면 출발지에서 고른 거점까지 길을 따라 걷는다.
+  // 행군 연출: 인자 입력 화면처럼 출발 거점(marchFrom)이 있으면 출발지에서 고른 거점까지 길을 따라 걷는다.
   // 내 장수가 다른 거점으로 옮겨 가면(턴 결과) 이전 거점에서 새 거점까지 한 번 걷는다.
   const previousHome = useRef(myCityKey);
   const [moved, setMoved] = useState<{ from: number; to: number } | null>(null);
@@ -498,8 +501,8 @@ export default function Map3D({
     const scene = sceneRef.current;
     if (!scene) return;
     const ends =
-      focusKey !== null && selectedKey !== null && selectedKey !== focusKey
-        ? { from: focusKey, to: selectedKey }
+      marchFrom !== null && selectedKey !== null && selectedKey !== marchFrom
+        ? { from: marchFrom, to: selectedKey }
         : moved;
     const from = ends ? anchors.find((site) => site.anchorKey === ends.from) : undefined;
     const to = ends ? anchors.find((site) => site.anchorKey === ends.to) : undefined;
@@ -513,7 +516,7 @@ export default function Map3D({
       '#b23a2a';
     scene.setMarch(points, nationColor);
     invalidateRef.current();
-  }, [anchors, focusKey, map.routes, model, moved, myNationId, ready, selectedKey]);
+  }, [anchors, marchFrom, map.routes, model, moved, myNationId, ready, selectedKey]);
   const hovered = hover?.siteId ? model.siteById.get(hover.siteId) : undefined;
   const tileCity = hover?.tile?.cityKey != null ? model.cityByKey.get(hover.tile.cityKey) : undefined;
   const tileNation = tileCity?.nationId != null ? model.nationById.get(tileCity.nationId) : undefined;
@@ -673,7 +676,9 @@ export default function Map3D({
         ) : null}
         {stats ? <p ref={statLine} className={styles.stats} data-testid="map-3d-stats" /> : null}
       </div>
-      {stage ? null : <p className={styles.help}>드래그나 방향키로 이동 · 휠이나 +/−로 확대 · 거점 이름을 눌러 선택</p>}
+      {stage ? null : (
+        <p className={styles.help}>끌거나 방향키로 움직이고 휠이나 +/−로 확대합니다. 거점은 이름을 눌러 고릅니다.</p>
+      )}
     </div>
   );
 }

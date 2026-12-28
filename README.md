@@ -119,9 +119,9 @@ pnpm db:init-san10
 
 ## 관련 저장소와 공개 이미지
 
-이미지 저장소는 [opensamguk/opensamguk-images](https://github.com/opensamguk/opensamguk-images), 기존 배포 저장소는 [opensamguk/opensamguk-docker](https://github.com/opensamguk/opensamguk-docker)로 이전했습니다. 이미지 개발용 고정 커밋 `48163bd1ce8d54c54c94fb5484b05f9db9e50c62`와 초상 ID·경로 계약은 유지합니다.
+이미지 저장소는 [opensamguk/opensamguk-images](https://github.com/opensamguk/opensamguk-images), 기존 배포 저장소는 [opensamguk/opensamguk-docker](https://github.com/opensamguk/opensamguk-docker)로 이전했습니다. 게임은 고정 커밋 `515ba112d8cd0ad8d3f9b551f5b76c2e4c566fd2`의 초상을 읽습니다. 초상 ID와 경로 계약은 유지합니다.
 
-공개 빌드는 기본 SVG 초상과 승인된 GIS·자작 도트만 묶습니다. 원작 초상은 공개 세트에서 빼고 장수 이름·능력치와 출처·NOTICE는 보존합니다. 외부 초상을 공개하지 않는 승인 목록은 `imageRepoCommit: null`, `imageBaseUrls: []`, `portraitIds: []`입니다. 저장소 이전은 그림의 공개 이용 허락을 뜻하지 않습니다. 공개 빌드·자산 검사·배포와 이미지 서버 직접 제공 정책의 검증은 [T3-13](docs/plans/T3-13.md)과 AC-M3-06에서 따로 확인합니다.
+공개 빌드도 같은 초상을 보입니다. 장수 초상 3,109명은 2026-12-27에 모두 새로 생성한 그림입니다([이미지 자산](docs/image-assets.md)). 저장소 이전은 그림의 공개 이용 허락을 뜻하지 않습니다. 공개 빌드·자산 검사·배포와 이미지 서버 직접 제공 정책의 검증은 [T3-13](docs/plans/T3-13.md)과 AC-M3-06에서 따로 확인합니다.
 
 
 ## 참고와 라이선스

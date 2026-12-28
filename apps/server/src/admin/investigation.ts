@@ -96,6 +96,6 @@ export async function investigateShared(ctx: Context, input: z.infer<typeof inve
   } catch (error) {
     if (error instanceof TRPCError) throw error;
     // PostgreSQL의 쿼리·매개변수·원본 식별자를 응답이나 로그로 전달하지 않는다.
-    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '조사 자료를 확인하지 못했습니다.' });
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '조사 자료를 불러오지 못했습니다.', cause: error });
   }
 }

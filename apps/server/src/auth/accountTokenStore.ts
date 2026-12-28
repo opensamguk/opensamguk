@@ -17,15 +17,22 @@ async function lockActiveUser(tx: Prisma.TransactionClient, userId: string) {
   return user?.status === 'ACTIVE';
 }
 
-export async function issueAccountToken(db: PrismaClient, userId: string, purpose: AccountTokenPurpose, now: number) {
+/** 새 토큰을 만들고 같은 용도의 옛 토큰은 못 쓰게 한다. 활성 계정이 아니면 null이다. */
+export async function issueAccountTokenIn(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  purpose: AccountTokenPurpose,
+  now: number,
+) {
   const issued = newAccountToken(purpose, now);
-  const at = moment(now);
-  return db.$transaction(async (tx) => {
-    if (!(await lockActiveUser(tx, userId))) return null;
-    await tx.accountToken.updateMany({ where: { userId, purpose, usedAt: null }, data: { usedAt: at } });
-    await tx.accountToken.create({ data: { id: issued.id, userId, purpose, expiresAt: issued.expiresAt } });
-    return { token: issued.token, expiresAt: issued.expiresAt };
-  });
+  if (!(await lockActiveUser(tx, userId))) return null;
+  await tx.accountToken.updateMany({ where: { userId, purpose, usedAt: null }, data: { usedAt: moment(now) } });
+  await tx.accountToken.create({ data: { id: issued.id, userId, purpose, expiresAt: issued.expiresAt } });
+  return { token: issued.token, expiresAt: issued.expiresAt };
+}
+
+export function issueAccountToken(db: PrismaClient, userId: string, purpose: AccountTokenPurpose, now: number) {
+  return db.$transaction((tx) => issueAccountTokenIn(tx, userId, purpose, now));
 }
 
 async function consumeAccountToken(

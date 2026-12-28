@@ -32,6 +32,7 @@ function fixture(enabled = true) {
   const world = commandWorld();
   for (const general of Object.values(world.generals)) Object.assign(general, { crew: 0, politics: 50, charm: 50 });
   world.generals[2]!.userId = 'other-player';
+  for (const key of [1, 4]) Object.assign(world.cities[key]!, { population: 200000, populationMax: 400000 });
   world.cities[1]!.connections = [2, 4];
   world.cities[4]!.connections = [1];
   world.cities[3]!.connections = [2];
@@ -71,15 +72,18 @@ describe('AC-P2-30 NPC의 실제 물류 예산·수송·모집', () => {
     expect(npc.state.cityResources!.cities['1']!.gold).toBe(10_000);
   });
   it('월 매입 뒤 실제 NPC 차례가 같은 재료를 소모해 도시 수비병을 모집한다', () => {
-    const world = fixture(),
-      { base, npc } = month(world);
+    const world = fixture();
+    // 개인 금을 보태지 않는 경우만 본다. 국고 포상으로 받는 금도 없앤다.
+    world.generals[1]!.gold = 0;
+    world.nations[1]!.gold = 0;
+    const { base, npc } = month(world);
     expect(npc.movements).toEqual([{ holder: 'city', id: 1, good: 'iron', delta: 10, reason: 'TRADE' }]);
     expect(npc.state.cityResources!.cities['1']!.gold).toBe(9970);
     expect(npc.state.generals).toEqual(base.state.generals);
     expect(npc.state.logistics!.revision).toBe(base.state.logistics!.revision + 1);
     expect(
       cityNpcPreparation(npc.state, 1, { unitSet: testUnits }).find((choice) => choice.key === 'recruit')?.args,
-    ).toEqual({ amount: 500, crewType: 1100 });
+    ).toEqual({ amount: 1103, crewType: 1100 });
     const resolver = createCityResourceCommandResolver(createCampaignCommandResolver(createCommandResolver(null)));
     const turn = runGeneralTurn(
       npc.state,
@@ -92,11 +96,25 @@ describe('AC-P2-30 NPC의 실제 물류 예산·수송·모집', () => {
     expect(turn.commandKey).toBe('recruit');
     expect('code' in turn.result).toBe(false);
     expect(turn.state.cityResources!.cities['1']!.garrison).toEqual([
-      { crewType: 1100, troops: 500, train: 0, atmos: 0 },
+      { crewType: 1100, troops: 1103, train: 70, atmos: 70 },
     ]);
     expect(turn.state.logistics!.cities['1']!.iron).toBe(0);
-    expect(turn.state.cityResources!.cities['1']!.gold).toBe(5470);
+    // 모집 비용 9,927과 모자란 철 14를 사는 금 42를 낸다.
+    expect(turn.state.cityResources!.cities['1']!.gold).toBe(1);
     expect(world.logistics!.cities['1']!.iron).toBe(0);
+  });
+  it('싸울 채비를 하는 나라는 통솔장이 병사를 모으는 후방 도시에도 물자를 대고, 평화로우면 대지 않는다', () => {
+    const world = fixture();
+    // 전선은 1이고, 장수는 빈 후방 4에 있다.
+    world.generals[1]!.cityKey = 4;
+    world.cityResources!.cities['4']!.gold = 10_000;
+    expect(month(cloneWorld(world)).npc.movements).toMatchObject([{ id: 4, good: 'iron', delta: 10 }]);
+    const weak = cloneWorld(world);
+    weak.generals[1]!.leadership = 39;
+    expect(month(weak).npc.movements).toEqual([]);
+    world.diplomacies = [];
+    for (const city of Object.values(world.cities)) if (city.nationId === null) city.nationId = 2;
+    expect(month(world).npc.movements).toEqual([]);
   });
   it('국고 상한을 고정한 판은 여러 도시의 실제 구매 지출을 합산한다', () => {
     const world = fixture();
@@ -234,7 +252,8 @@ describe('AC-P2-30 NPC의 실제 물류 예산·수송·모집', () => {
   });
   it('도시 모집 한도가 100명 미만으로 남아도 공통 올림 비용으로 재료를 확보한다', () => {
     const world = fixture();
-    world.cityResources!.cities['1']!.garrison = [{ crewType: 1100, troops: 1950, train: 100, atmos: 100 }];
+    world.generals[1]!.leadership = 14;
+    world.cityResources!.cities['1']!.garrison = [{ crewType: 1100, troops: 1350, train: 90, atmos: 90 }];
     expect(month(world).npc.state.logistics!.cities['1']!.iron).toBe(2);
   });
   it('기존 군자금으로 모집할 인원을 남기고 도시별 원래 금의 예산만 지출한다', () => {

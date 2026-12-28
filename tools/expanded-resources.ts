@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import type { Prisma, PrismaClient } from '../packages/db/src/index';
+import { RESOURCE_TRANSACTION, type Prisma, type PrismaClient } from '../packages/db/src/index';
 import { validateWorldResources } from '../packages/rules/src/world/validate';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { initializeSan10Resources, san10ResourceRows } from './san10-resources';
@@ -62,5 +62,5 @@ export async function initializeExpandedResources(db: Pick<PrismaClient, '$trans
     }
     await tx.gameResource.create({ data: { ...row, status: 'PUBLISHED', publishedAt: new Date() } });
     return { inserted: 1, existing: 0 };
-  });
+  }, RESOURCE_TRANSACTION);
 }

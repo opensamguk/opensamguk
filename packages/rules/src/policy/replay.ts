@@ -3,6 +3,8 @@ import { assertHeritageCreationResult, heritageCreationRecordSchema } from '../h
 import type { ReplayState, RecordedInput } from '../replay';
 import { emptyQueue, POLICY_KEYS, type PolicyKey } from './index';
 import { fiveStatsSchema } from '../general/fiveStats';
+import { proficiencySchema } from '../general/proficiency';
+import { heritageSpecialtyState } from '../heritage/specialty';
 import { knownGeneralSexSchema } from '../general/sex';
 
 export const policyKeySchema = z.enum(POLICY_KEYS);
@@ -123,6 +125,13 @@ export function validatePolicyRecordedInput(
   } else if (input.kind === 'general.create') {
     let general = five ? recordedGeneralSchema.extend(fiveStatsSchema.shape) : recordedGeneralSchema;
     if (lineage) general = general.extend({ sex: knownGeneralSexSchema });
+    // 후보에서 고른 장수만 숙련과 특기를 갖고 시작한다. 값은 후보를 다시 뽑아 견준다.
+    if (z.looseObject({ candidate: z.unknown().optional() }).parse(input.payload).candidate !== undefined)
+      general = general.extend({
+        combatSpecial: z.string(),
+        heritageSpecialty: heritageSpecialtyState,
+        proficiency: proficiencySchema,
+      });
     if (heritage && !modern) throw new Error('유산 생성은 정책 기능이 있는 새 판에서만 허용합니다.');
     (heritage
       ? z.strictObject({ general, activeTick: policyTickSchema, heritage: heritageCreationRecordSchema.optional() })

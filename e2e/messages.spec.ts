@@ -348,7 +348,7 @@ test.describe('메시지와 실시간 갱신', () => {
     // 턴 실행으로 서버 예턴의 revision이 바뀐다. 초안은 덮지 않고 안내만 한다 (TurnEditor.tsx).
     await expect(
       editor.getByText(
-        '다른 곳에서 예턴이 바뀌었습니다(다른 탭 저장이나 턴 실행). 저장하면 최신 목록에 다시 적용할지 묻습니다.',
+        '다른 탭에서 저장했거나 턴이 실행되어 예턴이 바뀌었습니다. 저장을 누르면 내 편집을 다시 적용할지 묻습니다.',
       ),
     ).toBeVisible();
     await expect(page.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
@@ -358,10 +358,12 @@ test.describe('메시지와 실시간 갱신', () => {
     await editor.getByRole('button', { name: '저장', exact: true }).click();
     expect(await trpcResult(await saved, 'turns.set')).toMatchObject({ ok: false, reason: 'STALE' });
     const stale = page.getByTestId('stale-alert');
-    await expect(stale).toContainText('다른 곳에서 먼저 바뀌었습니다. 최신 목록을 다시 불러왔습니다.');
-    await expect(stale).toContainText('내 편집 1건은 버리지 않고 보관했습니다.');
+    await expect(stale).toContainText('다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.');
+    await expect(stale).toContainText('내 편집 1건은 버리지 않고 남겨 두었습니다.');
     await stale.getByRole('button', { name: '내 편집 다시 적용' }).click();
-    await expect(editor.getByText('최신 목록에 내 편집을 다시 적용했습니다. 확인한 뒤 저장하세요.')).toBeVisible();
+    await expect(
+      editor.getByText('바뀐 예턴에 내 편집을 다시 적용했습니다. 한번 훑어보고 저장해 주세요.'),
+    ).toBeVisible();
   });
 
   test('3 외교 탭은 군주·참모에게만 보인다', async ({ world }) => {
@@ -459,7 +461,11 @@ test.describe('메시지와 실시간 갱신', () => {
   }) => {
     const a = await world.user('ruler');
     const b = await world.user('member');
-    const first = await apiMutate<NoticeView>(world, a, 'notice.nation.set', { worldId: world.id, body: '첫 공지' });
+    const first = await apiMutate<NoticeView>(world, a, 'notice.nation.set', {
+      worldId: world.id,
+      revision: (await apiQuery<NoticeView>(a, 'notice.nation.get', { worldId: world.id })).revision,
+      body: '첫 공지',
+    });
     await openMain(b, world);
     const popup = b.page.getByTestId('nation-notice-popup');
     await expect(popup).toContainText('첫 공지');
@@ -467,7 +473,11 @@ test.describe('메시지와 실시간 갱신', () => {
 
     // 다른 군주 세션이 다시 고친다. 실시간 알림으로 캐시는 새 판이 되지만 띄운 팝업은 첫 판 그대로다.
     const refetched = b.page.waitForResponse(isCall('notice.nation.get'));
-    const second = await apiMutate<NoticeView>(world, a, 'notice.nation.set', { worldId: world.id, body: '둘째 공지' });
+    const second = await apiMutate<NoticeView>(world, a, 'notice.nation.set', {
+      worldId: world.id,
+      revision: first.revision,
+      body: '둘째 공지',
+    });
     await refetched;
     await expect(popup).toHaveAttribute('data-revision', String(first.revision));
     await expect(popup).toContainText('첫 공지');
@@ -573,9 +583,9 @@ test.describe('메시지와 실시간 갱신', () => {
     await setGeneral(world, r.generalId, { nationId: 1, officerLevel: 1 });
     await page.getByRole('button', { name: '보내기', exact: true }).click();
     const alert = page.locator('form').getByRole('alert');
-    await expect(alert).toHaveText('이 범위의 메시지를 읽을 수 없습니다.');
+    await expect(alert).toHaveText('이 메시지를 볼 권한이 없습니다.');
     await expect(box).toHaveValue('동맹을 청합니다');
-    await expect(box).toHaveAccessibleDescription('이 범위의 메시지를 읽을 수 없습니다.');
+    await expect(box).toHaveAccessibleDescription('이 메시지를 볼 권한이 없습니다.');
 
     await refreshSignal(world);
     await expect(page.getByRole('tab', { name: /^외교/ })).toHaveCount(0);
@@ -654,7 +664,7 @@ test.describe('메시지와 실시간 갱신', () => {
         : route.continue(),
     );
     await drawer.getByRole('button', { name: '보내기', exact: true }).click();
-    const failure = '보내지 못했습니다. 연결을 확인하고 다시 보내세요.';
+    const failure = '보내지 못했습니다. 인터넷 연결을 살펴 주세요.';
     await expect(drawer.getByRole('alert')).toHaveText(failure);
     await expect(box).toHaveValue('끊겨도 남을 글');
     await expect(box).toHaveAccessibleDescription(failure);

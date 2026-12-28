@@ -112,20 +112,23 @@ test('AC-INT-10 정식191년 실제 API·80표식·375px·키보드·지연 공�
     await user.page.goto(`/w/${worldId}/map`);
     const map = user.page.getByTestId('world-map');
     await expect(map).toBeVisible();
-    const decoded = await map.locator('image').evaluateAll(async (images) => {
-      const sources = [...new Set(images.map((image) => image.getAttribute('href')!))];
-      return Promise.all(
-        sources.map(async (source) => {
-          const image = new Image();
-          image.src = source;
-          await image.decode();
-          return image.naturalWidth > 0;
-        }),
-      );
-    });
     // INT-20: 그림 수는 배율에 따라 바뀐다(멀리서는 바탕 그림과 깃발, 가까이서는 표식 그림). 모두 해독되어야 한다.
-    expect(decoded.length).toBeGreaterThanOrEqual(2);
-    expect(decoded.every(Boolean)).toBe(true);
+    // 그림은 공개 이미지 저장소에서 받는다. 한 번 끊긴 것은 다시 받고, 끝내 못 읽은 주소는 이름을 남기며 떨어진다.
+    await expect(async () => {
+      const decoded = await map.locator('image').evaluateAll(async (images) => {
+        const sources = [...new Set(images.map((image) => image.getAttribute('href')!))];
+        return Promise.all(
+          sources.map(async (source) => {
+            const image = new Image();
+            image.src = source;
+            await image.decode().catch(() => undefined);
+            return { source, read: image.naturalWidth > 0 };
+          }),
+        );
+      });
+      expect(decoded.length).toBeGreaterThanOrEqual(2);
+      expect(decoded.filter(({ read }) => !read).map(({ source }) => source)).toEqual([]);
+    }).toPass({ timeout: 30_000 });
     for (const [kind, count] of [
       ['CITY', 53],
       ['PASS', 8],
@@ -154,7 +157,7 @@ test('AC-INT-10 정식191년 실제 API·80표식·375px·키보드·지연 공�
       { name: '지도 배율 표시', locator: zoomGroup.locator('output') },
       { name: '지도 거점 선택 글자', locator: user.page.locator('label', { hasText: '지도 거점' }) },
       { name: '지도 거점 선택 상자', locator: user.page.getByRole('combobox', { name: '지도 거점' }) },
-      { name: '지도 안내 문장', locator: user.page.getByText('드래그나 방향키로 이동') },
+      { name: '지도 안내 문장', locator: user.page.getByText('끌거나 방향키로 움직입니다') },
     ];
     for (const scheme of ['light', 'dark'] as const) {
       await user.page.emulateMedia({ colorScheme: scheme });

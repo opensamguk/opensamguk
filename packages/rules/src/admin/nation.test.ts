@@ -38,6 +38,12 @@ it('AC-INT-23 국가 조치는 위조 필드와 누락된 expected 군주를 받
     expect(adminGamePayloadSchema.safeParse(payload(action)).success).toBe(false);
 });
 
+it('사건이 붙인 부대장은 군주로 세우지 않는다', () => {
+  const replay = fixture();
+  replay.state.events = { leaders: { next: 2, ids: [3] } } as never;
+  expect(apply(rulerAction, replay)).toMatchObject({ status: 'REJECTED', result: { code: 'INVALID_VALUE' } });
+});
+
 it('AC-INT-23 확인한 국가명이나 군주가 바뀌면 해산을 거절한다', () => {
   const replay = fixture();
   const nation = replay.state.nations[2]!;

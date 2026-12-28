@@ -11,10 +11,15 @@
   border: 0;
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr) auto;
-  background: var(--color-bg);
+  /* 게임 화면(--color-bg가 비침) 위에 떠도 바탕이 비치지 않게 가죽 판을 깐다. */
+  background: #1c120a var(--kit-leather) center / cover;
   color: var(--color-text);
   font-size: var(--text-md);
   z-index: 50;
+}
+/* 단계 줄이 끼면 본문이 늘어나는 칸을 한 줄 아래로 민다. */
+.screen:has(> .steps) {
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
 }
 .screen:not([open]) {
   display: none;
@@ -39,7 +44,8 @@
   font-size: var(--text-sm);
   color: var(--color-banner-text);
   background: transparent;
-  border: 2px solid var(--color-banner-text);
+  border: 0;
+  border-bottom: 2px solid var(--color-banner-text);
   border-radius: var(--radius);
   cursor: pointer;
 }
@@ -50,7 +56,7 @@
   gap: var(--space-2);
   font-family: var(--font-title);
   font-size: var(--title-md);
-  font-weight: 400;
+  font-weight: var(--title-weight);
   color: var(--color-banner-gold);
 }
 .slot {
@@ -150,8 +156,8 @@
   background: var(--color-surface-raised);
 }
 .tagPick {
-  color: var(--color-accent-text);
-  background: var(--color-accent);
+  color: var(--color-accent-fill-text, var(--color-accent-text));
+  background: var(--color-accent-fill, var(--color-accent));
 }
 
 .find {
@@ -167,7 +173,8 @@
   padding: 0 var(--space-2);
   background: var(--color-surface-raised);
   color: var(--color-text);
-  border: 2px solid var(--color-ink);
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
   border-radius: var(--radius);
 }
 .list {
@@ -215,7 +222,7 @@
   background: var(--color-surface-muted);
 }
 .row[aria-checked='true'] {
-  background: #ecd3c2;
+  background: #84280f;
   box-shadow: inset 3px 0 0 var(--color-accent);
   font-weight: 700;
 }
@@ -223,47 +230,6 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.tableBox {
-  overflow-x: auto;
-}
-.table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--text-sm);
-}
-.caption {
-  text-align: left;
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-  padding-bottom: var(--space-1);
-}
-.table th,
-.table td {
-  height: var(--row-height);
-  padding: 0 var(--space-2);
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-  font-weight: 400;
-}
-.table thead th {
-  border-bottom: 2px solid var(--color-ink);
-  font-size: var(--text-xs);
-  color: var(--color-text-muted);
-}
-.table tr[data-checked='true'] {
-  background: #ecd3c2;
-  box-shadow: inset 3px 0 0 var(--color-accent);
-}
-.table tr[data-blocked='true'] {
-  color: var(--color-text-muted);
-}
-.unitName {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  cursor: pointer;
 }
 
 .fields {
@@ -291,7 +257,7 @@
 }
 .swatch[data-empty='true'] {
   background: var(--color-surface-raised);
-  border-style: dashed;
+  border-color: transparent;
 }
 .count {
   flex: none;
@@ -367,25 +333,6 @@
   flex-direction: column;
   font-size: var(--text-sm);
 }
-.status {
-  margin: 0;
-  font-size: var(--text-sm);
-  font-weight: 600;
-}
-.table tr.armHead th {
-  height: auto;
-  padding-top: var(--space-2);
-  font-size: var(--text-xs);
-  font-weight: 700;
-  color: var(--color-text-muted);
-  border-bottom: 2px solid var(--color-ink);
-}
-.blockedCell {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-}
 .amountRow {
   display: flex;
   flex-wrap: wrap;
@@ -404,19 +351,13 @@
   font-size: var(--text-sm);
   color: var(--color-text);
   background: var(--color-surface-raised);
-  border: 2px solid var(--color-ink);
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
   border-radius: var(--radius);
   cursor: pointer;
 }
 .quickButton:hover {
   background: var(--color-surface-muted);
-}
-
-@media (prefers-color-scheme: dark) {
-  .row[aria-checked='true'],
-  .table tr[data-checked='true'] {
-    background: #3a2622;
-  }
 }
 
 @media (max-width: 767px) {
@@ -461,10 +402,6 @@
     position: sticky;
     bottom: 0;
   }
-  .table {
-    display: block;
-    overflow-x: auto;
-  }
 }
 
 /* 단계식 인자 창 (D-100). 지금 단계가 아닌 칸은 화면에서만 숨기고 값은 그대로 둔다. */
@@ -490,12 +427,15 @@
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  padding: 0 var(--space-3);
-  border: 1px solid #5a3a22;
-  border-radius: 0;
-  background: #3a2c20;
-  color: #c9b896;
-  font-weight: 700;
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
 .stepNo {
   display: inline-grid;
@@ -523,11 +463,11 @@
 .nextButton {
   min-height: 44px;
   padding: 0 var(--space-4);
-  border: 2px solid #3a2416;
-  border-radius: 0;
-  background: linear-gradient(180deg, #c95a36, #8e2c1c);
-  color: #fff4dc;
-  font-weight: 700;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 .put[data-final='false'] {
   display: none;

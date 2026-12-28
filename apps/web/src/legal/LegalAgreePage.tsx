@@ -212,7 +212,7 @@ export function LegalAgreePage({ viewerId, next }: { viewerId: string; next?: st
                 <div key={docType}>
                   <h2>{documentTitles[docType]}</h2>
                   <p>
-                    판 {document.version} · 시행{' '}
+                    판 {document.version}, 시행{' '}
                     <time dateTime={document.effectiveAt}>
                       {new Date(document.effectiveAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
                     </time>

@@ -22,6 +22,7 @@ import { SeasonResult } from '../main/SeasonResult';
 import { MapLegend, WorldMap } from '../main/WorldMap';
 import { PolicyBar } from '../policy/PolicyBar';
 import { OfferBox } from '../personnel/OfferBox';
+import { OFFICER_MIN_LEVEL } from '../operations/contract';
 import { TurnEditor, type TurnEditorStatus } from '../turns/TurnEditor';
 import { EmptyState, LoadingState } from '../ui/States';
 import { useNarrowTable } from '../ui/useNarrowTable';
@@ -39,7 +40,7 @@ const SECTIONS = [
 
 // 바로가기 띠의 예턴 상태 (T4-97 U2). 편집기가 알린 값만 옮기며 저장은 편집기에서만 한다.
 function turnStatusText(status: TurnEditorStatus): string {
-  const behind = 'behind' in status && status.behind ? ' · 다른 곳에서 바뀜' : '';
+  const behind = 'behind' in status && status.behind ? ', 다른 곳에서 바뀜' : '';
   switch (status.kind) {
     case 'loading':
       return '예턴을 불러오는 중';
@@ -52,7 +53,7 @@ function turnStatusText(status: TurnEditorStatus): string {
     case 'ended':
       return '끝난 판이라 예턴을 바꿀 수 없습니다';
     case 'conflict':
-      return `충돌 확인 필요 · 보관한 편집 ${status.edits}건`;
+      return `다른 곳에서 바뀐 예턴과 겹침: 보관한 편집 ${status.edits}건`;
     case 'saving':
       return '저장하는 중';
     case 'unsaved':
@@ -75,6 +76,17 @@ function turnStatusBadge(status: TurnEditorStatus): string | null {
 // 지도에서 도시를 고르면 주소의 ?city만 바꾼다. 같은 화면이 유지되므로 다른 칸의 상태(예턴 편집 초안 등)는 그대로다.
 // 768px 미만은 하단 막대(지도·예턴·현황·기록·메시지·메뉴)로 패널을 하나씩 바꿔 본다 (INT-25). 고른 패널은 주소 해시에 두고,
 // 숨긴 패널도 그대로 붙여 두므로 예턴 편집 초안과 고른 칸, 지도 선택이 패널을 오가도 남는다.
+const buildRevision = import.meta.env.VITE_SOURCE_REVISION;
+const releaseRevision = /^[a-f0-9]{40}$/.test(buildRevision ?? '') ? buildRevision : undefined;
+
+const serverClock = new Intl.DateTimeFormat('ko-KR', {
+  month: 'numeric',
+  day: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
 export function MainPage() {
   const page = useRef<HTMLElement>(null);
   const layout = useRef<HTMLDivElement>(null);
@@ -106,17 +118,18 @@ export function MainPage() {
   const { city: selected } = useSearch({ from: '/w/$worldId/' });
   const navigate = useNavigate({ from: '/w/$worldId/' });
   const summary = useWorldSummary(worldId);
-  const home = useHome(worldId);
+  const home = useHome(worldId, true);
   const trpc = useTRPC();
   const mine = useQuery(trpc.general.mine.queryOptions({ worldId }));
-  // 사람 장수 수와 시나리오 이름은 world.summary에 없어 로비 목록(로비·장수 생성 화면과 같은 캐시)에서 읽는다.
+  // 시나리오 제목은 로비 목록에서 읽는다.
   // 로비 목록은 기본으로 끝난 월드를 빼므로 끝난 판이면 함께 달라고 한다.
   const lobbyWorlds = useQuery({
     ...trpc.lobby.worlds.queryOptions(summary.data?.status === 'ENDED' ? { includeEnded: true } : undefined),
     enabled: summary.data !== undefined,
     retry: retryUnlessClientError,
   });
-  const lobbyWorld = lobbyWorlds.data?.find((world) => world.id === worldId);
+  const lobbyRow = lobbyWorlds.data?.find((world) => world.id === worldId);
+  const lobbyWorld = lobbyRow?.status === 'UNKNOWN' ? undefined : lobbyRow;
   const season = summary.data ? seasonOf(summary.data.gameDate.month) : null;
   // 사람 장수 수와 정원은 world.summary.quota(INT-26)를 먼저 쓰고, 없으면 로비 목록 값을 쓴다.
   const humans = humanQuotaText(summary.data?.quota ?? lobbyWorld?.humanGenerals);
@@ -197,6 +210,11 @@ export function MainPage() {
     <section className={styles.page} ref={page}>
       <header className={styles.header}>
         <h1 className={styles.h1}>군략도</h1>
+        {homeData?.pendingCityOfficeRequests ? (
+          <Link to="/w/$worldId/nation/personnel" params={{ worldId }}>
+            인사부, 관직 요청 {homeData.pendingCityOfficeRequests}건
+          </Link>
+        ) : null}
         {summary.data ? (
           <p className={styles.progress} aria-label="게임 진행 정보" data-testid="main-progress">
             <span>
@@ -213,9 +231,37 @@ export function MainPage() {
               {map.data?.operationalMap ? '거점' : '도시'} {cities.length}
             </span>
             {humans ? <span data-testid="main-humans">{humans}</span> : null}
+            {typeof summary.data.npcCount === 'number' ? (
+              <span data-testid="main-npcs">NPC {summary.data.npcCount.toLocaleString('ko-KR')}명</span>
+            ) : null}
+            {summary.data.scenarioType ? (
+              <span className={styles.progressTag} data-testid="main-scenario-type">
+                {summary.data.scenarioType === 'historical' ? '역사' : '가상'}
+              </span>
+            ) : null}
+            {summary.data.serverTime ? (
+              <span>
+                지금{' '}
+                <time dateTime={summary.data.serverTime}>{serverClock.format(new Date(summary.data.serverTime))}</time>
+              </span>
+            ) : null}
+            {summary.data.engineStale === true ? <span role="status">엔진 응답이 늦음</span> : null}
+            {summary.data.technologyEra ? (
+              <span title="기준에 도달한 국가는 기술 연구 증가량이 4분의 1로 줄어듭니다">
+                기술 {summary.data.technologyEra.level}등급까지
+                {summary.data.technologyEra.nextYear
+                  ? ` (${summary.data.technologyEra.nextYear}년에 한 등급 오름)`
+                  : ''}
+              </span>
+            ) : null}
             {lobbyWorld ? (
               <span className={styles.progressTag} data-testid="main-scenario">
                 {lobbyWorld.scenarioTitle}
+              </span>
+            ) : null}
+            {releaseRevision ? (
+              <span title={releaseRevision}>
+                빌드 <code>{releaseRevision.slice(0, 8)}</code>
               </span>
             ) : null}
             {settings.map((tag) => (
@@ -320,7 +366,12 @@ export function MainPage() {
           'menu',
           // 두 메뉴를 한 칸(격자 menu)에 쌓는다. 따로 두면 같은 격자 칸에 겹친다.
           <div className={styles.menuStack}>
-            <MainMenu worldId={worldId} nationId={homeData?.nation?.id ?? null} cityKey={myCityKey} />
+            <MainMenu
+              worldId={worldId}
+              nationId={homeData?.nation?.id ?? null}
+              cityKey={myCityKey}
+              officerLevel={homeData?.general.officerLevel ?? 0}
+            />
             {/* 좁은 메인에는 게임 메뉴 막대가 없으므로 그 막대의 나머지 화면과 계정 조작을 여기에 둔다. */}
             {narrow ? <MobileMoreMenu worldId={worldId} city={selected} /> : null}
           </div>,
@@ -375,7 +426,13 @@ export function MainPage() {
           'status',
           <Panel title="국가 정보" area="nation" headingId="main-nation">
             {withHome((data) => (
-              <NationInfo worldId={worldId} nation={data.nation} cities={cities} />
+              <NationInfo
+                worldId={worldId}
+                nation={data.nation}
+                cities={cities}
+                nations={nations}
+                presence={data.presence}
+              />
             ))}
           </Panel>,
           'nation',
@@ -457,10 +514,12 @@ export function MainMenu({
   worldId,
   nationId,
   cityKey,
+  officerLevel,
 }: {
   worldId: string;
   nationId: number | null;
   cityKey: number | null;
+  officerLevel: number;
 }) {
   return (
     <nav className={styles.menu} aria-label="국가와 내 장수 메뉴">
@@ -475,9 +534,12 @@ export function MainMenu({
         <Link to="/w/$worldId/operations" params={{ worldId }} className={styles.menuItem}>
           작전
         </Link>
-        <Link to="/w/$worldId/nation/inspection" params={{ worldId }} className={styles.menuItem}>
-          감찰
-        </Link>
+        {/* 감찰은 직책자만 본다. 게임 메뉴와 같은 조건이다. */}
+        {officerLevel >= OFFICER_MIN_LEVEL ? (
+          <Link to="/w/$worldId/nation/inspection" params={{ worldId }} className={styles.menuItem}>
+            감찰
+          </Link>
+        ) : null}
         <Link to="/w/$worldId/diplomacy" params={{ worldId }} search={{ tab: 'nations' }} className={styles.menuItem}>
           외교실
         </Link>
@@ -516,7 +578,7 @@ export function MainMenu({
           </Link>
         ) : null}
         <Link to="/w/$worldId/campaign" params={{ worldId }} className={styles.menuItem}>
-          휘하·부곡
+          휘하와 부곡
         </Link>
         <Link to="/w/$worldId/campaign" params={{ worldId }} hash="retinue-orders" className={styles.menuItem}>
           장수 지시

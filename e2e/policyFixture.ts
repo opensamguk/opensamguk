@@ -203,7 +203,13 @@ export async function advance(world: PolicyWorld, tick: number) {
   if (world.hold.lost) throw world.hold.lost;
   const executions = await world.loop.advanceTo(tick);
   if (world.hold.lost) throw world.hold.lost;
-  return executions;
+  // 월 사건이 세우는 부대장은 스스로 쉬는 턴을 갖는다. 고정물이 아닌 장수이므로 센 것에서 뺀다.
+  const { eventState } = await world.hold.db.world.findUniqueOrThrow({
+    where: { id: world.id },
+    select: { eventState: true },
+  });
+  const leaders = new Set((eventState as { leaders: { ids: number[] } } | null)?.leaders.ids);
+  return executions.filter(({ generalId }) => !leaders.has(generalId));
 }
 
 export function readWorld(world: PolicyWorld) {
@@ -276,9 +282,14 @@ export function myGeneral(world: PolicyWorld) {
   });
 }
 
+// 명품 발견, 대회 상금, 내기 안내처럼 명령과 상관없이 붙는 줄이다. 명령 기록만 볼 때는 뺀다.
+const SIDE_LINES = ['얻었습니다', '발견했습니다', '대회에서', '내기가 열렸습니다'];
+export const SIDE_LINE = new RegExp(SIDE_LINES.join('|'));
+export const notSideLine = SIDE_LINES.map((text) => ({ NOT: { text: { contains: text } } }));
+
 export function myLogs(world: PolicyWorld) {
   return world.hold.db.generalLog.findMany({
-    where: { worldId: world.id, generalId: world.generalId },
+    where: { worldId: world.id, generalId: world.generalId, AND: notSideLine },
     orderBy: [{ tick: 'asc' }, { ordinal: 'asc' }],
     select: { tick: true, commandKey: true, kind: true, text: true },
   });

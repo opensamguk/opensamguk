@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createDb, type PrismaClient } from '../packages/db/src/index';
-import { TICKS_PER_MONTH, toGameDate, type TreatyClause } from '../packages/rules/src/index';
+import { EVENTS_STEP_KIND, TICKS_PER_MONTH, toGameDate, type TreatyClause } from '../packages/rules/src/index';
 import { buildServer } from '../apps/server/src/server';
 import { authzCase } from '../apps/server/src/authz/case';
 import { newSession } from '../apps/server/src/auth/session';
@@ -21,6 +21,7 @@ import { loadReplayState } from '../apps/engine/src/monthly';
 import { pnpmCli } from './node-cli';
 import { ciGreenDatabaseName, testDatabaseUrl } from './test-database';
 import { expectSeparateProcessReplay, runTurnWorkerAndKill } from './test-turn-worker';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-M2-06·14: 실제 Fastify 주입, 세션, PostgreSQL, 중앙 엔진을 함께 지난다.
 type TreatyCaller = ReturnType<AppRouter['createCaller']>['treaty'];
@@ -213,7 +214,7 @@ afterEach(async () => {
   for (const owned of fixtures.splice(0)) {
     if (owned.lease) await releaseLease(db, owned.lease);
     if (owned.worldId) await db.world.deleteMany({ where: { id: owned.worldId } });
-    await db.user.deleteMany({ where: { id: { in: owned.users } } });
+    await deleteTestUsers(db, owned.users);
   }
 });
 afterAll(async () => {
@@ -654,7 +655,7 @@ describe('T2-07 / AC-M2-06·14 조약 후속 실제 HTTP·PG 권한', () => {
         senderId: null,
         senderNationId: null,
         recipientNationId: 2,
-        body: '국가1 국가가 조약을 파기했습니다. 지금까지 파기 1회입니다.',
+        body: '국가1 국가가 조약을 파기했습니다. 지금까지 1번 파기했습니다.',
       });
       expect(
         await Promise.all([
@@ -713,7 +714,7 @@ describe('T2-07 / AC-M2-06·14 조약 후속 실제 HTTP·PG 권한', () => {
       [2, 3].map((recipientNationId) => ({
         scope: 'NATION',
         recipientNationId,
-        body: '국가1 국가가 조약을 파기했습니다. 지금까지 파기 1회입니다.',
+        body: '국가1 국가가 조약을 파기했습니다. 지금까지 1번 파기했습니다.',
       })),
     );
 
@@ -945,7 +946,9 @@ describe('T2-07 / AC-M1-14·AC-M2-06 종전·불가침 조약 복구', () => {
         { id: 3, gold: 100_000 },
       ]);
       expect(await f.loop!.advanceTo(TICKS_PER_MONTH)).toEqual([]);
-      expect(await read()).toMatchObject({
+      const settled = await read();
+      // 월 정산 뒤에 엔진이 스스로 남기는 사건 기록은 빼고 견준다.
+      expect({ ...settled, inputs: settled.inputs.filter(({ kind }) => kind !== EVENTS_STEP_KIND) }).toMatchObject({
         inputs: accepted.committed.inputs,
         treaties: accepted.committed.treaties,
         relations: accepted.committed.relations,

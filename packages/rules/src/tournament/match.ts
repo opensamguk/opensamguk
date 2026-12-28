@@ -1,148 +1,132 @@
-// 출처: core2026 df6c926, packages/logic/src/tournament/battle.ts (MIT, resources/NOTICE.md).
+// 출처: core2026 81e101ff, packages/logic/src/tournament/battle.ts (MIT, resources/NOTICE.md).
 import type { Rng } from '@opensamguk/shared';
-import { MAX_PARTICIPANT_ID } from './bracket';
 
 export const TOURNAMENT_EVENTS = ['total', 'leadership', 'strength', 'intel'] as const;
 export type TournamentEvent = (typeof TOURNAMENT_EVENTS)[number];
-export const TOURNAMENT_MAX_PHASES = 100;
+/** 조별 경기는 10합, 16강부터는 100합까지다. */
+export const TOURNAMENT_MAX_PHASES = { group: 10, knockout: 100 } as const;
+export const TOURNAMENT_MAX_LEVEL = 255;
 
 export interface TournamentFighter {
-  participantId: number;
   leadership: number;
   strength: number;
   intel: number;
+  level: number;
 }
-
 export interface TournamentExchange {
   phase: number;
-  homeEnergy: number;
-  awayEnergy: number;
-  homeDamage: number;
-  awayDamage: number;
-  homeFury: boolean;
-  awayFury: boolean;
+  attackerEnergy: number;
+  defenderEnergy: number;
+  attackerDamage: number;
+  defenderDamage: number;
+  attackerFury: boolean;
+  defenderFury: boolean;
 }
-
 export interface TournamentMatchResult {
-  winnerId: number;
-  loserId: number;
-  decidedBy: 'knockout' | 'double-knockout' | 'phase-limit';
-  initialEnergy: { home: number; away: number };
+  result: 'attacker' | 'defender' | 'draw';
+  initialEnergy: { attacker: number; defender: number };
+  /** 모두 더해 입은 피해다. */
+  totalDamage: { attacker: number; defender: number };
   exchanges: readonly TournamentExchange[];
 }
 
-type MatchInput = { event: TournamentEvent; home: TournamentFighter; away: TournamentFighter };
-const fighterKeys = ['participantId', 'leadership', 'strength', 'intel'] as const;
-const statKeys = ['leadership', 'strength', 'intel'] as const;
+type StatHolder = Pick<TournamentFighter, 'leadership' | 'strength' | 'intel'>;
+/** 자리를 뽑거나 표에 적는 능력치다. 전력전은 세 능력치의 합이다. */
+export const tournamentStat = (event: TournamentEvent, row: StatHolder): number =>
+  event === 'total' ? row.leadership + row.strength + row.intel : row[event];
+const battleStat = (event: TournamentEvent, row: StatHolder): number =>
+  event === 'total' ? tournamentStat(event, row) * (7 / 15) : row[event];
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function hasExactKeys(value: object, keys: readonly string[]): boolean {
-  return (
-    keys.every((key) => Object.hasOwn(value, key)) &&
-    Reflect.ownKeys(value).every((key) => typeof key === 'string' && keys.includes(key))
+/** 명성으로 센 레벨이다. 원작의 장수 레벨과 같은 식이다. */
+export const tournamentLevel = (experience: number): number =>
+  Math.max(
+    0,
+    Math.min(TOURNAMENT_MAX_LEVEL, Math.trunc(experience < 1000 ? experience / 100 : Math.sqrt(experience / 10))),
   );
-}
+const levelRatio = (left: number, right: number): number =>
+  left >= right ? 1 + Math.log10(1 + left - right) / 10 : 1 - Math.log10(1 + right - left) / 10;
 
-function validateInput(input: MatchInput): void {
-  if (!isRecord(input) || !TOURNAMENT_EVENTS.some((event) => event === input.event)) {
-    throw new Error('경기 종목이 올바르지 않습니다.');
-  }
-  const fighters = [input.home, input.away];
-  for (const fighter of fighters) {
-    if (
-      !isRecord(fighter) ||
-      !Number.isSafeInteger(fighter.participantId) ||
-      fighter.participantId < 1 ||
-      fighter.participantId > MAX_PARTICIPANT_ID
-    ) {
-      throw new Error('경기 참가자 ID가 올바르지 않습니다.');
-    }
-  }
-  if (input.home.participantId === input.away.participantId) {
-    throw new Error('경기 참가자 ID가 중복됐습니다.');
-  }
-  for (const fighter of fighters) {
-    for (const key of statKeys) {
-      if (!Number.isSafeInteger(fighter[key]) || fighter[key] < 0 || fighter[key] > 100) {
-        throw new Error('경기 능력치는 0 이상 100 이하 정수여야 합니다.');
-      }
-    }
-  }
-  if (
-    !hasExactKeys(input, ['event', 'home', 'away']) ||
-    fighters.some((fighter) => !hasExactKeys(fighter, fighterKeys))
-  ) {
-    throw new Error('경기 입력에 허용하지 않은 칸이 있습니다.');
-  }
-}
-
-function statFor(event: TournamentEvent, fighter: TournamentFighter): number {
-  return event === 'total' ? (fighter.leadership + fighter.strength + fighter.intel) * (7 / 15) : fighter[event];
-}
-
-export function resolveTournamentMatch(input: MatchInput, rng: Rng): TournamentMatchResult {
-  validateInput(input);
-  const homeStat = statFor(input.event, input.home);
-  const awayStat = statFor(input.event, input.away);
-  const initialEnergy = { home: Math.round(homeStat * 10), away: Math.round(awayStat * 10) };
-  let homeEnergy = initialEnergy.home;
-  let awayEnergy = initialEnergy.away;
+export function resolveTournamentMatch(
+  input: {
+    event: TournamentEvent;
+    kind: keyof typeof TOURNAMENT_MAX_PHASES;
+    attacker: TournamentFighter;
+    defender: TournamentFighter;
+  },
+  rng: Rng,
+): TournamentMatchResult {
+  const { event, attacker, defender } = input;
+  for (const row of [attacker, defender])
+    if ([row.leadership, row.strength, row.intel, row.level].some((value) => !Number.isSafeInteger(value) || value < 0))
+      throw new Error('경기 능력치와 레벨은 0 이상의 정수여야 합니다.');
+  const attack = battleStat(event, attacker);
+  const defend = battleStat(event, defender);
+  // 원작은 수비 쪽에도 공격 쪽에서 본 비율을 곱한다.
+  const ratio = levelRatio(attacker.level, defender.level);
+  const initialEnergy = { attacker: Math.round(attack * ratio * 10), defender: Math.round(defend * ratio * 10) };
+  let attackerEnergy = initialEnergy.attacker;
+  let defenderEnergy = initialEnergy.defender;
+  const totalDamage = { attacker: 0, defender: 0 };
   const exchanges: TournamentExchange[] = [];
-  const result = (decidedBy: TournamentMatchResult['decidedBy']): TournamentMatchResult => {
-    const homeWins = homeEnergy > awayEnergy;
-    return {
-      winnerId: homeWins ? input.home.participantId : input.away.participantId,
-      loserId: homeWins ? input.away.participantId : input.home.participantId,
-      decidedBy,
-      initialEnergy,
-      exchanges,
-    };
-  };
+  const done = (result: TournamentMatchResult['result']): TournamentMatchResult => ({
+    result,
+    initialEnergy,
+    totalDamage,
+    exchanges,
+  });
 
-  for (let phase = 1; phase <= TOURNAMENT_MAX_PHASES; phase++) {
-    let homeDamage = Math.round((awayStat * (rng.int(0, 21) + 90)) / 130);
-    let awayDamage = Math.round((homeStat * (rng.int(0, 21) + 90)) / 130);
-    if (homeStat >= rng.int(0, 100)) awayDamage += Math.round((homeStat * (rng.int(0, 41) + 10)) / 130);
-    if (awayStat >= rng.int(0, 100)) homeDamage += Math.round((awayStat * (rng.int(0, 41) + 10)) / 130);
+  for (let phase = 1; phase <= TOURNAMENT_MAX_PHASES[input.kind]; phase++) {
+    let attackerDamage = Math.round((defend * (rng.int(0, 21) + 90)) / 130);
+    let defenderDamage = Math.round((attack * (rng.int(0, 21) + 90)) / 130);
+    if (attack >= rng.int(0, 100)) defenderDamage += Math.round((attack * (rng.int(0, 41) + 10)) / 130);
+    if (defend >= rng.int(0, 100)) attackerDamage += Math.round((defend * (rng.int(0, 41) + 10)) / 130);
 
-    let homeFury = false;
-    let awayFury = false;
-    let homeDamageFactor = 1;
-    let awayDamageFactor = 1;
-    if (initialEnergy.home / 5 > homeEnergy && homeDamage > awayDamage && homeStat >= rng.int(0, 300)) {
-      awayDamageFactor = Math.round((rng.int(0, 301) + 200) / 100);
-      homeFury = true;
+    let attackerFury = false;
+    let defenderFury = false;
+    let attackerFactor = 1;
+    let defenderFactor = 1;
+    if (initialEnergy.attacker / 5 > attackerEnergy && attackerDamage > defenderDamage && attack >= rng.int(0, 300)) {
+      defenderFactor = Math.round((rng.int(0, 301) + 200) / 100);
+      attackerFury = true;
     }
-    if (initialEnergy.away / 5 > awayEnergy && awayDamage > homeDamage && awayStat >= rng.int(0, 300)) {
-      homeDamageFactor = Math.round((rng.int(0, 301) + 200) / 100);
-      awayFury = true;
+    if (initialEnergy.defender / 5 > defenderEnergy && defenderDamage > attackerDamage && defend >= rng.int(0, 300)) {
+      attackerFactor = Math.round((rng.int(0, 301) + 200) / 100);
+      defenderFury = true;
     }
-    homeDamage = Math.round(homeDamage * homeDamageFactor);
-    awayDamage = Math.round(awayDamage * awayDamageFactor);
+    attackerDamage = Math.round(attackerDamage * attackerFactor);
+    defenderDamage = Math.round(defenderDamage * defenderFactor);
 
     if (phase === 1) {
-      if (homeStat * 0.9 > awayStat && homeStat >= rng.int(0, 400)) {
-        awayDamage += Math.round((homeStat * (rng.int(0, 31) + 70)) / 100);
-      }
-      if (awayStat * 0.9 > homeStat && awayStat >= rng.int(0, 400)) {
-        homeDamage += Math.round((awayStat * (rng.int(0, 31) + 70)) / 100);
-      }
+      if (attack * 0.9 > defend && attack >= rng.int(0, 400))
+        defenderDamage += Math.round((attack * (rng.int(0, 31) + 70)) / 100);
+      if (defend * 0.9 > attack && defend >= rng.int(0, 400))
+        attackerDamage += Math.round((defend * (rng.int(0, 31) + 70)) / 100);
     } else {
-      if (!homeFury && homeStat >= rng.int(0, 1000)) {
-        awayDamage += Math.round((homeStat * (rng.int(0, 31) + 20)) / 100);
-      }
-      if (!awayFury && awayStat >= rng.int(0, 1000)) {
-        homeDamage += Math.round((awayStat * (rng.int(0, 31) + 20)) / 100);
-      }
+      if (!attackerFury && attack >= rng.int(0, 1000))
+        defenderDamage += Math.round((attack * (rng.int(0, 31) + 20)) / 100);
+      if (!defenderFury && defend >= rng.int(0, 1000))
+        attackerDamage += Math.round((defend * (rng.int(0, 31) + 20)) / 100);
     }
-    homeEnergy -= homeDamage;
-    awayEnergy -= awayDamage;
-    exchanges.push({ phase, homeEnergy, awayEnergy, homeDamage, awayDamage, homeFury, awayFury });
-    if (homeEnergy <= 0 && awayEnergy <= 0) return result('double-knockout');
-    if (homeEnergy <= 0 || awayEnergy <= 0) return result('knockout');
+    attackerEnergy -= attackerDamage;
+    defenderEnergy -= defenderDamage;
+    totalDamage.attacker += attackerDamage;
+    totalDamage.defender += defenderDamage;
+    exchanges.push({
+      phase,
+      attackerEnergy,
+      defenderEnergy,
+      attackerDamage,
+      defenderDamage,
+      attackerFury,
+      defenderFury,
+    });
+    if (attackerEnergy <= 0 && defenderEnergy <= 0) {
+      if (input.kind === 'group') return done('draw');
+      return done(attackerEnergy > defenderEnergy ? 'attacker' : 'defender');
+    }
+    if (attackerEnergy <= 0) return done('defender');
+    if (defenderEnergy <= 0) return done('attacker');
   }
-  return result('phase-limit');
+  // 16강부터도 100합 안에 끝나지 않으면 비긴다. 다음 순서에 다시 붙는다.
+  return done('draw');
 }

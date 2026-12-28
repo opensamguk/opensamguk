@@ -85,6 +85,28 @@ describe('AC-INT-02 운영 지도 v3', () => {
     expect(compileOperationalGraph(reversed)).toEqual(compileOperationalGraph(map));
   });
 
+  it('AC-INT-10 바탕 그림과 좌표계, 길의 굽이가 서로 맞는 지도만 받는다', () => {
+    const map = fixture();
+    const path: [number, number][] = [
+      [200, 300],
+      [260, 320],
+      [300, 400],
+    ];
+    map.routes[1]!.path = path;
+    expect(operationalMapSchema.safeParse(map).error?.issues.map((row) => row.path)).toEqual([['routes', 1, 'path']]);
+    const issues = () => operationalMapSchema.safeParse(map).error?.issues.map((row) => row.path.join('.')) ?? [];
+    Reflect.set(map.basemap, 'source', 'hsg11-terrain');
+    for (const route of map.routes) route.path = path;
+    expect(issues()).toEqual(['basemap.projection']);
+    Reflect.set(map.basemap, 'projection', 'hsg11-hex');
+    expect(issues()).toEqual([]);
+    // 굽이가 빠진 양방향 길은 그림 지도에서 보이지 않는다.
+    delete map.routes[1]!.path;
+    expect(issues()).toEqual(['routes.1.path']);
+    map.routes[1]!.enabled = false;
+    expect(issues()).toEqual([]);
+  });
+
   it('방향·차단은 운영 연결에 반영하고 시각적 경유 관문으로 우회하지 않는다', () => {
     const map = fixture();
     map.routes[0]!.direction = 'FORWARD';

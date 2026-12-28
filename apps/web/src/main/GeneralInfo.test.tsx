@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TRPCClientError } from '@trpc/client';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EquipmentRead } from '../equipment/useEquipment';
@@ -13,12 +14,16 @@ const mocks = vi.hoisted(() => ({
   summary: undefined as unknown,
   ranking: { top: [], me: null, at: null } as unknown,
   rules: { unitSet: { crewTypes: [] } } as unknown,
+  benefits: (async () => ({ enabled: false })) as () => Promise<unknown>,
 }));
 vi.mock('../trpc', () => ({
   useTRPC: () => ({
     world: { summary: { queryOptions: () => ({ queryKey: ['summary'], queryFn: async () => mocks.summary }) } },
     ranking: {
       generals: { queryOptions: () => ({ queryKey: ['ranking'], queryFn: async () => mocks.ranking }) },
+    },
+    heritage: {
+      benefits: { queryOptions: () => ({ queryKey: ['benefits'], queryFn: () => mocks.benefits() }) },
     },
     resources: {
       worldRules: { queryOptions: () => ({ queryKey: ['rules'], queryFn: async () => mocks.rules }) },
@@ -90,13 +95,13 @@ function ageCell() {
   return screen.getByText('나이').nextElementSibling?.textContent;
 }
 
-function renderCard(equipment?: EquipmentRead) {
+function renderCard(equipment?: EquipmentRead, currentHome = home) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <GeneralInfo
         worldId="world-one"
-        home={home}
+        home={currentHome}
         cityName="낙양"
         nation={undefined}
         onSelectCity={() => {}}
@@ -106,6 +111,25 @@ function renderCard(equipment?: EquipmentRead) {
   );
   return client;
 }
+
+it('장수 카드에 수비 참여 병력과 다음 봉급을 표시한다', () => {
+  renderCard(undefined, {
+    ...home,
+    general: {
+      ...home.general,
+      defense: {
+        participating: true,
+        troops: 1234,
+        minimumTraining: 20,
+        minimumMorale: 20,
+        stance: { enabled: true, options: [90, 80, 60, 40, 999], editable: true, pendingThreshold: null },
+      },
+      salaryEstimate: { gold: 500, rice: 800 },
+    },
+  });
+  expect(screen.getByText('참전 1,234명')).toBeTruthy();
+  expect(screen.getByText('금 500, 쌀 800')).toBeTruthy();
+});
 
 // 장비 조회가 실패해도 기본 능력치는 그대로 보이고, 공통 오류 칸의 다시 시도로 같은 조회만 다시 받는다 (AC-P2-34).
 describe('장수 정보 칸 장비 상태', () => {
@@ -128,6 +152,20 @@ describe('장수 정보 칸 장비 상태', () => {
     expect(status.getAttribute('data-state')).toBe('loading');
     expect(status.textContent).toContain('장비 합산값을 불러오는 중입니다.');
   });
+});
+
+it('AC-INT-32-6 유산 혜택을 못 불러오면 까닭과 다시 시도 단추를 보이고, 꺼진 월드면 감춘다', async () => {
+  mocks.summary = summary(192, 1);
+  const refuse = new TRPCClientError('유산 기록을 읽지 못했습니다.', {
+    result: { error: { data: { code: 'NOT_FOUND' } } } as never,
+  });
+  mocks.benefits = async () => Promise.reject(refuse);
+  renderCard();
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('유산 혜택을 불러오지 못했습니다. 유산 기록을 읽지 못했습니다.');
+  mocks.benefits = async () => ({ enabled: false });
+  fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 });
 
 describe('장수 정보 칸 나이', () => {
@@ -159,7 +197,20 @@ describe('장수 정보 칸 원작 정보', () => {
     renderCard();
     expect(cell('성격')?.textContent).toBe('—');
     expect(cell('특기')?.textContent).toBe('—');
-    await waitFor(() => expect(cell('전공')?.textContent).toBe('승리 3 · 점령 2'));
+    await waitFor(() => expect(cell('전공')?.textContent).toBe('승리 3, 점령 2'));
     expect(cell('전공')?.parentElement?.getAttribute('title')).toBe('191년 12월 정산 기준');
+  });
+
+  it('내정 특기와 전투 특기를 함께 적는다', () => {
+    mocks.summary = summary(192, 1);
+    renderCard(undefined, {
+      ...home,
+      general: {
+        ...home.general,
+        domesticSpecialty: { name: '경작', commands: ['farm'], score: 1.1, cost: 1, successBonus: 0.1 },
+        combatSpecialty: { key: 'charge', name: '돌격', description: '공격을 돕습니다.' },
+      },
+    } as unknown as Home);
+    expect(cell('특기')?.textContent).toBe('경작, 돌격');
   });
 });

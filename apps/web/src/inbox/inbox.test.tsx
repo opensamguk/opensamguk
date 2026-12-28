@@ -151,15 +151,17 @@ describe('받은 제안함', () => {
     renderPage();
 
     const assignment = await screen.findByRole('region', { name: '발령 제안' });
-    expect(within(assignment).getByText('공손찬이 북평으로 발령했습니다 · 남은 기한 1개월, 넘기면 수락')).toBeTruthy();
+    expect(
+      within(assignment).getByText('공손찬이 북평으로 발령했습니다, 남은 기한 1개월, 지나면 자동 수락'),
+    ).toBeTruthy();
     expect(within(assignment).getByRole('button', { name: '수락' })).toBeTruthy();
 
     const retinue = await screen.findByRole('region', { name: '휘하 제안 1' });
     expect(within(retinue).getByText('하후돈의 가신 제안')).toBeTruthy();
-    expect(within(retinue).getByText('휘하·부곡에서 답하기').getAttribute('data-to')).toBe('/w/$worldId/campaign');
+    expect(within(retinue).getByText('휘하와 부곡에서 답하기').getAttribute('data-to')).toBe('/w/$worldId/campaign');
 
     const treaties = await screen.findByRole('region', { name: '외교 제안 1' });
-    expect(within(treaties).getByText('원소의 조약 제안 · 응답 기한 191년 9월')).toBeTruthy();
+    expect(within(treaties).getByText('원소의 조약 제안, 응답 기한 191년 9월')).toBeTruthy();
     const link = within(treaties).getByText('외교실에서 답하기');
     expect(link.getAttribute('data-to')).toBe('/w/$worldId/diplomacy');
     expect(link.getAttribute('data-search')).toBe(JSON.stringify({ tab: 'incoming' }));

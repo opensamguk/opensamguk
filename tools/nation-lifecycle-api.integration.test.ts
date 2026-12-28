@@ -17,6 +17,8 @@ import { newSession } from '../apps/server/src/auth/session';
 import type { AppRouter } from '../apps/server/src/router';
 import { testDatabaseUrl } from './test-database';
 import { recoverTurnAfterCrash, turnCrashPhases } from './turn-process-test';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { holdNpcDraft } from './npc-draft-fixture';
 
 // AC-P2-08·09: 4명·고정 일정의 실제 TCP/DB/엔진 시험이다. 정식491명 결합은 별도 시험이다.
 const url = testDatabaseUrl({ TEST_DATABASE_URL: process.env.TEST_DATABASE_URL });
@@ -85,7 +87,7 @@ afterAll(async () => {
     await app?.close();
     if (!failed) {
       await db.world.deleteMany({ where: { id: { in: worldIds } } });
-      await db.user.deleteMany({ where: { id: { in: userIds } } });
+      await deleteTestUsers(db, userIds);
     }
   } finally {
     await db.$disconnect();
@@ -114,6 +116,7 @@ const snapshot = (worldId: string) =>
   db.$transaction((tx) => loadReplayState(tx, worldId), { isolationLevel: 'RepeatableRead' });
 async function possess(worldId: string, generalId: number, actor: User, tick = 0) {
   const idempotencyKey = randomUUID();
+  await holdNpcDraft(db, worldId, actor.id, [generalId]);
   const waiting = rpc('entry.possess', { worldId, generalId, expectedUserId: actor.id, idempotencyKey }, actor, true);
   try {
     await expect
@@ -397,7 +400,7 @@ it.each(turnCrashPhases)(
     const before = await snapshot(f.worldId);
     expect(before.state.nationLifecycle!.nations['1']).toEqual({ sinceTick: 100 });
     expect((await rpc('nation.get', { worldId: f.worldId, nationId: 1 }, f.ruler)).data).toMatchObject({
-      wandering: { sinceTick: 100, expiresTick: 240100 },
+      wandering: { sinceTick: 100, expiresTick: 240100, uprising: false },
     });
     await advance(f.worldId, 10100);
     expect((await snapshot(f.worldId)).state.generals[3]!.cityKey).toBe(3);

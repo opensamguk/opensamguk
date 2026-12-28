@@ -1,11 +1,10 @@
 import type { Prisma, PrismaClient } from '@opensamguk/db';
 import { TRPCError } from '@trpc/server';
-import { notificationEvents, type NotificationEvent } from '@opensamguk/shared/notifications';
+import { notificationEventNames, notificationEvents, type NotificationEvent } from '@opensamguk/shared/notifications';
 import { hasGlobalSanction } from '../auth/sanction';
 import { normalizeDiscordWebhookUrl, sendDiscordWebhook, type DiscordWebhookTransport } from './discordWebhook';
 
 export { notificationEvents, type NotificationEvent };
-const names = ['예턴 실패', '공격받음', '외교 제안', '예턴 3칸 이하'] as const;
 type Identity = { userId: string; sessionId: string | null };
 export type NotificationResponse = {
   discord: {
@@ -76,7 +75,7 @@ async function response(
         }
       : null,
     generation,
-    eventOptions: notificationEvents.map((key, index) => ({ key, name: names[index]! })),
+    eventOptions: notificationEvents.map((key) => ({ key, name: notificationEventNames[key] })),
   };
 }
 export function getNotificationSettings(db: PrismaClient, identity: Identity) {

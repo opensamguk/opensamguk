@@ -1,5 +1,5 @@
 import type { Prisma } from '@opensamguk/db';
-import { nextActionSequence } from '@opensamguk/db';
+import { enqueueNotifications, nextActionSequence } from '@opensamguk/db';
 import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import {
@@ -15,6 +15,7 @@ import {
   type WorldView,
   type WorldState,
   type BattleState,
+  type CommandResult,
 } from '@opensamguk/rules';
 import { battleTurnInputSchema } from '@opensamguk/shared';
 import type { EngineWorld, QueuedInputHandler } from './features';
@@ -26,6 +27,7 @@ import { engineFeatures } from './features';
 import { persistQueuedPersonnelStep } from './ruleFeatures';
 import { appendReputationEvents } from './reputationState';
 import { persistCommandReports } from './commandPersistence';
+import { troopLossNotifications } from './notifications';
 
 const json = (value: unknown) => JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
 const envelope = z.object({ input: z.unknown(), receivedAt: z.number().int(), sessionId: z.string() });
@@ -301,8 +303,7 @@ export async function processTacticalStep(
     payload,
     result: { hash: battleStateHash(after) },
   };
-  // 일반 턴과 같이 국가의 직책이 cascade 삭제되기 전에 인사 패킷을 저장한다.
-  await persistQueuedPersonnelStep(tx, world, beforeReplay, input, next);
+  const settled: { attackerId: number; reports: CommandResult }[] = [];
   for (const battle of next.campaign?.tactical?.battles ?? []) {
     if (!battle.settled || before.campaign?.tactical?.battles.find((old) => old.id === battle.id)?.settled) continue;
     const reports = tacticalBattleReports(
@@ -313,8 +314,15 @@ export async function processTacticalStep(
       battle.id === b.id && cancellation !== null,
     );
     const attackerId = battle.units.find((u) => u.side === 'attack' && u.ownerId !== null)?.ownerId;
-    if (attackerId != null) await persistCommandReports(tx, world.id, world.clockTick, attackerId, reports);
+    if (attackerId != null) settled.push({ attackerId, reports });
   }
+  // 일반 턴과 같이 국가의 직책이 cascade 삭제되기 전에 인사 패킷을 저장한다.
+  const transfer = settled.find(({ reports }) => reports.cityTransfer)?.reports.cityTransfer;
+  await persistQueuedPersonnelStep(tx, world, beforeReplay, input, next, transfer);
+  for (const { attackerId, reports } of settled)
+    await persistCommandReports(tx, world.id, world.clockTick, attackerId, reports);
+  const lossOwnerIds = settled.flatMap(({ reports }) => reports.battleLossOwnerIds ?? []);
+  await enqueueNotifications(tx, troopLossNotifications(world, before, next, lossOwnerIds, world.clockTick));
   await appendReputationEvents(tx, world.id, reputationInputEvents({ before, after: next, input }));
   let reconciled: WorldState | undefined;
   for (const feature of engineFeatures)

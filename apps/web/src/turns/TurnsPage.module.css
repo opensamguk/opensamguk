@@ -21,7 +21,7 @@
 
 .results {
   padding: var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: var(--radius);
   background: var(--color-surface);
   font-size: var(--text-sm);

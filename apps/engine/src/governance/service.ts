@@ -10,7 +10,7 @@ export async function processGovernanceOrder(repository: GovernanceRepository, o
   if (order.generalId === null) return reject('NO_GENERAL', '장수가 없습니다.');
   const before = await repository.loadForGeneral(order.worldId, order.generalId);
   if (before.generals[order.generalId]?.userId !== order.userId)
-    return reject('NOT_OWNER', '현재 사용자의 장수가 아닙니다.');
+    return reject('NOT_OWNER', '내가 맡은 장수가 아닙니다.');
   const outcome = decideGovernanceAction(before, order.generalId, order.payload, order.tick);
   if (!outcome.ok) return reject(outcome.code, outcome.message);
   await repository.save(order.worldId, before, outcome.state, { tick: order.tick, sequence: order.sequence });

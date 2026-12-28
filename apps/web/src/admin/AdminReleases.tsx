@@ -60,7 +60,7 @@ function ReleaseConsole({ expectedUserId }: { expectedUserId: string }) {
     setAttempt(input);
     try {
       const receipt = await client.admin.release.request.mutate(input);
-      setResult({ error: false, text: `${statuses[receipt.status]} · ${receipt.id}` });
+      setResult({ error: false, text: `${statuses[receipt.status]}, ${receipt.id}` });
       setAttempt(null);
       setSelected(null);
       setReason('');
@@ -70,16 +70,16 @@ function ReleaseConsole({ expectedUserId }: { expectedUserId: string }) {
       if (code === 'CONFLICT' || code === 'PRECONDITION_FAILED' || code === 'BAD_REQUEST') {
         setAttempt(null);
         setSelected(null);
-        setResult({ error: true, text: '요청할 수 없습니다. 현재 배포판과 승인 목록을 확인하세요.' });
+        setResult({ error: true, text: '요청할 수 없습니다. 지금 배포판과 승인 목록을 다시 봐 주세요.' });
         await status.refetch();
       } else if (code === 'UNAUTHORIZED' || code === 'FORBIDDEN') {
         setAttempt(null);
         setSelected(null);
         setReason('');
-        setResult({ error: true, text: '관리자 권한을 확인하세요.' });
+        setResult({ error: true, text: '관리자 권한이 있는지 봐 주세요.' });
         await status.refetch();
       } else {
-        setResult({ error: true, text: '접수 응답을 받지 못했습니다. 같은 요청으로 다시 확인하세요.' });
+        setResult({ error: true, text: '답을 받지 못했습니다. 같은 요청 확인을 누르세요.' });
       }
     } finally {
       sending.current = false;
@@ -161,8 +161,7 @@ function ReleaseConsole({ expectedUserId }: { expectedUserId: string }) {
       <ul>
         {data?.requests.map((request) => (
           <li key={request.id}>
-            {actions[request.operation]} <code>{request.targetRevision.slice(0, 12)}</code> · {statuses[request.status]}{' '}
-            ·{' '}
+            {actions[request.operation]} <code>{request.targetRevision.slice(0, 12)}</code>, {statuses[request.status]},{' '}
             <time dateTime={new Date(request.requestedAt).toISOString()}>
               {new Date(request.requestedAt).toLocaleString('ko-KR')}
             </time>

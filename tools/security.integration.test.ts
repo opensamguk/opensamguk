@@ -8,6 +8,7 @@ import { hashPassword } from '../apps/server/src/auth/password';
 import { hashToken, newSession } from '../apps/server/src/auth/session';
 import { readFixture } from '../apps/server/test/readFixture';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
+import { deleteAllTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -137,7 +138,7 @@ afterEach(() => vi.unstubAllEnvs());
 
 beforeAll(async () => {
   await db.world.deleteMany();
-  await db.user.deleteMany();
+  await deleteAllTestUsers(db);
   const passwordHash = await hashPassword(password);
   user = await db.user.create({
     data: { email: `${randomUUID()}@example.test`, passwordHash, emailVerifiedAt: new Date(now) },
@@ -154,7 +155,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await db.world.deleteMany();
-  await db.user.deleteMany();
+  await deleteAllTestUsers(db);
   await db.$disconnect();
 });
 

@@ -2,6 +2,7 @@
 // inline은 아래 띠에 앞 다섯 칸만 한 줄로, 아니면 판에 서른 칸 목록과 성 화면으로 돌아가는 단추를 보인다.
 import { useQuery } from '@tanstack/react-query';
 import { useTRPC } from '../trpc';
+import { ErrorState } from '../ui/States';
 import styles from './TurnPeek.module.css';
 
 export function TurnPeek({
@@ -26,11 +27,13 @@ export function TurnPeek({
         <b>내 예턴</b>
         {turns.isPending
           ? '불러오는 중'
-          : slots.slice(0, 5).map((slot, index) => (
-              <span key={index} data-empty={!slot?.commandKey || undefined}>
-                {index + 1} {label(slot)}
-              </span>
-            ))}
+          : turns.isError && !turns.data
+            ? '예턴을 불러오지 못했습니다'
+            : slots.slice(0, 5).map((slot, index) => (
+                <span key={index} data-empty={!slot?.commandKey || undefined}>
+                  {index + 1} {label(slot)}
+                </span>
+              ))}
       </span>
     );
   return (
@@ -39,6 +42,9 @@ export function TurnPeek({
         <button type="button" className="kit-button" data-kind="accent" onClick={onBack}>
           {backLabel ?? '성으로 돌아가기'}
         </button>
+      ) : null}
+      {turns.isError && !turns.data ? (
+        <ErrorState title="예턴을 불러오지 못했습니다" onRetry={() => void turns.refetch()} />
       ) : null}
       <ol>
         {slots.map((slot, index) => (

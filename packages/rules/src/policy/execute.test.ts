@@ -34,7 +34,7 @@ it.each(['defend', 'drill'] as const)('AC-M2-17 방침 %s의 두 명령이 모�
   state.cities[1]!.wall = state.cities[1]!.wallMax;
   const result = runPolicyCommand(state, { generalId: 1 }, policy, 'policy', resolverForRuleFeatures(state));
   expect(result.commandKey).toBe('rest');
-  expect(result.result.logs[0]!.text).toBe('기본 방침 실패: 이미 최대치입니다. → 휴식');
+  expect(result.result.logs[0]!.text).toBe('기본 방침 실패: 이미 최대치입니다. 대신 휴식했습니다.');
 });
 
 it('AC-M2-17 직접 명령·직접 휴식·옛 휴식은 미접속이어도 방침으로 덮지 않는다', () => {
@@ -80,10 +80,11 @@ it.each([
 it('AC-M2-17 훈련 방침은 부곡이 없으면 비용 없이 휴식하고 실패 사유를 남긴다', () => {
   const state = commandWorld();
   state.generals[1]!.userId = 'human';
+  state.generals[1]!.injury = 20;
   state.campaign!.units = state.campaign!.units.filter((unit) => unit.ownerId !== 1);
   const result = runPolicyCommand(state, { generalId: 1 }, 'drill', 'policy', resolverForRuleFeatures(state));
   expect(result.commandKey).toBe('rest');
-  expect(result.result.logs[0]!.text).toBe('기본 방침 실패: 병력이 없습니다. → 휴식');
+  expect(result.result.logs[0]!.text).toBe('기본 방침 실패: 병력이 없습니다. 대신 휴식했습니다.');
   const next = applyEffects(state, result.result.effects);
   expect(next.generals[1]!.gold).toBe(state.generals[1]!.gold);
   expect(next.generals[1]!.injury).toBeLessThan(state.generals[1]!.injury);
@@ -137,7 +138,7 @@ it.each(['maximum', 'gold', 'supply'] as const)(
     const result = runPolicyCommand(state, { generalId: 1 }, 'farm', 'policy');
     expect(result.commandKey).toBe('rest');
     expect(result.result.logs[0]!.text).toBe(
-      `기본 방침 실패: ${{ maximum: '이미 최대치입니다.', gold: '금이 부족합니다.', supply: '보급이 끊긴 도시입니다.' }[failure]} → 휴식`,
+      `기본 방침 실패: ${{ maximum: '이미 최대치입니다.', gold: '금이 부족합니다.', supply: '보급이 끊긴 도시입니다.' }[failure]} 대신 휴식했습니다.`,
     );
     const next = applyEffects(state, result.result.effects);
     expect(next.generals[1]!.injury).toBeLessThan(general.injury);

@@ -12,6 +12,7 @@ import { monthlyDate, runMonthly, TICKS_PER_MONTH } from '../packages/rules/src/
 import { commandInitial } from '../packages/rules/test/commandFixture';
 import { rngFor } from '../packages/shared/src/index';
 import { testDatabaseUrl } from './test-database';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const url = testDatabaseUrl({ TEST_DATABASE_URL: process.env.TEST_DATABASE_URL });
 if (!['127.0.0.1', 'localhost'].includes(url.hostname) || url.searchParams.has('host') || url.searchParams.has('port'))
@@ -32,7 +33,7 @@ afterAll(async () => {
   try {
     await app.close();
     await db.world.deleteMany({ where: { id: { in: worlds } } });
-    await db.user.deleteMany({ where: { id: { in: users } } });
+    await deleteTestUsers(db, users);
   } finally {
     await db.$disconnect();
   }
@@ -156,7 +157,7 @@ it('AC-M2-16 NPC 군주는 정기 발령·포상과 사유를 기록하고 만�
   const history = await f.history(quarter);
   expect(history.data).toMatchObject({
     events: [
-      '장수3의 도시4 발령을 제안했습니다. 같은 도시에 6개월 넘게 머물렀고 현재 후방에 있습니다.',
+      '장수3의 도시4 발령을 제안했습니다. 6개월 넘게 같은 도시에 머물렀고 그곳이 지금은 후방입니다.',
       '장수3에게 공헌 순위에 따라 금 1000을 포상했습니다.',
     ],
   });
@@ -174,7 +175,7 @@ it('AC-M2-16 NPC 군주는 정기 발령·포상과 사유를 기록하고 만�
   expect(await f.turns()).toEqual(turns);
   expect(
     await db.generalLog.findMany({ where: { worldId: f.worldId, generalId: 3, commandKey: 'offer.expire' } }),
-  ).toMatchObject([{ tick: expiresTick, text: '도시4 발령 기한이 지나 수락했습니다.' }]);
+  ).toMatchObject([{ tick: expiresTick, text: '도시4 발령 기한이 지나 자동으로 수락됐습니다.' }]);
   expect(await db.inputEvent.count({ where: { worldId: f.worldId, kind: 'offer.respond' } })).toBe(0);
 }, 60_000);
 

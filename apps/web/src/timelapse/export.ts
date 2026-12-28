@@ -79,7 +79,7 @@ export function frameDrawing(input: {
       kind: 'text',
       x: 12,
       y: 26,
-      text: `${worldName} · ${date}`,
+      text: `${worldName}, ${date}`,
       size: 16,
       color: COLORS.text,
       align: 'left',

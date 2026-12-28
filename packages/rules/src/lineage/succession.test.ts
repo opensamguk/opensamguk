@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { tacticalFixture } from '../../test/tacticalFixture';
 import { emptyCampaignState } from '../campaign/state';
 import { LINEAGE_EXITED_YEAR, LINEAGE_MAX } from './config';
 import { assertLineageFinal } from './invariants';
@@ -85,6 +86,14 @@ it('AC-P2-32 사람 계승은 조작권 하나·직위·금·쌀·병력을 손�
   });
   expect(() => assertLineageFinal(outcome.world, 100)).not.toThrow();
   expect(applySuccession(outcome.world, from, heir, 'HUMAN', 100)).toMatchObject({ ok: false });
+});
+
+it('사람 계승은 전투가 끝난 뒤에만 하고 NPC 사망은 막지 않는다', () => {
+  const { world, from, heir } = family(true);
+  world.campaign!.tactical = tacticalFixture().world.campaign!.tactical!;
+  world.campaign!.tactical.battles[0]!.units[0]!.commanderId = from;
+  expect(applySuccession(world, from, heir, 'HUMAN', 0)).toMatchObject({ ok: false, code: 'BATTLE_BUSY' });
+  expect(applySuccession(world, from, heir, 'NPC_DEATH', 0)).not.toMatchObject({ code: 'BATTLE_BUSY' });
 });
 
 it('AC-P2-32 사람 계승은 타 도시·병력 충돌·상한 초과를 거절하며 부분 재산 이전이 없다', () => {

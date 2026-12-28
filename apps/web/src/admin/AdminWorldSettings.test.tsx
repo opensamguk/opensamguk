@@ -63,7 +63,7 @@ it('일시정지 월드의 NPC 플레이를 요청하고 같은 번호로 엔진
   fireEvent.change(screen.getByLabelText('NPC 무장 플레이'), { target: { value: 'on' } });
   fireEvent.change(screen.getByLabelText('변경 사유'), { target: { value: '알파에서 NPC 플레이 허용' } });
   fireEvent.click(screen.getByRole('button', { name: '변경 요청' }));
-  await screen.findByText('변경 요청 12 접수 완료. 엔진 적용을 기다리고 있습니다.');
+  await screen.findByText('변경 요청 12 들어감. 엔진이 적용하기를 기다리고 있습니다.');
   const [command] = api.mutate.mock.calls[0]!;
   expect(command).toMatchObject({
     worldId,
@@ -73,7 +73,7 @@ it('일시정지 월드의 NPC 플레이를 요청하고 같은 번호로 엔진
   });
   expect(applied).not.toHaveBeenCalled();
   api.settings.mockResolvedValue({ ...settings, entry: { ...settings.entry, npcPlay: 'on' } });
-  fireEvent.click(screen.getByRole('button', { name: '적용 결과 조회' }));
+  fireEvent.click(screen.getByRole('button', { name: '적용 결과 보기' }));
   expect(await screen.findByRole('button', { name: 'NPC 무장 플레이 허용' })).toBeTruthy();
   expect(api.result).toHaveBeenCalledWith({
     worldId,
@@ -92,7 +92,7 @@ it('진행 중인 월드의 턴 간격은 정수 분으로 보내고 잘못된 �
   fireEvent.change(term, { target: { value: '0' } });
   fireEvent.change(screen.getByLabelText('변경 사유'), { target: { value: '테스트 운영' } });
   fireEvent.click(screen.getByRole('button', { name: '변경 요청' }));
-  expect(screen.getByText('변경 값과 사유를 확인하세요.')).toBeTruthy();
+  expect(screen.getByText('바꿀 값과 사유를 다시 봐 주세요.')).toBeTruthy();
   expect(api.mutate).not.toHaveBeenCalled();
   fireEvent.change(term, { target: { value: '30' } });
   fireEvent.click(screen.getByRole('button', { name: '변경 요청' }));
@@ -125,8 +125,8 @@ it('접수가 확인되지 않은 영수증은 번호를 보존한다', async ()
     }),
   );
   render(<AdminWorldSettings viewerId={viewerId} worldId={worldId} onClose={vi.fn()} onApplied={vi.fn()} />);
-  fireEvent.click(screen.getByRole('button', { name: '적용 결과 조회' }));
-  await screen.findByText('접수 여부를 아직 확인하지 못했습니다. 다시 조회하거나 감사 기록에서 확인하세요.');
+  fireEvent.click(screen.getByRole('button', { name: '적용 결과 보기' }));
+  await screen.findByText('요청이 들어갔는지 아직 알 수 없습니다. 다시 조회하거나 감사 기록을 찾아보세요.');
   expect(sessionStorage.getItem(storageKey)).toBe(id);
   expect(api.mutate).not.toHaveBeenCalled();
 });

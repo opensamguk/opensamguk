@@ -1,3 +1,4 @@
+import { canExecuteBasicNationCommand } from '../basicCommands/nation';
 import { canExecuteCityUpgradeCommand } from '../cityUpgrade/upgrade';
 import { z } from 'zod';
 import { canExecuteNationCommand } from './permissions';
@@ -34,6 +35,7 @@ export function canApproveProposal(
     canExecuteNationCommand(level, key) ||
     canExecuteCityNationCommand(world, level, key) ||
     canExecuteCityUpgradeCommand(world, level, key) ||
+    canExecuteBasicNationCommand(world, level, key) ||
     canExecuteResearchNationCommand(world, level, key)
   );
 }

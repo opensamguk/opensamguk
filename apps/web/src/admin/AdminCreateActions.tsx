@@ -145,7 +145,7 @@ export function AdminCreateActions({
     enableBeforeUnload: sending || unresolved,
     shouldBlockFn: ({ next }) => {
       if (['/login', '/verify-email', '/legal/agree'].includes(next.pathname)) return false;
-      setError('생성 요청 결과를 먼저 확인하세요.');
+      setError('앞서 보낸 생성 요청의 결과부터 봐 주세요.');
       return true;
     },
   });
@@ -173,7 +173,7 @@ export function AdminCreateActions({
     setInvalidField(null);
     onClear();
     onRelease();
-    setError('계정과 관리자 권한을 다시 확인하세요. 이미 접수한 생성 요청은 철회되지 않습니다.');
+    setError('계정과 관리자 권한을 다시 봐 주세요. 이미 들어간 생성 요청은 취소되지 않습니다.');
     void router.invalidate();
   }
   async function identify(signal: AbortSignal, own: number) {
@@ -216,7 +216,7 @@ export function AdminCreateActions({
       );
       pages.push(page.items);
       if (page.next === null) return mergeVersionPages(pages);
-      if (seen.has(page.next)) throw new Error('게시 목록의 쪽 이동을 끝내지 못했습니다.');
+      if (seen.has(page.next)) throw new Error('게시 목록을 끝까지 불러오지 못했습니다.');
       seen.add(page.next);
       cursor = page.next;
     }
@@ -268,7 +268,7 @@ export function AdminCreateActions({
     } catch {
       setStorageWarning(true);
       setRecoveryBlocked(true);
-      throw new Error('이 탭의 이전 요청 정보를 확인하지 못했습니다.');
+      throw new Error('이 탭에 남은 이전 요청 정보를 읽지 못했습니다.');
     }
     if (raw !== null) {
       let value: CreatePointer | null = null;
@@ -279,7 +279,7 @@ export function AdminCreateActions({
       }
       if (!value) {
         setRecoveryBlocked(true);
-        throw new Error('보관한 요청 정보를 확인하지 못했습니다.');
+        throw new Error('보관한 요청 정보를 읽지 못했습니다.');
       }
       pointerRef.current = value;
       setPointer(value);
@@ -298,7 +298,7 @@ export function AdminCreateActions({
     active.current = controller;
     let stop: (() => void) | undefined;
     const deadline = new Promise<never>((_, reject) => {
-      stop = () => reject(new Error('생성 요청 확인 기한을 넘겼습니다.'));
+      stop = () => reject(new Error('생성 요청의 답을 제시간에 받지 못했습니다.'));
       controller.signal.addEventListener('abort', stop, { once: true });
     });
     const timer = setTimeout(() => controller.abort(), 30_000);
@@ -310,8 +310,8 @@ export function AdminCreateActions({
         else
           setError(
             pointerRef.current
-              ? '결과를 확인하지 못했습니다. 같은 요청의 상태를 직접 확인하세요.'
-              : '생성 설정을 확인하지 못했습니다. 다시 조회하세요.',
+              ? '결과를 알 수 없습니다. 요청 상태 보기를 누르세요.'
+              : '생성 설정을 불러오지 못했습니다. 다시 불러와 주세요.',
           );
       }
     } finally {
@@ -360,7 +360,7 @@ export function AdminCreateActions({
         setChecked(false);
         setOpen(true);
       } catch (failure) {
-        setError(failure instanceof CreateDraftError ? failure.message : '현재 계정과 생성 설정을 확인하세요.');
+        setError(failure instanceof CreateDraftError ? failure.message : '지금 계정과 생성 설정을 다시 봐 주세요.');
         if (failure instanceof CreateDraftError) {
           setInvalidField(failure.field);
           const target = form.current?.elements.namedItem(failure.field);
@@ -379,7 +379,7 @@ export function AdminCreateActions({
     if (!(await identify(signal, own))) return;
     const expected = pointerRef.current;
     if (!expected || !ownCreateReply(result, expected)) {
-      setError('요청 응답이 다릅니다. 관리자 기록을 확인하세요.');
+      setError('돌아온 답이 보낸 요청과 다릅니다. 관리자 기록을 봐 주세요.');
       return;
     }
     setReply(result);
@@ -411,10 +411,10 @@ export function AdminCreateActions({
       if (next === 'notAccepted') keepPointer(null);
       setError(
         next === 'notAccepted'
-          ? '입력을 접수하지 못했습니다. 설정을 확인해 새 요청을 작성하세요.'
+          ? '입력한 내용으로는 보내지 못했습니다. 설정을 다시 보고 새 요청을 작성하세요.'
           : next === 'limited'
-            ? '요청이 많습니다. 잠시 뒤 같은 요청을 직접 확인하세요.'
-            : '접수 여부를 확인하지 못했습니다. 같은 요청의 상태를 직접 확인하세요.',
+            ? '요청이 많습니다. 잠시 뒤 요청 상태 보기를 누르세요.'
+            : '요청이 들어갔는지 알 수 없습니다. 요청 상태 보기를 누르세요.',
       );
     }
   }
@@ -432,7 +432,7 @@ export function AdminCreateActions({
           setReview(null);
           setOpen(false);
         }
-        setError('생성 설정이 바뀌었습니다. 현재 내용을 다시 확인하세요.');
+        setError('생성 설정이 바뀌었습니다. 바뀐 내용을 다시 봐 주세요.');
         return;
       }
       const frozen = freezeCreation(reviewed, crypto.randomUUID());
@@ -493,7 +493,7 @@ export function AdminCreateActions({
   return (
     <section className={styles.create} aria-label="새 월드 생성">
       <h3>새 월드 생성</h3>
-      <p>개장 전 월드를 새로 만듭니다. 생성 뒤 월드 목록에서 별도로 시작합니다.</p>
+      <p>개장 전 월드를 새로 만듭니다. 시작은 만든 뒤 월드 목록에서 따로 합니다.</p>
       {!expanded ? (
         <button ref={opener} type="button" disabled={disabled || sending} onClick={begin}>
           새 월드 생성 준비
@@ -507,41 +507,46 @@ export function AdminCreateActions({
           ) : null}
           {fresh && pointer ? (
             <div className={styles.result}>
-              <p role="status">{phase === 'pending' ? '접수됨 · 생성 대기' : '이전 생성 요청의 결과를 확인하세요.'}</p>
+              <p role="status">
+                {phase === 'pending' ? '요청을 받음, 생성을 기다리는 중' : '앞서 보낸 생성 요청의 결과를 봐 주세요.'}
+              </p>
               <p>
                 요청 번호 <code>{pointer.idempotencyKey}</code>
               </p>
               {command ? (
                 <p>
-                  이름 {command.input.name} · 턴 {command.input.turnTermMinutes}분
+                  이름 {command.input.name}, 턴 {command.input.turnTermMinutes}분
                 </p>
               ) : (
-                <p>이 탭에는 원래 입력이 없어 상태만 조회합니다. 접수 기록이 없더라도 새 요청으로 바꾸지 않습니다.</p>
+                <p>
+                  이 탭에는 처음 입력한 내용이 없어 상태만 볼 수 있습니다. 요청이 들어간 기록이 없더라도 새 요청으로
+                  바꾸지 않습니다.
+                </p>
               )}
               <button type="button" disabled={sending || remaining > 0} onClick={read}>
-                요청 상태 확인
+                요청 상태 보기
               </button>{' '}
               {command ? (
                 <button type="button" disabled={sending || remaining > 0} onClick={resend}>
-                  같은 요청 접수 확인
+                  같은 요청 다시 보내기
                 </button>
               ) : null}
-              {command ? <p>같은 이름, 설정, 시드, 요청 번호로 접수 여부를 확인합니다.</p> : null}
+              {command ? <p>같은 이름, 설정, 시드, 요청 번호로 다시 보내 앞서 들어간 요청인지 알아봅니다.</p> : null}
             </div>
           ) : null}
           {fresh && reply?.status === 'DONE' ? (
             <div role="status">
-              <p>생성 완료 · 개장 전</p>
+              <p>생성 완료, 개장 전</p>
               <p>
                 월드 UUID <code>{reply.worldId}</code>
               </p>
             </div>
           ) : null}
           {fresh && reply?.status === 'FAILED' && reply.error ? (
-            <p role="status">생성하지 않음 · {failureMessage(reply.error)}</p>
+            <p role="status">생성하지 않음: {failureMessage(reply.error)}</p>
           ) : null}
           {recoveryBlocked ? (
-            <ErrorState title="보관한 요청 정보를 읽지 못했습니다. 관리자 기록에서 접수 여부를 먼저 확인하세요." />
+            <ErrorState title="보관한 요청 정보를 읽지 못했습니다. 요청이 들어갔는지 관리자 기록에서 먼저 봐 주세요." />
           ) : null}
           {fresh && !pointer && !recoveryBlocked && !['done', 'failed', 'notAccepted'].includes(phase) ? (
             <>
@@ -620,8 +625,10 @@ export function AdminCreateActions({
                     </p>
                   ) : null}
                   {options.profiles.some((entry) => !entry.available) ? (
-                    <div role="note" aria-label="사용할 수 없는 시나리오">
-                      <p>아래 시나리오는 지금 고를 수 없습니다. 다른 시나리오를 고르거나 설정을 다시 확인하세요.</p>
+                    <div role="note" aria-label="쓸 수 없는 시나리오">
+                      <p>
+                        아래 시나리오는 지금 고를 수 없습니다. 다른 시나리오를 고르거나 생성 설정 다시 확인을 누르세요.
+                      </p>
                       {options.profiles.map((entry) =>
                         !entry.available ? (
                           <div key={entry.id}>
@@ -641,10 +648,10 @@ export function AdminCreateActions({
                         <p>자원 판을 바꾼 조합입니다. 시작 연도와 규모는 생성할 때 서버가 확인합니다.</p>
                       ) : (
                         <p>
-                          {available.startYear}년 · {available.counts.nations}국 · NPC {available.counts.generals}명 ·
-                          도시 {available.counts.cities} · 관문 {available.counts.gates}
+                          {available.startYear}년, {available.counts.nations}국, NPC {available.counts.generals}명, 도시{' '}
+                          {available.counts.cities}, 관문 {available.counts.gates}
                           <br />
-                          5능력치, 휘하·부곡, 도시 자원 규칙을 포함합니다.
+                          5능력치, 휘하와 부곡, 도시 자원 규칙을 포함합니다.
                         </p>
                       )}
                       <details className={styles.resources}>
@@ -693,22 +700,22 @@ export function AdminCreateActions({
                                   }}
                                 >
                                   {items.some((item) => item.key === fallback) ? null : (
-                                    <option value={fallback}>{fallback} · 기본</option>
+                                    <option value={fallback}>{fallback}, 기본</option>
                                   )}
                                   {items.map((item) => (
                                     <option key={item.key} value={item.key}>
                                       {versionLabel(item)}
-                                      {item.key === fallback ? ' · 기본' : ''}
+                                      {item.key === fallback ? ', 기본' : ''}
                                     </option>
                                   ))}
-                                  {missing ? <option value={value}>{value} · 게시 목록에 없음</option> : null}
+                                  {missing ? <option value={value}>{value}, 게시 목록에 없음</option> : null}
                                 </select>
                               </label>
                               {list.status === 'error' ? (
                                 <>
                                   <ErrorState title={`${kindNames[field]} 판 목록을 읽지 못했습니다.`} />
                                   <button type="button" disabled={sending} onClick={() => retryVersions(field)}>
-                                    {kindNames[field]} 판 목록 다시 시도
+                                    {kindNames[field]} 판 목록 다시 불러오기
                                   </button>
                                 </>
                               ) : null}
@@ -742,7 +749,7 @@ export function AdminCreateActions({
                           <option value="">프리셋을 선택하세요</option>
                           {available.presets.map((item) => (
                             <option key={item.key} value={item.key}>
-                              {item.label} · 기본 {item.turnTermMinutes}분
+                              {item.label}, 기본 {item.turnTermMinutes}분
                             </option>
                           ))}
                         </select>
@@ -770,7 +777,7 @@ export function AdminCreateActions({
                           onChange={(e) => change({ turnTerm: e.target.value })}
                         />
                       </label>
-                      <p>프리셋을 바꾸면 턴 간격을 해당 기본값으로 다시 넣습니다.</p>
+                      <p>프리셋을 바꾸면 턴 간격도 그 프리셋의 기본값으로 바뀝니다.</p>
                       <label>
                         자동 종료
                         <select
@@ -839,7 +846,7 @@ export function AdminCreateActions({
                             onChange={(e) => change({ seed: e.target.value })}
                           />
                           <small id="create-seed-help">
-                            재현할 게임의 시드입니다. 비밀번호나 인증 키를 입력하지 마세요.
+                            게임을 재현할 때 쓰는 시드입니다. 비밀번호나 인증 키는 넣지 마세요.
                           </small>
                         </label>
                       ) : null}
@@ -898,10 +905,10 @@ export function AdminCreateActions({
             </dl>
             <p>
               {review.startYear !== null && review.counts
-                ? `${review.startYear}년 · ${review.counts.nations}국 · NPC ${review.counts.generals}명 · 도시${review.counts.cities} · 관문${review.counts.gates}`
+                ? `${review.startYear}년, ${review.counts.nations}국, NPC ${review.counts.generals}명, 도시 ${review.counts.cities}, 관문 ${review.counts.gates}`
                 : '자원 판을 바꾼 조합이라 시작 연도와 규모는 생성할 때 서버가 확인합니다.'}
-              {shownInput.fogOfWar ? ' · 안개 켬' : ' · 안개 끔'}. 현재 조회한 프리셋과 게시 자원을 씁니다. 최종 설정은
-              생성할 때 정해집니다.
+              {shownInput.fogOfWar ? ', 안개 켬' : ', 안개 끔'}. 지금 불러온 프리셋과 게시 자원을 씁니다. 최종 설정은
+              만들 때 정해집니다.
             </p>
             {shownInput.featureProfileKey ? <p>{expandedProfileHelp}</p> : null}
             <ul>
@@ -929,9 +936,9 @@ export function AdminCreateActions({
         {open && error ? <ErrorState title={error} /> : null}
       </dialog>
       {sending ? <LoadingState>계정과 생성 설정, 요청을 확인하고 있습니다.</LoadingState> : null}
-      {remaining > 0 ? <p role="status">{remaining}초 뒤에 같은 요청을 직접 확인하세요.</p> : null}
+      {remaining > 0 ? <p role="status">{remaining}초 뒤에 요청 상태 보기를 누르세요.</p> : null}
       {storageWarning ? (
-        <p role="alert">이 탭의 복구 정보를 보관하지 못했습니다. 탭을 닫기 전에 요청 번호와 결과를 확인하세요.</p>
+        <p role="alert">요청을 되찾을 정보를 이 탭에 남기지 못했습니다. 탭을 닫기 전에 요청 번호와 결과를 봐 두세요.</p>
       ) : null}
       {!open && error ? (
         <div id="create-form-error">

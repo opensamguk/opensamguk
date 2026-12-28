@@ -21,6 +21,7 @@ it.each([
       }),
     },
     general: { findUnique: async () => general },
+    city: { findMany: async () => [] },
     heritageAccount: { findUnique: async () => null },
     nation: { findUniqueOrThrow: nation },
   };
@@ -30,6 +31,6 @@ it.each([
   } as unknown as Context;
   const result = await generalRouter.createCaller(ctx).mine({ worldId: 'world' });
   expect(result.creationRules.count).toBe(statRules.count ?? 3);
-  expect(result.general?.courtTitle).toBe(nationId === null ? null : '승상');
+  expect(result.general?.courtTitle).toBe(nationId === null ? null : '태부');
   expect(nation).toHaveBeenCalledTimes(nationId === null ? 0 : 1);
 });

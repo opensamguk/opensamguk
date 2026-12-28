@@ -4,6 +4,9 @@ import { beforeAll, afterAll, describe, expect, it } from 'vitest';
 import { createDb } from '@opensamguk/db';
 import { buildServer } from '../server';
 import { hashToken, SESSION_SECONDS, SESSION_RENEW_MS } from './session';
+// 통합 시험의 계정 정리만 엔진 시험 도우미를 쓴다.
+// eslint-disable-next-line opensamguk/no-cross-package-relative
+import { deleteAllTestUsers } from '../../../engine/test/deleteTestUsers';
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
 const db = createDb(url);
@@ -18,12 +21,12 @@ const stream = new Writable({
 const app = await buildServer({ db, now: () => now, logStream: stream, secureCookies: true });
 beforeAll(async () => {
   await db.world.deleteMany();
-  await db.user.deleteMany();
+  await deleteAllTestUsers(db);
   await app.ready();
 });
 afterAll(async () => {
   await app.close();
-  await db.user.deleteMany();
+  await deleteAllTestUsers(db);
   await db.$disconnect();
 });
 const password = randomBytes(24).toString('base64url');

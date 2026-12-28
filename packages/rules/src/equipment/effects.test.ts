@@ -55,17 +55,17 @@ it('AC-P2-12 장비 통솔은 훈련·사기 경계에 반영하고 기본 능�
   const world = equipped(),
     general = world.generals[1]!;
   general.leadership = 99;
-  expect(drillGain(world, general, false)).toBe(12);
+  expect(drillGain(world, general, false, 3000)).toBe(105);
   const horse = world.equipment!.generals['1']!.horse;
   delete world.equipment!.generals['1']!.horse;
-  expect(drillGain(world, general, false)).toBe(11);
+  expect(drillGain(world, general, false, 3000)).toBe(99);
   world.equipment!.generals['1']!.horse = horse!;
   general.leadership = 60;
   general.charm = 0;
   delete world.equipment!.generals['1']!.horse;
-  expect(drillGain(world, general, true)).toBe(8);
+  expect(drillGain(world, general, true, 3000)).toBe(24);
   world.equipment!.generals['1']!.horse = horse!;
-  expect(drillGain(world, general, true)).toBe(9);
+  expect(drillGain(world, general, true, 3000)).toBe(26);
   expect(general.leadership).toBe(60);
 });
 

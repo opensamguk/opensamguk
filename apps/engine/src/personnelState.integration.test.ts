@@ -23,7 +23,7 @@ if (!['postgres:', 'postgresql:'].includes(source.protocol) || !/^[a-z][a-z0-9_]
 source.port ||= '5432';
 if (
   !['127.0.0.1', 'localhost'].includes(source.hostname) ||
-  !['5432', '5433', '5561'].includes(source.port) ||
+  !['5432', '5433', '5561', '5571'].includes(source.port) ||
   source.searchParams.has('host') ||
   source.searchParams.has('port')
 )

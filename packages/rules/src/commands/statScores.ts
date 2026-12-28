@@ -1,7 +1,9 @@
+import { combatSpecialty, combatSpecialtyKey } from '../general/combatSpecialty';
+import { personalityEffects } from '../general/personality';
 import { BALANCE } from '../balance';
 import { FIVE_STAT_KEYS, fiveStatsSchema, type FiveStats } from '../general/fiveStats';
 import type { WorldView } from '../model/world';
-import { withEquipmentBonus } from '../equipment/stats';
+import { commandConditionStats } from '../general/condition';
 
 type General = WorldView['generals'][number];
 type LegacyStat = 'leadership' | 'strength' | 'intel';
@@ -13,7 +15,7 @@ export function commandFiveStats(view: WorldView, general: General): FiveStats |
 
 function commandScores(view: WorldView, general: General): FiveStats | null {
   const stats = commandFiveStats(view, general);
-  return stats ? withEquipmentBonus(view, general.id, stats) : null;
+  return stats ? commandConditionStats(view, general, stats) : null;
 }
 
 export function domesticStatScore(view: WorldView, general: General, key: string, legacy: LegacyStat): number {
@@ -45,25 +47,47 @@ export function recruitCost(
   amount: number,
   unitCost: number,
   forced: boolean,
+  armType?: number,
 ): number {
   const stats = commandFiveStats(view, general);
-  if (forced) return Math.ceil(amount * unitCost * BALANCE.CONSCRIPT_COST_FACTOR);
-  return stats ? Math.ceil((amount * unitCost * (250 - stats.charm)) / 200) : Math.ceil(amount * unitCost);
+  const rate = personalityEffects(general.personality)?.recruitPercent;
+  const specialty = combatSpecialty(combatSpecialtyKey(general));
+  const discount = armType !== undefined && specialty?.armType === armType ? 90 : undefined;
+  if (rate === undefined && discount === undefined) {
+    if (forced) return Math.ceil(amount * unitCost * BALANCE.CONSCRIPT_COST_FACTOR);
+    return stats ? Math.ceil((amount * unitCost * (250 - stats.charm)) / 200) : Math.ceil(amount * unitCost);
+  }
+  const factor = forced ? BALANCE.CONSCRIPT_COST_FACTOR : stats ? (250 - stats.charm) / 200 : 1;
+  const cost = (amount * unitCost * factor * (rate ?? 100)) / 100;
+  return Math.ceil(discount === undefined ? cost : (cost * discount) / 100);
 }
 
-export function drillGain(view: WorldView, general: General, morale: boolean): number {
-  const stats = commandScores(view, general);
-  if (!stats) return morale ? BALANCE.ATMOS_GAIN : BALANCE.TRAIN_GAIN;
-  const score = morale ? Math.round((stats.charm * 60 + stats.leadership * 40) / 100) : stats.leadership;
-  return 8 + Math.floor(score / 25);
+// 원작처럼 이끌 수 있는 수보다 병력이 적을수록 한 번에 많이 오른다. 통솔만큼 가득 채우면 30이다.
+// 사기진작은 통솔 자리에 매력 60%, 통솔 40%를 섞은 점수를 넣는다.
+export function drillGain(view: WorldView, general: General, morale: boolean, troops: number): number {
+  const stats = commandScores(view, general),
+    leadership = stats?.leadership ?? general.leadership;
+  const score = morale && stats ? Math.round((stats.charm * 60 + leadership * 40) / 100) : leadership;
+  return Math.round((score * BALANCE.CREW_PER_LEADERSHIP * BALANCE.DRILL_DELTA) / Math.max(1, troops));
 }
 
-export function affordableRecruits(view: WorldView, general: General, unitCost: number, limit: number): number {
+// 새로 합친 병사의 훈련과 사기는 원작처럼 병력 수로 가중 평균하고 반올림한다.
+export function mixDrill(troops: number, value: number, added: number, addedValue: number): number {
+  return Math.round((troops * value + added * addedValue) / (troops + added));
+}
+
+export function affordableRecruits(
+  view: WorldView,
+  general: General,
+  unitCost: number,
+  limit: number,
+  armType?: number,
+): number {
   let low = 0;
   let high = Math.floor(limit);
   while (low < high) {
     const amount = Math.ceil((low + high) / 2);
-    if (recruitCost(view, general, amount, unitCost, false) <= general.gold) low = amount;
+    if (recruitCost(view, general, amount, unitCost, false, armType) <= general.gold) low = amount;
     else high = amount - 1;
   }
   return low;

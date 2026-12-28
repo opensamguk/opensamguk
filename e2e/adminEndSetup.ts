@@ -60,16 +60,18 @@ export async function endControls(page: Page, stack: LegalStack, worldId: string
   return dialog;
 }
 export async function confirmEnd(dialog: Locator, name: string, reason = '실제 종료 화면 인수') {
-  await dialog.getByLabel('현재 월드 이름 그대로 입력', { exact: true }).fill(name);
+  await dialog.getByLabel('지금 월드 이름을 그대로 입력', { exact: true }).fill(name);
   await dialog.getByLabel('종료 사유 (1~200자)', { exact: true }).fill(reason);
   await dialog.getByRole('checkbox', { name: '대상, 상태, 사유와 종료의 영향을 확인했습니다.', exact: true }).check();
 }
 export const endSubmit = (dialog: Locator) => dialog.getByRole('button', { name: '월드 종료 요청 확정', exact: true });
-export const endQuery = (dialog: Locator) => dialog.getByRole('button', { name: '종료 요청 결과 조회', exact: true });
+export const endQuery = (dialog: Locator) => dialog.getByRole('button', { name: '종료 요청 결과 보기', exact: true });
 export function endWorldInvariant(value: object) {
   const preserved = { ...value } as Record<string, unknown>;
   // 이 네 열만 명시 종료가 쓴다. 나머지 World JSON·RNG·설정도 비교에 남긴다.
   for (const key of ['status', 'endedAt', 'clockRevision', 'actionSequence']) delete preserved[key];
+  // 월드가 끝나면 대회와 경매를 닫는다. 그 표시만 빼고 비교한다.
+  if (preserved.contestState) preserved.contestState = { ...(preserved.contestState as object), closed: null };
   return createHash('sha256').update(JSON.stringify(preserved)).digest('hex');
 }
 // 게임 행은 한 DB문에서 읽고 heartbeat/lease는 명시적으로 분리한다.

@@ -1,3 +1,4 @@
+import type { DeepReadonly, WorldState } from './model/world';
 import type { InitialGeneral } from './world/bootstrap';
 import type { QueuedTurn, RecordedInput, ReplayState } from './replay';
 import { emptyQueue } from './policy';
@@ -6,6 +7,8 @@ import { assertGeneralStatProfile, FIVE_STAT_KEYS, FIVE_STAT_RULES } from './gen
 import { validateGeneralCreation } from './general/create';
 import { assertGeneralSex, knownGeneralSexSchema } from './general/sex';
 import { assertHeritageCreationResult, createdHeritageStat } from './heritage/creation';
+import { generalPersonalitySchema } from './general/personality';
+import { candidateTraits, chosenCandidate, matchesCandidate, startRepickWait } from './affairs/candidates';
 
 export function validatePolicyInput(input: RecordedInput, five = false, lineage = false, heritage = false): void {
   const { tick, ...legacy } = input;
@@ -18,6 +21,16 @@ export function validatePolicyInput(input: RecordedInput, five = false, lineage 
 }
 
 export const emptyTurns = (): QueuedTurn[] => Array.from({ length: 30 }, () => ({ commandKey: 'rest', args: {} }));
+
+/** 턴 명령이나 사건이 새로 만든 장수에게 빈 예턴과 기본 방침을 준다. */
+export function registerNewGenerals(before: DeepReadonly<WorldState>, next: ReplayState): void {
+  for (const id of Object.keys(next.state.generals).map(Number)) {
+    if (before.generals[id]) continue;
+    next.turns[id] = next.policy ? emptyQueue() : emptyTurns();
+    next.revisions[id] = 0;
+    if (next.policy) next.policy = { ...next.policy, policies: { ...next.policy.policies, [id]: 'none' } };
+  }
+}
 
 export function applyTurnsInput(replay: ReplayState, input: RecordedInput): ReplayState {
   if (replay.policy) validatePolicyInput(input, replay.lineageResources?.statRules.count === 5, true, true);
@@ -69,6 +82,10 @@ export function applyCreationInput(replay: ReplayState, input: RecordedInput): R
   assertHeritageCreationResult(input.payload, input.result, true, five);
   assertGeneralSex(general, true);
   const payload = input.payload as Record<string, unknown>;
+  if (payload && Object.hasOwn(payload, 'personality')) {
+    if (generalPersonalitySchema.parse(payload.personality) !== general.personality)
+      throw new Error('성격 생성 입력과 결과가 다릅니다.');
+  } else if (general.personality !== null) throw new Error('성격 생성 입력이 없습니다.');
   {
     if (knownGeneralSexSchema.parse(payload?.sex) !== general.sex) throw Error('성별 생성 입력과 결과가 다릅니다.');
     if (!next.state.lineage || Object.keys(next.state.generals).length >= next.state.lineage.config.limits.maxGenerals)
@@ -83,6 +100,17 @@ export function applyCreationInput(replay: ReplayState, input: RecordedInput): R
       )
     )
       throw new Error('5능력치 생성 입력과 결과가 다릅니다.');
+    const choice = creation.value.candidate;
+    const candidate = choice
+      ? chosenCandidate(next.state, rules, general.userId!, choice, input.tick ?? -1)
+      : undefined;
+    if (candidate === null || (candidate && !matchesCandidate(creation.value, candidate)))
+      throw new Error('고른 후보와 생성 입력이 다릅니다.');
+    const traits = candidate ? candidateTraits(candidate) : {};
+    for (const key of ['proficiency', 'combatSpecial', 'heritageSpecialty'] as const)
+      if (JSON.stringify(general[key]) !== JSON.stringify((traits as Partial<InitialGeneral>)[key]))
+        throw new Error('고른 후보의 숙련과 특기가 생성 결과와 다릅니다.');
+    if (candidate) startRepickWait(next.state, general.id, input.tick!);
   }
   next.state.generals[general.id] = structuredClone(general);
   next.turns[general.id] = next.policy ? emptyQueue() : emptyTurns();

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { officeEffectsConfig } from './office-effects';
+import type { LocalOfficeLevel } from './officeNames';
+import { staffOfficeHolders } from './staffOffices';
 import type { WorldState, WorldView } from '../model/world';
 import type { InitialGeneral } from '../world/bootstrap';
 
@@ -16,17 +18,14 @@ export const defaultOfficeEffects = officeEffectsSchema.parse(officeEffectsConfi
 export type OfficeEffects = z.infer<typeof officeEffectsSchema>;
 export const hasCitySecretary = (effects: OfficeEffects | undefined): boolean =>
   effects !== undefined && 'secretary' in effects;
-const localOfficeTitles = { 2: '종사', 3: '군사', 4: '태수' } as const;
-type LocalOfficeLevel = keyof typeof localOfficeTitles;
-export const isLocalOffice = (level: number): level is LocalOfficeLevel => Object.hasOwn(localOfficeTitles, level);
-export const localOfficeTitle = (level: LocalOfficeLevel) => localOfficeTitles[level];
+export const isLocalOffice = (level: number): level is LocalOfficeLevel => level === 2 || level === 3 || level === 4;
 
 export function localOfficeAbility(
   general: Pick<InitialGeneral, 'officerLevel' | 'strength' | 'intel'>,
   level: LocalOfficeLevel,
   minimum: number,
 ): boolean {
-  // 원작 officeRequest의 종사(2)에는 무력·지력 문턱이 없다.
+  // 원작 officeRequest의 2번 자리(공조)에는 무력·지력 문턱이 없다.
   return general.officerLevel <= 1 && (level === 2 || (level === 4 ? general.strength : general.intel) >= minimum);
 }
 
@@ -69,7 +68,39 @@ export function residentOfficeBonuses(state: WorldView, year: number): OfficeBon
     }
     bonuses.set(city.cityKey, effects);
   }
+  addStaffBonuses(state, year, bonuses);
   return bonuses;
+}
+
+// 속관 몫은 관직 효과에 더한다(D-119). 한 도시의 합은 cityCap을 넘지 않는다.
+function addStaffBonuses(state: WorldView, year: number, bonuses: OfficeBonuses): void {
+  const offices = state.campaign?.staffOffices;
+  if (!offices) return;
+  for (const { masterId, personId, office } of staffOfficeHolders(state)) {
+    if (office === 'secretary') continue;
+    const master = state.generals[masterId]!;
+    const city = state.cities[master.cityKey];
+    if (
+      !city ||
+      city.kind === 'PASS' ||
+      city.kind === 'FIELD' ||
+      city.nationId !== master.nationId ||
+      master.activeFromYear > year ||
+      state.generals[personId]!.activeFromYear > year ||
+      // 도시 관직은 맡은 도시에 있을 때만 일한다.
+      (isLocalOffice(master.officerLevel) && master.officerCityKey !== city.cityKey)
+    )
+      continue;
+    const target = office === 'revenue' ? 'tax' : 'supplyLoss';
+    const effects = bonuses.get(city.cityKey) ?? {};
+    const current = effects[target];
+    const percent = Math.min(
+      Math.max(offices.cityCap, current?.percent ?? 0),
+      (current?.percent ?? 0) + offices[target],
+    );
+    if (percent > 0) effects[target] = { percent, generalId: current?.generalId ?? personId };
+    bonuses.set(city.cityKey, effects);
+  }
 }
 
 export function clearLostCityOffices(before: WorldView, state: WorldState): void {

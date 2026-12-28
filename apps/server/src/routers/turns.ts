@@ -1,6 +1,5 @@
 import { readTransactionOptions } from '../readTransaction';
 import { previewMarchSupply, marchForce, campaignAttackingUnits } from '@opensamguk/rules';
-import { randomUUID } from 'node:crypto';
 import { TRPCError } from '@trpc/server';
 import { nextActionSequence, type Prisma } from '@opensamguk/db';
 import { commandStatPreview, emptyTurn, unitSetSchema, type QueuedTurn } from '@opensamguk/rules';
@@ -22,9 +21,11 @@ import {
 import type { Context } from '../context';
 import { requirePolicyReady } from '../game/policy';
 import { worldResolver } from '../game/resolver';
+import { requestIdInput, requestKey } from '../game/requestId';
 
 const revision = z.number().int().min(0).max(2_147_483_646);
 const actorInput = {
+  ...requestIdInput,
   expectedUserId: z.uuid().optional(),
   expectedActorId: z.number().int().positive().max(2_147_483_647).optional(),
 };
@@ -69,15 +70,17 @@ async function save(
   input: {
     worldId: string;
     revision: number;
+    requestId?: string | undefined;
     expectedUserId?: string | undefined;
     expectedActorId?: number | undefined;
   },
+  content: unknown,
   change: (old: QueuedTurn[], parse: (turn: SubmittedTurn | null) => QueuedTurn) => QueuedTurn[],
   submitted: readonly SubmittedTurn[] = [],
 ) {
   if (input.expectedUserId !== undefined && input.expectedUserId !== ctx.user.id)
     throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인한 계정이 바뀌었습니다.' });
-  const key = `turns.set:${randomUUID()}`;
+  const key = requestKey('turns.set', input.requestId, { revision: input.revision, content });
   return ctx.db.$transaction(async (tx) => {
     const world = await submittedWorld(tx, input.worldId, true, submitted);
     const resolver = worldResolver(world).resolver;
@@ -86,15 +89,23 @@ async function save(
     if (world.status === 'ENDED') throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '종료된 월드입니다.' });
     const policyEnabled = world.replayFormat === 3 ? true : true;
     if (policyEnabled) requirePolicyReady(world);
-    // 키 재검사는 장수 잠금·revision 비교보다 먼저 한다 (§5).
-    const previous = await tx.inputEvent.findUnique({
-      where: { worldId_userId_idempotencyKey: { worldId: input.worldId, userId: ctx.user.id, idempotencyKey: key } },
-    });
-    if (previous) throw new TRPCError({ code: 'CONFLICT', message: '이미 처리한 요청입니다.' });
     const actor = await requireGeneral(tx, input.worldId, ctx.user.id, true);
     if (input.expectedActorId !== undefined && input.expectedActorId !== actor.id)
-      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '장수가 바뀌었습니다. 예턴을 다시 확인하세요.' });
+      throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '장수가 바뀌었습니다. 예턴을 다시 봐 주세요.' });
     const old = await readSlots(tx, input.worldId, actor.id);
+    // 같은 요청이 이미 적용됐는지는 장수를 잠근 뒤, revision 비교보다 먼저 본다 (§5).
+    // 앞의 요청이 commit되기를 기다린 재전송도 여기서 걸리고, 그 뒤의 변경을 덮지 않게 지금 값을 돌려준다.
+    const previous =
+      input.requestId === undefined
+        ? null
+        : await tx.inputEvent.findUnique({
+            where: {
+              worldId_userId_idempotencyKey: { worldId: input.worldId, userId: ctx.user.id, idempotencyKey: key },
+            },
+            select: { generalId: true },
+          });
+    if (previous?.generalId === actor.id)
+      return { ok: true as const, revision: actor.turnRevision, slots: displaySlots(old, resolver) };
     if (actor.turnRevision !== input.revision)
       return {
         ok: false as const,
@@ -175,6 +186,7 @@ export const turnsRouter = router({
       save(
         ctx,
         input,
+        { slots: input.slots },
         (_old, parse) => input.slots.map(parse),
         input.slots.filter((slot) => slot !== null),
       ),
@@ -186,6 +198,7 @@ export const turnsRouter = router({
       return save(
         ctx,
         input,
+        { op: input.op },
         (old, parse) => {
           const op: ArrayEdit<QueuedTurn> =
             'put' in input.op
@@ -216,6 +229,7 @@ export const turnsRouter = router({
         const commandActor = {
           generalId: actor.id,
           tick: actor.nextTurnTick,
+          worldSeed: world.seed,
           unitSet: unitSetSchema.parse(world.unitSet),
         };
         const failure = def.precheck(view, commandActor, turn.args);

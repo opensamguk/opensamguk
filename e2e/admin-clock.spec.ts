@@ -46,7 +46,7 @@ test.afterEach(async ({ page }) => {
       errors.push(error);
     }
   const failures = errors.splice(0);
-  if (failures.length) throw new AggregateError(failures, '시계 화면 시험·자기 자원 정리 실패');
+  if (failures.length) throw new AggregateError(failures, '시계 화면 시험, 자기 자원 정리 실패');
 });
 async function confirm(controls: Locator, reason = '시계 화면 실제 검사') {
   await controls.getByLabel('시계 조치 사유 (1~200자)', { exact: true }).fill(reason);
@@ -55,7 +55,7 @@ async function confirm(controls: Locator, reason = '시계 화면 실제 검사'
     .check();
 }
 async function result(controls: Locator, text: string) {
-  await controls.getByRole('button', { name: '요청 결과 조회', exact: true }).click();
+  await controls.getByRole('button', { name: '요청 결과 보기', exact: true }).click();
   await expect(controls.getByRole('status').filter({ hasText: text })).toBeVisible();
 }
 async function responsive(page: Page, phase: string) {
@@ -125,10 +125,10 @@ test('T3-06 AC-M3-04 정식 두 월드·사람30칸의 실제 시작/일시정�
     await page.keyboard.press('Tab');
     await expect(controls.getByRole('button', { name: '시작 요청 확정', exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(controls.getByText('접수됨 · 엔진 처리 대기', { exact: true })).toBeVisible();
+    await expect(controls.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
     expect((await stack.db.world.findUniqueOrThrow({ where: { id: target.id } })).status).toBe('PREOPEN');
     await executeClock(target);
-    await result(controls, '적용 완료 · 개장 전 → 진행 중');
+    await result(controls, '적용 완료, 개장 전 → 진행 중');
     await expect(controls.getByText('적용 시각 (한국)', { exact: false })).toBeVisible();
     await clockHuman(page, stack, target, admin.id);
     const gameBefore = await clockGameRows(stack, target.id);
@@ -141,7 +141,7 @@ test('T3-06 AC-M3-04 정식 두 월드·사람30칸의 실제 시작/일시정�
       await controls.getByLabel('조치할 월드', { exact: true }).selectOption(target.id);
       await confirm(controls, '정식191 ' + action);
       await controls.getByRole('button', { name: action + ' 요청 확정', exact: true }).click();
-      await expect(controls.getByText('접수됨 · 엔진 처리 대기', { exact: true })).toBeVisible();
+      await expect(controls.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
       expect((await stack.db.world.findUniqueOrThrow({ where: { id: target.id } })).status).toBe(before);
       await executeClock(target);
       await result(controls, '적용 완료');
@@ -217,9 +217,9 @@ test('T3-06 AC-M3-04 실제 접수 응답 유실은 같은 키 한 행으로 확
     });
     await confirm(controls);
     await controls.getByRole('button', { name: '일시정지 요청 확정', exact: true }).click();
-    await expect(controls.getByRole('alert')).toContainText('결과를 확인하지 못했습니다');
-    await controls.getByRole('button', { name: '같은 요청 접수 확인', exact: true }).click();
-    await expect(controls.getByText('접수됨 · 엔진 처리 대기', { exact: true })).toBeVisible();
+    await expect(controls.getByRole('alert')).toContainText('결과를 알 수 없습니다');
+    await controls.getByRole('button', { name: '같은 요청 다시 보내기', exact: true }).click();
+    await expect(controls.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
     expect(requests).toHaveLength(2);
     expect(requests[0]).toEqual(requests[1]);
     expect(
@@ -254,7 +254,7 @@ for (const rejected of [false, true])
         });
       await controls.getByRole('button', { name: '일시정지 요청 확정', exact: true }).click();
       if (rejected) {
-        await expect(controls.getByText('접수됨 · 엔진 처리 대기', { exact: true })).toBeVisible();
+        await expect(controls.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
         await controlClock(world.hold.db, world.id, 'pause');
         await executeClock(world);
         await result(controls, '적용하지 않음');
@@ -262,7 +262,7 @@ for (const rejected of [false, true])
           await stack.db.inputEvent.count({ where: { worldId: world.id, userId: admin.id, status: 'REJECTED' } }),
         ).toBe(1);
       } else {
-        await expect(controls.getByRole('alert')).toContainText('접수하지 못했습니다');
+        await expect(controls.getByRole('alert')).toContainText('보내지 못했습니다');
         expect(await stack.db.inputEvent.count({ where: { worldId: world.id, userId: admin.id } })).toBe(0);
       }
       await page.getByRole('link', { name: '감사 기록', exact: true }).click();
@@ -319,7 +319,7 @@ test('T3-06 AC-M3-04 접수 뒤 권한 회수는 DB 기각·결과 API403을 유
       controls = await clockControls(page, stack, world.id);
     await confirm(controls);
     await controls.getByRole('button', { name: '일시정지 요청 확정', exact: true }).click();
-    await expect(controls.getByText('접수됨 · 엔진 처리 대기', { exact: true })).toBeVisible();
+    await expect(controls.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
     const input = await stack.db.inputEvent.findFirstOrThrow({
       where: { worldId: world.id, userId: admin.id, kind: 'admin.world.pause' },
     });
@@ -335,7 +335,7 @@ test('T3-06 AC-M3-04 접수 뒤 권한 회수는 DB 기각·결과 API403을 유
       { timeout: 10_000 },
     );
     expect(response.status()).toBe(403);
-    await controls.getByRole('button', { name: '요청 결과 조회', exact: true }).click();
+    await controls.getByRole('button', { name: '요청 결과 보기', exact: true }).click();
     await expect(page.getByRole('region', { name: '월드 시계 조치', exact: true })).toHaveCount(0);
   }));
 
@@ -349,7 +349,7 @@ test('T3-06 AC-M3-04 실제 늦은 결과 응답은 계정 전환 뒤 표시하�
     const other = await sanctionAccount(stack, await context.newPage(), true);
     await confirm(controls, '늦은 이전 사유');
     await controls.getByRole('button', { name: '일시정지 요청 확정', exact: true }).click();
-    await expect(controls.getByText('접수됨 · 엔진 처리 대기', { exact: true })).toBeVisible();
+    await expect(controls.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
     let release!: () => void, fetched!: () => void;
     const gate = new Promise<void>((resolve) => {
         release = resolve;
@@ -365,7 +365,7 @@ test('T3-06 AC-M3-04 실제 늦은 결과 응답은 계정 전환 뒤 표시하�
       await gate;
       await route.fulfill({ response: actual });
     });
-    await controls.getByRole('button', { name: '요청 결과 조회', exact: true }).click();
+    await controls.getByRole('button', { name: '요청 결과 보기', exact: true }).click();
     await waitSignal(actualFetched);
     expect(
       (
@@ -380,7 +380,7 @@ test('T3-06 AC-M3-04 실제 늦은 결과 응답은 계정 전환 뒤 표시하�
     release();
     while (jobs.size) await Promise.allSettled([...jobs]);
     await expect(controls).not.toContainText('늦은 이전 사유');
-    await expect(controls).not.toContainText('접수됨 · 엔진 처리 대기');
+    await expect(controls).not.toContainText('요청을 받음, 엔진 적용을 기다리는 중');
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     const recheck = controls.getByRole('button', { name: '계정과 권한 다시 확인', exact: true });
     if (await recheck.isVisible()) await recheck.click();
@@ -415,7 +415,7 @@ test('T3-06 AC-M3-04 실제429는 Retry-After 동안 재접수를 막고 새 입
     await controls.getByRole('button', { name: '일시정지 요청 확정', exact: true }).click();
     await expect(controls.getByRole('alert')).toContainText('요청이 많습니다');
     await expect(controls.getByRole('status').filter({ hasText: '초 뒤' })).toBeVisible();
-    await expect(controls.getByRole('button', { name: '같은 요청 접수 확인', exact: true })).toBeDisabled();
+    await expect(controls.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toBeDisabled();
     expect(
       await stack.db.inputEvent.count({ where: { worldId: world.id, userId: admin.id, kind: 'admin.world.pause' } }),
     ).toBe(1);

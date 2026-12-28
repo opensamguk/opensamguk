@@ -29,12 +29,14 @@ describe('AC-M1-12 월간 정산 규칙', () => {
     );
   });
 
+  // 세수 40과 80이 기본급(공적 0이면 400)의 절반보다 적어 모두 봉급으로 나간다. 쌀에는 둔전 2가 더 있다.
   it.each([1, 7, 4, 10, 2, 12])('반기 세입 %i월, 수입은 인구 증가 전에 계산한다', async (month) => {
     const before = initialReplayState(await monthlyFixture()).state;
     const next = settleIncome(before, { year: before.startYear, month });
-    expect(next.nations[1]!.gold).toBe([1, 7].includes(month) ? 120 : 100);
-    expect(next.nations[1]!.rice).toBe([4, 10].includes(month) ? 240 : 200);
-    expect(next.generals[1]!.gold).toBe([1, 7].includes(month) ? 1020 : 1000);
+    expect(next.nations[1]!.gold).toBe(100);
+    expect(next.nations[1]!.rice).toBe(200);
+    expect(next.generals[1]!.gold).toBe([1, 7].includes(month) ? 1040 : 1000);
+    expect(next.generals[1]!.rice).toBe(before.generals[1]!.rice + ([4, 10].includes(month) ? 82 : 0));
     expect(next.generals[3]!.gold).toBe(1000);
   });
 
@@ -51,7 +53,10 @@ describe('AC-M1-12 월간 정산 규칙', () => {
 
   it('인구·민심 반올림과 상하한, 높은 세율과 낮은 세율', async () => {
     const before = initialReplayState(await monthlyFixture()).state;
-    expect(settlePopulation(before, 0.05).cities[1]).toMatchObject({ population: 1020, trust: 82 });
+    // 병가는 인구 증가량이 20% 적다.
+    expect(settlePopulation(before, 0.05).cities[1]).toMatchObject({ population: 1016, trust: 82 });
+    before.nations[1]!.philosophy = '';
+    expect(settlePopulation(before, 0.05).cities[1]!.population).toBe(1020);
     expect(settlePopulation(before, 0.3).cities[1]!.trust).toBe(79);
     before.cities[1]!.population = 3000;
     before.cities[1]!.trust = 100;

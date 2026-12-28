@@ -41,7 +41,7 @@ it.each([
   ['사유 없음', undefined],
   ['허용하지 않은 인스턴스 값', new PublicReasonError('INTERNAL_ONLY' as PublicErrorReason)],
 ] as const)('%s는 공개 사유로 해석하지 않는다', (_name, cause) => {
-  const shape = format(new TRPCError({ code: 'BAD_REQUEST', message: '입력을 확인하세요.', cause }));
+  const shape = format(new TRPCError({ code: 'BAD_REQUEST', message: '입력한 값을 다시 봐 주세요.', cause }));
   expect(shape.data).toEqual({ code: 'BAD_REQUEST', httpStatus: 400, path: 'account.test', reason: null });
   noPrivateFields(shape);
 });

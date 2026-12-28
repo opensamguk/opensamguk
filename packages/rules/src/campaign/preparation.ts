@@ -1,11 +1,14 @@
 import { z } from 'zod';
+import { addGeneralProficiency } from '../general/proficiency';
 import { BALANCE } from '../balance';
 import { ownCity } from '../commands/support';
-import { drillGain, recruitCost } from '../commands/statScores';
+import { drillGain, mixDrill, recruitCost } from '../commands/statScores';
+import { commandLeadership, recruitedForce } from '../general/combatSpecialty';
 import type { Actor, Failure } from '../commands/types';
 import { cloneWorld } from '../model/clone';
 import type { WorldView } from '../model/world';
 import { readCampaignState } from './state';
+import { addForce, populationTroops, returnToPopulation } from '../cityResources/exempt';
 import { crewContext, crewTypeFailure } from '../world/crewRequirements';
 
 const positive = z.number().int().min(1).max(1_000_000);
@@ -27,7 +30,7 @@ export function applyCampaignPreparation(view: WorldView, actor: Actor, key: Cam
     throw new Error('부곡 월드에 중복된 장수 병력이 있습니다.');
   const recruiting = key === 'recruit' || key === 'conscript';
   const parsed = (recruiting ? campaignRecruitArgs : campaignDrillArgs).safeParse(value);
-  if (!parsed.success) return fail('BAD_ARGS', '부곡 명령 인자를 확인하세요.');
+  if (!parsed.success) return fail('BAD_ARGS', '부곡 명령에 넣은 값을 다시 봐 주세요.');
   const owner = view.generals[actor.generalId];
   if (!owner) return fail('NO_ACTOR', '장수가 없습니다.');
   if (key !== 'dismiss') {
@@ -58,18 +61,20 @@ export function applyCampaignPreparation(view: WorldView, actor: Actor, key: Cam
   if (recruiting) {
     const args = campaignRecruitArgs.parse(value);
     const crewType = actor.unitSet?.crewTypes.find((row) => row.id === args.crewType && row.armType > 0);
-    if (!crewType) return fail('NO_UNIT_SET', '모집할 병종을 확인하세요.');
+    if (!crewType) return fail('NO_UNIT_SET', '모집할 수 없는 병종입니다.');
     const requirement = crewTypeFailure(crewType, crewContext(view, actor));
     if (requirement) return { ok: false as const, ...requirement };
     if (unit && unit.troops > 0 && unit.crewType !== args.crewType)
-      return fail('BAD_STATE', '소집해제 후 병종을 바꿀 수 있습니다.');
+      return fail('BAD_STATE', '소집해제를 해야 병종을 바꿀 수 있습니다.');
     const commanded = campaign.units
       .filter((row) => row.commanderId === commander.id)
       .reduce((sum, row) => sum + row.troops, 0);
-    if (commanded + args.amount > commander.leadership * BALANCE.CREW_PER_LEADERSHIP)
-      return fail('AT_MAX', '실제 지휘관의 전체 병력 상한을 넘습니다.');
-    if (city.population < args.amount) return fail('NO_POPULATION', '도시 인구가 부족합니다.');
-    const cost = recruitCost(view, owner, args.amount, crewType.cost, key === 'conscript');
+    if (commanded + args.amount > commandLeadership(commander) * BALANCE.CREW_PER_LEADERSHIP)
+      return fail('AT_MAX', '지휘관이 거느릴 수 있는 병력을 넘습니다.');
+    const recruited = recruitedForce(owner, key === 'conscript');
+    if (recruited.usesPopulation && city.population < args.amount)
+      return fail('NO_POPULATION', '도시 인구가 부족합니다.');
+    const cost = recruitCost(view, owner, args.amount, crewType.cost, key === 'conscript', crewType.armType);
     if (owner.gold < cost) return fail('NO_GOLD', '금이 부족합니다.');
     if (!unit) {
       unit = {
@@ -84,18 +89,20 @@ export function applyCampaignPreparation(view: WorldView, actor: Actor, key: Cam
       campaign.units.push(unit);
     }
     general.gold -= cost;
-    unit.train = Math.floor((unit.train * unit.troops) / (unit.troops + args.amount));
-    unit.atmos = Math.floor((unit.atmos * unit.troops) / (unit.troops + args.amount));
-    unit.troops += args.amount;
+    for (const field of ['train', 'atmos'] as const)
+      unit[field] = mixDrill(unit.troops, unit[field], args.amount, recruited.drill);
+    addForce(unit, args.amount, recruited.usesPopulation ? 0 : args.amount);
     unit.crewType = args.crewType;
-    city.population -= args.amount;
-    if (key === 'conscript') city.trust = Math.max(0, city.trust - BALANCE.CONSCRIPT_TRUST_LOSS);
+    if (recruited.usesPopulation) city.population -= args.amount;
+    if (key === 'conscript') {
+      city.trust = Math.max(0, city.trust - BALANCE.CONSCRIPT_TRUST_LOSS);
+      addGeneralProficiency(general, crewType.armType, args.amount);
+    }
     text = `${key === 'conscript' ? '징병' : '모병'}: 부곡${unit.id} ${args.amount}명, 병력 ${unit.troops}명`;
   } else {
     if (unit!.troops <= 0) return fail('NO_CREW', '병력이 없습니다.');
     if (key === 'dismiss') {
-      if (city.nationId === owner.nationId)
-        city.population = Math.min(city.populationMax, city.population + unit!.troops);
+      if (city.nationId === owner.nationId) returnToPopulation(city, populationTroops(unit!));
       unit!.troops = 0;
       unit!.train = 0;
       unit!.atmos = 0;
@@ -105,7 +112,10 @@ export function applyCampaignPreparation(view: WorldView, actor: Actor, key: Cam
       if (unit![field] >= 100) return fail('AT_MAX', '이미 최대치입니다.');
       if (owner.gold < BALANCE.DRILL_COST) return fail('NO_GOLD', '금이 부족합니다.');
       general.gold -= BALANCE.DRILL_COST;
-      unit![field] = Math.min(100, unit![field] + drillGain(view, commander, key === 'morale'));
+      const before = unit![field];
+      unit![field] = Math.min(100, before + drillGain(view, commander, key === 'morale', unit!.troops));
+      const armType = actor.unitSet?.crewTypes.find((type) => type.id === unit!.crewType)?.armType;
+      if (armType !== undefined) addGeneralProficiency(state.generals[commander.id]!, armType, unit![field] - before);
       text = `부곡${unit!.id} ${key === 'morale' ? '사기진작' : '훈련'}: ${unit![field]}`;
     }
   }

@@ -25,10 +25,13 @@ const fieldLabels = {
   generalId: '대상 장수',
   amount: '수량',
   crewType: '병종',
+  srcArmType: '기존 병종 계열',
+  destArmType: '전환할 병종 계열',
   buy: '사고팔기',
   resource: '자원',
   name: '나라 이름',
   color: '나라 색',
+  philosophy: '국가 성향',
   unitId: '대상 부곡',
   recipientId: '새 부곡 수령 장수',
   supplyLoad: '출병 보급 적재량(SP)',
@@ -39,6 +42,7 @@ const fieldLabels = {
   target: '훈련 대상',
   slot: '장비 칸',
   itemKey: '장비 종류',
+  strategy: '묶을 전략',
 };
 
 function inputFields(schema: z.core.JSONSchema.JSONSchema): string[] {

@@ -39,15 +39,15 @@ describe('T4-13 W1 표시 함수', () => {
     expect(techLabel('overwhelming')).toBe('압도');
     expect(techLabel('far_behind')).toBe('미미');
     expect(crewTypesText([])).toBe('장수 없음');
-    expect(crewTypesText(levelOne().crewTypes!)).toBe('창병 2 · 궁병 1');
+    expect(crewTypesText(levelOne().crewTypes!)).toBe('창병 2, 궁병 1');
   });
 
   it('기록되지 않은 칸의 이유와 기록 시각', () => {
     expect(missingReason(levelThree(), 'domestic')).toBe('정보를 어느 정도 이상 얻었을 때만 기록됩니다');
     expect(missingReason(levelThree(), 'crewTypes')).toBe('정보를 많이 얻었을 때만 기록됩니다');
     expect(missingReason(levelThree({ owner: null }), 'tech')).toBe('공백지라 비교하지 않습니다');
-    expect(recordedAtText(levelOne())).toBe('191년 2월 · 3개월 전');
-    expect(recordedAtText(levelOne({ ageMonths: 0 }))).toBe('191년 2월 · 이번 달');
+    expect(recordedAtText(levelOne())).toBe('191년 2월, 3개월 전');
+    expect(recordedAtText(levelOne({ ageMonths: 0 }))).toBe('191년 2월, 이번 달');
   });
 
   it('주인이 바뀌었는지는 지금 주인을 알 때만 판정한다', () => {
@@ -66,7 +66,7 @@ describe('T4-13 W2 응답 상태', () => {
 
     rerender(<IntelRecordsPanel data={enabled([])} ronin={false} cities={cities} />);
     expect(screen.getByText('아직 첩보 기록이 없습니다')).toBeTruthy();
-    expect(screen.getByText('예턴에 첩보를 넣으면 그 도시의 그때 값이 기록됩니다.')).toBeTruthy();
+    expect(screen.getByText('예턴에 첩보를 넣으면 그때의 도시 값이 기록됩니다.')).toBeTruthy();
 
     rerender(<IntelRecordsPanel data={enabled([levelOne()])} ronin={false} cities={cities} />);
     expect(screen.getByRole('table', { name: '첩보 기록 1곳' })).toBeTruthy();
@@ -89,12 +89,12 @@ describe('T4-13 W3 기록 표', () => {
   it('단계 1은 모든 칸이 값이고 병력은 구간 문구다', () => {
     render(<IntelRecordList records={[levelOne()]} cities={cities} />);
     const row = screen.getByRole('row', { name: '허창 첩보 기록, 3개월 전, 정보 많이' });
-    expect(cell(row, column('기록')).textContent).toBe('191년 2월 · 3개월 전');
+    expect(cell(row, column('기록')).textContent).toBe('191년 2월, 3개월 전');
     expect(cell(row, column('주민')).textContent).toBe('12,345 / 30,000');
     expect(cell(row, column('민심')).textContent).toBe('72.5');
     expect(cell(row, column('병력')).textContent).toBe('5,000~9,999');
     expect(cell(row, column('농업')).textContent).toBe('4,000 / 8,000');
-    expect(cell(row, column('병종')).textContent).toBe('창병 2 · 궁병 1');
+    expect(cell(row, column('병종')).textContent).toBe('창병 2, 궁병 1');
     expect(cell(row, column('기술')).textContent).toBe('우위');
     expect(within(row).queryByText('—')).toBeNull();
   });

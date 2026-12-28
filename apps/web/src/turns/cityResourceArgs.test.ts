@@ -38,6 +38,7 @@ it('INT-18C AC-INT-18C 도시 갈래가 없는 스키마와 잘못된 union은 �
   expect(cityPreparationSchema({ anyOf: [unit, unit] }, 'unit')).toBeNull();
   expect(cityPreparationNote('recruit', 'city')).toContain('도시 수비병');
   expect(cityPreparationNote('morale', 'unit')).toContain('개인 금');
+  expect(cityPreparationNote('train', 'city')).toContain('내 금으로 보탭니다');
 });
 
 // 서버 commands.list의 모병 인자(z.union([cityRecruitArgs, campaignRecruitArgs])의 z.toJSONSchema 결과).
@@ -129,7 +130,7 @@ it('국가 배속의 부곡 칸은 같은 국가의 다른 장수 부곡도 소�
   const unitField = fields.find((field) => field.key === 'unitId');
   expect(unitField?.kind === 'campaignUnit' ? unitField.options : []).toEqual([
     { value: 'new', label: '새 부곡' },
-    { value: '3', label: '부곡 3 · 시험 보병 1,200명 (관우)' },
-    { value: '4', label: '부곡 4 · 시험 보병 800명 (장비), 행군 중' },
+    { value: '3', label: '부곡 3, 시험 보병 1,200명 (관우)' },
+    { value: '4', label: '부곡 4, 시험 보병 800명 (장비), 행군 중' },
   ]);
 });

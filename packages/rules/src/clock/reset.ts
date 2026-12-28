@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { RecordedInput, ReplayState } from '../replay';
+import { closeReplayContests } from '../contest/feature';
 import { adminClockPayloadSchema } from './admin';
 import { formatResourceKey, resourceKeySchema, resourceVersionSchema } from '../world/resourceKey';
 
@@ -183,5 +184,5 @@ export function validateAdminResetRecord(input: RecordedInput, sourceWorldId?: s
 }
 export function applyAdminResetRecord(replay: ReplayState, input: RecordedInput): ReplayState {
   validateAdminResetRecord(input);
-  return replay;
+  return input.status === 'APPLIED' ? closeReplayContests(replay) : replay;
 }

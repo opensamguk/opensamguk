@@ -1,35 +1,141 @@
-/* 성 안 창(D-106): 성 화면 가운데 위에 뜨는 큰 창. */
+/* 성 도면(D-123): 비단에 먹으로 그린 도면. */
 .window {
   position: absolute;
   z-index: 8;
   top: calc(var(--hud) + 10px);
   left: 50%;
-  width: min(900px, calc(100vw - 24px));
-  max-height: calc(100dvh - var(--hud) - var(--foot) - 30px);
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  width: min(1000px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--hud) - var(--tabbar) - 24px);
+  padding: 14px 18px 16px;
   transform: translateX(-50%);
-  padding: 4px;
 }
 .head {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
 }
 .title {
-  flex: 1;
   margin: 0;
-  font-size: 20px;
+  font-family: var(--font-title);
+  font-size: 26px;
+  font-weight: var(--title-weight);
+}
+.head .note {
+  flex: 1;
 }
 .body {
   display: grid;
-  grid-template-columns: 250px minmax(0, 1fr);
-  gap: var(--space-3);
+  flex: 1;
+  grid-template-columns: minmax(230px, 1.1fr) minmax(320px, 1fr);
+  gap: var(--space-4);
+  min-height: 0;
   margin-top: var(--space-2);
 }
-.slots {
+.side {
   display: grid;
   align-content: start;
+  justify-items: center;
   gap: var(--space-2);
+  min-height: 0;
+  overflow: auto;
+}
+.work {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  min-height: 0;
+  padding-right: 6px;
+  overflow: auto;
+}
+.plan {
+  display: block;
+  width: 100%;
+}
+.moat {
+  fill: none;
+  stroke: #8fb0ab;
+  stroke-width: 21;
+  opacity: 0.55;
+}
+.wall {
+  fill: none;
+  stroke: #33241a;
+  stroke-width: 12;
+  stroke-linejoin: round;
+}
+.wallTop {
+  fill: none;
+  stroke: #b7996b;
+  stroke-width: 7;
+}
+.cell .ground {
+  stroke: rgb(51 36 26 / 55%);
+  stroke-width: 1;
+}
+.cell[data-zone='inside'] .ground {
+  fill: #dcc79c;
+}
+.cell[data-zone='outside'] .ground {
+  fill: #c3c096;
+}
+.cell[role='button'] {
+  cursor: pointer;
+}
+.cell[role='button']:hover .ground {
+  fill: #ead9b1;
+}
+.cell:focus {
+  outline: none;
+}
+.cell:focus-visible .ground {
+  stroke: #1c1008;
+  stroke-width: 3;
+}
+.cell[aria-pressed='true'] .ground {
+  fill: #ecdcb6;
+  stroke: #a3301b;
+  stroke-width: 3;
+}
+.cell[data-other='true'] .icon {
+  opacity: 0.62;
+}
+.unfinished {
+  opacity: 0.4;
+}
+.cellName {
+  font-size: 11px;
+  font-weight: 700;
+  text-anchor: middle;
+  fill: #2b1a0e;
+}
+.remaining {
+  font-size: 17px;
+  font-weight: 800;
+  text-anchor: end;
+  fill: #a3301b;
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.tabs button {
+  min-width: 52px;
+  min-height: 44px;
+  padding: 0 10px;
+  font: inherit;
+  color: #c8b48a;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.tabs button[aria-pressed='true'] {
+  font-weight: 800;
+  color: #f0dca2;
+  text-decoration: underline 3px #c49242;
+  text-underline-offset: 6px;
 }
 .note {
   margin: 0;
@@ -38,48 +144,44 @@
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 14px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .card {
   display: grid;
-  justify-items: center;
-  gap: 2px;
-  padding: 2px;
-  text-align: center;
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 8px;
+  align-content: center;
+  min-height: 48px;
+  font-size: 12px;
+  line-height: 1.4;
 }
-.card[data-blocked='true'] {
-  opacity: 0.5;
-}
-.icon {
-  height: 40px;
+.card img {
+  grid-row: span 3;
+  width: 38px;
+  height: 38px;
   object-fit: contain;
 }
-.effect {
-  font-size: 11px;
-  line-height: 1.35;
+.card b {
+  font-size: 14px;
+}
+.card[data-blocked='true'] {
+  opacity: 0.6;
 }
 .blocked {
-  font-size: 11px;
   font-weight: 700;
-  color: #8a1a0c;
+  color: #ff9c7c;
 }
-.limit {
-  font-size: 11px;
-  color: #6f5b45;
-}
-/* 성 키우기(INT-30): 성 안 창 맨 위 띠. */
+/* 성 키우기(INT-30): 도면 오른쪽 아래. */
 .upgrade {
   display: grid;
   gap: 6px;
   margin-top: var(--space-2);
-  padding: 8px 10px;
-  border: 1px solid #c9a25a;
-  border-radius: 4px;
-  background: rgba(201, 162, 90, 0.12);
+  padding-top: 10px;
+  border-top: 1px solid rgb(60 40 20 / 28%);
 }
 .upgradeHead {
   display: flex;
@@ -100,16 +202,20 @@
   font-weight: 700;
 }
 .upgradeList li[data-met='true'] span {
-  color: #2f6b2a;
+  color: #a5d796;
 }
 .upgradeList li[data-met='false'] span {
-  color: #8a1a0c;
+  color: #ff9c7c;
 }
 @media (max-width: 760px) {
+  .window {
+    overflow: auto;
+  }
   .body {
     grid-template-columns: minmax(0, 1fr);
   }
-  .cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .side,
+  .work {
+    overflow: visible;
   }
 }

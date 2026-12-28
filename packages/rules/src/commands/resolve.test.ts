@@ -93,7 +93,7 @@ it('켠 확장 명령은 대상·파싱·사전 검사·실행 검사를 순서�
   const run = (args: unknown) => resolver.run(world, actor, 't_a', args, rngFor('ext'));
   expect(resolver.precheck(world, { ...actor, target: 'nation' }, 't_a', {})).toMatchObject({
     code: 'BAD_ARGS',
-    message: '명령 대상이 다릅니다.',
+    message: '여기서는 쓸 수 없는 명령입니다.',
   });
   expect(run({ count: '7' })).toMatchObject({ code: 'BAD_ARGS' });
   expect(resolver.precheck(world, actor, 't_a', { count: 8 })).toMatchObject({ code: 'BAD_STATE' });

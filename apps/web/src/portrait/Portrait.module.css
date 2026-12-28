@@ -80,6 +80,10 @@
   vertical-align: calc(var(--glyph-mid) - var(--portrait-size) / 2);
   margin-block: min(0px, calc((1em - var(--portrait-size)) / 2));
 }
+/* 큰 초상은 글줄이 아니라 따로 놓인다. 음수 여백을 두면 옆 글이나 카드와 겹친다. */
+.apart {
+  margin-block: 0;
+}
 .sized .initial {
   font-size: calc(var(--portrait-size) * 0.42);
 }

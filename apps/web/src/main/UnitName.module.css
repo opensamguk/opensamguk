@@ -10,12 +10,17 @@
 .summary::-webkit-details-marker {
   display: none;
 }
+.info,
 .stats {
   display: block;
   font-size: var(--text-xs);
   font-weight: normal;
   color: var(--color-text-muted);
   white-space: normal;
+}
+
+.info {
+  color: var(--color-text);
 }
 
 /* 좁은 화면에서는 손가락으로 누를 크기(44px)로 둔다 (AC-M3-08). */

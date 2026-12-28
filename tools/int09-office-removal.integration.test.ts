@@ -195,7 +195,15 @@ describe('AC-INT-09 국가 멸망과 직책 저장의 원자적 순서', () => {
     expect(await db.removedNation.count({ where: { worldId, nationId: 2 } })).toBe(1);
     expect(
       await db.generalLog.count({
-        where: { worldId, generalId: 1, tick: 1, commandKey: 'attack', kind: 'success' },
+        // 출병에 성공하면 명품을 얻은 줄이 따로 붙을 수 있어 작전 회의 줄만 센다.
+        where: {
+          worldId,
+          generalId: 1,
+          tick: 1,
+          commandKey: 'attack',
+          kind: 'success',
+          text: { contains: '작전 회의' },
+        },
       }),
     ).toBe(1);
     // 명령 줄마다 한 행이고 본문에 줄바꿈이 없다(INT-29 기록 조각 v1).

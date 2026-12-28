@@ -99,7 +99,7 @@ describe('AC-INT-10 운영 지도 재생·그림 저장', () => {
     );
     fireEvent.click(screen.getByTestId('timelapse-download'));
     await waitFor(() =>
-      expect(screen.getByTestId('timelapse-download-message').textContent).toContain('지도 판을 확인'),
+      expect(screen.getByTestId('timelapse-download-message').textContent).toContain('지도가 이 달 기록과 맞지 않아'),
     );
     expect(download).not.toHaveBeenCalled();
   });
@@ -829,7 +829,7 @@ describe('U14 TimelapseScreen 상태 (실제 QueryClient, 주입한 fetchPage와
   );
 
   it(
-    '국가 1의 지금 값과 저장값이 다르면 도시 title·범례·점 채움은 저장값이다',
+    '국가 1의 지금 값과 저장값이 다르면 도시 title, 범례, 점 채움은 저장값이다',
     async () => {
       const frames = [saved(0, [1, null], [{ id: 1, name: '옛위', color: '#112233' }])];
       const current = [{ id: 1, name: '지금위', color: '#ff0000' }];

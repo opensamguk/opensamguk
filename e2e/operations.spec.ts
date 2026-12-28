@@ -47,7 +47,7 @@ async function member(browser: Browser, world: string, nationId: number, officer
   return { page, generalId: general.id, name: general.name };
 }
 
-// 새 장수는 병력·훈련·사기가 0이다. 기준 1000/60/60 제안은 모병 1·훈련 6·사기 6·출병 1의 14칸이 목표 전에 있어야 한다.
+// 새 장수는 병력, 훈련, 사기가 0이다. 모병한 병사는 훈련과 사기 70으로 시작하므로 기준 1000/60/60 제안은 모병과 출병 두 칸이면 된다.
 // 첫 칸이 다음 달 첫 tick이어도 준비가 index 2부터 들어가 STALE 시험의 index 1 farm과 겹치지 않도록 목표를 지금+17개월로 둔다.
 async function setup(page: Page) {
   await createAccount(page);
@@ -105,6 +105,10 @@ test.describe('국가 작전판', () => {
 
     await soldier.page.goto(`/w/${s.world}/operations`);
     await expect(soldier.page.getByRole('button', { name: '작전 만들기' })).toHaveCount(0);
+    await expect(soldier.page.getByRole('link', { name: '감찰' })).toHaveCount(0);
+    await soldier.page.goto(`/w/${s.world}`);
+    const soldierMenu = soldier.page.getByRole('navigation', { name: '국가와 내 장수 메뉴' });
+    await expect(soldierMenu.getByRole('link', { name: '작전' })).toBeVisible();
     await expect(soldier.page.getByRole('link', { name: '감찰' })).toHaveCount(0);
   });
 
@@ -208,7 +212,10 @@ test.describe('국가 작전판', () => {
     await expect(outsider.page.getByText('볼 수 없는 작전입니다')).toBeVisible();
 
     await chief.page.goto(`/w/${s.world}`);
-    await chief.page.getByRole('link', { name: '감찰' }).click();
+    // 메인 화면에는 게임 메뉴와 국가 메뉴 두 곳에 감찰이 있다.
+    const chiefMenu = chief.page.getByRole('navigation', { name: '국가와 내 장수 메뉴' });
+    await expect(chiefMenu.getByRole('link', { name: '감찰' })).toBeVisible();
+    await chief.page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '감찰' }).click();
     // 감찰 표는 소속 장수마다 예턴 30칸을 읽어 CI에서 5초를 넘긴 적이 있다(PR #674).
     await expect(chief.page.getByTestId('inspection-table')).toBeVisible({ timeout: 20_000 });
   });

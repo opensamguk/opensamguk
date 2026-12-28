@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OPERATOR_CONTACT } from './documents';
 import { hasLegalBodies, missingConsents, resolveLegalPolicy, type LegalPolicy } from './policy';
 
 const now = Date.parse('2026-10-28T00:00:00Z');
@@ -24,13 +25,16 @@ describe('T3-02 AC-M3-02 승인 전 판과 실제 동의 대조', () => {
     expect(resolveLegalPolicy(null, now)).toBeNull();
     expect(missingConsents(null, [])).toEqual([]);
   });
-  it('D-051 승인 판은 두 본문을 갖고 한국 시각 2026-11-01 0시부터 쓴다', () => {
-    const effective = Date.parse('2026-10-31T15:00:00Z');
+  it('D-130 판은 두 본문을 갖고 한국 시각 2026-12-28 0시부터 쓴다. 메일 인증과 발송 업체는 적지 않는다', () => {
+    const effective = Date.parse('2026-12-27T15:00:00Z');
     expect(() => resolveLegalPolicy(undefined, effective - 1)).toThrow('약관 시행 시각');
     const approved = resolveLegalPolicy(undefined, effective)!;
-    expect([approved.terms.version, approved.privacy.version]).toEqual(['terms-2026-11-01', 'privacy-2026-11-01']);
+    expect([approved.terms.version, approved.privacy.version]).toEqual(['terms-2026-12-28', 'privacy-2026-12-28']);
     expect(hasLegalBodies(approved)).toBe(true);
-    expect(approved.privacy.bodyText).toContain('peppone.choi@gmail.com');
+    for (const { bodyText } of [approved.terms, approved.privacy]) {
+      expect(bodyText).toContain(OPERATOR_CONTACT);
+      expect(bodyText).not.toMatch(/Resend|인증 링크|메일 인증/);
+    }
   });
   it('생성자가 가진 원본을 복사하고 중첩 필드까지 변경을 막는다', () => {
     const input = structuredClone(policy);

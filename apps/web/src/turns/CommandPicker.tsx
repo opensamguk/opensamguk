@@ -23,19 +23,19 @@ import {
   CommandArgsScreen,
   GeneralTargetPicker,
   NationTargetPicker,
-  UnitPicker,
   type ArgContext,
   type ArgNeed,
   type CandidateCheck,
   type TargetGeneral,
   type ArgStep,
 } from './CommandArgsScreen';
+import { UnitPicker } from './UnitPicker';
 import type { Turn } from './draft';
 import type { Check, SourceQuery } from './source';
 import { amountLimit, amountPresets, displayName, OWN_CITY_FIRST, recruitRoom, RESOURCE_ORDER } from './targets';
 import { commandAvailability, commandDoc, requirementsText, turnsText } from './commandDoc';
 import { bandGroups, letteringSource, plaqueSource, ROLE_LABEL, type BandRole } from './commandBand';
-import { PLAQUE_FACES } from './plaqueFaces';
+import { plaqueFace } from './plaqueFaces';
 import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import styles from './TurnEditor.module.css';
 import {
@@ -50,13 +50,14 @@ import type { EquipmentRead } from '../equipment/useEquipment';
 
 type ServerCommand = inferRouterOutputs<AppRouter>['commands']['list'][number];
 
-// 서버 명령 목록(commands.list)의 한 줄. 국가 명령(nationCommands.list)은 도움말 없이 가능 여부만 실어 도움말 칸은 비어 있을 수 있다.
+// 개인과 국가 명령 목록에서 명령 카드에 사용하는 응답 필드.
 // argsSchema는 화면이 JSON Schema로 읽기만 하므로 unknown으로 둔다.
 export type CommandInfo = {
   key: string;
   name: string;
   category: string;
   argsSchema: unknown;
+  troopTargets?: readonly { generalId: number; troopName: string }[];
 } & Partial<Pick<ServerCommand, 'description' | 'cost' | 'requirements' | 'turns' | 'available' | 'reason'>>;
 
 // 예턴 연결이 넘기는 대상 장수. 국가 칸은 인사부 조회의 소재 도시·유저 여부를 함께 싣는다.
@@ -67,10 +68,12 @@ export interface GeneralChoice {
   isHuman?: boolean | undefined;
 }
 
-// 개인 예턴에서 같은 국가 장수를 대상으로 고르는 명령(선양).
-const SAME_NATION_TARGET = new Set(['abdicate']);
-// 등용. 대상은 서버가 고른 재야 장수 후보(commands.recruitCandidates)에서 고른다.
+// 개인 예턴에서 같은 국가 장수를 대상으로 고르는 명령(선양, 증여).
+const SAME_NATION_TARGET = new Set(['abdicate', 'gift']);
+// 등용. 대상은 서버가 고른 재야와 다른 나라 장수 후보(commands.recruitCandidates)에서 고른다.
 const RECRUIT_COMMAND = 'invite';
+// 장수 따라 임관. 대상은 서버가 고른 다른 국가 장수(commands.joinCandidates)에서 고른다.
+const HOST_COMMAND = 'join_general';
 // 대상 국가 후보마다 사전 검사를 묻는 수의 한도. 넘으면 후보 판정 없이 고른 뒤 한 번만 검사한다.
 const CANDIDATE_CHECK_LIMIT = 30;
 
@@ -80,6 +83,11 @@ export const CATEGORY_LABELS: Record<string, string> = {
   strategy: '전략',
   personal: '개인',
   nation: '국가',
+  rest: '휴식',
+  personnel: '인사',
+  diplomacy: '외교',
+  special: '특수',
+  other: '기타',
 };
 
 // 명령마다 대상 도시 후보를 바꿀 때 쓴다 (교역 대상, T2-08). note는 후보가 없을 때의 이유 같은 안내다.
@@ -104,6 +112,8 @@ interface Props {
   equipment?: EquipmentRead | undefined;
   // 넣을 수 없을 때의 이유. null이면 넣을 수 있다.
   blockedReason: string | null;
+  /** 막힌 채로 바로 넣는 명령을 눌렀을 때 부른다. */
+  onBlocked?: (() => void) | undefined;
   targetLabel: string;
   // 명령 고르기의 첫 초점 자리(띠의 첫 패). 예턴 칸에서 Enter를 누르면 여기로 온다.
   focusRef?: RefObject<HTMLButtonElement | null> | undefined;
@@ -121,6 +131,8 @@ interface Props {
   recent?: ReactNode;
   // 직위별 명령 띠 (D-099). 없으면 군주 띠처럼 모든 묶음을 보인다.
   role?: BandRole | undefined;
+  // 띠 밖에서 고른 명령. seq가 바뀌면 띠에서 누른 것과 같이 처리한다.
+  pickRequest?: { key: string; seq: number } | null | undefined;
   // 직위상 직접 넣을 수 없는 명령이면 넣기 대신 권한자에게 제안한다 (D-100). to는 받는 사람 설명이다.
   propose?: { to: string; onPropose: (turn: Turn, note: string) => void } | undefined;
 }
@@ -128,8 +140,11 @@ interface Props {
 // 장비매매 품목 키 → 이름. 장비 정보를 아직 못 받았으면 없다.
 export function equipmentName(read: EquipmentRead | undefined): ((itemKey: string) => string | undefined) | undefined {
   if (read?.kind !== 'ready') return undefined;
-  const items = read.data.items;
-  return (itemKey) => items.find((item) => item.key === itemKey)?.name;
+  const { items, tools, tool } = read.data;
+  return (itemKey) =>
+    items.find((item) => item.key === itemKey)?.name ??
+    tools?.find((item) => item.key === itemKey)?.name ??
+    (tool?.key === itemKey ? tool.name : undefined);
 }
 
 // 서버가 준 명령을 직위별 명령 띠로 고른다. 묶음 패를 누르면 위로 세부 명령이 올라오고, 세부 명령을 누르면
@@ -157,6 +172,7 @@ export function CommandPicker({
   recruitment,
   equipment,
   blockedReason,
+  onBlocked,
   targetLabel,
   focusRef,
   onPut,
@@ -167,6 +183,7 @@ export function CommandPicker({
   onNeed,
   recent,
   role = 'ruler',
+  pickRequest,
   propose,
 }: Props) {
   const [category, setCategory] = useState<string>('all');
@@ -198,21 +215,34 @@ export function CommandPicker({
   const members = argContext.members;
   const myId = argContext.me?.id;
   const recruits = argContext.recruits;
+  const hosts = argContext.hosts;
   const generalsFor = (key: string | undefined): TargetGeneral[] | undefined => {
     if (key === RECRUIT_COMMAND && recruits) return [...recruits.list];
+    if (key === HOST_COMMAND && hosts) return [...hosts.list];
     const byId = new Map((members ?? []).map((member) => [member.id, member]));
-    if (generals)
-      return generals.map((general) => {
-        const detail = byId.get(general.id);
-        return { ...detail, ...general, cityName: general.cityName ?? detail?.cityName };
-      });
+    if (generals) {
+      const troopTargets = commands.find((command) => command.key === key)?.troopTargets;
+      const troopNames =
+        troopTargets && new Map(troopTargets.map(({ generalId, troopName }) => [generalId, troopName]));
+      return generals
+        .filter(({ id }) => !troopNames || troopNames.has(id))
+        .map((general) => {
+          const detail = byId.get(general.id);
+          return {
+            ...detail,
+            ...general,
+            cityName: general.cityName ?? detail?.cityName,
+            troopName: troopNames?.get(general.id),
+          };
+        });
+    }
     if (key && SAME_NATION_TARGET.has(key) && members) return members.filter((member) => member.id !== myId);
     return undefined;
   };
   // 대상 장수를 이름으로 고르면 카드 설명·입력 칸·누락 안내가 같은 이름을 쓴다.
   const fieldsFor = (target: unknown, key?: string): ArgField[] =>
     target
-      ? argFields(target, units.all, argContext.campaignUnits).map((field) =>
+      ? argFields(target, units.all, argContext.campaignUnits, units.armTypes).map((field) =>
           field.key === 'generalId' && generalsFor(key) ? { ...field, label: '대상 장수' } : field,
         )
       : [];
@@ -230,19 +260,9 @@ export function CommandPicker({
     const order = [...inBand, ...commands.filter((command) => !inBand.includes(command))];
     return order.filter((item, index) => item.name.includes(q) && order.indexOf(item) === index);
   }, [band, commands, query]);
-  // 명령 띠 바탕: 신분별 담장 조각(왼끝, 이음, 가운데 문, 바닥)과 직위 인수 표지 (Codex walls2/, badges4/).
-  const bandArt = useMemo(() => {
-    const url = (source: string) => (hasPublicImage(source) ? `url(${publicImageUrl(source)})` : null);
-    const piece = (name: string) => url(`apps/web/src/art/band/walls/${role}-${name}.webp`);
-    const [cap, center, tile, floor] = [piece('cap'), piece('center'), piece('tile'), piece('floor')];
-    const walls = Boolean(cap && center && tile && floor);
-    const badgeSource = `apps/web/src/art/band/badges/${role}.webp`;
-    return {
-      walls,
-      vars: walls ? { '--wall-cap': cap, '--wall-center': center, '--wall-tile': tile, '--wall-floor': floor } : {},
-      badge: hasPublicImage(badgeSource) ? publicImageUrl(badgeSource) : null,
-    };
-  }, [role]);
+  // 직위 인수 표지 (Codex badges4/).
+  const badgeSource = `apps/web/src/art/band/badges/${role}.webp`;
+  const badge = hasPublicImage(badgeSource) ? publicImageUrl(badgeSource) : null;
   // 세부 명령 목록의 그림: 신분별 받침 판(위끝, 홈, 아래끝)과 면별 목록 패 4상태 (Codex sublist/).
   // 군주는 받침 판 없이 깃발만 선다. 그림이 승인 목록에 없으면 색 판으로 둔다.
   const subArt = useMemo(() => {
@@ -258,10 +278,6 @@ export function CommandPicker({
     const top = role === 'ruler' ? null : url(`frame-${role}-top`);
     const slot = role === 'ruler' ? null : url(`frame-${role}-slot`);
     const bottom = role === 'ruler' ? null : url(`frame-${role}-bottom`);
-    // 군주 깃발 줄: 이어 붙이는 깃대 토막과 맨 위 깃봉 (Codex sublist/finial-ruler, pole-ruler).
-    const pole = role === 'ruler' ? url('pole-ruler') : null;
-    const finial = role === 'ruler' ? url('finial-ruler') : null;
-    if (pole && finial) Object.assign(vars, { '--pole': pole, '--finial': finial });
     const framed = Boolean(top && slot && bottom);
     if (framed) Object.assign(vars, { '--frame-top': top, '--frame-slot': slot, '--frame-bottom': bottom });
     return { vars, framed, item: Boolean(item) };
@@ -276,11 +292,7 @@ export function CommandPicker({
     if (!plaque || !wrap) return;
     const at = plaque.getBoundingClientRect();
     const box = wrap.getBoundingClientRect();
-    // 군주 깃발 줄은 고른 병사의 깃대(고름 칸의 깃대 꼭대기, plaqueFaces.ts pole) 위에 이어 세운다.
-    // 깃발 그림(256 너비 칸을 240px로 줄임) 안 깃대 가운데는 왼쪽에서 7 × 0.9375 = 6.6px다(sublist/finial-ruler.json).
-    const face = PLAQUE_FACES[plaqueSource(role, activeGroup!.side)?.replace(/^.*\/|\.webp$/g, '') ?? ''];
-    const poleShift = role === 'ruler' && face?.pole !== undefined ? face.pole - 6.6 : 0;
-    setSubAnchor({ left: at.left - box.left + poleShift, bottom: box.bottom - at.top });
+    setSubAnchor({ left: at.left - box.left, bottom: box.bottom - at.top });
   }, [activeGroup, role]);
 
   const command = commands.find((c) => c.key === chosen) ?? null;
@@ -325,8 +337,8 @@ export function CommandPicker({
       if (field.kind === 'boolean') initial[field.key] = 'true';
       // 부곡 칸은 새 부곡(모병, 징병)이나 첫 내 부곡을 먼저 고른다.
       if (field.kind === 'campaignUnit') initial[field.key] = field.options[0]?.value ?? '';
-      if (field.kind === 'enum') initial[field.key] = field.options[0]?.value ?? '';
-      if (field.kind === 'color') initial[field.key] = '#8a5a2b';
+      if (field.kind === 'enum' && !field.philosophyEffects) initial[field.key] = field.options[0]?.value ?? '';
+      if (field.kind === 'color') initial[field.key] = field.options?.[0] ?? '#8a5a2b';
     }
     setValues(initial);
     return nextSchema;
@@ -336,7 +348,7 @@ export function CommandPicker({
   const equipmentWait =
     command?.key === 'equipment_trade' && equipment?.kind !== 'ready'
       ? equipment?.kind === 'error'
-        ? '장비 정보를 불러오지 못했습니다. 다시 시도하세요.'
+        ? '장비 정보를 불러오지 못했습니다. 화면을 닫았다가 다시 열어 주세요.'
         : '장비 정보를 불러오는 중입니다.'
       : null;
   // 지금 넣으면 들어갈 명령. 칸이 덜 찼거나 형식을 모르면 없다.
@@ -368,12 +380,22 @@ export function CommandPicker({
         ? fieldsFor(nextSchema, item.key).length === 0
         : false;
     if (direct) {
-      if (!blockedReason) (onSave ?? onPut)({ commandKey: item.key, args: {}, explicit: true });
+      if (blockedReason) onBlocked?.();
+      else (onSave ?? onPut)({ commandKey: item.key, args: {}, explicit: true });
     } else {
       // 인자 칸이 그려진 뒤 옮긴다.
       requestAnimationFrame(() => firstArgRef.current?.focus());
     }
   };
+
+  const picked = useRef(pickRequest?.seq);
+  useEffect(() => {
+    if (!pickRequest || picked.current === pickRequest.seq) return;
+    const item = commands.find((entry) => entry.key === pickRequest.key);
+    if (!item) return;
+    picked.current = pickRequest.seq;
+    pick(item);
+  }, [pickRequest, commands]);
 
   const onSearchKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key !== 'Enter') return;
@@ -394,7 +416,7 @@ export function CommandPicker({
     (!command
       ? '명령을 고르세요.'
       : !schema
-        ? '명령 입력 형식을 확인하지 못했습니다.'
+        ? '이 명령에서 고를 항목을 불러오지 못했습니다.'
         : equipmentWait !== null
           ? equipmentWait
           : built.missing.length > 0
@@ -423,11 +445,12 @@ export function CommandPicker({
           nation: (id) => nations.find((n) => n.id === id)?.name,
           general: screenGenerals ? (id) => screenGenerals.find((g) => g.id === id)?.name : undefined,
           unit: (id) => units.name(id),
+          armType: (id) => units.armTypes?.[id],
           equipment: equipmentName(equipment),
         }),
       ]
         .filter(Boolean)
-        .join(' · ')
+        .join(', ')
     : '';
 
   // 단계식 인자 창의 단계 (D-100, 원작처럼 대상 → 내용 → 확인 차례로 묻는다).
@@ -442,7 +465,11 @@ export function CommandPicker({
     if (!raw) return undefined;
     if (field.kind === 'city') return cityOptions.find((option) => String(option.key) === raw)?.name;
     if (field.kind === 'nation') return nations.find((nation) => String(nation.id) === raw)?.name;
-    if (field.kind === 'unit') return units.name(Number(raw));
+    // 숙련 전환은 병종이 아니라 병종 계열을 고른다.
+    if (field.kind === 'unit')
+      return field.key === 'crewType'
+        ? units.name(Number(raw))
+        : field.options.find((option) => option.value === raw)?.label;
     if (field.key === 'generalId') return screenGenerals?.find((general) => String(general.id) === raw)?.name;
     return raw;
   };
@@ -475,7 +502,8 @@ export function CommandPicker({
   const wantsNations = needsScreen && fields.some((field) => field.kind === 'nation');
   // 등용 대상은 재야 장수라 국가 장수 상세 대신 등용 후보를 받는다.
   const recruiting = needsScreen && command?.key === RECRUIT_COMMAND;
-  const wantsGenerals = needsScreen && !recruiting && fields.some((field) => field.key === 'generalId');
+  const hosting = needsScreen && command?.key === HOST_COMMAND;
+  const wantsGenerals = needsScreen && !recruiting && !hosting && fields.some((field) => field.key === 'generalId');
   useEffect(() => {
     if (wantsNations) onNeed?.('nations');
   }, [wantsNations, onNeed]);
@@ -485,6 +513,9 @@ export function CommandPicker({
   useEffect(() => {
     if (recruiting) onNeed?.('recruits');
   }, [recruiting, onNeed]);
+  useEffect(() => {
+    if (hosting) onNeed?.('hosts');
+  }, [hosting, onNeed]);
 
   // 대상 국가 후보마다 넣을 명령. 국가 하나만 고르는 명령(임관·선전포고·불가침 등)만 묻는다.
   // 수량처럼 치는 칸이 있으면 칠 때마다 후보 수만큼 다시 묻게 되므로 묻지 않는다. 후보가 많아도 묻지 않는다.
@@ -504,7 +535,7 @@ export function CommandPicker({
     const inRange = (value: number) => value >= field.min && value <= field.max;
     const me = argContext.me;
     if ((command.key === 'recruit' || command.key === 'conscript') && me) {
-      const { half, room } = recruitRoom(me.leadership, me.crew);
+      const { half, room } = recruitRoom(me.commandLeadership ?? me.leadership, me.crew);
       return [
         { text: `절반 ${half.toLocaleString('ko-KR')}명`, value: half },
         { text: `채우기 ${room.toLocaleString('ko-KR')}명`, value: room },
@@ -551,6 +582,7 @@ export function CommandPicker({
           value={value}
           options={nations}
           onChange={set}
+          showIntroductions={command.key === 'join'}
           checks={checks}
         />
       );
@@ -574,8 +606,12 @@ export function CommandPicker({
           onChange={set}
           order={direction ? { resource, direction } : null}
           {...(command.key === RECRUIT_COMMAND && recruits
-            ? { note: recruits.note, empty: '등용할 수 있는 재야 장수가 없습니다' }
-            : {})}
+            ? { note: recruits.note, empty: '지금 등용을 제안할 수 있는 장수가 없습니다' }
+            : command.troopTargets
+              ? { empty: '탈퇴를 지시할 부대원이 없습니다' }
+              : command.key === HOST_COMMAND && hosts
+                ? { note: hosts.note, empty: '지금 따라 임관할 수 있는 장수가 없습니다' }
+                : {})}
         />
       );
     }
@@ -650,7 +686,7 @@ export function CommandPicker({
           type="button"
           className={onSave ? styles.secondary : styles.primary}
           onClick={() => put(false)}
-          title={onSave ? '초안에만 넣습니다. 저장은 나중에 한꺼번에 합니다.' : undefined}
+          title={onSave ? '지금은 넣기만 하고 저장은 나중에 한꺼번에 합니다.' : undefined}
         >
           {targetLabel}에 넣기
         </button>
@@ -668,7 +704,7 @@ export function CommandPicker({
         <input
           type="search"
           value={query}
-          placeholder="이름으로 찾기, Enter로 고르기"
+          placeholder="명령 이름으로 찾기"
           aria-controls={`${listId}-found`}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onSearchKey}
@@ -713,37 +749,29 @@ export function CommandPicker({
         </div>
       ) : null}
       <div className={styles.pickerHead}>
-        {/* 직위별 명령 띠: 담장 바탕은 직위마다, 패 색은 세력 명령·임면·개인 명령마다 다르다 (D-099). */}
+        {/* 직위별 명령 띠: 패를 든 사람은 직위마다, 패 색은 세력 명령·임면·개인 명령마다 다르다 (D-099). */}
         <div className={styles.bandWrap} ref={bandWrapRef}>
-          <div
-            className={styles.categories}
-            role="group"
-            aria-label="명령 분류"
-            data-role={role}
-            data-walls={bandArt.walls ? 'true' : undefined}
-            style={bandArt.vars as CSSProperties}
-          >
+          <div className={styles.categories} role="group" aria-label="명령 분류" data-role={role}>
             <span className={styles.bandRole}>
-              {bandArt.badge ? <img className={styles.bandBadge} src={bandArt.badge} alt="" /> : null}
+              {badge ? <img className={styles.bandBadge} src={badge} alt="" /> : null}
               <Lettering
                 source={letteringSource('role', role)}
                 text={ROLE_LABEL[role]}
                 className={styles.roleLettering}
               />
             </span>
-            {band.map((group) => {
+            {band.map((group, index) => {
               const plaque = plaqueSource(role, group.side);
-              // 패가 들리면 글자도 앞면을 따라 올라간다 (plaques2/faces.json).
-              const face = plaque ? PLAQUE_FACES[plaque.replace(/^.*\/|\.webp$/g, '')] : undefined;
-              const faces = face?.frames;
+              // 패가 들리면 글자도 앞면을 따라 올라간다.
+              const face = plaque ? plaqueFace(role, group.key, index) : undefined;
               const faceVars = face
                 ? Object.fromEntries([
                     ['--lh', `${face.size}px`],
-                    ...face.frames.flatMap(([x, y, top, bottom], frame) => [
+                    ['--rows', face.rows],
+                    ['--py', `${(face.row / (face.rows - 1)) * 100}%`],
+                    ...face.frames.flatMap(([x, y], frame) => [
                       [`--f${frame}x`, `${x}%`],
                       [`--f${frame}y`, `${y}%`],
-                      [`--f${frame}t`, `${top}px`],
-                      [`--f${frame}b`, `${bottom}px`],
                     ]),
                   ])
                 : {};
@@ -755,7 +783,6 @@ export function CommandPicker({
                   className={styles.chip}
                   data-side={group.side}
                   data-plaque={plaque ? 'true' : undefined}
-                  data-frames={faces ? '5' : undefined}
                   style={
                     plaque
                       ? ({ '--plaque': `url(${publicImageUrl(plaque)})`, ...faceVars } as CSSProperties)
@@ -772,23 +799,8 @@ export function CommandPicker({
                   onClick={() => setCategory(activeCategory === group.key ? 'all' : group.key)}
                 >
                   {face ? (
-                    <span className={styles.plaqueText} data-flow={face.flow}>
-                      {face.flow === 'h' && hasPublicImage(groupLettering) ? (
-                        // 넓고 낮은 앞면: 세로 글자 그림의 두 글자를 잘라 가로로 나란히 놓는다.
-                        <>
-                          {[0, 1].map((index) => (
-                            <span
-                              key={index}
-                              className={styles.plaqueChar}
-                              data-char={index}
-                              style={{ backgroundImage: `url(${publicImageUrl(groupLettering)})` }}
-                            />
-                          ))}
-                          <span className={styles.srOnly}>{group.label}</span>
-                        </>
-                      ) : (
-                        <Lettering source={groupLettering} text={group.label} />
-                      )}
+                    <span className={styles.plaqueText}>
+                      <Lettering source={groupLettering} text={group.label} />
                     </span>
                   ) : (
                     group.label
@@ -845,7 +857,7 @@ export function CommandPicker({
                     key={item.key}
                     type="button"
                     className={styles.subCommand}
-                    style={{ '--i': index } as CSSProperties}
+                    style={{ '--i': index, '--v': index % 4 } as CSSProperties}
                     aria-pressed={chosen === item.key}
                     aria-labelledby={`${cardId}-name`}
                     aria-describedby={describedBy}
@@ -876,12 +888,12 @@ export function CommandPicker({
                     ) : null}
                     <span id={`${cardId}-hint`} className={styles.srOnly}>
                       {CATEGORY_LABELS[item.category] ?? item.category}
-                      {' · '}
+                      {', '}
                       {!cardSchema
-                        ? '입력 형식 확인 필요'
+                        ? '고를 항목을 불러오지 못함'
                         : cardFields
                             .map((field) => `${field.label}${cardRequired.includes(field.key) ? ' (필수)' : ''}`)
-                            .join(' · ') || '고를 것 없음'}
+                            .join(', ') || '고를 것 없음'}
                     </span>
                   </button>
                 );
@@ -892,9 +904,14 @@ export function CommandPicker({
       </div>
 
       {command && !needsScreen ? (
-        <div className={styles.argForm}>
-          {schema ? <p className={styles.muted}>더 고를 것 없이 바로 넣는 명령입니다.</p> : null}
-          {ready && precheck && ready.commandKey !== 'rest' ? <PrecheckWarning query={precheck(ready)} /> : null}
+        <div className={styles.argForm} data-notice>
+          {schema ? <p className={styles.muted}>따로 고를 것이 없는 명령입니다.</p> : null}
+          {ready && precheck && ready.commandKey !== 'rest' ? (
+            <>
+              <CostPreview query={precheck(ready)} />
+              <PrecheckWarning query={precheck(ready)} />
+            </>
+          ) : null}
           {/* 띠에서 누르면 바로 들어간다. 찾기로 고른 명령은 여기서 넣는다. */}
           {query.trim() !== '' ? <div className={styles.found}>{proposeButton ?? putButton}</div> : null}
         </div>
@@ -1013,6 +1030,10 @@ export function CommandPicker({
             )}
             {/* 확인 단계: 고른 값을 다시 보이고 군사의 조언을 듣는다 (D-100, 원작의 군사 조언). */}
             <div className={styles.argStep} {...stepProps('confirm')}>
+              {/* 수량이 있는 명령은 수량 칸 옆에 이미 적었다. */}
+              {ready && precheck && !fields.some((field) => field.key === 'amount') ? (
+                <CostPreview query={precheck(ready)} />
+              ) : null}
               <AdvisorVerdict query={ready && precheck ? precheck(ready) : null} propose={propose?.to} />
             </div>
           </form>
@@ -1024,7 +1045,7 @@ export function CommandPicker({
         proposeButton ? (
           <div className={styles.putRow}>{proposeButton}</div>
         ) : putReason !== null ? (
-          <p className={styles.putReason} role="note">
+          <p className={styles.putReason} role="note" data-notice>
             {putReason}
           </p>
         ) : null
@@ -1096,9 +1117,10 @@ function ArgInput({
         {/* 병종표를 늦게 받아 고른 값이 없으면 첫 병종이 고른 것처럼 보이지 않게 빈 선택을 둔다. */}
         {field.kind === 'city' ||
         field.kind === 'nation' ||
+        (field.kind === 'enum' && field.philosophyEffects) ||
         ((field.kind === 'unit' || field.kind === 'campaignUnit') &&
           !field.options.some((option) => option.value === value)) ? (
-          <option value="">고르세요</option>
+          <option value="">{field.kind === 'enum' && field.philosophyEffects ? '중립' : '고르세요'}</option>
         ) : null}
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -1122,6 +1144,8 @@ function ArgInput({
         onKeyDown={onKeyDown}
       />
     );
+  } else if (field.kind === 'color' && field.options) {
+    return <FlagColors label={field.label} value={value} options={field.options} onChange={onChange} />;
   } else if (field.kind === 'color') {
     control = (
       <input ref={ref} type="color" value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} />
@@ -1154,8 +1178,53 @@ function ArgInput({
           {note}
         </p>
       ) : null}
+      {field.kind === 'enum' && field.philosophyEffects ? (
+        <details>
+          <summary>국가 성향 장단점</summary>
+          <ul>
+            {field.options.map((option) => {
+              const effects = field.philosophyEffects?.[option.value];
+              if (!effects) return null;
+              const text = `${option.label}, 장점 ${effects.benefits.join(', ') || '없음'}, 단점 ${effects.drawbacks.join(', ') || '없음'}`;
+              return <li key={option.value}>{option.value === value ? <strong>{text}</strong> : text}</li>;
+            })}
+          </ul>
+        </details>
+      ) : null}
       {after}
     </div>
+  );
+}
+
+// 국기변경의 색 칸. 정해진 색만 고를 수 있어 색 고르는 창 대신 색 칸을 늘어놓는다.
+function FlagColors({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: readonly string[];
+  onChange: (value: string) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className={styles.flagColors}>
+      <legend>{label}</legend>
+      {options.map((color, i) => (
+        <label key={color} style={{ background: color }}>
+          <input
+            type="radio"
+            name={name}
+            value={color}
+            checked={color === value}
+            aria-label={`${i + 1}번 색 ${color}`}
+            onChange={() => onChange(color)}
+          />
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -1182,6 +1251,7 @@ function CostPreview({ query }: { query: SourceQuery<Check> }) {
   return (
     <p className={styles.costPreview} data-testid="cost-preview">
       예상 금 <span className="num">{preview.goldCost.toLocaleString('ko-KR')}</span>
+      {preview.ownGold ? `, 이 가운데 개인 금 ${preview.ownGold.toLocaleString('ko-KR')}` : null}
     </p>
   );
 }
@@ -1226,7 +1296,7 @@ function AdvisorVerdict({ query, propose }: { query: SourceQuery<Check> | null; 
         <AdvisorCheck query={query} propose={propose} />
       ) : (
         <p className={styles.advisorSays}>
-          <b>군사</b> 칸을 다 채우면 실행할 수 있는지 살펴 드리겠습니다.
+          <b>군사</b> 칸을 다 채우시면 될 일인지 살펴보겠습니다.
         </p>
       )}
     </section>
@@ -1236,26 +1306,33 @@ function AdvisorVerdict({ query, propose }: { query: SourceQuery<Check> | null; 
 function AdvisorCheck({ query, propose }: { query: SourceQuery<Check>; propose?: string | undefined }) {
   const check = useQuery({ queryKey: query.queryKey, queryFn: query.queryFn, select: query.select, retry: false });
   const verdict = check.isPending
-    ? '살펴보는 중입니다.'
+    ? '잠시 살펴보겠습니다.'
     : !check.data
-      ? '지금은 판단하기 어렵습니다. 실행할 때 다시 살핍니다.'
+      ? '지금은 뭐라 말씀드리기 어렵습니다. 실행할 때 다시 보겠습니다.'
       : check.data.ok
-        ? '문제없이 실행할 수 있을 것으로 보입니다.'
-        : `걱정되는 점이 있습니다. ${check.data.message}`;
+        ? '탈 없이 될 듯합니다.'
+        : `걸리는 데가 있습니다. ${check.data.message}`;
   return (
     <p className={styles.advisorSays} data-ok={check.data?.ok ? 'true' : undefined}>
       <b>군사</b> {verdict}
-      {propose ? ` 이 명령은 ${propose}에게 제안해 허가를 받아야 합니다.` : ''}
+      {propose ? ` 이 명령은 ${propose}에게 올려 허락을 받으셔야 합니다.` : ''}
     </p>
   );
 }
 
 function PrecheckWarning({ query }: { query: SourceQuery<Check> }) {
   const check = useQuery({ queryKey: query.queryKey, queryFn: query.queryFn, select: query.select, retry: false });
-  if (!check.data || check.data.ok) return null;
+  if (check.isError && !check.data)
+    return (
+      <p className={styles.warn} role="status">
+        사전 검사를 하지 못했습니다. 그대로 넣어도 되고 실행할 때 다시 검사합니다.
+      </p>
+    );
+  if (!check.data) return null;
+  if (check.data.ok) return check.data.note ? <p role="note">{check.data.note}</p> : null;
   return (
     <p className={styles.warn} role="status">
-      사전 검사 경고: {check.data.message} 경고가 있어도 넣을 수 있습니다. 실행할 때 다시 검사합니다.
+      사전 검사 경고: {check.data.message} 그래도 넣을 수 있고 실행할 때 다시 검사합니다.
     </p>
   );
 }

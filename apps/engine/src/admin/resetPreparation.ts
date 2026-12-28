@@ -44,7 +44,7 @@ const messages = {
   ORIGIN_INVALID: '원본 생성 기록과 저장 설정이 다릅니다.',
   PROVENANCE_INVALID: '원본 생성 요청의 고정 자료가 다릅니다.',
   RESOURCE_INVALID: '원본 생성 자원을 확인하지 못했습니다.',
-  RESOURCE_AMBIGUOUS: '서로 다른 원본 생성 자원이 함께 일치합니다.',
+  RESOURCE_AMBIGUOUS: '원본과 맞는 생성 자원이 둘 이상입니다.',
   INPUT_INVALID: '새 시드를 확인하세요.',
 } as const;
 export class ResetPreparationError extends Error {
@@ -151,6 +151,7 @@ function sourceOrigin(world: SourceWorld): {
     checkWorldReplay(world);
     const origin = world.replayOrigin as unknown as ReplayOriginV3,
       initial = origin.initial;
+    // commandMeta(등용 제의, 새 나라 번호, 임관 잠금)는 진행하며 바뀌는 상태라 시작 기록과 견주지 않는다.
     if (
       origin.version !== 3 ||
       !hash.safeParse(origin.initialStateHash).success ||
@@ -167,7 +168,6 @@ function sourceOrigin(world: SourceWorld): {
       !same(world.statRules, initial.statRules) ||
       !same(world.unitSet, initial.unitSet) ||
       !same(world.operationalMap, initial.operationalMap ?? null) ||
-      !same(world.commandMeta, initial.commandMeta ?? null) ||
       !Array.isArray(initial.generals) ||
       initial.generals.some((g) => g.userId !== null) ||
       !seed.safeParse(world.seed).success ||
@@ -186,7 +186,9 @@ function sourceOrigin(world: SourceWorld): {
       endYear: world.endYear,
       replayFormat: 3,
 
-      ...(origin.featureData === undefined ? {} : { featureData: structuredClone(origin.featureData) }),
+      ...(origin.featureData === undefined
+        ? {}
+        : { featureData: structuredClone(origin.featureData), exactFeatureData: true }),
       ...(preset ? { preset: { key: world.presetKey!, value: structuredClone(preset) } } : {}),
     };
     return { origin: structuredClone(origin), preset, options };

@@ -1,13 +1,16 @@
+import { rememberParse } from '../plainJson';
+import { commandLeadership } from '../general/combatSpecialty';
 import { cityUpgradeStateSchema, readCityUpgrade } from '../cityUpgrade/state';
 import { readCityLand } from '../construction/land';
 import { cityLandStateSchema } from '../construction/catalog';
-import { supplyLedgerSchema, unitSupplySchema } from './supply';
+import { readSupplyLedger, supplyLedgerSchema, unitSupplySchema } from './supply';
 import { z } from 'zod';
 import type { WorldView } from '../model/world';
 import { generalStats } from '../general/fiveStats';
 import { buildRetinueHierarchy, INITIAL_RENOWN_CAPACITY, type RetinuePerson } from './retinue';
 import { campaignOrdersSchema } from './orderTypes';
 import { tacticalStateSchema } from '../tactical/state';
+import { staffOfficesSchema } from '../personnel/staffOffices';
 
 const integer = z.number().int().min(0).max(2_147_483_647);
 const id = integer.min(1);
@@ -20,6 +23,8 @@ export const campaignUnitSchema = z.strictObject({
   crewType: id,
   train: integer.max(100),
   atmos: integer.max(100),
+  // 인구에서 빼지 않고 모은 병사 수다. 해산할 때 인구로 돌아가지 않는다.
+  exempt: integer.exactOptional(),
   supply: unitSupplySchema.optional(),
 });
 export const campaignOfferSchema = z.strictObject({
@@ -46,6 +51,8 @@ export const campaignStateSchema = z.strictObject({
   orders: campaignOrdersSchema.optional(),
   supplyLedger: supplyLedgerSchema.optional(),
   tactical: tacticalStateSchema.optional(),
+  // 속관 기능이 생기기 전 월드에는 없다 (D-119).
+  staffOffices: staffOfficesSchema.optional(),
 });
 export type CampaignState = z.infer<typeof campaignStateSchema>;
 export type CampaignUnitState = z.infer<typeof campaignUnitSchema>;
@@ -63,9 +70,18 @@ export function campaignPeople(world: WorldView, campaign: Readonly<CampaignStat
   }));
 }
 
+const parseCampaign = rememberParse(campaignStateSchema);
+function parseCampaignState(value: unknown): CampaignState {
+  const ledger = value && typeof value === 'object' ? (value as { supplyLedger?: unknown }).supplyLedger : undefined;
+  if (ledger === undefined) return parseCampaign(value);
+  const { supplyLedger, ...rest } = value as { supplyLedger: unknown };
+  const { tactical, ...state } = parseCampaign(rest);
+  return { ...state, supplyLedger: readSupplyLedger(supplyLedger), ...(tactical ? { tactical } : {}) };
+}
+
 // DB와 재생에서 같은 상태를 검사하며 잘못된 관계를 빈 목록으로 읽지 않는다.
 export function readCampaignState(value: unknown, world: WorldView, expectedSeed?: string): CampaignState {
-  const state = campaignStateSchema.parse(value);
+  const state = parseCampaignState(value);
   if (state.cityUpgrade) readCityUpgrade(state.cityUpgrade, world);
   if (state.land) readCityLand({ ...world, campaign: state });
   if (expectedSeed !== undefined && state.seed !== expectedSeed) throw new Error('휘하 상태와 월드 시드가 다릅니다.');
@@ -108,7 +124,7 @@ export function readCampaignState(value: unknown, world: WorldView, expectedSeed
     state.units.some((unit) => unit.id >= state.nextUnitId) ||
     state.offers.some((offer) => offer.id >= state.nextOfferId)
   )
-    throw new Error('휘하·부곡 번호가 중복되거나 다음 번호를 넘었습니다.');
+    throw new Error('휘하와 부곡 번호가 중복되거나 다음 번호를 넘었습니다.');
   const commandedTroops = new Map<number, number>();
   for (const unit of state.units) {
     if (unit.supply && (!state.supplyLedger || unit.supply.remaining > unit.supply.loaded))
@@ -127,9 +143,12 @@ export function readCampaignState(value: unknown, world: WorldView, expectedSeed
     )
       throw new Error('부곡 소유자와 실제 지휘관의 관계가 다릅니다.');
     const commanded = commandedTroops.get(commander.id) ?? 0;
-    if (unit.troops > commander.leadership * 100 - commanded) throw new Error('실제 지휘관의 병력 상한을 넘었습니다.');
+    if (unit.troops > commandLeadership(commander) * 100 - commanded)
+      throw new Error('실제 지휘관의 병력 상한을 넘었습니다.');
     commandedTroops.set(commander.id, commanded + unit.troops);
   }
+  if (state.staffOffices?.holders.some((row) => !world.generals[row.masterId] || !world.generals[row.personId]))
+    throw new Error('속관 직함의 인물 참조가 다릅니다.');
   const pairs = new Set<string>();
   for (const attempt of state.attempts) {
     const pair = `${attempt.masterId}:${attempt.personId}`;

@@ -1,4 +1,4 @@
-import { buildSupplyLedger, supplyLedgerSchema } from './supply';
+import { buildSupplyLedger, readSupplyLedger, supplyLedgerSchema } from './supply';
 import { z } from 'zod';
 import type { RuleFeatureDefinition, InputKindDefinition } from '../ruleRegistry';
 import type { WorldInit } from '../world/bootstrap';
@@ -17,6 +17,7 @@ import { campaignRelationshipInputSchema } from './relationships';
 import { campaignUnitInputSchema } from './unitInputs';
 import { campaignOrderInputSchema, campaignOrderResultSchema, sameOrderValue } from './orderTypes';
 import { applyCampaignOrder } from './orders';
+import { initialStaffOffices, STAFF_OFFICES_FEATURE, staffOfficesConfigSchema } from '../personnel/staffOffices';
 
 const integer = z.number().int().min(0).max(2_147_483_647);
 const rejection = z.strictObject({ code: z.string().min(1), message: z.string().min(1) });
@@ -48,7 +49,7 @@ export function validateCampaignRecord(input: RecordedInput) {
         : input.kind === 'campaign.order'
           ? (campaignOrderInputSchema.parse(input.payload), campaignOrderResultSchema.parse(input.result))
           : null;
-  if (!result || result.tick !== input.tick) throw new Error('휘하·부곡 입력 처리 기록을 확인하세요.');
+  if (!result || result.tick !== input.tick) throw new Error('휘하와 부곡 입력 처리 기록을 확인하세요.');
 }
 
 export const campaignFeature: RuleFeatureDefinition = {
@@ -141,6 +142,24 @@ export const campaignInputKinds: readonly InputKindDefinition[] = [
   apply: applyCampaign,
 }));
 
+// 생성 기록에 자료가 있는 월드에서만 켜진다. 이 기능이 생기기 전 월드는 상태와 해시가 그대로다.
+export const staffOfficesFeature: RuleFeatureDefinition = {
+  key: STAFF_OFFICES_FEATURE,
+  requires: ['campaign-v1', 'office-effects'],
+  conflicts: [],
+  checkOrigin({ data }) {
+    if (data !== undefined) staffOfficesConfigSchema.parse(data);
+  },
+  initReplayState(replay, { data }) {
+    if (data === undefined) return replay;
+    if (!replay.state.campaign) throw new Error('속관의 휘하 상태가 없습니다.');
+    return {
+      ...replay,
+      state: { ...replay.state, campaign: { ...replay.state.campaign, staffOffices: initialStaffOffices(data) } },
+    };
+  },
+};
+
 export const marchSupplyFeature: RuleFeatureDefinition = {
   key: 'march-supply-v1',
   requires: ['campaign-v1', 'city-resources-v1', 'operational-map'],
@@ -161,7 +180,10 @@ export const marchSupplyFeature: RuleFeatureDefinition = {
       ...replay,
       state: {
         ...replay.state,
-        campaign: { ...replay.state.campaign, supplyLedger: buildSupplyLedger(initial.operationalMap) },
+        campaign: {
+          ...replay.state.campaign,
+          supplyLedger: readSupplyLedger(buildSupplyLedger(initial.operationalMap)),
+        },
       },
     };
   },

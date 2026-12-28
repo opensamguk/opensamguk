@@ -187,11 +187,11 @@ export function phaseText(phase: Phase): string {
       return '보내는 중';
     case 'pending':
     case 'checking':
-      return '처리 중. 처리가 끝나면 결과가 나옵니다.';
+      return '진행 중입니다. 끝나면 결과가 나옵니다.';
     case 'unknown':
-      return '응답을 받지 못했습니다. 같은 요청으로 다시 보내면 처리 결과를 되찾습니다.';
+      return '답을 받지 못했습니다. 같은 요청을 다시 보내면 앞서 보낸 결과가 나옵니다.';
     case 'auth':
-      return '로그인이 풀렸습니다. 다시 로그인하면 이 요청의 결과를 이어서 확인합니다.';
+      return '로그인이 풀렸습니다. 다시 로그인하면 이 요청의 결과를 이어서 봅니다.';
   }
 }
 
@@ -221,7 +221,7 @@ const RECENT_TEXT: Record<ActionInput['kind'], Record<Outcome, string>> = {
 
 export function finishedText(item: Finished): string {
   if (item.result === 'refused')
-    return `${actionLabel(item.action)} 요청을 서버가 받지 않았습니다. ${item.reason ?? ''}`.trim();
+    return `${actionLabel(item.action)} 요청이 들어가지 않았습니다. ${item.reason ?? ''}`.trim();
   if (item.result === 'rejected')
     return `${actionLabel(item.action)} 요청이 거절되었습니다. ${item.reason ?? ''}`.trim();
   if (item.outcome === 'BROKEN') return '조약을 파기했습니다. 신의 기록에 남았습니다.';
@@ -231,7 +231,7 @@ export function finishedText(item: Finished): string {
 // 목록의 최근 처리된 내 요청 한 줄. 엔진이 받아 처리한 결과와 받아들이지 않은 거절을 나눈다.
 export function recentText(item: RecentAction): string {
   const kind = item.kind === 'treaty.propose' ? '제안' : item.kind === 'treaty.break' ? '파기' : '응답';
-  if (item.result === 'REJECTED') return `${kind} · 받아들여지지 않음${item.reason ? ` (${item.reason})` : ''}`;
-  if (item.outcome === 'BROKEN') return `${kind} · 조약을 파기함`;
-  return `${kind} · ${item.outcome === null || item.kind === 'treaty.break' ? '처리됨' : RECENT_TEXT[item.kind][item.outcome]}`;
+  if (item.result === 'REJECTED') return `${kind}, 받아들여지지 않음${item.reason ? ` (${item.reason})` : ''}`;
+  if (item.outcome === 'BROKEN') return `${kind}, 조약을 파기함`;
+  return `${kind}, ${item.outcome === null || item.kind === 'treaty.break' ? '처리됨' : RECENT_TEXT[item.kind][item.outcome]}`;
 }

@@ -848,6 +848,7 @@ async function existingRows(worldIds: string[], sourceId: string, eventId: bigin
       ).rows.map((row) => String(row.table_name)),
     ),
     parts: string[] = [];
+  // 원본 월드가 끝나면 대회와 경매를 닫은 표시가 남으므로 그 열은 상태 열처럼 뺀다.
   // 전체 행과 기존 테이블 순서를 한 읽기 snapshot에서 유지한다.
   for (const [ordinal, table] of (await tables()).entries()) {
     operationSignals.getStore()?.throwIfAborted();
@@ -857,7 +858,7 @@ async function existingRows(worldIds: string[], sourceId: string, eventId: bigin
       where = '';
     if (table === 'World') {
       expression =
-        "CASE WHEN id=$2 THEN to_jsonb(t)-ARRAY['status','endedAt','clockRevision','actionSequence'] ELSE to_jsonb(t) END";
+        "CASE WHEN id=$2 THEN to_jsonb(t)-ARRAY['status','endedAt','clockRevision','actionSequence','contestState'] ELSE to_jsonb(t) END";
       where = ' WHERE id=ANY($1::text[])';
     } else if (worldIdTables.has(table)) {
       where = ' WHERE "worldId"=ANY($1::text[])';
@@ -1513,9 +1514,13 @@ it('AC-M3-04 D3 접수된 일반 입력은 초기화 뒤 WORLD_CLOSED만 기록�
     const paused = await checked(() => db.world.findUniqueOrThrow({ where: { id: source.id } })),
       payload = input(owner, paused);
     await accepted(owner, payload, signal);
-    const before = hashState(await checked(() => loadReplayState(db, source.id)));
+    const before = await checked(() => loadReplayState(db, source.id));
     await apply(source.id, signal);
-    expect(hashState(await checked(() => loadReplayState(db, source.id)))).toBe(before);
+    const after = await checked(() => loadReplayState(db, source.id));
+    // 월드가 끝나면 대회와 경매를 닫는다. 그 표시 말고는 게임이 그대로여야 한다.
+    expect(after.state.contest!.closed).toBe(true);
+    before.state.contest!.closed = true;
+    expect(hashState(after)).toBe(hashState(before));
     const queued = await checked(() =>
       db.inputEvent.findFirstOrThrow({ where: { worldId: source.id, userId: person.id, kind: 'general.create' } }),
     );

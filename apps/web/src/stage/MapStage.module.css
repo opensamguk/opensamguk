@@ -1,291 +1,109 @@
-/* 지도 바탕 게임 화면 (INT-29, 사용자 2026-11-14: 웹사이트가 아니라 게임처럼).
-   틀은 옻칠 빛 검붉은 판에 놋쇠 겹테와 모서리 장식, 몸통은 기존 정보 부품이 그대로 읽히는 한지 바탕(앱 토큰)이다.
-   지도가 화면 전체를 채우고 페이지는 스크롤되지 않는다. 모바일은 아래 탭 막대와 끌어올리는 서랍이다. */
+/* 지도 바탕 게임 화면(INT-29, D-122). 그림이 화면을 가득 채우고, 판은 가장자리에만 뜬다. 페이지는 스크롤되지 않는다.
+   상태 띠, 장수 목록, 둥근 메뉴, 성 띠의 모양은 StageHud.module.css에 있다. 여기서는 치수와 창, 서랍, 명령 띠를 정한다. */
 .stage {
   --ink: #f1e6cc;
-  --muted: #cdb68a;
-  --lacquer: #1d140d;
-  --lacquer-2: #2b1d12;
-  --brass: #c9a35a;
-  --brass-dark: #7a5a26;
-  --hud: 68px;
-  --foot: 30px;
-  --dock: 68px;
+  --muted: #ddcda9;
+  --gap: 10px;
+  --status: 372px;
+  --rail: 278px;
+  --log: 112px;
+  --mini: 262px;
+  --mini-h: 142px;
+  --drawer: min(520px, 46vw);
   --tabbar: 0px;
-  --left-width: 372px;
-  /* 오른쪽 판 폭: 왼쪽 판·독과 겹치지 않을 만큼만 줄어든다. */
-  --right-width: min(530px, calc(100vw - var(--left-width) - var(--dock) - 44px));
-  --stage-tools-right: calc(var(--right-width) + 26px);
-  --stage-tools-bottom: calc(var(--foot) + 16px);
+  --hud: 66px;
+  --foot: 116px;
+  --notes: 0px;
+  /* 구역 패가 장수 목록 밑으로 들어가지 않게 비켜 거는 폭. */
+  --notes-left: calc(var(--rail) + var(--gap));
+  /* 지도 배율 단추는 축소 지도 왼쪽에 둔다. */
+  --stage-tools-right: calc(var(--mini) + var(--gap) * 2);
+  --stage-tools-bottom: var(--gap);
 
   position: fixed;
   inset: 0;
   z-index: 40;
   overflow: hidden;
   color: var(--ink);
-  background: #0c2a42;
+  background: #6d5f49;
   -webkit-tap-highlight-color: transparent;
   user-select: none;
 }
-/* 지도는 자기 층에 가둔다. 지도 안 이름표(z-index)가 판·서랍 위로 올라오지 않게. */
+/* 지도는 자기 층에 가둔다. 지도 안 이름표(z-index)가 판과 서랍 위로 올라오지 않게. */
 .map {
   position: absolute;
   inset: 0;
   z-index: 0;
   isolation: isolate;
 }
+.waiting {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--waiting, none) center / cover;
+}
+.waiting > * {
+  padding: var(--space-3) var(--space-5);
+  background: rgb(16 10 6 / 82%);
+  border-radius: var(--radius);
+}
 .spacer {
   flex: 1;
 }
-
-/* 놋쇠 겹테 틀: 바깥 검은 선 → 놋쇠 선 → 옻칠 → 안쪽 가는 놋쇠 선, 네 모서리에 ㄱ자 장식. */
-.frame {
-  position: absolute;
-  background: linear-gradient(var(--lacquer-2), var(--lacquer));
-  border: 2px solid var(--brass);
-  box-shadow:
-    0 0 0 1px #0b0704,
-    inset 0 0 0 2px var(--lacquer),
-    inset 0 0 0 3px var(--brass-dark),
-    0 14px 34px rgb(0 0 0 / 55%);
-}
-.frame::before {
-  content: '';
-  position: absolute;
-  inset: -5px;
-  z-index: 1;
-  pointer-events: none;
-  --c: var(--brass);
-  background:
-    linear-gradient(var(--c), var(--c)) top left / 16px 3px,
-    linear-gradient(var(--c), var(--c)) top left / 3px 16px,
-    linear-gradient(var(--c), var(--c)) top right / 16px 3px,
-    linear-gradient(var(--c), var(--c)) top right / 3px 16px,
-    linear-gradient(var(--c), var(--c)) bottom left / 16px 3px,
-    linear-gradient(var(--c), var(--c)) bottom left / 3px 16px,
-    linear-gradient(var(--c), var(--c)) bottom right / 16px 3px,
-    linear-gradient(var(--c), var(--c)) bottom right / 3px 16px;
-  background-repeat: no-repeat;
-}
-
-/* ---------- 위 HUD ---------- */
-.hud {
-  position: absolute;
-  inset: 0 0 auto;
-  z-index: 6;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  height: var(--hud);
-  padding: 0 var(--space-3) 0 var(--space-2);
-  background: linear-gradient(rgb(255 220 150 / 6%), transparent 40%), linear-gradient(#2c1e13, #140d08);
-  border-bottom: 2px solid var(--brass);
-  box-shadow:
-    0 1px 0 #0b0704,
-    0 6px 18px rgb(0 0 0 / 45%);
-}
-.seal {
-  display: grid;
+.thing {
   flex: none;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  font-family: var(--font-title);
-  font-size: 32px;
-  font-weight: 900;
-  line-height: 1;
-  color: #fff8e6;
-  text-decoration: none;
-  text-shadow: 0 2px 0 rgb(0 0 0 / 45%);
-  background: radial-gradient(circle at 30% 25%, rgb(255 255 255 / 22%), transparent 55%), var(--seal, #8a2414);
-  border: 2px solid var(--brass);
-  box-shadow:
-    0 0 0 1px #0b0704,
-    inset 0 0 0 2px rgb(0 0 0 / 30%);
-}
-.sealNone {
-  --seal: #4a4033;
-}
-.me {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: 4px var(--space-3) 4px 4px;
-  color: var(--ink);
-  text-decoration: none;
-  background: linear-gradient(90deg, rgb(201 163 90 / 18%), transparent);
-  border: 1px solid transparent;
-}
-.me:hover {
-  border-color: var(--brass-dark);
-}
-.face {
-  display: inline-flex;
-  flex: none;
-  border: 2px solid var(--brass);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 2px #0b0704,
-    0 0 10px rgb(201 163 90 / 35%);
-}
-.meText {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-  line-height: 1.25;
-}
-.meLine {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.meName {
-  overflow: hidden;
-  font-size: 19px;
-  font-weight: 900;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  text-shadow: 0 1px 0 #000;
-}
-.meTag {
-  padding: 0 5px;
-  font-size: 11px;
-  font-weight: 900;
-  color: #1a120a;
-  background: var(--brass);
-}
-.meSub {
-  overflow: hidden;
-  font-size: var(--text-xs);
-  color: var(--muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 2px rgb(20 12 6 / 55%));
 }
 
-/* 날짜와 다음 턴 원형 시계 */
-.clock {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 4px var(--space-3);
-  background: rgb(0 0 0 / 30%);
-  border: 1px solid var(--brass-dark);
-}
-.ring {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, var(--lacquer) 54%, transparent 56%),
-    conic-gradient(var(--brass) var(--passed, 0deg), #3a2a18 0);
-  box-shadow: 0 0 0 1px #0b0704;
-}
-.clockText {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.25;
-  font-size: var(--text-xs);
-  color: var(--muted);
-  white-space: nowrap;
-}
-.clockText strong {
-  font-size: 15px;
-  color: var(--ink);
-}
-.clockText b {
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 자원 */
-.resources {
-  display: flex;
-  gap: 6px;
-  min-width: 0;
-}
-.res {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 30px;
-  padding: 0 8px;
-  font-size: var(--text-xs);
-  color: var(--muted);
-  white-space: nowrap;
-  background: rgb(0 0 0 / 35%);
-  border: 1px solid var(--brass-dark);
-}
-.res svg {
-  color: var(--brass);
-}
-.res b {
-  font-size: var(--text-sm);
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-
-/* 아이콘 단추(메시지·효과음·메뉴) */
-.iconButton {
-  position: relative;
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  font: inherit;
-  color: var(--ink);
-  background: linear-gradient(#3a281a, #1c130c);
-  border: 1px solid var(--brass);
-  box-shadow:
-    0 0 0 1px #0b0704,
-    inset 0 1px 0 rgb(255 230 180 / 15%);
-  cursor: pointer;
-  transition:
-    transform 80ms,
-    filter 120ms;
-}
-.iconButton:hover {
-  filter: brightness(1.25);
-}
-.iconButton:active {
-  transform: translateY(1px) scale(0.97);
-}
-.iconButton[aria-pressed='false'] {
-  color: var(--muted);
-}
-.badge {
-  position: absolute;
-  top: -6px;
-  right: -6px;
-  min-width: 18px;
-  padding: 0 4px;
-  font-size: 11px;
-  font-weight: 800;
-  line-height: 18px;
-  color: #fff;
-  background: #b0281a;
-  border: 1px solid #ffd27a;
-}
-
-/* 메뉴 */
+/* ---------- 전체 메뉴 ---------- */
 .menu {
-  top: calc(var(--hud) + 10px);
-  right: var(--space-3);
+  position: absolute;
+  top: calc(var(--gap) + 74px);
+  right: var(--gap);
   z-index: 9;
   width: min(440px, calc(100vw - 24px));
-  max-height: calc(100dvh - var(--hud) - var(--tabbar) - 40px);
+  max-height: calc(100dvh - var(--tabbar) - 110px);
   overflow: auto;
-  padding: var(--space-3);
-  color: var(--color-text);
-  background: var(--color-surface);
   user-select: text;
+}
+.menuFirst {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.menuPanel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 48px;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  background: #24180e var(--kit-row) center / 100% 100%;
+  border: 1px solid rgb(196 146 66 / 45%);
+  cursor: pointer;
+}
+.menuPanel:is(:hover, [aria-pressed='true']) {
+  background: #54270f;
+  border-color: #f0d48a;
+}
+/* 메인의 여덟 칸 줄을 창 폭에 맞춰 네 칸으로 접는다. */
+.menu nav > div {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.menu nav > div > span:first-child {
+  grid-column: 1 / -1;
+}
+.menu nav > div > a {
+  min-height: 44px;
 }
 .menuFoot {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-3);
@@ -293,147 +111,131 @@
   border-top: 1px solid var(--color-border);
 }
 .menuLink {
-  min-height: 36px;
+  font: inherit;
+  text-decoration: underline;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  min-height: 44px;
   padding: var(--space-1) var(--space-2);
   color: var(--color-text);
 }
 .menuSound {
-  display: none;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   font: inherit;
   background: none;
-  border: 1px solid var(--color-border);
+  border: 0;
   cursor: pointer;
 }
 
-/* ---------- 데스크톱 왼쪽 아이콘 독 ---------- */
-.dock {
-  position: absolute;
-  top: calc(var(--hud) + 12px);
-  left: 10px;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.dockButton {
-  display: flex;
-  flex-direction: column;
+/* ---------- 예턴 단추: 장수 목록 바로 아래 ---------- */
+.turnsButton {
+  display: grid;
+  flex: none;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  justify-content: center;
-  gap: 2px;
-  width: 58px;
-  height: 58px;
-  padding: 0;
+  gap: 0 8px;
+  padding: 5px 10px 7px;
   font: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink);
-  background: radial-gradient(circle at 50% 30%, #3e2b1b, #160f09);
-  border: 2px solid var(--brass-dark);
-  border-radius: 50%;
-  box-shadow:
-    0 0 0 1px #0b0704,
-    0 4px 10px rgb(0 0 0 / 50%);
+  text-align: left;
+  color: inherit;
+  background: linear-gradient(#4b2414, #2b140a);
+  border: 1px solid #a8752f;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 50%);
   cursor: pointer;
-  transition:
-    transform 80ms,
-    border-color 120ms,
-    filter 120ms;
 }
-.dockButton:hover {
-  border-color: var(--brass);
-  filter: brightness(1.2);
+.turnsButton:hover {
+  background: linear-gradient(#6b321a, #3c1b0d);
 }
-.dockButton:active {
-  transform: scale(0.95);
+.turnsButton strong {
+  font-family: var(--font-title);
+  font-size: 20px;
+  font-weight: var(--title-weight);
 }
-.dockButton[aria-pressed='true'] {
-  color: #1a120a;
-  background: radial-gradient(circle at 50% 30%, #f5d995, #b8893d);
-  border-color: #fff0c4;
+.turnsButton > :last-child {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  font-size: 12px;
+  color: #cbb88f;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.turnsButton > :last-child > b {
+  display: none;
 }
 
-/* ---------- 판 ---------- */
+/* ---------- 창과 서랍 ---------- */
 .panel {
-  top: calc(var(--hud) + 12px);
-  bottom: calc(var(--foot) + 12px);
-  z-index: 4;
+  position: absolute;
+  z-index: 6;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  padding: 4px 4px 6px 8px;
 }
 .panel[hidden] {
   display: none;
 }
+/* 창: 장수 목록 옆에 뜬다. 내용만큼만 길어지고 지도는 오른쪽에 남는다. */
 .left {
-  left: calc(10px + var(--dock) + 4px);
-  width: var(--left-width);
+  top: 82px;
+  left: calc(var(--gap) + var(--rail) + 22px);
+  width: min(560px, calc(100vw - var(--rail) - 60px));
+  max-height: calc(100dvh - 82px - 28px);
 }
+.stage[data-turns] .left {
+  left: calc(var(--gap) + var(--drawer) + 22px);
+  width: min(560px, calc(100vw - var(--drawer) - 60px));
+}
+/* 예턴 서랍: 장수 목록 자리에 열린다. */
 .right {
-  right: 12px;
-  width: var(--right-width);
+  top: 76px;
+  bottom: var(--gap);
+  left: var(--gap);
+  width: var(--drawer);
 }
 .panelHead {
-  position: relative;
-  z-index: 2;
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-2);
-  min-height: 46px;
-  padding: 0 6px 0 var(--space-3);
-  border-bottom: 1px solid var(--brass-dark);
-  background: linear-gradient(rgb(255 220 150 / 7%), transparent);
+  min-height: 48px;
+  margin-bottom: 6px;
+  padding-inline: 10px 0;
+  background: var(--kit-rule) 0 100% / auto 6px repeat-x;
 }
 .panelTitle {
   margin: 0;
-  font-size: 17px;
-  font-weight: 900;
-  letter-spacing: 0.02em;
-  text-shadow: 0 1px 0 #000;
-}
-.headIcon {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  color: #fff3d6;
-  background: #8a2414;
-  border: 1px solid var(--brass);
-}
-.headIconBlue {
-  background: #2f5ea8;
+  font-family: var(--font-title);
+  font-size: 25px;
+  font-weight: var(--title-weight);
 }
 .close {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
-  color: var(--ink);
-  background: transparent;
-  border: 1px solid var(--brass-dark);
+  color: inherit;
+  background: #1b1009;
+  border: 1px solid #a8752f;
   cursor: pointer;
 }
 .close:hover {
-  border-color: var(--brass);
+  background: #84421a;
 }
-/* 몸통: 기존 정보 부품이 그대로 읽히게 앱 바탕(한지)을 쓴다. */
 .panelBody {
-  position: relative;
-  z-index: 2;
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--space-3);
   min-height: 0;
-  margin: 4px;
   overflow: auto;
-  padding: var(--space-3);
-  color: var(--color-text);
-  background: var(--color-surface);
-  box-shadow: inset 0 0 0 1px var(--brass-dark);
+  padding: var(--space-1) var(--space-2) var(--space-2) 0;
+  scrollbar-width: thin;
+  scrollbar-color: #a8752f transparent;
   user-select: text;
 }
 
@@ -447,135 +249,191 @@
   display: none;
 }
 
-/* ---------- 상태 줄 ---------- */
-.status {
+/* ---------- 아래 두 귀퉁이 ---------- */
+.cardLog {
   position: absolute;
-  inset: auto 0 0;
+  left: var(--gap);
+  bottom: var(--gap);
   z-index: 5;
+  width: var(--rail);
+}
+.corner {
+  position: absolute;
+  right: var(--gap);
+  bottom: var(--gap);
+  z-index: 5;
+  display: grid;
+  gap: 6px;
+  width: var(--mini);
+}
+.pills {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 6px;
+}
+.pill {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
-  height: var(--foot);
-  padding: 0 var(--space-3);
-  font-size: var(--text-xs);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  background: linear-gradient(#1a120b, #0d0805);
-  border-top: 1px solid var(--brass-dark);
-}
-.status b {
-  color: var(--ink);
-}
-/* 전체 지도 / 세부 모드 단추(INT-29) */
-.modeSwitch {
-  display: inline-flex;
-  flex: none;
-  border: 1px solid var(--brass-dark);
-}
-.modeButton {
-  padding: 0 10px;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0;
   font: inherit;
-  font-weight: 700;
-  line-height: calc(var(--foot) - 8px);
-  color: var(--muted);
-  background: transparent;
-  border: 0;
+  font-weight: 600;
+  color: inherit;
+  background: linear-gradient(#3a2413, #1b1009) padding-box;
+  border: 2px solid #a8752f;
+  border-radius: 22px;
+  box-shadow:
+    inset 0 0 0 1px #120a05,
+    0 3px 8px rgb(0 0 0 / 50%);
   cursor: pointer;
 }
-.modeButton[aria-pressed='true'] {
-  color: #1a120a;
-  background: var(--brass);
+.pill:is(:hover, [aria-pressed='true']) {
+  color: #fff4d6;
+  background: linear-gradient(#84421a, #4a210d);
+  border-color: #f0d48a;
+}
+.minimap {
+  height: var(--mini-h);
+  overflow: hidden;
+  background: #19100a;
+  border: 5px solid transparent;
+  border-image: var(--kit-frame) 30 / 9px stretch;
+  box-shadow: 0 3px 10px rgb(0 0 0 / 55%);
+  box-sizing: border-box;
 }
 
-/* 오른쪽 판을 닫으면 지도 배율 단추를 화면 오른쪽 끝으로 옮긴다. */
-.stage:has(.right[hidden]) {
-  --stage-tools-right: 16px;
+/* ---------- 명령 띠: 두 귀퉁이 사이, 성 화면만(D-106) ---------- */
+.band {
+  position: absolute;
+  right: calc(var(--mini) + var(--gap) * 2);
+  bottom: 0;
+  left: calc(var(--rail) + var(--gap) * 2);
+  z-index: 4;
+  pointer-events: none;
+}
+.stage[data-turns] .band {
+  left: calc(var(--drawer) + var(--gap) * 2);
+}
+.band > section {
+  position: relative;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.band > section > * {
+  pointer-events: auto;
+}
+/* 고른 명령의 예상 비용과 경고. 성 그림 위에서 읽히도록 판을 깐다. */
+.band [data-notice] {
+  width: fit-content;
+  margin: 0 auto var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  background: rgb(13 8 5 / 88%);
+  border: 1px solid #a8752f;
+}
+/* 직위는 왼쪽 위 상태 띠에 이미 있다. */
+.band [role='group'] > span:first-child {
+  display: none;
+}
+/* 이름으로 찾기는 축소 지도 위에 둔다. */
+.band > section > label:has(input[type='search']) {
+  position: absolute;
+  right: calc((var(--mini) + var(--gap)) * -1);
+  bottom: calc(var(--gap) + var(--mini-h) + 56px);
+  z-index: 2;
+  width: var(--mini);
+}
+.band > section > label:has(input[type='search']) > span {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.band > section > label:has(input[type='search']) > input {
+  color: #f6f4e8;
+  background: rgb(13 8 5 / 88%);
+  border: 1px solid #a8752f;
+  border-radius: 0;
+}
+.band > section > label:has(input[type='search']) > input::placeholder {
+  color: #bfa97e;
+  opacity: 1;
 }
 
-/* 중간 폭: 자원은 금·쌀만, 능력·병력 칩은 감춘다. */
+/* ---------- 폭이 줄 때 ---------- */
 @media (max-width: 1400px) {
-  .resWide {
-    display: none;
+  .stage {
+    --status: 352px;
+    --rail: 256px;
+    --mini: 232px;
+    --mini-h: 126px;
+  }
+  .band > section > div {
+    zoom: 0.86;
+  }
+  .stage[data-turns] .band > section > div {
+    zoom: 0.62;
   }
 }
-
-/* 태블릿 가로(사용자 2026-11-15 "태블릿도 태블릿 가로모드로"): 데스크톱 배치 그대로, 왼쪽 판만 좁힌다. */
-@media (min-width: 900px) and (max-width: 1400px) {
+@media (max-width: 1100px) {
   .stage {
-    --left-width: min(340px, 28vw);
+    --status: 330px;
+    --rail: 252px;
+    --mini: 200px;
+    --mini-h: 108px;
+  }
+  .cardLog {
+    display: none;
+  }
+  .stage {
+    --log: 0px;
+  }
+  .band {
+    left: var(--gap);
   }
 }
 
 /* ---------- 휴대폰 가로: 양손 서랍(사용자 2026-11-15 "A안 양손 서랍") ----------
-   데스크톱과 같은 배치(왼쪽 아이콘 띠 → 왼쪽 판 = 내 장수·휘하, 오른쪽 판 = 명령 편집·예턴)를 키 낮은 화면에 맞춰 줄인다.
-   왼손 엄지는 왼쪽 띠·판, 오른손 엄지는 오른쪽 판. 둘 다 닫으면 지도만 남는다. 노치(가로 안전 영역)를 피한다. */
+   왼손 엄지는 장수 목록과 예턴, 오른손 엄지는 둥근 메뉴와 지도 단추. 노치(가로 안전 영역)를 피한다. */
 @media (orientation: landscape) and (max-height: 560px) {
   .stage {
-    --hud: 44px;
-    --foot: 22px;
-    --dock: 44px;
-    --left-width: min(300px, 34vw);
-    --right-width: min(400px, calc(100vw - var(--left-width) - var(--dock) - 36px - env(safe-area-inset-left, 0px)));
-    --stage-tools-bottom: calc(var(--foot) + 8px);
+    --gap: 6px;
+    --status: min(300px, 40vw);
+    --rail: 196px;
+    --mini: 176px;
+    --drawer: min(400px, 52vw);
+    --foot: 70px;
+    --hud: 50px;
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
-  .hud {
-    gap: var(--space-2);
-    padding: 0 calc(6px + env(safe-area-inset-right, 0px)) 0 calc(4px + env(safe-area-inset-left, 0px));
-  }
-  .seal {
-    width: 34px;
-    height: 34px;
-    font-size: 20px;
-  }
-  .face > * {
-    width: 30px !important;
-    height: 30px !important;
-  }
-  .meName {
-    font-size: 15px;
-  }
-  .meSub {
+  .minimap {
     display: none;
   }
-  .dock {
-    top: calc(var(--hud) + 6px);
-    left: calc(4px + env(safe-area-inset-left, 0px));
-    gap: 5px;
-  }
-  .dockButton {
-    width: 42px;
-    height: 42px;
-    font-size: 10px;
-  }
-  .panel {
-    top: calc(var(--hud) + 6px);
-    bottom: calc(var(--foot) + 6px);
-  }
   .left {
-    left: calc(4px + env(safe-area-inset-left, 0px) + var(--dock) + 4px);
+    top: 62px;
+    max-height: calc(100dvh - 72px);
   }
   .right {
-    right: calc(6px + env(safe-area-inset-right, 0px));
+    top: 58px;
   }
   .panelHead {
-    min-height: 34px;
+    min-height: 44px;
+    margin-bottom: 2px;
   }
   .panelTitle {
-    font-size: 14px;
+    font-size: 18px;
   }
-  .close {
-    width: 30px;
-    height: 30px;
+  .band {
+    left: calc(var(--rail) + var(--gap) * 2);
   }
-  .panelBody {
-    padding: var(--space-2);
+  .band > section > div {
+    zoom: 0.56;
   }
-  .status {
-    gap: var(--space-3);
-    padding: 0 calc(var(--space-2) + env(safe-area-inset-right, 0px)) 0
-      calc(var(--space-2) + env(safe-area-inset-left, 0px));
-    font-size: 11px;
+  .band > section > label:has(input[type='search']) {
+    display: none;
   }
 }
 
@@ -604,7 +462,7 @@
   .rotateIcon {
     width: 64px;
     height: 40px;
-    border: 3px solid var(--brass);
+    border: 3px solid #d9c08a;
     border-radius: 8px;
     animation: stage-rotate 1.8s ease-in-out infinite;
   }
@@ -623,78 +481,27 @@
 /* ---------- 좁은 세로 창(터치가 아닌 좁은 창): 아래 탭 막대와 서랍 ---------- */
 @media (max-width: 899px) and (orientation: portrait) {
   .stage {
-    --hud: 58px;
-    --foot: 0px;
+    --hud: 66px;
+    --notes-left: 0px;
+    --foot: 96px;
     --tabbar: calc(64px + env(safe-area-inset-bottom, 0px));
     --stage-tools-right: 10px;
     --stage-tools-bottom: calc(var(--tabbar) + 12px);
   }
-  .stage:has(.right[hidden]) {
-    --stage-tools-right: 10px;
-  }
-  .hud {
-    gap: var(--space-2);
-    padding: env(safe-area-inset-top, 0px) 6px 0;
-    height: calc(var(--hud) + env(safe-area-inset-top, 0px));
-  }
-  .seal {
-    width: 36px;
-    height: 36px;
-    font-size: 22px;
-  }
-  /* 좁은 폭에서도 이름은 남긴다: 이름이 남은 자리를 다 쓰고 말줄임으로 줄어든다. */
-  .me {
-    flex: 1 1 auto;
-    min-width: 72px;
-    padding: 2px 2px 2px 0;
-    background: none;
-  }
-  .face :global(img),
-  .face > * {
-    width: 36px;
-    height: 36px;
-  }
-  .meSub {
-    display: none;
-  }
-  .meName {
-    font-size: 15px;
-  }
-  .meTag {
-    display: none;
-  }
-  .clock {
-    gap: 4px;
-    padding: 2px 4px;
-  }
-  .ring {
-    width: 22px;
-    height: 22px;
-  }
-  .clockText {
-    font-size: 11px;
-  }
-  .clockText strong {
-    font-size: 12px;
-  }
-  .resources,
-  .dock,
-  .status {
-    display: none;
-  }
-  .iconButton {
-    width: 36px;
-    height: 36px;
-  }
-  /* 효과음 단추는 메뉴 안으로 옮긴다(이름 자리를 넓힌다). */
-  .soundHud {
-    display: none;
-  }
-  .menuSound {
-    display: inline-flex;
-  }
   .menu {
-    top: calc(var(--hud) + env(safe-area-inset-top, 0px) + 8px);
+    top: calc(var(--gap) + 140px);
+  }
+  .band,
+  .stage[data-turns] .band {
+    right: 0;
+    bottom: var(--tabbar);
+    left: 0;
+  }
+  .band > section > div {
+    zoom: 0.8;
+  }
+  .band > section > label:has(input[type='search']) {
+    display: none;
   }
 
   .tabbar {
@@ -705,9 +512,7 @@
     align-items: stretch;
     height: var(--tabbar);
     padding: 0 4px env(safe-area-inset-bottom, 0px);
-    background: linear-gradient(#2c1e13, #120b07);
-    border-top: 2px solid var(--brass);
-    box-shadow: 0 -6px 18px rgb(0 0 0 / 50%);
+    background: #26190e var(--kit-band) center / 100% 100%;
   }
   .tabButton {
     display: flex;
@@ -732,45 +537,31 @@
   .tabButton[aria-pressed='true'] {
     color: #ffe2a0;
   }
-  .tabButton[aria-pressed='true'] svg {
-    filter: drop-shadow(0 0 6px rgb(255 210 120 / 65%));
-  }
   /* 가운데 예턴: 크게 튀어나온 둥근 단추 */
   .tabMain {
     flex: 1.2;
   }
-  .tabMain svg {
-    box-sizing: content-box;
-    margin-top: -22px;
-    padding: 10px;
-    color: #1a120a;
-    background: radial-gradient(circle at 50% 30%, #f5d995, #b8893d);
-    border: 2px solid #fff0c4;
-    border-radius: 50%;
-    box-shadow:
-      0 0 0 2px #0b0704,
-      0 6px 14px rgb(0 0 0 / 55%);
+  .tabMain .thing {
+    margin-top: -18px;
   }
   .tabMain[aria-pressed='true'] {
     color: #ffe2a0;
   }
 
-  /* 판은 아래에서 올라오는 서랍. 반쯤(기본) ↔ 끝까지. */
-  .panel {
+  /* 판은 아래에서 올라오는 서랍. 반쯤(기본)과 끝까지를 오간다. */
+  .panel,
+  .stage[data-turns] .left {
     top: auto;
-    left: 0;
     right: 0;
     bottom: var(--tabbar);
+    left: 0;
     width: auto;
     height: 58dvh;
-    border-width: 2px 0 0;
+    max-height: none;
     animation: sheetIn 160ms ease-out;
   }
   .sheetFull .panel {
     height: calc(100dvh - var(--hud) - env(safe-area-inset-top, 0px) - var(--tabbar));
-  }
-  .frame.panel::before {
-    display: none;
   }
   .grip {
     position: relative;
@@ -788,14 +579,8 @@
   .grip span {
     width: 44px;
     height: 5px;
-    background: var(--brass);
-    box-shadow: 0 0 0 1px #0b0704;
-  }
-  .panelHead {
-    min-height: 40px;
-  }
-  .panelBody {
-    margin: 0 4px 4px;
+    background: #a8752f;
+    border-radius: 3px;
   }
   /* 서랍이 열리면 배율 단추를 서랍 위로 올린다. */
   .sheetOpen {
@@ -820,79 +605,4 @@
   .panel {
     animation: none;
   }
-  .iconButton,
-  .dockButton {
-    transition: none;
-  }
-}
-
-/* ---------- 성 화면(D-106) ---------- */
-/* 성 화면은 맨 아래 명령 띠 높이만큼 판을 띄운다. 띠는 화면 너비를 채운다. */
-.stage[data-view='city'] {
-  --foot: 150px;
-}
-.band {
-  position: absolute;
-  inset: auto 0 var(--tabbar);
-  z-index: 7;
-}
-.minimap {
-  position: absolute;
-  top: calc(var(--hud) + 10px);
-  left: calc(10px + var(--dock) + 4px);
-  z-index: 4;
-  width: min(var(--left-width), 320px);
-  height: 210px;
-  overflow: hidden;
-}
-.stage[data-view='city'] .left {
-  top: calc(var(--hud) + 230px);
-}
-@media (orientation: landscape) and (max-height: 560px) {
-  .stage[data-view='city'] {
-    --foot: 96px;
-  }
-  .minimap {
-    width: 200px;
-    height: 120px;
-  }
-  .stage[data-view='city'] .left {
-    top: calc(var(--hud) + 136px);
-  }
-  .band {
-    zoom: 0.62;
-  }
-}
-@media (max-width: 899px) and (orientation: portrait) {
-  .minimap {
-    display: none;
-  }
-  .stage[data-view='city'] .left {
-    top: auto;
-  }
-}
-
-/* 성 화면의 작은 판 자리(완성 그림 04). */
-.cardLeft {
-  position: absolute;
-  top: calc(var(--hud) + 230px);
-  left: calc(10px + var(--dock) + 4px);
-  z-index: 4;
-  width: min(var(--left-width), 320px);
-}
-.cardRight {
-  position: absolute;
-  top: calc(var(--hud) + 10px);
-  right: 12px;
-  z-index: 4;
-  display: grid;
-  gap: 8px;
-  width: 290px;
-}
-.cardLog {
-  position: absolute;
-  left: calc(10px + var(--dock) + 4px);
-  bottom: calc(var(--foot) + 10px);
-  z-index: 4;
-  width: min(440px, 40vw);
 }

@@ -5,6 +5,7 @@ import {
   advance,
   expect,
   HUMAN_ID,
+  SIDE_LINE,
   myGeneral,
   processInputs,
   test,
@@ -16,7 +17,7 @@ import {
   EXACT_FOURTEEN_DAYS_TICK,
   FOLLOW_RESERVED_DUE,
   FOLLOW_REST_DUE,
-  INACTIVE_DUE,
+  POLICY_DUE,
   inputLedger,
   ownLogAt,
   ownTurnState,
@@ -26,8 +27,9 @@ import {
   type OwnShape,
 } from './policyInactiveFixture';
 
-// T2-13 · AC-M2-17 화면: 14일 넘게 들어오지 않은 사람 장수의 예턴을 실제 화면·서버·DB·TurnLoop로 본다.
-// 승인 U63-1대로 빈 칸만 기본 방침 명령으로 실행하고 직접 넣은 휴식과 예약 명령은 그대로 실행한다. NPC 선택으로 바뀌지 않는다.
+// T2-13 · AC-M2-17 화면: 오래 들어오지 않은 사람 장수의 예턴을 실제 화면·서버·DB·TurnLoop로 본다.
+// 승인 U63-1대로 빈 칸만 기본 방침 명령으로 실행하고 직접 넣은 휴식과 예약 명령은 그대로 실행한다.
+// 14일을 넘긴 빈 칸은 원작처럼 장수가 스스로 판단한다(D-088 미접속). 그 선택은 rules 단위 시험이 본다.
 // 승인 U63-2대로 정지 시간을 뺀 월드 시간이 14일을 넘어야 미접속이다. 정확히 14일은 미접속이 아니다. 이 월드는 정지하지 않는다.
 // policyFixture가 이 파일만의 새 _test DB와 API·Vite 서버를 띄운다. 시험마다 새 계정과 월드를 쓰고 화면 로그인으로 세션을 얻는다.
 // 엔진은 시험이 쥔 실행권으로 실제 TurnLoop.advanceTo만 돈다. 시계를 건너뛰거나 실행 기록을 만들어 넣지 않는다.
@@ -169,7 +171,8 @@ const row = (page: Page, slot: number) => editor(page).locator(`tr[data-slot="${
 const commandCell = (page: Page, slot: number) => row(page, slot).getByRole('gridcell').nth(2);
 const policySelect = (page: Page) => page.getByTestId('policy-bar').getByLabel('기본 방침');
 const policyStatus = (page: Page) => page.getByTestId('policy-state');
-const records = (page: Page) => page.locator('[data-main-area="general-records"] [data-record-kind="general"] li');
+const records = (page: Page) =>
+  page.locator('[data-main-area="general-records"] [data-record-kind="general"] li').filter({ hasNotText: SIDE_LINE });
 
 // httpBatchLink라 같은 때 보낸 요청이 한 주소로 묶여 올 수 있다. 주소의 경로 목록에서 순서를 찾는다.
 const pathsOf = (url: string) => new URL(url).pathname.split('/').pop()!.split(',');
@@ -261,7 +264,7 @@ async function expectPolicyRecord(page: Page, index: number, c: Case) {
 }
 
 for (const c of CASES) {
-  test(`${c.no} 14일 넘게 들어오지 않은 사람 장수의 빈 칸은 ${c.title}. 직접 휴식과 예약 명령은 그대로 실행한다`, async ({
+  test(`${c.no} 들어오지 않은 지 14일이 안 된 사람 장수의 빈 칸은 ${c.title}. 14일을 넘겨도 직접 휴식과 예약 명령은 그대로 실행한다`, async ({
     page,
     policyWorld,
     evidence,
@@ -292,6 +295,7 @@ for (const c of CASES) {
     expect(set.input).toEqual({
       expectedUserId: world.userId,
       expectedActorId: world.generalId,
+      requestId: expect.any(String),
       worldId: world.id,
       revision: initial.revision,
       slots: [
@@ -347,47 +351,48 @@ for (const c of CASES) {
     evidence.turnsBefore = before;
     expect(before.slots).toEqual([IMPLICIT, EXPLICIT_REST, RESERVED, SENTINEL, ...tail(26)]);
 
-    // 3. fixture 경계. 자기 장수의 첫 턴을 140001로, 다른 장수 턴을 지평 밖으로 둔다.
+    // 3. fixture 경계. 자기 장수의 첫 턴을 139999로, 다른 장수 턴을 지평 밖으로 둔다.
     evidence.boundary = await placeAtInactiveBoundary(world);
 
-    // 4. 실제 TurnLoop로 정확히 14일(140000)까지 간다. 월간 정산 14번만 돌고 아무 장수도 턴을 쓰지 않는다.
-    const toFourteen = await advance(world, EXACT_FOURTEEN_DAYS_TICK);
+    // 4. 실제 TurnLoop로 첫 턴 바로 앞까지 간다. 월간 정산 13번만 돌고 아무 장수도 턴을 쓰지 않는다.
+    const toFourteen = await advance(world, POLICY_DUE - 1);
     evidence.toFourteen = toFourteen;
     expect(toFourteen).toEqual([]);
     const clock14 = await worldClock(world);
-    expect(clock14).toMatchObject({ clockTick: EXACT_FOURTEEN_DAYS_TICK, status: 'RUNNING' });
+    expect(clock14).toMatchObject({ clockTick: POLICY_DUE - 1, status: 'RUNNING' });
     const atFourteen = await ownTurnState(world);
     expect(atFourteen).toMatchObject({
       userId: world.userId,
       defaultPolicy: c.policy,
       lastActiveTick: 0,
-      nextTurnTick: INACTIVE_DUE,
+      nextTurnTick: POLICY_DUE,
     });
     // 14일 경계를 산술과 실제 판정 함수로 따로 본다. 기준 0에서 140000은 정확히 14일이라 미접속이 아니다.
     expect((EXACT_FOURTEEN_DAYS_TICK - 0) / TICKS_PER_WORLD_DAY).toBe(14);
     expect((EXACT_FOURTEEN_DAYS_TICK - 0) * TURN_TERM_MINUTES).toBe(14 * 1440 * TICKS_PER_WORLD_DAY);
-    expect((INACTIVE_DUE - 0) * TURN_TERM_MINUTES).toBeGreaterThan(14 * 1440 * TICKS_PER_WORLD_DAY);
+    expect((POLICY_DUE - 0) * TURN_TERM_MINUTES).toBeLessThan(14 * 1440 * TICKS_PER_WORLD_DAY);
     expect(isInactive(0, EXACT_FOURTEEN_DAYS_TICK, TURN_TERM_MINUTES)).toBe(false);
-    expect(isInactive(0, INACTIVE_DUE, TURN_TERM_MINUTES)).toBe(true);
+    expect(isInactive(0, POLICY_DUE, TURN_TERM_MINUTES)).toBe(false);
+    expect(isInactive(0, EXACT_FOURTEEN_DAYS_TICK + 1, TURN_TERM_MINUTES)).toBe(true);
     // 수도의 보급은 월간 정산이 정한 값이다. 여기서 쓰지 않는다.
     const capitalAt14 = await capitalCity(world);
     evidence.capitalAt14 = capitalAt14;
     expect(capitalAt14).toMatchObject({ nationId: 1, supplied: true });
 
     // 5. fixture 자원 맞추기. 기대 갈래가 성공할 자원과 최대치만 쓴다.
-    evidence.prepared = await prepareOwnTurn(world, c.shape, INACTIVE_DUE);
+    evidence.prepared = await prepareOwnTurn(world, c.shape, POLICY_DUE);
 
-    // 6. 실제 TurnLoop로 140001. 빈 칸이 승인된 표의 명령으로 실행된다.
-    const first = await advance(world, INACTIVE_DUE);
-    const firstLogs = await ownLogAt(world, INACTIVE_DUE);
+    // 6. 실제 TurnLoop로 139999. 빈 칸이 승인된 표의 명령으로 실행된다.
+    const first = await advance(world, POLICY_DUE);
+    const firstLogs = await ownLogAt(world, POLICY_DUE);
     const afterFirst = await ownTurnState(world);
     evidence.first = { executions: first, logs: firstLogs, capital: await capitalCity(world) };
-    expect(first).toEqual([{ generalId: HUMAN_ID, tick: INACTIVE_DUE, commandKey: c.expected }]);
+    expect(first).toEqual([{ generalId: HUMAN_ID, tick: POLICY_DUE, commandKey: c.expected }]);
     expect(NOT_POLICY).not.toContain(first[0]!.commandKey);
     const policyLineCount = c.policy === 'none' ? 1 : 2;
     expect(firstLogs).toHaveLength(policyLineCount);
     for (const log of firstLogs)
-      expect(log).toMatchObject({ tick: INACTIVE_DUE, commandKey: c.expected, kind: 'success' });
+      expect(log).toMatchObject({ tick: POLICY_DUE, commandKey: c.expected, kind: 'success' });
     const firstLines = firstLogs.map((log) => log.text);
     if (c.policy === 'none') expect(firstLines).toEqual(['휴식했습니다.']);
     else
@@ -416,7 +421,8 @@ for (const c of CASES) {
     await expect(commandCell(page, 3)).toHaveText('상업 투자');
     for (const slot of [4, 30]) {
       await expect(row(page, slot)).toHaveAttribute('data-empty', 'true');
-      await expect(row(page, slot)).toContainText(c.emptyLabel);
+      // 14일을 넘기면 가까운 빈 칸은 자율 행동이고, 자율 행동이 끝난 뒤의 칸은 다시 방침을 보인다.
+      await expect(row(page, slot)).toContainText(slot === 30 ? c.emptyLabel : '(자율 행동)');
     }
     const afterFirstTurns = await api<TurnList>(page, 'turns.get', world.id);
     evidence.turnsAfterFirst = afterFirstTurns;
@@ -465,7 +471,8 @@ for (const c of CASES) {
     await expect(commandCell(page, 1)).toHaveText('상업 투자');
     for (const slot of [2, 30]) {
       await expect(row(page, slot)).toHaveAttribute('data-empty', 'true');
-      await expect(row(page, slot)).toContainText(c.emptyLabel);
+      // 14일을 넘기면 가까운 빈 칸은 자율 행동이고, 자율 행동이 끝난 뒤의 칸은 다시 방침을 보인다.
+      await expect(row(page, slot)).toContainText(slot === 30 ? c.emptyLabel : '(자율 행동)');
     }
     const finalTurns = await api<TurnList>(page, 'turns.get', world.id);
     evidence.turnsFinal = finalTurns;

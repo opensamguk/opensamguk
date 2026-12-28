@@ -19,11 +19,11 @@ export function decideStratagemCardsAction(world: WorldView, actorId: number, pa
   const cards = readStratagemCardsState(world.stratagemCards, world),
     actor = world.generals[actorId];
   if (!cardQuantity.safeParse(tick).success || tick < cards.monthlyTick || tick >= cards.monthlyTick + TICKS_PER_MONTH)
-    return deny('BAD_TICK', '현재 월의 입력이 아닙니다.');
+    return deny('BAD_TICK', '이번 달에 낸 요청이 아닙니다.');
   if (!actor || actor.activeFromYear > world.startYear + Math.floor(tick / (12 * TICKS_PER_MONTH)))
-    return deny('NO_GENERAL', '등장한 장수가 없습니다.');
+    return deny('NO_GENERAL', '아직 등장하지 않은 장수입니다.');
   const parsed = stratagemCardsInputSchema.safeParse(payload);
-  if (!parsed.success) return deny('BAD_ARGS', '함정 설치 인자를 확인하세요.');
+  if (!parsed.success) return deny('BAD_ARGS', '함정을 놓을 거점을 다시 골라 주세요.');
   const { nationId, cityKey } = parsed.data;
   if (actor.nationId !== nationId || !world.nations[nationId])
     return deny('NATION_CHANGED', '소속 국가가 바뀌었습니다.');

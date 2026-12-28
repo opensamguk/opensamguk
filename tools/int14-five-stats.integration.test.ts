@@ -13,6 +13,7 @@ import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { exportReplay, readArchive, replayArchive } from '../apps/engine/src/replay';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-INT-14만 검증하는 작은 고정물이다. 정식491명·전체 기수 인수는 INT-12다.
 const url = process.env.TEST_DATABASE_URL;
@@ -77,7 +78,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 

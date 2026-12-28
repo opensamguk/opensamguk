@@ -59,7 +59,7 @@ export function describeFailure(error: unknown): SubmitFailure {
       text: seconds === null ? '잠시 뒤 다시 요청하세요.' : `${seconds}초 뒤에 다시 요청하세요.`,
     };
   }
-  if (code === 'BAD_REQUEST') return { kind: 'message', text: '입력값을 확인하세요' };
+  if (code === 'BAD_REQUEST') return { kind: 'message', text: '입력한 값을 다시 봐 주세요' };
   return { kind: 'retry' };
 }
 

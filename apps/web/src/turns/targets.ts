@@ -70,8 +70,13 @@ export function cityLabel(name: string, nationName: string | null | undefined): 
   return `${name} (${nationName ?? '공백지'})`;
 }
 
-// 내 국가 도시를 먼저 고르는 명령(발령·천도·백성동원). 나머지는 다른 국가 도시를 먼저 둔다.
-export const OWN_CITY_FIRST: ReadonlySet<string> = new Set(['nation_assign', 'nation_capital', 'nation_mobilize']);
+// 내 국가 도시를 먼저 고르는 명령(발령·천도·백성동원·초토화). 나머지는 다른 국가 도시를 먼저 둔다.
+export const OWN_CITY_FIRST: ReadonlySet<string> = new Set([
+  'nation_assign',
+  'nation_capital',
+  'nation_mobilize',
+  'nation_scorch',
+]);
 
 // 이름 찾기. 이름 일부나 초성(ㅈㅈ → 조조)으로 찾는다.
 const INITIALS = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
@@ -108,7 +113,7 @@ export function nationFactsText(facts: {
     facts.generals === undefined ? null : `장수 ${n(facts.generals)}`,
   ]
     .filter(Boolean)
-    .join(' · ');
+    .join(', ');
 }
 
 export type RelationState = 'WAR' | 'DECLARED' | 'NON_AGGRESSION' | 'NONE';
@@ -127,9 +132,9 @@ export function relationLabel(
 ): string {
   const name = RELATION_NAMES[relation];
   if (!endAt) return name;
-  if (!now) return `${name} · ${endAt.year}년 ${endAt.month}월까지`;
+  if (!now) return `${name}, ${endAt.year}년 ${endAt.month}월까지`;
   const left = endAt.year * 12 + endAt.month - (now.year * 12 + now.month);
-  return left > 0 ? `${name} · ${left}개월 남음` : `${name} · 이번 달까지`;
+  return left > 0 ? `${name}, ${left}개월 남음` : `${name}, 이번 달까지`;
 }
 
 export interface GeneralFacts {
@@ -150,13 +155,13 @@ export interface GeneralFacts {
 export function statLine(g: GeneralFacts): string | null {
   return g.leadership === undefined || g.strength === undefined || g.intel === undefined
     ? null
-    : `통솔 ${g.leadership} · 무력 ${g.strength} · 지력 ${g.intel}`;
+    : `통솔 ${g.leadership}, 무력 ${g.strength}, 지력 ${g.intel}`;
 }
 export function troopLine(g: GeneralFacts): string | null {
-  return g.crew === undefined ? null : `병력 ${n(g.crew)} · 훈련 ${g.train ?? 0} · 사기 ${g.atmos ?? 0}`;
+  return g.crew === undefined ? null : `병력 ${n(g.crew)}, 훈련 ${g.train ?? 0}, 사기 ${g.atmos ?? 0}`;
 }
 export function purseLine(g: GeneralFacts): string | null {
-  return g.gold === undefined || g.rice === undefined ? null : `금 ${n(g.gold)} · 쌀 ${n(g.rice)}`;
+  return g.gold === undefined || g.rice === undefined ? null : `금 ${n(g.gold)}, 쌀 ${n(g.rice)}`;
 }
 
 // 물자 순서로 놓는 명령. 포상은 고른 물자가 적은 장수부터, 몰수는 많은 장수부터 둔다.
@@ -179,7 +184,11 @@ export function sortGenerals<T extends GeneralFacts>(
   });
 }
 
-// 모병·징병 수량 단추. 모집 상한은 통솔×100이고 지금 병력을 뺀 만큼 더 뽑는다 (규칙 commands/military.ts).
+// 징병 특기는 타고난 통솔에 비례해 지휘 상한을 늘린다 (규칙 general/combatSpecialty.ts의 commandLeadership).
+export const commandLeadership = (leadership: number, percent = 0) =>
+  leadership + Math.floor((leadership * percent) / 100);
+
+// 모병과 징병 수량 단추. 모집 상한은 지휘 통솔×100이고 지금 병력을 뺀 만큼 더 뽑는다 (규칙 commands/military.ts).
 // 절반은 남은 자리의 반을 100명 단위로 내린 값이다.
 export function recruitRoom(leadership: number, crew: number): { cap: number; room: number; half: number } {
   const cap = leadership * 100;
@@ -190,7 +199,7 @@ export function recruitRoom(leadership: number, crew: number): { cap: number; ro
 type Purse = { gold: number; rice: number };
 
 // 수량 칸의 `전부` 값. 물자를 내는 쪽이 가진 만큼이다 (규칙 commands/personal.ts·nation.ts의 부족 판정과 같은 쪽).
-// 헌납·군량매매는 내 금·쌀, 포상·원조는 국고, 몰수는 대상 장수다. 모르면 null이다.
+// 헌납·증여·군량매매는 내 금·쌀, 포상·원조는 국고, 몰수는 대상 장수다. 모르면 null이다.
 export function amountLimit(
   commandKey: string,
   values: Readonly<Record<string, string>>,
@@ -208,7 +217,7 @@ export function amountLimit(
         ? (purses.wallet?.rice ?? null)
         : null;
   if (!resource) return null;
-  if (commandKey === 'donate') return purses.wallet?.[resource] ?? null;
+  if (commandKey === 'donate' || commandKey === 'gift') return purses.wallet?.[resource] ?? null;
   if (commandKey === 'nation_reward' || commandKey === 'nation_aid') return purses.treasury?.[resource] ?? null;
   if (commandKey === 'nation_seize') return purses.target?.[resource] ?? null;
   return null;

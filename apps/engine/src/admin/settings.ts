@@ -157,39 +157,41 @@ export async function processAdminSetting(
 function settingText(setting: AdminSetting): string {
   switch (setting.kind) {
     case 'admin.world.rename':
-      return `월드 이름을 ${setting.name}(으)로 변경했습니다.`;
+      return `월드 이름을 ${setting.name}(으)로 바꿨습니다.`;
     case 'admin.world.setEndYear':
       return setting.endYear === null
-        ? '월드의 종료 연도 제한을 해제했습니다.'
-        : `월드 종료 연도를 ${setting.endYear}년으로 변경했습니다.`;
+        ? '월드의 종료 연도 제한을 없앴습니다.'
+        : `월드 종료 연도를 ${setting.endYear}년으로 바꿨습니다.`;
     case 'admin.world.setTurnTerm':
-      return `턴 간격을 ${setting.turnTermMinutes}분으로 변경했습니다.`;
+      return `턴 간격을 ${setting.turnTermMinutes}분으로 바꿨습니다.`;
     case 'admin.world.setTruce':
-      return setting.truce === null ? '야간 휴전을 해제했습니다.' : '야간 휴전 시간대를 변경했습니다.';
+      return setting.truce === null ? '야간 휴전을 풀었습니다.' : '야간 휴전 시간대를 바꿨습니다.';
     case 'admin.world.setOption': {
       switch (setting.key) {
         case 'entry.generalCreation':
-          return setting.value === 'open' ? '새 장수 생성을 다시 받습니다.' : '새 장수 생성을 닫았습니다.';
+          return setting.value === 'open'
+            ? '이제 새 장수를 다시 만들 수 있습니다.'
+            : '이제 새 장수를 만들 수 없습니다.';
         case 'entry.npcPlay':
-          return setting.value === 'on' ? 'NPC 장수 맡기를 허용합니다.' : 'NPC 장수 맡기를 닫았습니다.';
+          return setting.value === 'on' ? '이제 NPC 장수를 맡을 수 있습니다.' : '이제 NPC 장수를 맡을 수 없습니다.';
         case 'recruitment.location':
           return setting.value === 'city'
             ? '지역 병종은 장수가 있는 도시에서만 모집할 수 있습니다.'
-            : '국가가 해당 도시를 보유하면 지역 병종을 모집할 수 있습니다.';
+            : '국가가 그 도시를 차지하고 있으면 지역 병종을 모집할 수 있습니다.';
         case 'protection.foundUntilMonths':
-          return `건국 보호 기간을 ${setting.value}개월로 변경했습니다.`;
+          return `건국 보호 기간을 ${setting.value}개월로 바꿨습니다.`;
         case 'protection.peaceMonths':
-          return `평화 보호 기간을 ${setting.value}개월로 변경했습니다.`;
+          return `평화 보호 기간을 ${setting.value}개월로 바꿨습니다.`;
         case 'npc.aggression':
-          return `NPC 공격성을 ${setting.value}(으)로 변경했습니다.`;
+          return `NPC 공격성을 ${setting.value}(으)로 바꿨습니다.`;
         case 'boost.smallWorld':
           return setting.value === null
-            ? '인원 보정을 사용하지 않습니다.'
-            : `인원 보정을 ${setting.value.map((row) => `${row.below}명 미만 ${row.multiplier}배`).join(', ')}로 변경했습니다.`;
+            ? '인원 보정을 쓰지 않습니다.'
+            : `인원 보정을 ${setting.value.map((row) => `${row.below}명 미만 ${row.multiplier}배`).join(', ')}로 바꿨습니다.`;
         case 'boost.lateJoin':
           return setting.value === null
-            ? '늦은 참가 보정을 사용하지 않습니다.'
-            : `늦은 참가 보정을 ${setting.value.fromYear}년부터 최대 ${setting.value.maxYears}년으로 변경했습니다.`;
+            ? '늦은 참가 보정을 쓰지 않습니다.'
+            : `늦은 참가 보정을 ${setting.value.fromYear}년부터 최대 ${setting.value.maxYears}년으로 바꿨습니다.`;
       }
     }
   }

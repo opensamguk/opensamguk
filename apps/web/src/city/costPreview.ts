@@ -1,6 +1,6 @@
 // 모병·투자 재화 비용 미리보기 (T4-93, AC-P2-30). 모집 비용 계산은 엔진과 같은 rules의 recruitGoods를 그대로 쓴다.
 // 병종 이름·병과 번호·100명당 비용·투자 비용은 모두 logistics.get이 준 값이다. 화면은 병과 번호의 뜻을 따로 정하지 않는다.
-import { recruitGoods } from '@opensamguk/rules/logistics-costs';
+import { missingGoodsGold, recruitGoods } from '@opensamguk/rules/logistics-costs';
 import { LOGISTICS_GOODS, type LogisticsGood, type OwnLogisticsBoard } from '../queries/logistics';
 
 export const RECRUIT_PREVIEW_MAX = 1_000_000;
@@ -23,6 +23,10 @@ export function shortGoods(stock: Goods, cost: Goods): Array<{ good: LogisticsGo
     missing: cost[good] - stock[good],
   }));
 }
+
+// 모자란 재화를 도시 금으로 살 때 드는 금.
+export const marketGold = (board: CostBoard, cost: Goods): number =>
+  missingGoodsGold(board.costs.trade, board.resources, cost);
 
 export type RecruitPreview =
   | { kind: 'idle' }

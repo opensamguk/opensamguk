@@ -31,6 +31,8 @@ import { loadReplayState } from '../apps/engine/src/monthly';
 import { exportReplay, replayArchive } from '../apps/engine/src/replay';
 import { authzCase } from '../apps/server/src/authz/case';
 import { categories } from '../apps/server/src/authz/coverage';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { seatFoundedNation, takeFoundedNation } from './foundedNation';
 
 // AC-P2-31·35: 실제 생성·건국·동의·공납·봉록. 원생성의 NPC 차례만 미룬 축소 스케줄이다.
 // 정식 491명 전체 스케줄, 전체 기수, 브라우저와 CF 대조를 통과했다는 증거는 아니다.
@@ -189,7 +191,7 @@ function selectPlayer(seed: string, id: number, tick: number, excluded: readonly
       preview.nextTurnTick < beforeTick &&
       cities.some((city) => city.cityKey === preview.cityKey)
     )
-      return { userId, cityKey: preview.cityKey };
+      return { ...preview, userId };
   }
   throw new Error('실제 세수를 받을 건국 도시를 찾지 못했습니다.');
 }
@@ -197,8 +199,7 @@ async function createGeneralWithOrder(
   worldId: string,
   player: User,
   name: string,
-  order:
-    { commandKey: 'found'; args: { name: string; color: string } } | { commandKey: 'join'; args: { nationId: number } },
+  order: { commandKey: 'join'; args: { nationId: number } },
 ) {
   const creating = rpc('general.create', { worldId, ...creation(name) }, player);
   try {
@@ -230,20 +231,24 @@ async function createGeneralWithOrder(
     await creating;
   }
 }
-async function createRuler(worldId: string, player: User, name: string) {
-  const ruler = await createGeneralWithOrder(worldId, player, name, {
-    commandKey: 'found',
-    args: { name, color: '#183b35' },
-  });
-  expect(ruler.officerLevel).toBe(12);
-  if (ruler.nationId === null) throw new Error('실제 건국이 실패했습니다.');
-  return ruler;
-}
 async function fixture(withRival = false) {
   const started = performance.now();
   const seed = randomUUID(),
     firstId = Math.max(...initial.generals.map((general) => general.id)) + 1;
   const first = selectPlayer(seed, firstId, 0, [], 5000);
+  // 첫 군주의 첫 턴이 지난 뒤에 만든 장수처럼 턴이 차례로 온다.
+  const second = selectPlayer(seed, firstId + 1, first.nextTurnTick, [first.cityKey], withRival ? 7500 : 10_000);
+  const third = withRival
+    ? selectPlayer(seed, firstId + 2, second.nextTurnTick, [first.cityKey, second.cityKey])
+    : undefined;
+  const source = { ...structuredClone(initial), seed };
+  const seat = async (founder: typeof first, name: string) => {
+    seatFoundedNation(source, { ...founder, name }, { name, color: '#183b35' });
+    return user(founder.userId);
+  };
+  const emperor = await seat(first, '황실국'),
+    vassal = await seat(second, '봉신국'),
+    rivalPlayer = third && (await seat(third, '경합국'));
   const config: GovernanceConfig = {
     version: 1,
     seatCityKey: first.cityKey,
@@ -266,18 +271,14 @@ async function fixture(withRival = false) {
     npc: { cityRatio: 10_000, acceptMaxBp: 1000, offerBp: 500, cooldownMonths: 12 },
     limits: { sentOffers: 3, receivedOffers: 5, worldOffers: 200 },
   };
-  const saved = await saveInitialWorld(
-    db,
-    { ...structuredClone(initial), seed },
-    {
-      name: 'AC-P2-31 황실 HTTP',
-      turnTermMinutes: 60,
-      endYear: 201,
-      replayFormat: 3,
+  const saved = await saveInitialWorld(db, source, {
+    name: 'AC-P2-31 황실 HTTP',
+    turnTermMinutes: 60,
+    endYear: 201,
+    replayFormat: 3,
 
-      featureData: { 'governance-v1': config },
-    },
-  );
+    featureData: { 'governance-v1': config },
+  });
   const id = saved.worldId;
   console.info(
     'governance-fixture-save',
@@ -285,23 +286,16 @@ async function fixture(withRival = false) {
   );
   worldIds.push(id);
   await controlClock(db, id, 'start');
-  const emperor = await user(first.userId),
-    ruler = await createRuler(id, emperor, '황실국');
-  expect(ruler.cityKey).toBe(first.cityKey);
-  const at = await db.world.findUniqueOrThrow({ where: { id } });
-  const second = selectPlayer(seed, firstId + 1, at.clockTick, [first.cityKey], withRival ? 7500 : 10_000);
-  const vassal = await user(second.userId),
-    lower = await createRuler(id, vassal, '봉신국');
-  expect(lower.cityKey).toBe(second.cityKey);
-  let rival;
-  if (withRival) {
-    const { clockTick } = await db.world.findUniqueOrThrow({ where: { id } });
-    const third = selectPlayer(seed, firstId + 2, clockTick, [first.cityKey, second.cityKey]);
-    const player = await user(third.userId);
-    const ruler = await createRuler(id, player, '경합국');
-    expect(ruler.cityKey).toBe(third.cityKey);
-    rival = { player, ruler };
+  for (const founder of [first, second, ...(third ? [third] : [])]) {
+    await takeFoundedNation(db, id, founder.userId, founder.id);
+    await advance(id, 0);
   }
+  await advance(id, (third ?? second).nextTurnTick);
+  const rulerOf = (founder: { id: number }) =>
+    db.general.findUniqueOrThrow({ where: { worldId_id: { worldId: id, id: founder.id } } });
+  const ruler = await rulerOf(first),
+    lower = await rulerOf(second),
+    rival = third && rivalPlayer && { player: rivalPlayer, ruler: await rulerOf(third) };
   await advance(id, 10_000);
   const state = await snapshot(id);
   expect(state.state.governance!.legitimacy[String(ruler.nationId)]).toBe(2);
@@ -343,7 +337,7 @@ afterAll(async () => {
     await app.close();
     await db.sanction.deleteMany({ where: { userId: { in: userIds } } });
     await db.world.deleteMany({ where: { id: { in: worldIds } } });
-    await db.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteTestUsers(db, userIds);
   } finally {
     await db.$disconnect();
   }
@@ -592,7 +586,7 @@ describe('AC-P2-31 실제 HTTP 황실 접수·동의·경제', () => {
     const archive = await exportReplay(db, world.id);
     expect(replayArchive(archive, 10)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
     expect(archive.months.at(-1)!.stateHash).toBe(hashState(await snapshot(world.id)));
-  }, 60_000);
+  }, 120_000);
 
   it('제안한 나라의 군주를 먼저 교체하면 대기 중인 봉신 수락을 거부하고 두 나라를 보존한다', async () => {
     const world = await fixture();

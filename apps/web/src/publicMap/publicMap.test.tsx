@@ -62,7 +62,7 @@ describe('공개 지도 탭', () => {
     expect(selectedName()).toBe('첫 천하');
     expect(screen.getAllByTestId('world-map')).toHaveLength(1);
     expect(screen.getByTestId('public-map-when').textContent).toBe(
-      '190년 3월 · 오후 2시 10분 기준10분 이상 지난 상태입니다',
+      '190년 3월, 오후 2시 10분 기준10분 이상 지난 상태입니다',
     );
     expect(screen.getByRole('img', { name: '도시1, 위' })).toBeTruthy();
 
@@ -70,7 +70,7 @@ describe('공개 지도 탭', () => {
     expect(selectedName()).toBe('둘째 천하멈춤');
     expect(screen.getAllByTestId('world-map')).toHaveLength(1);
     expect(screen.getByRole('tabpanel').getAttribute('data-world-id')).toBe('w2');
-    expect(screen.getByTestId('public-map-when').textContent).toContain('201년 11월 · 오전 9시 기준');
+    expect(screen.getByTestId('public-map-when').textContent).toContain('201년 11월, 오전 9시 기준');
     expect(screen.getByRole('img', { name: '도시1, 오' })).toBeTruthy();
     expect(screen.queryByRole('img', { name: '도시1, 위' })).toBeNull();
   });
@@ -249,12 +249,12 @@ describe('공개 범위', () => {
 describe('기준 시각 줄', () => {
   it('사본 연월과 찍은 실제 시각을 쓰고 오늘이 아니면 날짜를 붙인다', () => {
     expect(snapshotTimeText({ takenAt: takenAt(0, 5), year: 190, month: 1 }, now)).toBe(
-      '190년 1월 · 오전 12시 5분 기준',
+      '190년 1월, 오전 12시 5분 기준',
     );
-    expect(snapshotTimeText({ takenAt: takenAt(12, 0), year: 190, month: 1 }, now)).toBe('190년 1월 · 오후 12시 기준');
+    expect(snapshotTimeText({ takenAt: takenAt(12, 0), year: 190, month: 1 }, now)).toBe('190년 1월, 오후 12시 기준');
     const yesterday = new Date(2026, 9, 22, 23, 50).toISOString();
     expect(snapshotTimeText({ takenAt: yesterday, year: 190, month: 1 }, now)).toBe(
-      '190년 1월 · 10월 22일 오후 11시 50분 기준',
+      '190년 1월, 10월 22일 오후 11시 50분 기준',
     );
   });
 });

@@ -47,17 +47,18 @@ const gold = (value: number) => value.toLocaleString('ko-KR');
 
 // 견적 비용은 지금 도시 수로 낸 추정이다. 상대 국고로 낼 수 있는지는 서버가 알려 주지 않으므로 적지 않는다.
 export const quoteCostText = (cost: NonNullable<Quote['cost']>) =>
-  `예상 비용 우리 금 ${gold(cost.mine)} · 상대 금 ${gold(cost.theirs)} (지금 도시 수 기준, 수락되면 양쪽이 냅니다)`;
+  `예상 비용 우리 금 ${gold(cost.mine)}, 상대 금 ${gold(cost.theirs)} (지금 도시 수 기준, 수락되면 양쪽이 냅니다)`;
 
 function costText(asked: boolean, data: Quote | undefined, failed: boolean): string {
   if (!asked) return '비용은 상대와 조항을 고르면 나옵니다.';
   if (data) return data.cost ? quoteCostText(data.cost) : '서버가 비용을 계산하지 않았습니다.';
-  return failed ? '비용을 계산하지 못했습니다. 보내면 처리할 때 다시 판정합니다.' : '비용 계산 중';
+  return failed ? '비용을 계산하지 못했습니다. 보내면 그때 다시 판정합니다.' : '비용 계산 중';
 }
 
 interface Props {
   worldId: string;
   targets: TreatyTarget[];
+  rankedAidLimits?: readonly { nationId: number; amount: number }[] | undefined;
   ownNationId: number;
   map: WorldMap | undefined;
   // 이 상대에게 보낸 제안이 처리 중이면 그 안내. 있으면 보내기를 잠근다.
@@ -66,14 +67,16 @@ interface Props {
 }
 
 // 조약서 쓰기. 조항을 고르면 서버 견적의 비용과 문제, 집행·기록 구분을 바로 보여 준다 (T2-08 화면 절).
-export function TreatyComposer({ worldId, targets, busyFor, onPropose, ownNationId, map }: Props) {
+export function TreatyComposer({ worldId, targets, busyFor, onPropose, rankedAidLimits, ownNationId, map }: Props) {
   const trpc = useTRPC();
   const [form, setForm] = useState<ComposeState>(emptyCompose);
   const ids = { target: useId(), note: useId() };
   const target = targets.find((t) => t.nation.id === form.toNationId);
   const parties = map?.nations.filter(({ id }) => id === ownNationId || id === target?.nation.id) ?? [];
   const cities = clauseCities(map?.cities ?? [], parties);
-  const built = buildClauses(form, target?.relation, { parties, cities });
+  const tributeLimit =
+    rankedAidLimits?.find(({ nationId }) => nationId === form.tribute.payerNationId)?.amount ?? TRIBUTE_MAX_AMOUNT;
+  const built = buildClauses(form, target?.relation, { parties, cities, tributeLimit });
   const labels = {
     city: (key: number) => map?.cities.find((city) => city.key === key)?.name ?? `도시 ${key}`,
     nation: (id: number) => parties.find((nation) => nation.id === id)?.name ?? `국가 ${id}`,
@@ -81,7 +84,7 @@ export function TreatyComposer({ worldId, targets, busyFor, onPropose, ownNation
   };
   const cityOption = (city: (typeof cities.passage)[number]) =>
     `${city.name} (${city.nationId === null ? '공백지' : labels.nation(city.nationId)})`;
-  const unavailableCities = !target ? '상대 국가를 고르세요.' : !map ? '지도에서 도시를 확인하지 못했습니다.' : null;
+  const unavailableCities = !target ? '상대 국가를 고르세요.' : !map ? '지도에서 도시를 찾지 못했습니다.' : null;
 
   // 비용과 문제는 서버가 계산한다. 저장하지 않는 조회라 쓰는 동안 바로 다시 묻는다.
   const quoteInput =
@@ -302,13 +305,16 @@ export function TreatyComposer({ worldId, targets, busyFor, onPropose, ownNation
               <input
                 type="number"
                 min={0}
-                max={TRIBUTE_MAX_AMOUNT}
+                max={tributeLimit}
                 step={1}
                 value={form.tribute[resource]}
                 onChange={(e) => set('tribute', { ...form.tribute, [resource]: e.target.value })}
               />
             </label>
           ))}
+          {rankedAidLimits && form.tribute.payerNationId !== null && (
+            <small>보내는 나라의 작위에 따른 한도, 매달 금과 쌀 각 {gold(tributeLimit)}</small>
+          )}
         </ClauseRow>
         <ClauseRow
           label={CLAUSE_LABELS.cityTransfer}

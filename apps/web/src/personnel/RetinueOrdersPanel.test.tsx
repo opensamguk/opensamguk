@@ -190,7 +190,7 @@ describe('AC-INT-19C 장수 지시 화면', () => {
     fireEvent.click(screen.getByRole('checkbox'));
     view.setBoard({ ...base, next: { ...base.next, turnRevision: 6 } });
     fireEvent.click(accept);
-    await screen.findByText('다음 예약이 바뀌었습니다. 확인한 뒤 다시 수락하세요.');
+    await screen.findByText('다음 예약이 바뀌었습니다. 다시 보고 수락하세요.');
     expect(view.mutations).toHaveLength(0);
   });
   it('무료 거절과 NPC 지시 요청은 서로 다른 명시 payload로 접수한다', async () => {
@@ -240,7 +240,7 @@ describe('AC-INT-19C 장수 지시 화면', () => {
     await act(async () => {
       wait.resolve(base);
     });
-    await screen.findByText('로그인한 계정이 바뀌었습니다. 화면을 다시 확인하세요.');
+    await screen.findByText('로그인한 계정이 바뀌었습니다. 화면을 다시 봐 주세요.');
     expect(view.mutations).toHaveLength(0);
     expect(screen.queryByText(/NPC 군주 → 나/)).toBeNull();
   });
@@ -249,7 +249,7 @@ describe('AC-INT-19C 장수 지시 화면', () => {
     const button = await screen.findByRole('button', { name: 'NPC 군주에게 지시 요청' });
     view.setBoard({ ...base, actorId: 4 });
     fireEvent.click(button);
-    await screen.findByText('장수가 바뀌었습니다. 화면을 다시 확인하세요.');
+    await screen.findByText('장수가 바뀌었습니다. 화면을 다시 봐 주세요.');
     expect(view.mutations).toHaveLength(0);
     expect(sessionStorage.getItem(`campaign.order.pending:${userId}:${worldId}`)).toBeNull();
   });
@@ -257,7 +257,7 @@ describe('AC-INT-19C 장수 지시 화면', () => {
     const view = mount();
     view.loseTransport();
     fireEvent.click(await screen.findByRole('button', { name: 'NPC 군주에게 지시 요청' }));
-    const retry = await screen.findByRole('button', { name: '같은 요청 다시 확인·접수' });
+    const retry = await screen.findByRole('button', { name: '같은 요청 다시 보내기' });
     expect(view.mutations).toHaveLength(1);
     fireEvent.click(retry);
     await waitFor(() => expect(view.mutations).toHaveLength(2));
@@ -276,7 +276,7 @@ describe('AC-INT-19C 장수 지시 화면', () => {
     const view = mount();
     view.loseTransport();
     fireEvent.click(await screen.findByRole('button', { name: 'NPC 군주에게 지시 요청' }));
-    const retry = await screen.findByRole('button', { name: '같은 요청 다시 확인·접수' });
+    const retry = await screen.findByRole('button', { name: '같은 요청 다시 보내기' });
     const key = `campaign.order.pending:${userId}:${worldId}`;
     const before = sessionStorage.getItem(key);
     expect(before).not.toBeNull();

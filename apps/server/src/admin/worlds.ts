@@ -30,7 +30,7 @@ export async function listAdminWorlds(ctx: Context) {
                 at: engineHeartbeat.at.toISOString(),
                 lastTick: engineHeartbeat.lastTick,
                 lagMs: engineHeartbeat.lagMs,
-                lastError: engineHeartbeat.lastError === null ? null : '엔진 오류가 기록되어 있습니다.',
+                lastError: engineHeartbeat.lastError === null ? null : '엔진 오류 기록이 있습니다.',
               }
             : null,
         }));
@@ -39,6 +39,6 @@ export async function listAdminWorlds(ctx: Context) {
     );
   } catch (error) {
     if (error instanceof TRPCError) throw error;
-    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '월드 목록을 확인하지 못했습니다.' });
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '월드 목록을 불러오지 못했습니다.', cause: error });
   }
 }

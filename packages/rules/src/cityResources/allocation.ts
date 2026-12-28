@@ -1,3 +1,4 @@
+import { commandLeadership } from '../general/combatSpecialty';
 import { z } from 'zod';
 import { battleBusy } from '../tactical/world';
 import { BALANCE } from '../balance';
@@ -31,7 +32,7 @@ export function applyCityAllocation(
   if (Object.values(view.generals).some((general) => general.crew !== 0))
     throw new Error('도시·부곡 원장 밖에 중복된 장수 병력이 있습니다.');
   const parsed = cityAllocationArgs.safeParse(value);
-  if (!parsed.success) return fail('BAD_ARGS', '도시 병력 배속 인자를 확인하세요.');
+  if (!parsed.success) return fail('BAD_ARGS', '도시 병력 배속에 넣은 값을 다시 봐 주세요.');
   if (
     battleBusy(view, {
       cityKeys: [parsed.data.cityKey],
@@ -45,15 +46,15 @@ export function applyCityAllocation(
   if (general.nationId === null || !view.nations[general.nationId])
     return fail('NOT_NATION', '국가에 소속되어야 합니다.');
   if (general.officerLevel < 5 || general.officerLevel > 12)
-    return fail('PROTECTED', '군주·참모·수뇌만 도시 병력을 배속할 수 있습니다.');
+    return fail('PROTECTED', '군주, 참모, 수뇌만 도시 병력을 배속할 수 있습니다.');
   const args = parsed.data,
     city = view.cities[args.cityKey];
-  if (!city || city.nationId !== general.nationId) return fail('NOT_OWN_CITY', '자기 국가 도시를 선택하세요.');
+  if (!city || city.nationId !== general.nationId) return fail('NOT_OWN_CITY', '자국 도시를 고르세요.');
   if (city.kind === 'FIELD') return fail('BAD_TARGET', '전장에는 배속할 도시 수비병이 없습니다.');
   if (args.unitId === 'new' && (!args.recipientId || campaign.nextUnitId === 2_147_483_647))
-    return fail('BAD_ARGS', '새 부곡을 받을 장수를 선택하세요.');
+    return fail('BAD_ARGS', '새 부곡을 받을 장수를 고르세요.');
   if (args.unitId !== 'new' && args.recipientId !== undefined)
-    return fail('BAD_ARGS', '기존 부곡 배속에는 수령 장수를 지정하지 않습니다.');
+    return fail('BAD_ARGS', '기존 부곡에 배속할 때는 받을 장수를 따로 고르지 않습니다.');
   const recipient = args.recipientId === undefined ? undefined : view.generals[args.recipientId];
   const unit =
     args.unitId === 'new' && recipient
@@ -72,18 +73,18 @@ export function applyCityAllocation(
   const owner = view.generals[unit.ownerId]!,
     commander = view.generals[unit.commanderId]!;
   if (owner.nationId !== general.nationId || commander.nationId !== general.nationId)
-    return fail('PROTECTED', '자기 국가 부곡에만 배속할 수 있습니다.');
+    return fail('PROTECTED', '자국 부곡에만 배속할 수 있습니다.');
   if (owner.cityKey !== args.cityKey || commander.cityKey !== args.cityKey)
-    return fail('BAD_STATE', '부곡 소유자와 실제 지휘관이 해당 거점에 모여야 합니다.');
+    return fail('BAD_STATE', '부곡 주인과 지휘관이 그 거점에 모여 있어야 합니다.');
   if (!armyTypes?.includes(args.crewType) || unit.crewType !== args.crewType)
-    return fail('NO_UNIT_SET', '도시 병력과 부곡의 병종을 확인하세요.');
+    return fail('NO_UNIT_SET', '도시 병력과 부곡의 병종이 맞지 않습니다.');
   const row = ledger.cities[String(args.cityKey)]!.garrison.find((entry) => entry.crewType === args.crewType);
   if (!row || row.troops < args.amount) return fail('NO_CREW', '배속할 도시 수비병이 부족합니다.');
   const commanded = campaign.units
     .filter((entry) => entry.commanderId === commander.id)
     .reduce((sum, entry) => sum + entry.troops, 0);
-  if (commanded + args.amount > commander.leadership * BALANCE.CREW_PER_LEADERSHIP)
-    return fail('AT_MAX', '실제 지휘관의 전체 병력 상한을 넘습니다.');
+  if (commanded + args.amount > commandLeadership(commander) * BALANCE.CREW_PER_LEADERSHIP)
+    return fail('AT_MAX', '지휘관이 거느릴 수 있는 병력을 넘습니다.');
   if (campaign.revision === 2_147_483_647) return fail('BAD_STATE', '휘하 변경 번호 한도를 넘었습니다.');
   const allocated = allocateCityGarrison(ledger.cities[String(args.cityKey)]!, unit, args.crewType, args.amount);
   ledger.cities[String(args.cityKey)] = allocated.city;

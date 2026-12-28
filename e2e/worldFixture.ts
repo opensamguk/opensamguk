@@ -36,6 +36,23 @@ export async function ensureFixtureScenario(db: PrismaClient, initial: Pick<Worl
   }
 }
 
+// 초반 3년에는 사람이 맡은 장수가 10명 이상인 국가에 임관할 수 없다(D-125). 떠돌이 NPC가 먼저 들어와도 자리가 남도록
+// 두 자리를 비워 두고, 임관하면 가는 수도에 동료가 가장 많은 국가를 고른다. 시드가 같으면 늘 같은 국가다.
+export function joinableNation(initial: Pick<WorldInit, 'nations' | 'generals' | 'startYear'>, joining = 2): number {
+  const present = (nationId: number) =>
+    initial.generals.filter((row) => row.nationId === nationId && row.activeFromYear <= initial.startYear);
+  const open = initial.nations
+    .map((nation) => ({ nation, members: present(nation.id) }))
+    .filter(({ members }) => members.length + joining <= 8)
+    .map(({ nation, members }) => ({
+      id: nation.id,
+      peers: members.filter((row) => row.cityKey === nation.capitalCityKey).length,
+    }))
+    .sort((a, b) => b.peers - a.peers || a.id - b.id);
+  if (!open[0]) throw Error('임관할 자리가 있는 국가가 없습니다.');
+  return open[0].id;
+}
+
 // 생성 기록은 실제 관리자 생성과 같게 유지한다. 구형 crew는 부곡으로 암묵 변환하지 않는다.
 export async function saveFixtureWorld(db: PrismaClient, source: WorldInit, options: InitialWorldOptions) {
   const initial = structuredClone(source);

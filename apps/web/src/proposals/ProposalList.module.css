@@ -1,11 +1,11 @@
-/* 명령 제안 목록 (D-100). UI 키트 그림이 오면 판과 단추를 그림으로 바꾼다. */
+/* 명령 제안 목록 (D-100). */
 .box {
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
   background: #2a1d14;
   color: #f1e4c8;
-  border: 2px solid #8a6a34;
+  border: 0;
 }
 .title {
   margin: 0;
@@ -29,9 +29,9 @@
   gap: var(--space-3);
   align-items: start;
   padding: var(--space-2) var(--space-3);
-  background: #f3e8cf;
-  color: #2a1a0c;
-  border: 2px solid #7a2a1a;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  border: 0;
 }
 .row[data-status='rejected'],
 .row[data-status='expired'],
@@ -48,7 +48,7 @@
   display: grid;
 }
 .who small {
-  color: #6a4a2a;
+  color: var(--color-text-muted);
 }
 .what {
   display: grid;
@@ -66,14 +66,14 @@
   font-weight: 400;
 }
 .note {
-  color: #4a3420;
+  color: var(--color-text-muted);
 }
 .warn {
-  color: #9c2a14;
+  color: var(--color-danger);
 }
 .meta {
   font-size: var(--text-sm);
-  color: #6a4a2a;
+  color: var(--color-text-muted);
 }
 .actions {
   display: flex;
@@ -96,23 +96,18 @@
 .danger {
   min-width: 44px;
   min-height: 44px;
-  padding: 0 var(--space-3);
-  border: 2px solid #3a2416;
-  border-radius: 0;
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #fff4dc;
   font-weight: 700;
 }
 .primary {
-  background: linear-gradient(180deg, #c95a36, #8e2c1c);
-  color: #fff4dc;
-}
-.secondary {
-  background: linear-gradient(180deg, #8a6a48, #5c4430);
-  color: #fff4dc;
+  border-image-source: var(--kit-btn-ver);
 }
 .danger {
-  background: #1e1612;
-  color: #ffb8a0;
-  border-color: #9c2a14;
+  color: #ffc4b0;
 }
 @media (max-width: 720px) {
   .row {

@@ -32,28 +32,27 @@ test('성 화면이 첫 화면이고 전체 지도와 오가며 명령 띠는 �
   await expect(stage).toHaveAttribute('data-view', 'city');
   await expect(page.getByTestId('city-scene').or(page.getByTestId('camp-scene'))).toBeVisible();
   await expect(page.getByRole('region', { name: '축소 지도' })).toBeVisible();
-  // 가운데 성을 누르면 성 안 창이 뜬다(성 없는 거점이면 건너뛴다).
-  const castle = page.getByTestId('city-castle');
-  if (await castle.count()) {
-    // 성 화면은 캔버스에 그린 사람을 누르면 대사를 띄우고 눌림을 가로챈다(CityScene onPickPerson). 사람이 성 그림
-    // 가운데를 지나는 순간 누르면 성 대신 사람이 눌린다(PR #674 CI). 성은 키보드로도 열리므로 초점을 두고 Enter로 연다.
-    await castle.focus();
-    await castle.press('Enter');
-    await expect(page.getByTestId('castle-window')).toBeVisible();
-    await expect(page.getByRole('list', { name: '성 안에 지을 수 있는 건물' }).getByRole('listitem')).toHaveCount(16);
+  // 구역 이름패를 누르면 성 도면이 뜬다(진영 화면이면 구역이 없다).
+  const districts = page.getByTestId('city-district');
+  if (await districts.count()) {
+    await expect(districts).toHaveCount(6);
+    // 위 띠와 오른쪽 쪽지가 이름패를 가리지 않는다. 가리면 누르기가 실패한다.
+    for (const key of ['camp', 'hall', 'homes', 'gate', 'market']) {
+      await page.locator(`[data-testid="city-district"][data-district="${key}"]`).click();
+      await expect(page.getByTestId('castle-window')).toBeVisible();
+      await page.getByTestId('castle-window').getByRole('button', { name: '닫기' }).click();
+    }
+    await districts.first().click();
+    const plan = page.getByTestId('castle-window');
+    await expect(plan.getByRole('list', { name: /지을 수 있는 건물/ })).toBeVisible();
+    // 아군 성이면 구역 갈피로 성 밖 자리까지 고른다. 재야 장수는 갈피가 없다.
+    const field = plan.getByRole('button', { name: '들판', exact: true });
+    if (await field.count()) {
+      await field.click();
+      await expect(plan.getByRole('list', { name: '성 밖에 지을 수 있는 건물' })).toBeVisible();
+    }
     await page.screenshot({ path: testInfo.outputPath('castle.png') });
-    await page.getByTestId('castle-window').getByRole('button', { name: '닫기' }).click();
-  }
-  // 아군 성(서버 land가 있을 때)이면 성 밖 자리를 눌러 건설 창을 연다. 재야 장수는 자리 단추가 없다.
-  const lots = page.getByTestId('city-lots').getByRole('button');
-  if (await lots.count()) {
-    // 맨 위 자리는 위쪽 띠에 가릴 수 있어 클릭 이벤트를 바로 보낸다.
-    await lots.first().dispatchEvent('click');
-    const lotWindow = page.getByTestId('lot-window');
-    await expect(lotWindow).toBeVisible();
-    await expect(lotWindow.getByRole('list', { name: '성 밖에 지을 수 있는 건물' })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('lot.png') });
-    await lotWindow.getByRole('button', { name: '닫기' }).click();
+    await plan.getByRole('button', { name: '닫기' }).click();
   }
   const band = page.getByTestId('stage-band');
   await expect(band.getByRole('group', { name: '명령 분류' })).toBeVisible({ timeout: 30_000 });

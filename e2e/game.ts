@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import type { Lease } from '../apps/engine/src/lease';
 import type { PrismaClient } from '../packages/db/src/index';
@@ -108,7 +109,7 @@ async function waitEngineReady(world: string) {
       .poll(
         async () => {
           const rows = await db.$queryRaw<Array<{ ready: boolean }>>`
-            SELECT "lastError" IS NULL AND "at" > clock_timestamp() - ${HEARTBEAT_MS * 2} * interval '1 millisecond' AS ready
+            SELECT "lastError" IS NULL AND "at" > (clock_timestamp() AT TIME ZONE 'UTC') - ${HEARTBEAT_MS * 2} * interval '1 millisecond' AS ready
             FROM "EngineHeartbeat" WHERE "worldId" = ${world}`;
           return rows[0]?.ready ?? false;
         },
@@ -162,7 +163,9 @@ export async function idleWorld(page: Page): Promise<string> {
   const id = createWorld(`e2e-idle-${Date.now()}`, 'E2E 대기 월드', CHE_1030, 60);
   const hold = await holdLease(id);
   try {
-    run(['world:start', '--world', id]);
+    // 실행권을 쥔 동안에는 기다리는 명령도 비동기로 돌린다. 동기로 돌리면 5초마다 하는 갱신이 멈추고,
+    // 바쁜 컴퓨터에서 명령이 15초를 넘으면 실행권이 감독의 엔진에게 넘어간다.
+    await promisify(execFile)(...pnpmCli(['-s', 'world:start', '--world', id]), { env: process.env });
   } catch (error) {
     await releaseHold(hold);
     throw error;

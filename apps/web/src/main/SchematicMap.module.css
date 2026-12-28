@@ -16,6 +16,21 @@
   stroke-linecap: round;
   opacity: 0.85;
 }
+.road {
+  fill: none;
+  stroke: #dcc48f;
+}
+.roadEdge {
+  fill: none;
+  stroke: #4d3b20;
+  opacity: 0.55;
+}
+.lane {
+  fill: none;
+  stroke: #dfeee6;
+  stroke-dasharray: 0.6 2.4;
+  opacity: 0.6;
+}
 .path {
   fill: none;
   stroke: #ffd65a;
@@ -93,9 +108,9 @@
   min-width: 180px;
   max-height: 70%;
   overflow: auto;
-  background: #f3e8cf;
-  color: #2a1a0c;
-  border: 3px solid #7a2a1a;
+  background: #19100a;
+  color: #f2e8cf;
+  border: 1px solid #926022;
 }
 .panelHead {
   display: flex;
@@ -103,15 +118,19 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-1) var(--space-2);
-  background: #7a2a1a;
+  background: #331f0f;
   color: #fff4dc;
 }
 .panelHead button {
   min-height: 36px;
-  border: 1px solid #f3e8cf;
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
 .panelList {
   margin: 0;
@@ -127,9 +146,9 @@
   width: 100%;
   min-height: 44px;
   padding: 0 var(--space-2);
-  border: 1px solid #c9b48a;
+  border: 0;
   border-radius: 0;
-  background: #fffaf0;
+  background: rgb(8 5 2 / 34%);
   color: inherit;
   text-align: left;
 }
@@ -142,7 +161,7 @@
 }
 .panelList small {
   margin-left: auto;
-  color: #6a4a2a;
+  color: #cbb88f;
 }
 .swatch {
   width: 12px;
@@ -156,11 +175,15 @@
 .zoom {
   justify-self: start;
   min-height: 36px;
-  padding: 0 var(--space-2);
-  border: 1px solid #8a6a34;
-  border-radius: 0;
-  background: rgb(20 14 8 / 85%);
-  color: #f1e4c8;
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
 .homeRow {
   display: flex;
@@ -176,9 +199,9 @@
   min-width: 44px;
   min-height: 44px;
   padding: 0 var(--space-3);
-  border: 2px solid #3a2416;
+  border: 0;
   border-radius: 0;
-  background: linear-gradient(180deg, #8a6a48, #5c4430);
+  background: #6b4f35 var(--kit-btn) center / 100% 100% no-repeat;
   color: #fff4dc;
   font-weight: 700;
 }
@@ -192,11 +215,20 @@
 
 /* 게임 화면 왼쪽 위 축소 지도(D-106): 틀을 꽉 채우고 테두리는 바깥 틀이 맡는다. */
 .wrap[data-compact] {
-  height: 100%;
+  gap: 0;
 }
 .wrap[data-compact] .map {
-  height: 100%;
+  height: 124px;
   max-height: none;
   border: 0;
   background: #1c3550;
+}
+/* 작은 판에서는 지도 바로 아래 쪽지에 적는다. */
+.wrap[data-compact] .homeRow {
+  padding: 4px 8px 2px;
+  background: #19100a var(--kit-panel-bg) center / cover;
+}
+.wrap[data-compact] .homeRow span {
+  font-size: var(--text-sm);
+  color: #f2e8cf;
 }

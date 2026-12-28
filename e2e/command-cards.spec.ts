@@ -138,7 +138,7 @@ test('T4-92 명령 카드의 개인 30칸·국가 12칸 저장과 모바일·키
       await expect(editor.getByText('저장했습니다.', { exact: true })).toBeVisible();
       await late.getByRole('button', { name: '저장', exact: true }).click();
       const conflict = late.getByTestId('stale-alert');
-      await expect(conflict).toContainText('다른 곳에서 먼저 바뀌었습니다.');
+      await expect(conflict).toContainText('다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.');
       await conflict.getByRole('button', { name: '내 편집 다시 적용' }).click();
       await late.getByRole('button', { name: '저장', exact: true }).click();
       await expect(late.getByText('저장했습니다.', { exact: true })).toBeVisible();
@@ -326,7 +326,7 @@ test('D-100 일반 장수가 국가 명령을 제안하고 군주가 제안함�
       .getByRole('textbox', { name: /군주와 수뇌에게 올릴 사유/ })
       .fill('도읍을 굳힙시다');
     await argsScreen(page).getByRole('button', { name: '군주와 수뇌에게 제안하기', exact: true }).click();
-    await expect(box.getByRole('status')).toHaveText('천도 제안을 올렸습니다. 제안함에서 진행을 볼 수 있습니다.');
+    await expect(box.getByRole('status')).toHaveText('천도 제안을 올렸습니다. 어떻게 됐는지는 제안함에 나옵니다.');
 
     // 군주: 제안함에서 5번 칸에 승인한다. 서버에는 0부터 센 4번 칸으로 간다.
     await ruler.page.goto(`/w/${worldId}/inbox`);

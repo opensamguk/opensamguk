@@ -68,7 +68,7 @@ test('로그아웃 상태에서 게임 주소 → 로그인 → 원래 주소로
   await fill(page, email, TEST_PASSWORD);
   await page.getByRole('button', { name: '로그인' }).click();
   await expect(page).toHaveURL('/w/1/records?tab=world');
-  await expect(page.getByRole('heading', { level: 1, name: '기록 · 월드 정세' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '기록: 월드 정세' })).toBeVisible();
 });
 
 test('다른 사이트 주소는 next로 받지 않는다', async ({ page }) => {
@@ -87,7 +87,7 @@ test('Tab과 Enter만으로 로그인한다', async ({ page }) => {
   const email = await createAccount(page);
   await page.context().clearCookies();
   await page.goto('/login?next=/w/1');
-  await expect(page.getByRole('status')).toHaveText('서버 정상 · DB 정상');
+  await expect(page.getByRole('status')).toHaveText('서버 정상, DB 정상');
   await page.locator('body').focus();
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('이메일')).toBeFocused();

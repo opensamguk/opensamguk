@@ -485,7 +485,8 @@ export const test = base.extend<{ world: T210World }, { t210Stack: T210Stack }>(
       if (failure !== undefined) throw failure;
       if (errors.length > 0) throw new AggregateError(errors, 'T2-10 E2E 묶음을 정리하지 못했습니다.');
     },
-    { scope: 'worker' },
+    // DB 만들기, migration 전체, 자원 넣기, 웹 띄우기를 한 번에 한다.
+    { scope: 'worker', timeout: 180_000 },
   ],
   baseURL: async ({ t210Stack }, use) => use(t210Stack.webOrigin),
   // 시험마다 새 월드와 역할 6개. 끝나면 연 브라우저 문맥을 닫고 실행권과 그 DB 연결을 놓는다. 실패는 숨기지 않고 던진다.

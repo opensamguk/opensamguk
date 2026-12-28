@@ -65,7 +65,7 @@ async function withDatabase(
   const source = testDatabaseUrl({ TEST_DATABASE_URL: process.env.TEST_DATABASE_URL });
   if (
     !['127.0.0.1', 'localhost'].includes(source.hostname) ||
-    !['5432', '5433', '5561'].includes(source.port || '5432')
+    !['5432', '5433', '5561', '5571'].includes(source.port || '5432')
   )
     throw new Error('loopback 5432 또는 5433 시험 서버가 필요합니다.');
   const name = ciGreenDatabaseName(`opensamguk_ci_green_${mode}_${randomUUID().replaceAll('-', '').slice(0, 20)}_test`);

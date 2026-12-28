@@ -21,6 +21,7 @@ import {
 } from '../packages/rules/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
+import { goldenMonths } from './goldenMonths';
 import { loadWorld } from '../apps/engine/src/worldLoader';
 import { loadReplayState } from '../apps/engine/src/monthly';
 import { acquireLease, releaseLease } from '../apps/engine/src/lease';
@@ -307,8 +308,8 @@ async function assertFixedTurn(f: Fixture) {
     if (general.id === 1) general.nextTurnTick += TICKS_PER_MONTH;
   }
   expect(state).toMatchObject(expected);
-  expect(state.ext).toEqual({ intel: {} });
-  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(1);
+  expect(state.ext).toEqual({ intel: {}, troop: { troops: {} } });
+  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(2);
   expect(await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId: f.worldId, id: 1 } } })).toMatchObject({
     turnRevision: 3,
     nextTurnTick: 100 + TICKS_PER_MONTH,
@@ -347,6 +348,7 @@ async function assertFixedTurn(f: Fixture) {
       ...report,
       parts: report.parts ?? null,
       partsVersion: report.parts ? 1 : null,
+      phases: null,
       defenderId: null,
       cityKey: null,
     })),
@@ -562,13 +564,17 @@ for (const commandKey of commandKeys) {
       endYear: null,
       replayFormat: 3,
       featureData: legacy.origin.featureData,
+      exactFeatureData: true,
     });
     await db.world.update({ where: { id: off.worldId }, data: { status: 'RUNNING', clockAnchorAt: new Date(now) } });
     const offLoop = await loopFor(off.worldId);
     await offLoop.advanceTo(12 * TICKS_PER_MONTH);
     const offBefore = await exportReplay(db, off.worldId);
     expect(offBefore.version).toBe(3);
-    expect(replayArchive(offBefore, 12).at(-1)?.stateHash).toBe(legacy.months.at(-1)!.stateHash);
+    const months = await goldenMonths();
+    expect(months).toHaveLength(12);
+    expect(offBefore.months.map(({ tick, stateHash }) => ({ tick, stateHash }))).toEqual(months);
+    expect(replayArchive(offBefore, 12)).toEqual(months);
     const f = await fixture(commandKey);
     await save(f);
     const loop = await loopFor(f.worldId);
@@ -583,6 +589,6 @@ for (const commandKey of commandKeys) {
     const offAfter = await exportReplay(db, off.worldId);
     expect(offAfter).toEqual(offBefore);
     expect(JSON.stringify(offAfter)).toBe(JSON.stringify(offBefore));
-    expect(await db.worldExtSlice.count({ where: { worldId: { in: [off.worldId, f.worldId] } } })).toBe(2);
+    expect(await db.worldExtSlice.count({ where: { worldId: { in: [off.worldId, f.worldId] } } })).toBe(4);
   });
 }

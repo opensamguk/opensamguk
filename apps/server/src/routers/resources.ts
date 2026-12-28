@@ -41,11 +41,12 @@ export const resourcesRouter = router({
         : null;
       return {
         unitSetKey: stored.unitSetKey,
+        battleAffinity: 'multiply' as const,
         unitSet: {
           ...unitSet,
           crewTypes: unitSet.crewTypes.map((unit) => {
             const info = descriptions.get(unit.id);
-            return info?.length ? { ...unit, info } : unit;
+            return { ...unit, ...(info?.length ? { info } : {}) };
           }),
         },
         ...(actor

@@ -24,9 +24,14 @@ import {
   readLogisticsState,
   readStoredGovernance,
   storedGeneralSex,
+  storedStatExperience,
+  storedFinanceRates,
+  storedCityConflict,
   storedGeneralRemoval,
   readStoredLineage,
   readStoredEquipment,
+  readStoredContest,
+  readStoredWorldEvents,
   readStoredStratagemCards,
   readStoredNationStrategy,
   readStoredPreparedTurns,
@@ -37,6 +42,14 @@ import {
   officeEffectsSchema,
   storedGeneralStats,
   statRulesSchema,
+  readCityOfficeVolunteers,
+  storedHeritageSpecialty,
+  storedHeritageTurnTime,
+  storedDefenseStance,
+  storedGeneralProficiency,
+  storedHeritageBenefits,
+  storedNpcNationPolicy,
+  storedNationRestrictions,
 } from '@opensamguk/rules';
 import { z } from 'zod';
 import { worldResolver } from './resolver';
@@ -91,10 +104,19 @@ export async function readView(tx: Prisma.TransactionClient, worldId: string) {
     : undefined;
   const ext = restoreExtState(await readWorldExtRows(tx, worldId));
   const cities = await tx.city.findMany({ where: { worldId } });
-  const nations = await tx.nation.findMany({ where: { worldId }, omit: { noticeDirective: true } });
+  const nations = await tx.nation.findMany({
+    where: { worldId },
+    omit: { noticeDirective: true, recruitmentNotice: true },
+  });
   const generals = await tx.general.findMany({
     where: { worldId },
-    omit: { defaultPolicy: true, lastActiveTick: true, lastActiveAt: true, residenceTick: true },
+    omit: {
+      defaultPolicy: true,
+      lastActiveTick: true,
+      lastActiveAt: true,
+      residenceTick: true,
+      nationJoinedTick: true,
+    },
   });
   const diplomacies = await tx.diplomacy.findMany({ where: { worldId } });
   const fiveStats = statRulesSchema.parse({ stat: world.statRules }).stat.count === 5;
@@ -106,19 +128,61 @@ export async function readView(tx: Prisma.TransactionClient, worldId: string) {
     fogOfWar: world.fogOfWar,
     startYear: world.startYear,
     cities: attachOperationalKinds(
-      cities,
+      cities.map(({ conflict, conflictOrder, warCasualties, ...city }) => ({
+        ...city,
+        ...storedCityConflict(conflict, conflictOrder),
+        ...(warCasualties == null ? {} : { warCasualties }),
+      })),
       readOperationalMap(world.operationalMap, world.replayOrigin),
       world.campaignState,
     ),
-    nations,
-    generals: generals.map((general) =>
-      storedGeneralStats(storedGeneralRemoval(storedGeneralSex(general, true), world.replayFormat), fiveStats),
+    nations: nations.map(({ diplomaticAidUntilMonth, npcSettings, restrictions, financeRates, ...nation }) => ({
+      ...nation,
+      ...storedNpcNationPolicy(npcSettings),
+      ...storedNationRestrictions(restrictions),
+      ...(financeRates === null ? {} : { financeRates: storedFinanceRates(financeRates) }),
+      ...(diplomaticAidUntilMonth != null ? { diplomaticAidUntilMonth } : {}),
+    })),
+    generals: generals.map(
+      ({
+        defenseThreshold,
+        proficiency,
+        heritageBenefits,
+        heritageSpecialty,
+        heritageTurnTime,
+        heritageStatReset,
+        combatSpecial,
+        statExperience,
+        ...general
+      }) =>
+        storedGeneralStats(
+          storedGeneralRemoval(
+            storedGeneralSex(
+              {
+                ...general,
+                ...storedDefenseStance(defenseThreshold),
+                ...storedHeritageSpecialty(heritageSpecialty),
+                ...(heritageSpecialty == null ? {} : { combatSpecial }),
+                ...storedHeritageTurnTime(heritageTurnTime),
+                ...(heritageStatReset === true ? { heritageStatReset: true as const } : {}),
+                ...storedHeritageBenefits(heritageBenefits),
+                ...storedGeneralProficiency(proficiency),
+                ...storedStatExperience(statExperience),
+              },
+              true,
+            ),
+            world.replayFormat,
+          ),
+          fiveStats,
+        ),
     ),
     diplomacies,
     ...(world.commandMeta ? { commandMeta: world.commandMeta } : {}),
   } as unknown as WorldInit);
   {
     state.officeEffects = officeEffectsSchema.parse(world.officeEffects);
+    const volunteers = readCityOfficeVolunteers(world.cityOfficeVolunteers);
+    if (volunteers) state.cityOfficeVolunteers = volunteers;
   }
   {
     if (Object.values(state.generals).some((general) => general.crew !== 0))
@@ -167,5 +231,9 @@ export async function readView(tx: Prisma.TransactionClient, worldId: string) {
   if (equipment) state.equipment = equipment;
   const cards = readStoredStratagemCards(world, state);
   if (cards) state.stratagemCards = cards;
+  const contest = readStoredContest(world);
+  if (contest) state.contest = contest;
+  const events = readStoredWorldEvents(world);
+  if (events) state.events = events;
   return { ...state, ...(treaties ? { treaties } : {}) };
 }

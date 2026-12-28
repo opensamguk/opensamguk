@@ -1,8 +1,8 @@
 import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
-const mapIcon = publicImageUrl('apps/web/src/art/icons/map.png');
-const nationIcon = publicImageUrl('apps/web/src/art/icons/nation.png');
-const turnsIcon = publicImageUrl('apps/web/src/art/icons/turns.png');
+const mapIcon = publicImageUrl('apps/web/src/art/ui/han/icon-map.webp');
+const nationIcon = publicImageUrl('apps/web/src/art/ui/han/icon-nation.webp');
+const turnsIcon = publicImageUrl('apps/web/src/art/ui/han/icon-turns.webp');
 import { automated, dismissGuide, isGuideDismissed, rememberWorld } from './guideStorage';
 import styles from './FirstTurnGuide.module.css';
 
@@ -13,21 +13,21 @@ export const GUIDE_STEPS = [
     label: '지도 보기',
     hint: '내 도시와 이웃',
     title: '지도에서 내 도시를 찾으세요',
-    text: '지도의 도시를 누르면 도시 정보 칸에 그 도시의 수치가 나옵니다. 다른 도시를 보다가 내 도시로 단추를 누르면 내 장수가 있는 도시로 돌아옵니다.',
+    text: '지도의 도시를 누르면 그 도시의 수치가 도시 정보 칸에 나옵니다. 내 도시로 단추를 누르면 내 장수가 있는 도시로 돌아옵니다.',
   },
   {
     icon: turnsIcon,
     label: '예턴 넣기',
     hint: '칸 고르고 명령',
     title: '예턴에 첫 명령을 넣으세요',
-    text: '명령 목록의 예턴은 30칸입니다. 한 턴은 게임 달력의 한 달이고 턴마다 1칸씩 실행합니다. 칸을 고른 뒤 아래 명령 띠에서 패를 누르고 위로 올라오는 세부 명령을 누르면 들어갑니다.',
+    text: '명령 목록의 예턴은 30칸이고 턴마다 1칸씩 실행합니다. 한 턴은 게임에서 한 달입니다. 칸을 고르고 아래 명령 띠에서 패를 누른 다음 위로 올라오는 세부 명령을 누르면 들어갑니다.',
   },
   {
     icon: nationIcon,
     label: '저장',
     hint: '저장해야 실행됩니다',
     title: '저장해야 명령이 실행됩니다',
-    text: '칸에 넣은 명령은 저장 단추를 눌러야 서버에 남습니다. 저장하지 않은 편집은 턴이 와도 실행되지 않습니다.',
+    text: '칸에 넣은 명령은 저장 단추를 눌러야 남습니다. 저장하지 않은 편집은 턴이 와도 실행되지 않습니다.',
   },
 ] as const;
 
@@ -100,7 +100,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
         onKeyDown={onKeyDown}
       >
         <span className={styles.plaque}>
-          첫 턴 안내 · <span className="num">{step + 1}</span> / <span className="num">{GUIDE_STEPS.length}</span>
+          첫 턴 안내, <span className="num">{step + 1}</span> / <span className="num">{GUIDE_STEPS.length}</span>
         </span>
         <h2 ref={heading} id={titleId} className={styles.title} tabIndex={-1}>
           {current.title}
@@ -115,7 +115,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
               className={index === step ? `${styles.step} ${styles.current}` : styles.step}
               aria-current={index === step ? 'step' : undefined}
             >
-              <img className="pixel-art" src={item.icon} alt="" width={48} height={48} />
+              <img src={item.icon} alt="" width={48} height={48} />
               <strong>
                 <span className="num">{index + 1}</span>. {item.label}
               </strong>
@@ -139,7 +139,7 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <p className={styles.note}>
-          한 번 닫으면 이 월드에서는 다시 뜨지 않습니다. 도움말의 첫 턴 안내 다시 보기로 다시 엽니다.
+          한 번 닫으면 이 월드에서는 다시 뜨지 않습니다. 다시 보려면 도움말에서 첫 턴 안내 다시 보기를 누르세요.
         </p>
       </div>
     </div>

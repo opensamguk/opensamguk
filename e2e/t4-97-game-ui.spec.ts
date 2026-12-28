@@ -188,7 +188,7 @@ test('T4-97 메인 HUD 계정 메뉴·예턴 상태·도시에서 명령 고르�
       await expect(late.getByTestId('stale-alert')).toBeVisible();
       await expect(lateShortcut).toHaveAttribute('data-status', 'conflict');
       await expect(lateShortcut.locator('[aria-hidden="true"]')).toHaveText('!');
-      await expect(other.getByTestId('main-turn-status')).toHaveText('충돌 확인 필요 · 보관한 편집 1건');
+      await expect(other.getByTestId('main-turn-status')).toHaveText('다른 곳에서 바뀐 예턴과 겹침: 보관한 편집 1건');
       await other.screenshot({ path: info.outputPath('t4-97-conflict-375.png') });
       await late.getByTestId('stale-alert').getByRole('button', { name: '내 편집 다시 적용' }).click();
       await late.getByRole('button', { name: '저장', exact: true }).click();

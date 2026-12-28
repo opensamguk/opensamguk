@@ -18,6 +18,8 @@ function world() {
   const state = commandWorld();
   for (const city of Object.values(state.cities))
     Object.assign(city, { state: 0, stateTerm: 0, kind: 'CITY', level: 5, parentCityKey: null });
+  // 수도인 현은 빈 현과 함께 넘어가지 않으므로 현으로 쓰는 2번을 수도로 두지 않는다.
+  state.nations[2]!.capitalCityKey = 3;
   return state;
 }
 function scripted(values: number[], picked = 0): Rng {
@@ -98,6 +100,14 @@ describe('AC-INT-27·28 D-101 도시 상태와 D-102 부속 현', () => {
     expect(county.nationId).toBe(2);
     state.generals[2]!.cityKey = 3;
     state.generals[3]!.cityKey = 3;
+    // 다른 나라의 수도인 현과, 싸움에 끼지 않은 나라의 현은 그대로다.
+    const { capitalCityKey } = state.nations[2]!;
+    state.nations[2]!.capitalCityKey = 2;
+    captureCounties(state, 1);
+    expect(county.nationId).toBe(2);
+    state.nations[2]!.capitalCityKey = capitalCityKey;
+    captureCounties(state, 1, 9);
+    expect(county.nationId).toBe(2);
     captureCounties(state, 1);
     expect(county.nationId).toBe(1);
     expect(countyDetached(county, state.cities)).toBe(false);
@@ -154,6 +164,9 @@ describe('AC-INT-27·28 D-101 도시 상태와 D-102 부속 현', () => {
       monthly = createRng('monthly'),
       control = createRng('monthly');
     const first = runMonthly(state, 370000, monthly, createRng('city-disaster'));
+    // 특기 습득은 월 정산 난수를 쓴다. 재난 시드를 바꿔도 그 소비량은 같아야 한다.
+    const other = runMonthly(state, 370000, control, scripted(Array.from({ length: 40 }, () => 0)));
+    expect(other.disasterLogs).not.toEqual(first.disasterLogs);
     expect(monthly.next()).toBe(control.next());
     expect(first).toEqual(
       runMonthly(JSON.parse(JSON.stringify(state)), 370000, createRng('monthly'), createRng('city-disaster')),

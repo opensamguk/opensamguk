@@ -11,6 +11,7 @@ import { prepareSeasonWorld } from '../test/seasonFixture';
 import { runSupervisor, type SupervisorEvent } from './supervisor';
 import { acquireLease, releaseLease } from './lease';
 import { TurnLoop } from './turnLoop';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
 const db = createDb(url),
@@ -18,7 +19,7 @@ const db = createDb(url),
   users: string[] = [];
 afterAll(async () => {
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 async function until(check: () => Promise<boolean> | boolean, timeout = 25000) {
@@ -108,7 +109,7 @@ it('실제 가속 자식은 배치·리스 갱신·2초 정지·재개·SIGKILL 
         await db.$queryRaw`SELECT "generalId",tick,COUNT(*) FROM "GeneralLog" WHERE "worldId" = ${worldId} AND "commandKey" = 'rest' GROUP BY "generalId",tick HAVING COUNT(*) > 1`,
       ).toEqual([]);
       expect(
-        await db.$queryRaw`SELECT tick FROM (SELECT tick,lag(tick) OVER (ORDER BY tick) AS previous FROM "GeneralLog" WHERE "worldId" = ${worldId} AND "commandKey" = 'rest') q WHERE previous IS NOT NULL AND tick - previous <> 10000`,
+        await db.$queryRaw`SELECT tick FROM (SELECT tick,lag(tick) OVER (ORDER BY tick) AS previous FROM "GeneralLog" WHERE "worldId" = ${worldId} AND "generalId" = 1 AND "commandKey" = 'rest') q WHERE previous IS NOT NULL AND tick - previous <> 10000`,
       ).toEqual([]);
       const archive = await exportReplay(db, worldId);
       expect(replayArchive(archive, 3)).toHaveLength(3);

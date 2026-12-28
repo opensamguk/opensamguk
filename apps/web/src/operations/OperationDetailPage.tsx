@@ -107,7 +107,7 @@ function Detail({ worldId, op }: { worldId: string; op: OperationDetail }) {
             {op.targetAt !== null ? ` (${formatTime(new Date(op.targetAt), new Date())})` : null}
           </span>
           <span className="num">
-            기준 병력 {op.min.crew.toLocaleString('ko-KR')} · 훈련 {op.min.train} · 사기 {op.min.atmos}
+            기준 병력 {op.min.crew.toLocaleString('ko-KR')}, 훈련 {op.min.train}, 사기 {op.min.atmos}
           </span>
           <span>{op.status === 'OPEN' ? <Tag tone="accent">진행</Tag> : <Tag tone="muted">닫힘</Tag>}</span>
           <span className="num">
@@ -127,7 +127,7 @@ function Detail({ worldId, op }: { worldId: string; op: OperationDetail }) {
             </Tag>
           ))}
           <span className={styles.muted}>
-            판정은 예턴만 본 예상입니다. 금과 쌀, 병종, 경로, 교전 상태는 실행 때 다시 검사합니다.
+            판정은 예턴만 보고 낸 예상입니다. 금과 쌀, 병종, 경로, 교전 상태는 실행할 때 다시 봅니다.
           </span>
         </p>
         <table className={styles.timeline} data-testid="operation-timeline">
@@ -174,7 +174,7 @@ function Detail({ worldId, op }: { worldId: string; op: OperationDetail }) {
         <div className={styles.buttons}>
           {closing ? (
             <>
-              <span>작전을 닫으면 판정과 맞추기를 더 쓰지 않습니다.</span>
+              <span>작전을 닫으면 판정과 맞추기를 더 쓸 수 없습니다.</span>
               <button type="button" className={styles.primary} onClick={() => close.mutate({ worldId, id: op.id })}>
                 닫기 확정
               </button>
@@ -266,7 +266,7 @@ export function MemberRow({
         {member.isMe ? <span className={styles.muted}> (나)</span> : null}
         <span className={styles.sub}>
           {member.cityName}
-          {nextText !== null ? ` · 다음 턴 ${nextText}` : null}
+          {nextText !== null ? `, 다음 턴 ${nextText}` : null}
         </span>
         <button
           type="button"
@@ -300,8 +300,8 @@ export function MemberRow({
           예상 병력{' '}
           <span className={short('crew') ? styles.warn : undefined}>
             {member.expected.crew.toLocaleString('ko-KR')}
-          </span>{' '}
-          · 훈련 <span className={short('train') ? styles.warn : undefined}>{member.expected.train}</span> · 사기{' '}
+          </span>
+          , 훈련 <span className={short('train') ? styles.warn : undefined}>{member.expected.train}</span>, 사기{' '}
           <span className={short('atmos') ? styles.warn : undefined}>{member.expected.atmos}</span>
         </span>
       </td>

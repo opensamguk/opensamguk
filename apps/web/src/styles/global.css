@@ -14,21 +14,91 @@ body {
   line-height: 1.5;
 }
 
-/* 한지 섬유 결. 그림 파일 없이 점 두 겹으로만 그린다. */
-body {
-  background-image:
-    radial-gradient(rgb(110 90 50 / 10%) 1px, transparent 1.2px),
-    radial-gradient(rgb(110 90 50 / 6%) 1px, transparent 1.2px);
-  background-size:
-    7px 7px,
-    11px 11px;
-  background-position:
-    0 0,
-    3px 5px;
+/* 막대: 나무에 판 홈에 먹을 채운다(D-122). 브라우저가 그리는 흰 알약 막대는 쓰지 않는다. */
+progress,
+meter {
+  appearance: none;
+  display: inline-block;
+  width: 100%;
+  height: 6px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  border: 0;
+  border-radius: 1px;
+}
+progress::-webkit-progress-bar,
+meter::-webkit-meter-bar {
+  height: 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 1px;
+}
+progress::-webkit-progress-value {
+  background: linear-gradient(#f2d488, #c08e36);
+  border-radius: 1px 3px 2px 1px;
+}
+meter::-webkit-meter-optimum-value {
+  background: var(--meter, var(--color-accent));
+  border-radius: 1px 3px 2px 1px;
+}
+progress::-moz-progress-bar {
+  background: var(--color-accent);
+}
+meter::-moz-meter-bar {
+  background: var(--meter, var(--color-accent));
 }
 
 a {
   color: var(--color-accent);
+}
+
+/* 화면이 따로 꾸미지 않은 기본 입력 요소. 브라우저의 회색 단추가 그대로 보이지 않게 하고, 좁은 화면에서는 누르는 크기 44px을 지킨다.
+   :where()는 우선순위가 0이라 화면별 규칙이 하나라도 있으면 그쪽을 따른다. */
+:where(button:not([class]), select:not([class]), textarea:not([class])),
+:where(input:not([class], [type='checkbox'], [type='radio'], [type='range'], [type='file'])) {
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
+  border-radius: 0;
+  background-color: var(--color-surface-raised);
+  color: var(--color-text);
+  font: inherit;
+}
+/* 꾸미지 않은 단추도 밤색 놋쇠 테 단추다(D-122). 그림이 없으면 밤색만 남는다. */
+:where(button:not([class])) {
+  padding: 0 var(--space-1);
+  border: 8px solid transparent;
+  border-image: var(--kit-btn, linear-gradient(#4d311d, #4d311d)) 26 fill / 10px stretch;
+  background: none;
+  color: #f0dca2;
+  font-weight: 600;
+  cursor: pointer;
+}
+:where(button:not([class]):disabled) {
+  border-image-source: var(--kit-btn-off);
+  color: #a59c8c;
+  cursor: not-allowed;
+}
+:where(summary) {
+  cursor: pointer;
+}
+@media (width < 768px) {
+  :where(button:not([class]), select:not([class]), summary:not([class]), textarea:not([class])),
+  :where(input:not([class], [type='checkbox'], [type='radio'])) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  :where(summary) {
+    min-height: 44px;
+    align-content: center;
+  }
+  :where(label:has(> input:is([type='checkbox'], [type='radio']))) {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-width: 44px;
+    min-height: 44px;
+  }
 }
 
 h1,
@@ -37,7 +107,7 @@ h3 {
   margin: 0 0 var(--space-3);
   line-height: 1.3;
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: var(--title-weight);
 }
 
 h1 {
@@ -57,7 +127,7 @@ h3 {
 
 /* 연월·남은 시간처럼 크게 보이는 숫자만 도트 글꼴로 쓴다. 표의 숫자는 본문 글꼴 그대로다. */
 .pixel-num {
-  font-family: var(--font-pixel);
+  font-family: var(--font-number);
   font-variant-numeric: tabular-nums;
 }
 

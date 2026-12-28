@@ -2,7 +2,12 @@ import { generalPart, nationPart, cityPart, actPart, numPart, textPart, logSente
 import { z } from 'zod';
 import { BALANCE } from '../balance';
 import { TICKS_PER_MONTH } from '../clock/constants';
-import { refreshSupply } from '../supply';
+import { protectionEndTick } from '../clock/protection';
+import { blockDiplomacy, DIPLOMACY_BLOCK, diplomacyBlockedMonths } from '../basicCommands/state';
+import { strategyMonth } from '../nationStrategy/state';
+import { nationCapital } from './capital';
+import { relocateGeneral } from '../general/relocate';
+import { recordAid } from '../npc/pact';
 import { defineCommand, fail, noArgs, positive, relation, success, targetGeneral } from './support';
 
 const resourceArgs = z.strictObject({ generalId: positive, resource: z.enum(['gold', 'rice']), amount: positive });
@@ -16,7 +21,7 @@ const resourceTransfer = (seize: boolean) =>
     check(view, actor, args) {
       const g = view.generals[actor.generalId]!;
       const target = targetGeneral(view, args.generalId);
-      if (!target || target.nationId !== g.nationId) return fail('BAD_TARGET', '자기 국가 장수만 가능합니다.');
+      if (!target || target.nationId !== g.nationId) return fail('BAD_TARGET', '자국 장수만 고를 수 있습니다.');
       const source = seize ? target : view.nations[g.nationId!]!;
       return source[args.resource] < args.amount
         ? fail(args.resource === 'gold' ? 'NO_GOLD' : 'NO_RICE', '자원이 부족합니다.')
@@ -67,6 +72,10 @@ const proposal = (kind: Proposal) =>
         if (!args.resource || !args.amount) return fail('BAD_ARGS', '원조 자원과 수량을 입력하세요.');
         if (d?.state === 'WAR' || d?.state === 'DECLARED')
           return fail('BAD_STATE', '교전 상대에게 원조할 수 없습니다.');
+        const month = strategyMonth(actor.tick ?? 0);
+        if (diplomacyBlockedMonths(view, nation.id, month) > 0) return fail('BAD_STATE', '외교 제한 중입니다.');
+        if (diplomacyBlockedMonths(view, args.nationId, month) > 0)
+          return fail('BAD_STATE', '상대국이 외교 제한 중입니다.');
         if (nation[args.resource] < args.amount)
           return fail(args.resource === 'gold' ? 'NO_GOLD' : 'NO_RICE', '원조 자원이 부족합니다.');
       }
@@ -93,6 +102,8 @@ const proposal = (kind: Proposal) =>
         } else if (kind === 'aid') {
           nation[args.resource!] -= args.amount!;
           other[args.resource!] += args.amount!;
+          recordAid(state, other.id, nation.id, args.amount!);
+          blockDiplomacy(state, nation.id, actor.tick ?? 0, DIPLOMACY_BLOCK.aid);
         }
       }
       const quantity = kind === 'aid' ? ` ${args.resource === 'gold' ? '금' : '쌀'} ${args.amount}` : '';
@@ -136,11 +147,11 @@ export const nationCommands = [
       return targetGeneral(view, args.generalId)?.nationId === nationId &&
         view.cities[args.cityKey]?.nationId === nationId
         ? null
-        : fail('BAD_TARGET', '소속 장수와 자기 국가 도시를 골라야 합니다.');
+        : fail('BAD_TARGET', '자국 장수와 자국 도시를 골라야 합니다.');
     },
     change(state, _actor, args) {
       const g = state.generals[args.generalId]!;
-      g.cityKey = args.cityKey;
+      relocateGeneral(g, args.cityKey);
       return success([
         generalPart(g),
         textPart(' '),
@@ -150,26 +161,7 @@ export const nationCommands = [
       ]);
     },
   }),
-  defineCommand({
-    key: 'nation_capital',
-    name: '천도',
-    category: 'nation',
-    target: 'nation',
-    args: z.strictObject({ cityKey: positive }),
-    check(view, actor, args) {
-      const nation = view.nations[view.generals[actor.generalId]!.nationId!]!;
-      if (view.cities[args.cityKey]?.nationId !== nation.id)
-        return fail('NOT_OWN_CITY', '자기 국가 도시만 수도로 정할 수 있습니다.');
-      if (view.cities[args.cityKey]?.kind === 'PASS' || view.cities[args.cityKey]?.kind === 'FIELD')
-        return fail('BAD_TARGET', '관문은 수도로 정할 수 없습니다.');
-      return nation.capitalCityKey === args.cityKey ? fail('BAD_STATE', '이미 수도입니다.') : null;
-    },
-    change(state, actor, args) {
-      state.nations[state.generals[actor.generalId]!.nationId!]!.capitalCityKey = args.cityKey;
-      refreshSupply(state);
-      return success([cityPart(state.cities[args.cityKey]!), textPart(' '), actPart('nation_capital', '천도')]);
-    },
-  }),
+  nationCapital,
   defineCommand({
     key: 'nation_declare',
     name: '선전포고',
@@ -177,8 +169,10 @@ export const nationCommands = [
     target: 'nation',
     args: z.strictObject({ nationId: positive }),
     check(view, actor, args) {
-      if (Math.floor((actor.tick ?? 0) / TICKS_PER_MONTH) < (view.presetRules?.protection.peaceMonths ?? 0))
-        return fail('PROTECTED', '초반 보호 기간에는 선전포고할 수 없습니다.');
+      // 원작처럼 보호가 풀리는 달에 전쟁이 시작되도록 그 24개월 전부터 선포를 받는다.
+      const opens = protectionEndTick(view) / TICKS_PER_MONTH - BALANCE.DECLARE_MONTHS;
+      if (Math.floor((actor.tick ?? 0) / TICKS_PER_MONTH) < opens)
+        return fail('PROTECTED', `선전포고는 시작하고 ${opens}개월이 지나야 할 수 있습니다.`);
       const id = view.generals[actor.generalId]!.nationId!;
       if (!view.nations[args.nationId] || args.nationId === id) return fail('BAD_TARGET', '다른 국가를 골라야 합니다.');
       return relation(view, id, args.nationId) ? fail('BAD_STATE', '중립 국가에만 선전포고할 수 있습니다.') : null;

@@ -5,16 +5,30 @@ import { trpcClient } from '../trpc';
 // Codex API(T2-05)가 main에 들어오면 이 파일을 지우고 `AppRouter` 타입(useTRPC의 personnel·offers·nationTurns·nationCommands)으로 바꾼다.
 // 그때까지 같은 경로의 tRPC 프로시저를 이름으로 부른다. 화면은 이 파일의 타입과 PersonnelApi만 쓴다.
 
-export type Allowed = { ok: true } | { ok: false; reason: string };
+export type Allowed = { ok: true; note?: string } | { ok: false; reason: string };
 export type CityRef = { cityKey: number; name: string };
+// 관직의 녹봉(석), 맡은 일, 원전 (D-119).
+export type OfficeNote = { salary: string | null; duty: string; source: string };
+export type OfficeCityRef = CityRef & { offices?: Record<2 | 3 | 4, { title: string; note?: OfficeNote }> };
 export type DisplaySlot = { commandKey: string; args?: unknown; name: string };
 
 export interface PersonnelBoard {
   // 이 조회를 받은 계정의 지금 장수. 계승으로 바뀌면 화면이 예전 장수의 입력으로 보내지 않는다 (T4-95).
   actorId: number;
+  topVictories?: { generalId: number; name: string; portraitId: number | null; wins: number }[];
+  topStratagem?: { generalId: number; name: string; portraitId: number | null; successes: number }[];
   appoint: Allowed;
-  officeCities?: CityRef[];
-  levels: Array<{ officerLevel: number; title: string; holderId: number | null }>;
+  expel?: Allowed;
+  localOfficeMinimum?: number;
+  officeCities?: OfficeCityRef[];
+  levels: Array<{
+    officerLevel: number;
+    title: string;
+    holderId: number | null;
+    note?: OfficeNote;
+    qualification?: string;
+    eligibleIds?: number[];
+  }>;
   members: PersonnelMember[];
 }
 
@@ -24,10 +38,13 @@ export interface PersonnelMember {
   officerLevel: number;
   title: string;
   isHuman: boolean;
+  expellable?: boolean;
   city: CityRef;
   dedication: number;
+  tenureYears?: number;
   officerCityKey?: number | null;
   resident?: boolean;
+  eligibleLocalOffices?: number[];
 }
 
 export interface Office {
@@ -70,7 +87,7 @@ export type RequestState<R> =
   | { status: 'applied'; requestId: string; result: R }
   | { status: 'rejected'; requestId: string; code: string; message: string };
 
-export type PersonnelKind = 'personnel.appoint' | 'personnel.dismiss' | 'offer.respond';
+export type PersonnelKind = 'personnel.appoint' | 'personnel.dismiss' | 'personnel.expel' | 'offer.respond';
 export type AppointResult = { generalId: number; officerLevel: number; title: string };
 export type RespondResult = { offerStatus: 'ACCEPTED' | 'REJECTED'; city: CityRef; dedicationLost: number };
 export type PersonnelResult = AppointResult | RespondResult;
@@ -87,7 +104,7 @@ export type ActionInput =
       cityKey?: number;
       expectedHolderId?: number | null;
     }
-  | { kind: 'personnel.dismiss'; generalId: number }
+  | { kind: 'personnel.dismiss' | 'personnel.expel'; generalId: number }
   | { kind: 'offer.respond'; offerId: string; accept: boolean };
 
 export interface PersonnelApi {
@@ -101,6 +118,7 @@ export interface PersonnelApi {
     input: W & {
       office: Office;
       revision: number;
+      requestId?: string;
       expectedUserId?: string;
       expectedActorId?: number;
       slots: Array<{ commandKey: string; args: Record<string, unknown> } | null>;
@@ -122,7 +140,7 @@ export function makePersonnelApi(client: unknown = trpcClient): PersonnelApi {
     act: ({ worldId, requestId, action }) => {
       const { kind, ...rest } = action;
       if (kind === 'offer.respond') return m('offers', 'respond', { worldId, requestId, ...rest });
-      return m('personnel', kind === 'personnel.appoint' ? 'appoint' : 'dismiss', { worldId, requestId, ...rest });
+      return m('personnel', kind.slice('personnel.'.length), { worldId, requestId, ...rest });
     },
     request: (input) => q('personnel', 'request', input),
     recent: (input) => q('personnel', 'recent', input),

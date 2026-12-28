@@ -66,7 +66,7 @@ export function governanceView(world: WorldView, viewerId: number | null, tick: 
   ]);
   const ascend =
     viewerId === null
-      ? { ok: false as const, code: 'NO_GENERAL', message: '장수를 먼저 생성하세요.' }
+      ? { ok: false as const, code: 'NO_GENERAL', message: '장수를 먼저 만들어 주세요.' }
       : decideGovernanceAction(state, viewerId, { type: 'throne.ascend' }, tick);
   return {
     enabled: true as const,

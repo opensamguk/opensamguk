@@ -16,6 +16,7 @@ import {
 } from '../packages/rules/src/index';
 import { validateWorldResources } from '../packages/rules/src/world/validate';
 import { hashState } from '../packages/shared/src/node/hashState';
+import { hasEventsStep, replayedHash } from '../apps/engine/test/eventsStep';
 import { acquireLease, releaseLease, renewLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { controlClock } from '../apps/engine/src/world/clock';
@@ -823,7 +824,7 @@ it.each([
 });
 
 it.for(['2060', '2070'])(
-  'E2 %s 로비에서 장수를 만들고 건국한 뒤 임관한다',
+  'E2 %s 로비에서 장수를 만들고 거병한 뒤 임관한다',
   { timeout: 90000 },
   async (key: string, { signal }: TestContext) => {
     await withDatabase(async ({ db, url }) => {
@@ -919,15 +920,20 @@ it.for(['2060', '2070'])(
       }
       try {
         expect(await db.nation.count({ where: { worldId } })).toBe(0);
-        const founder = await createPlayer('공백지군주', {
-          commandKey: 'found',
-          args: { name: '새 나라', color: '#224466' },
+        // 나라가 없는 판에서는 NPC도 거병하므로 국가 번호는 정해져 있지 않다.
+        const founder = await createPlayer('공백지군주', { commandKey: 'uprising', args: {} });
+        expect(founder).toMatchObject({ nationId: expect.any(Number), officerLevel: 12 });
+        const nationId = founder.nationId!;
+        expect(await db.nation.findUniqueOrThrow({ where: { worldId_id: { worldId, id: nationId } } })).toMatchObject({
+          name: '공백지군주',
+          capitalCityKey: null,
         });
-        expect(founder).toMatchObject({ nationId: 1, officerLevel: 12 });
-        expect(await db.nation.count({ where: { worldId } })).toBe(1);
         expect((await currentWorld()).status).toBe('RUNNING');
-        const recruit = await createPlayer('공백지장수', { commandKey: 'join', args: { nationId: 1 } });
-        expect(recruit).toMatchObject({ nationId: 1, officerLevel: 1 });
+        const recruit = await createPlayer('공백지장수', { commandKey: 'join', args: { nationId } });
+        // 재야 NPC도 이 방랑군에 모인다. 초반 3년의 정원 10명은 사람 장수만 세므로 NPC가 많아도 임관한다.
+        const members = await db.general.count({ where: { worldId, nationId, id: { not: recruit.id } } });
+        expect(members).toBeGreaterThan(1);
+        expect(recruit).toMatchObject({ nationId, officerLevel: 1 });
         const tick = (await currentWorld()).clockTick;
         await advance((Math.floor(tick / TICKS_PER_MONTH) + 1) * TICKS_PER_MONTH);
         expect((await currentWorld()).status).toBe('RUNNING');
@@ -962,7 +968,10 @@ async function expectReplayMatchesReloadedState(db: PrismaClient, url: URL, worl
   expect(JSON.parse(output)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
   const reopened = createDb(url.href);
   try {
-    expect(hashState(await loadReplayState(reopened, worldId))).toBe(archive.months.at(-1)!.stateHash);
+    const { tick, stateHash } = archive.months.at(-1)!;
+    const stored = hashState(await loadReplayState(reopened, worldId));
+    // 마지막 달에 월드 사건이 이어졌으면 월 해시는 그 앞의 상태다. 사건까지 다시 돌려 견준다.
+    expect(stored).toBe((await hasEventsStep(db, worldId, tick)) ? await replayedHash(db, worldId) : stateHash);
   } finally {
     await reopened.$disconnect();
   }
@@ -975,6 +984,7 @@ describe.each(ready)('S8 $key 전체 장수가 있는 DB 월드', (row) => {
   let worldId: string;
   // 준비·정리는 기존 30초, 월내 각 구간은 아래 실측에 따른 60초 제한이다.
   let preparation: Promise<void> | undefined;
+  let lastGeneralId = 0;
   const executions = new Set<Promise<void>>();
   const checkpoints = Array.from({ length: TICKS_PER_MONTH / 1000 }, (_, index) => (index + 1) * 1000);
   const batches = [checkpoints.slice(0, 4), checkpoints.slice(4, 8), checkpoints.slice(8)];
@@ -1004,6 +1014,7 @@ describe.each(ready)('S8 $key 전체 장수가 있는 DB 월드', (row) => {
         ...(ruleFeatures ? {} : {}),
       }));
       expect(await db.general.count({ where: { worldId } })).toBe(row.expected!.generals);
+      lastGeneralId = Math.max(...initial.generals.map(({ id }) => id));
     })();
     return preparation;
   });
@@ -1057,7 +1068,10 @@ describe.each(ready)('S8 $key 전체 장수가 있는 DB 월드', (row) => {
           }
           const saved = await db.world.findUniqueOrThrow({ where: { id: worldId } });
           expect(saved.clockTick).toBe(target);
-          expect(await db.general.count({ where: { worldId } })).toBe(row.expected!.generals);
+          // 인재탐색으로 새 장수가 늘 수 있어 처음부터 있던 장수만 센다.
+          expect(await db.general.count({ where: { worldId, id: { lte: lastGeneralId } } })).toBe(
+            row.expected!.generals,
+          );
           if (target === TICKS_PER_MONTH) {
             expect(saved.monthlyTick).toBe(TICKS_PER_MONTH);
             expect(executedTicks).toEqual(checkpoints);

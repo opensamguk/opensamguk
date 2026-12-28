@@ -3,7 +3,7 @@
   padding: 20px;
   background: #f5f1e7;
   color: #302c24;
-  font-family: sans-serif;
+  font-family: var(--font-sans);
 }
 .header {
   display: flex;
@@ -27,7 +27,8 @@
 .page select,
 .page input {
   font: inherit;
-  border: 1px solid #a69c86;
+  border: 0;
+  border-bottom: 2px solid #a69c86;
   border-radius: 3px;
   padding: 7px;
   background: #fffcf4;
@@ -63,7 +64,8 @@
   align-items: center;
 }
 .file {
-  border: 1px solid #a69c86;
+  border: 0;
+  border-bottom: 2px solid #a69c86;
   border-radius: 3px;
   padding: 7px;
   background: #fffcf4;

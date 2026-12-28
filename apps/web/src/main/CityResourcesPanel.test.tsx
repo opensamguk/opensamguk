@@ -133,7 +133,7 @@ it('INT-18C AC-INT-18C focus 신원 교체 뒤 늦은 이전 도시 자료를 �
 it('INT-18C AC-INT-18C A→B→A 조회의 B 자료는 전후 me가 같아도 표시하지 않는다', async () => {
   mocks.get.mockResolvedValue({ ...board(999), userId: '22222222-2222-4222-8222-222222222222' });
   mount();
-  await screen.findByText('계정이 바뀌었습니다. 다시 확인하세요.');
+  await screen.findByText('로그인한 계정이 바뀌었습니다. 화면을 새로 불러와 주세요.');
   expect(screen.queryByText('금 999')).toBeNull();
   expect(screen.queryByRole('combobox', { name: '배속할 부곡' })).toBeNull();
   expect(mocks.allocate).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ it('INT-18C AC-INT-18C 같은 UUID를 가진 다른 계정의 terminal 응답은
     result: { code: 'BAD_STATE', message: '다른 계정 결과' },
   });
   mount();
-  await screen.findByText('계정이나 요청이 바뀌었습니다. 다시 확인하세요.');
+  await screen.findByText('계정이나 요청이 바뀌었습니다. 화면을 새로 불러와 주세요.');
   expect(screen.queryByText('다른 계정 결과')).toBeNull();
   expect(sessionStorage.getItem(allocationStorageKey(mocks.user, 'world-one'))).not.toBeNull();
   expect(mocks.allocate).not.toHaveBeenCalled();
@@ -208,7 +208,7 @@ it('T4-95 AC-P2-32 보내기 직전 다시 읽은 장수가 바뀌었으면(계�
   await screen.findByText('금 123');
   mocks.get.mockResolvedValue({ ...board(), actorId: 4 });
   enterAllocation();
-  await screen.findByText('장수가 바뀌었습니다. 배속을 보내지 않았습니다. 화면을 다시 확인하세요.');
+  await screen.findByText('그사이 장수가 바뀌어 배속을 보내지 않았습니다. 화면을 다시 봐 주세요.');
   expect(mocks.allocate).not.toHaveBeenCalled();
   expect(sessionStorage.getItem(allocationStorageKey(mocks.user, 'world-one'))).toBeNull();
 });
@@ -221,7 +221,7 @@ it('INT-18C AC-INT-18C 연속 클릭과 네트워크 실패는 새 배속을 자
   const submit = screen.getByRole('button', { name: '도시 수비병을 부곡에 배속' });
   fireEvent.click(submit);
   fireEvent.click(submit);
-  await screen.findByText('접수 상태를 확인하지 못했습니다. 자동으로 다시 보내지 않습니다.');
+  await screen.findByText('요청이 전해졌는지 알 수 없습니다. 저절로 다시 보내지는 않습니다.');
   expect(mocks.allocate).toHaveBeenCalledTimes(1);
   expect(mocks.allocate.mock.calls[0]![0].expectedUserId).toBe(mocks.user);
   expect(mocks.request).not.toHaveBeenCalled();
@@ -243,8 +243,8 @@ it.each(['network', 'identity'])(
     enterAllocation();
     await screen.findByText(
       kind === 'network'
-        ? '배속을 보내지 않았습니다. 신원과 도시를 다시 확인하세요.'
-        : '계정이 바뀌었습니다. 다시 확인하세요.',
+        ? '배속을 보내지 않았습니다. 계정과 도시가 맞는지 봐 주세요.'
+        : '로그인한 계정이 바뀌었습니다. 화면을 새로 불러와 주세요.',
     );
     expect(mocks.allocate).not.toHaveBeenCalled();
     expect(mocks.request).not.toHaveBeenCalled();
@@ -278,7 +278,7 @@ it('INT-18C AC-INT-18C 마지막 me 대기 중 blur 뒤 늦은 응답은 다른 
   expect(JSON.parse(sessionStorage.getItem(allocationStorageKey(mocks.user, 'world-one'))!)).toEqual(next);
 });
 it.each(['restore', 'manual'])(
-  'INT-18C AC-INT-18C %s poll 403은 원장·대상·입력을 지우고 미확정 UUID를 보존한다',
+  'INT-18C AC-INT-18C %s poll 403은 원장, 대상, 입력을 지우고 미확정 UUID를 보존한다',
   async (mode) => {
     const pending = pendingRequest();
     sessionStorage.setItem(allocationStorageKey(mocks.user, 'world-one'), JSON.stringify(pending));
@@ -286,8 +286,8 @@ it.each(['restore', 'manual'])(
     mocks.request.mockRejectedValue(refused('FORBIDDEN'));
     mount();
     if (mode === 'manual') {
-      await screen.findByText('도시 자원을 확인하지 못했습니다. 다시 확인하세요.');
-      fireEvent.click(screen.getByRole('button', { name: '같은 요청 상태 확인' }));
+      await screen.findByText('도시 자원을 불러오지 못했습니다. 다시 확인을 눌러 주세요.');
+      fireEvent.click(screen.getByRole('button', { name: '보낸 요청 결과 보기' }));
     }
     await screen.findByText('접근을 거부했습니다.');
     expectNoCityData();
@@ -336,7 +336,7 @@ it('INT-18C AC-INT-18C 미접수 429는 UUID를 지우고 Retry-After 뒤 수동
     mount();
     await screen.findByText('금 123');
     enterAllocation();
-    await screen.findByText('45초 뒤에 다시 확인하세요.');
+    await screen.findByText('45초 뒤에 다시 눌러 주세요.');
     expect(sessionStorage.getItem(allocationStorageKey(mocks.user, 'world-one'))).toBeNull();
     expect((screen.getByRole('button', { name: '다시 확인' }) as HTMLButtonElement).disabled).toBe(true);
     expect(mocks.request).not.toHaveBeenCalled();

@@ -29,12 +29,18 @@ export function matchesPinnedFeatureProfile(
     });
     if (!parsed.success) return false;
     if (hashState(parsed.data) === reference.contentHash) return true;
-    const upgrade = origin.featureData?.['city-upgrade-v1'];
-    if (upgrade === undefined) return false;
-    const configured = featureProfileSchema.safeParse({
-      ...parsed.data,
-      featureData: { ...parsed.data.featureData, 'city-upgrade-v1': upgrade },
+    // 프로필이 증축이나 추가 명령 설정을 적었을 수도 있고 적지 않았을 수도 있다.
+    const added = ['city-upgrade-v1', 'turn-commands-v1'].filter((key) => origin.featureData?.[key] !== undefined);
+    return [added, ...added.map((key) => [key])].some((keys) => {
+      if (keys.length === 0) return false;
+      const configured = featureProfileSchema.safeParse({
+        ...parsed.data,
+        featureData: {
+          ...parsed.data.featureData,
+          ...Object.fromEntries(keys.map((key) => [key, origin.featureData![key]])),
+        },
+      });
+      return configured.success && hashState(configured.data) === reference.contentHash;
     });
-    return configured.success && hashState(configured.data) === reference.contentHash;
   });
 }

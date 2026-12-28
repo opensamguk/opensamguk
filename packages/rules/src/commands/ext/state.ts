@@ -1,5 +1,6 @@
 import type { DeepReadonly, JsonValue, WorldExt, WorldState } from '../../model/world';
 import type { EnabledCommands } from '../resolve';
+import { gatherBinding, troopSlice } from './troop/state';
 import { intelSlice, spyBinding } from './intel/record';
 
 export type ExtInitContext = DeepReadonly<Omit<WorldState, 'ext'>>;
@@ -100,11 +101,15 @@ export function extSliceKeysWithRegistry(enabled: EnabledCommands | null, regist
 }
 
 export function restoreExtState(raw: unknown): WorldExt | undefined {
-  return restoreExtStateWithRegistry({ general: ['spy'], nation: [] }, raw, extRegistryForRuleFeatures());
+  return restoreExtStateWithRegistry(
+    { general: [spyBinding.commandKey, gatherBinding.commandKey], nation: [] },
+    raw,
+    extRegistryForRuleFeatures(),
+  );
 }
 
 export function extRegistryForRuleFeatures(): ExtStateRegistry {
-  return { slices: [intelSlice], bindings: [spyBinding] };
+  return { slices: [intelSlice, troopSlice], bindings: [spyBinding, gatherBinding] };
 }
 
 export function restoreExtStateWithRegistry(

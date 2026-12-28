@@ -9,7 +9,7 @@ export const options: CreateOptions = {
   profiles: [
     {
       id: 'integration-v01',
-      label: '통합판 v0.1 · 191년 군웅할거',
+      label: '통합판 v0.1, 191년 군웅할거',
       available: true,
       selection: {
         scenarioKey: 'integration191',
@@ -53,7 +53,7 @@ const baseProfile = options.profiles.find((profile): profile is CreateProfile =>
 export const expandedProfile: CreateProfile = {
   ...baseProfile,
   id: 'integration-v01-expanded',
-  label: '통합판 확장 · 191년 군웅할거',
+  label: '통합판 확장, 191년 군웅할거',
   featureProfileKey: 'expanded-191-v3',
   featureProfileHash: 'a'.repeat(64),
   suggestedEndYear: 231,

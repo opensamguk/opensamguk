@@ -48,7 +48,7 @@ describe('첫 턴 안내', () => {
     expect(screen.queryByRole('button', { name: '이전' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     expect(title()).toBe('예턴에 첫 명령을 넣으세요');
-    expect(screen.getByText(/예턴은 30칸입니다/)).toBeTruthy();
+    expect(screen.getByText(/예턴은 30칸이고/)).toBeTruthy();
     expect(document.querySelector('[aria-current="step"]')?.textContent).toContain('예턴 넣기');
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     expect(title()).toBe('저장해야 명령이 실행됩니다');

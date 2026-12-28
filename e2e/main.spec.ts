@@ -1,3 +1,4 @@
+import { pigment } from '../apps/web/src/ui/color';
 import { expect, test, type Page } from '@playwright/test';
 import { appOrigin, createAccount } from './account';
 import { e2eWorld, setTurns, turns, waitNextTurn, waitTurnWindow } from './game';
@@ -86,8 +87,14 @@ async function save(page: Page) {
   await expect(draftState(page)).toHaveText('저장된 목록');
 }
 
+// 시험 월드는 시계가 가므로 NPC가 도시를 차지한다. 소유국은 견주기 직전에 다시 받는다.
+async function readMap(page: Page) {
+  ctx.map = await query<MapData>(page.request, 'world.map', { worldId: ctx.worldId });
+}
+
 test.describe('장수가 있는 계정', () => {
   test.use({ storageState: STORAGE });
+  test.beforeEach(({ page }) => readMap(page));
 
   // INT-20 첫 턴 안내: 닫은 기억은 localStorage에 월드별로 남고, 도움말의 다시 보기 링크가 그 기억을 지운다.
   test('첫 턴 안내는 닫으면 새로고침 뒤에도 안 뜨고, 도움말 다시 보기에서 다시 뜬다', async ({ page }) => {
@@ -149,29 +156,32 @@ test.describe('장수가 있는 계정', () => {
 
     // 지도: 94도시, 소유국 색, 연결선, 보급, 내 위치
     const map = page.getByTestId('world-map');
-    const owned = new Map<number, number>();
-    for (const c of ctx.map.cities) if (c.nationId !== null) owned.set(c.nationId, (owned.get(c.nationId) ?? 0) + 1);
-    for (const [nationId, count] of owned)
-      await expect(map.locator(`[data-nation-id="${nationId}"]`)).toHaveCount(count);
+    await expect(async () => {
+      await readMap(page);
+      const owned = new Map<number, number>();
+      for (const c of ctx.map.cities) if (c.nationId !== null) owned.set(c.nationId, (owned.get(c.nationId) ?? 0) + 1);
+      for (const [nationId, count] of owned)
+        await expect(map.locator(`[data-nation-id="${nationId}"]`)).toHaveCount(count, { timeout: 1000 });
+      // 보급 끊김은 국가 도시만 표시한다. 공백지는 늘 보급이 없다.
+      const cut = ctx.map.cities.filter((c) => !c.supplied && c.nationId !== null).length;
+      await expect(map.locator('[data-cut="true"]')).toHaveCount(cut, { timeout: 1000 });
+    }).toPass({ timeout: 60_000 });
     const firstOwned = ctx.map.cities.find((c) => c.nationId !== null)!;
     const color = ctx.map.nations.find((n) => n.id === firstOwned.nationId)!.color;
     const fill = await map
       .locator(`[data-city-key="${firstOwned.key}"] circle`)
       .last()
       .evaluate((el) => getComputedStyle(el).fill);
-    const hex = color.replace('#', '');
-    const rgb = `rgb(${parseInt(hex.slice(0, 2), 16)}, ${parseInt(hex.slice(2, 4), 16)}, ${parseInt(hex.slice(4, 6), 16)})`;
+    // 지도 점은 범례와 같은 가라앉힌 세력색이다.
+    const rgb = `rgb(${pigment(color).join(', ')})`;
     expect(fill).toBe(rgb);
     expect(await map.locator('line').count()).toBeGreaterThan(90);
-    // 보급 끊김은 국가 도시만 표시한다. 공백지는 늘 보급이 없다.
-    const cut = ctx.map.cities.filter((c) => !c.supplied && c.nationId !== null).length;
-    await expect(map.locator('[data-cut="true"]')).toHaveCount(cut);
     await expect(map.locator('[data-mine="true"]')).toHaveAttribute('data-city-key', String(ctx.home.general.cityKey));
 
     // 명령 목록은 30칸 편집기, 장수·국가·도시 정보
     await expect(editor(page).locator('tr[data-slot]')).toHaveCount(30);
     const general = page.getByRole('region', { name: '장수 정보', exact: true });
-    await expect(general.getByText(ctx.home.general.name, { exact: true })).toBeVisible();
+    await expect(general.getByText(ctx.home.general.name, { exact: true }).first()).toBeVisible();
     await expect(
       page.getByRole('region', { name: '국가 정보', exact: true }).getByText(ctx.home.nation!.name).first(),
     ).toBeVisible();
@@ -304,7 +314,7 @@ test.describe('장수가 있는 계정', () => {
 
     await editor(other).getByRole('button', { name: '저장', exact: true }).click();
     const alert = editor(other).getByTestId('stale-alert');
-    await expect(alert).toContainText('다른 곳에서 먼저 바뀌었습니다. 최신 목록을 다시 불러왔습니다.');
+    await expect(alert).toContainText('다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.');
     await expect(alert).toContainText('내 편집 1건');
     await expect(row(other, 1)).toContainText('농지 개간');
     await expect(row(other, 2)).toContainText('휴식');
@@ -458,18 +468,18 @@ test.describe('장수가 있는 계정', () => {
     await shot(page, '05-map.png');
 
     await page.goto(`/w/${ctx.worldId}/city/${enemy.key}`);
-    await expect(page.getByRole('heading', { level: 1, name: `도시 정보 · ${enemy.name}` })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: `도시 정보: ${enemy.name}` })).toBeVisible();
     await expect(page.locator('[data-visibility="public"]')).toBeVisible();
     await shot(page, '06-city.png');
 
     await page.goto(`/w/${ctx.worldId}/nation/${enemy.nationId}`);
-    await expect(page.getByRole('heading', { level: 1, name: /^국가 정보 · / })).toBeVisible();
-    await expect(page.getByRole('note').first()).toContainText('타국 국고와 장수의 비공개 항목');
+    await expect(page.getByRole('heading', { level: 1, name: /^국가 정보: / })).toBeVisible();
+    await expect(page.getByRole('note').first()).toContainText('다른 국가의 국고와 장수 정보 가운데 볼 수 없는 것은');
     await expect(page.locator('[title="다른 국가 정보"] dd').first()).toHaveText('—');
     await shot(page, '07-nation-other.png');
 
     await page.goto(`/w/${ctx.worldId}/records?tab=world`);
-    await expect(page.getByRole('heading', { level: 1, name: '기록 · 월드 정세' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '기록: 월드 정세' })).toBeVisible();
     await shot(page, '08-records.png');
 
     await page.goto(`/w/${ctx.worldId}/turns`);
@@ -492,7 +502,7 @@ test.describe('장수가 있는 계정', () => {
           .getByRole('navigation', { name: '공통 메뉴', exact: true })
           .getByRole('link', { name: '기록', exact: true })
           .click();
-        await expect(page.getByRole('heading', { level: 1, name: '기록 · 내 장수' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: '기록: 내 장수' })).toBeVisible();
       }
       const nav = page.getByRole('navigation', { name: '게임 메뉴' }).filter({ visible: true });
       await expect(nav).toHaveCount(1);
@@ -508,8 +518,8 @@ test.describe('장수가 있는 계정', () => {
         await expect(nav.locator('details')).not.toHaveAttribute('open');
         await summary.click();
       }
-      // 늘 켠 규칙에서 모든 월드가 휘하 원장(campaign)을 가지므로 휘하·부곡 앵커가 늘 있다(결정 19).
-      await expect(nav.getByRole('link', { name: '휘하·부곡', exact: true })).toHaveCount(1);
+      // 늘 켠 규칙에서 모든 월드가 휘하 원장(campaign)을 가지므로 휘하와 부곡 앵커가 늘 있다(결정 19).
+      await expect(nav.getByRole('link', { name: '휘하와 부곡', exact: true })).toHaveCount(1);
       const targets = await nav.locator('a:visible,summary:visible,button:visible').evaluateAll((nodes) =>
         nodes.map((node) => {
           const { width, height } = node.getBoundingClientRect();
@@ -531,7 +541,7 @@ test.describe('장수가 있는 계정', () => {
     });
   }
 
-  // INT-20 AC-INT-20: 768px·1440px × 라이트·다크에서 지도가 보이고 쓸 수 있으며 가로 넘침이 없고 테마가 실제로 적용된다.
+  // INT-20 AC-INT-20: 768px·1440px × 라이트·다크에서 지도가 보이고 쓸 수 있으며 가로 넘침이 없고 같은 색이 적용된다.
   for (const width of [768, 1440]) {
     for (const colorScheme of ['light', 'dark'] as const) {
       test(`INT-20 AC-INT-20 지도 ${width}px ${colorScheme} 사용성`, async ({ page }) => {
@@ -539,11 +549,8 @@ test.describe('장수가 있는 계정', () => {
         await page.emulateMedia({ colorScheme });
         await openMain(page);
 
-        // 테마: 미디어 조건이 맞고, 토큰(--color-bg·--color-text)이 본문 색으로 실제 적용돼야 한다.
-        const expected =
-          colorScheme === 'dark'
-            ? { bg: 'rgb(21, 23, 28)', text: 'rgb(236, 227, 207)' }
-            : { bg: 'rgb(229, 217, 189)', text: 'rgb(34, 29, 23)' };
+        // 화면 색은 밝고 어두운 설정과 상관없이 한 벌이다 (D-122). 토큰이 본문 색으로 실제 적용돼야 한다.
+        const expected = { bg: 'rgb(28, 19, 12)', text: 'rgb(242, 232, 207)' };
         const theme = await page.evaluate(() => ({
           dark: matchMedia('(prefers-color-scheme: dark)').matches,
           bg: getComputedStyle(document.body).backgroundColor,

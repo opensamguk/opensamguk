@@ -11,6 +11,7 @@ import {
 } from '../packages/rules/src/index';
 import { affordableRecruits } from '../packages/rules/src/commands/statScores';
 import { cityNpcAllocations } from '../packages/rules/src/cityResources/npc';
+import { NPC_WAR } from '../packages/rules/src/npc/war';
 import { operationalInput } from '../packages/rules/test/operationalMapFixture';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveInitialWorld } from '../apps/engine/src/world/persistence';
@@ -26,6 +27,7 @@ import { newSession } from '../apps/server/src/auth/session';
 import type { readCampaignOrders } from '../apps/server/src/game/campaignOrders';
 import type { readCampaignRequest } from '../apps/server/src/game/campaignApi';
 import { testDatabaseUrl } from './test-database';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-INT-19B: NPC 자기 부곡 지시를 작은 통제 월드에서 끝까지 실행한다. 정식 191 월드의 지시 시나리오는
 // int19-orders.suite.ts가 맡고, 이 파일은 다른 NPC의 도시 금 경쟁 없이 정상 경로만으로 병력을 받는 사례를 맡는다.
@@ -260,12 +262,12 @@ beforeAll(() => {
     // 나라 하나가 도시1·관문을 갖고 도시2는 공백지다. 교전 상대와 도시 금을 나눠 쓰는 다른 나라가 없다.
     source.scenario.nation = [['국가1', '#112233', 10000, 10000, '', 0, '', 0, ['도시1', '관문']]];
     // 서약 후보는 정치가 높고 통솔·무력이 낮아 전선 이동(60+군사)보다 내정(70+정치)을 골라 도시1에 머문다.
-    // 통솔 30이면 지휘 상한이 3000이라 군주는 2000명을 한 번에 배속할 수 있다.
+    // 군주는 통솔 40부터 병사를 배속한다. 통솔 40이면 지휘 상한이 4000이라 2000명을 한 번에 배속할 수 있다.
     // 서약 동의는 장수마다 정해진 굴림이므로 같은 조건의 후보를 여럿 두고 실제 규칙이 수락하는 장수를 고른다.
-    const candidateStats = { leadership: 30, strength: 30, intel: 50, politics: 100, charm: 50 };
+    const candidateStats = { leadership: 40, strength: 30, intel: 50, politics: 100, charm: 50 };
     source.scenario.general = [
       [0, '군주', '', 1, '도시1', 50, 50, 50, 12, 150, 250, null, null],
-      ...[1, 2, 3, 4].map((index) => [0, `부장${index}`, '', 1, '도시1', 30, 30, 50, 1, 150, 250, null, null] as const),
+      ...[1, 2, 3, 4].map((index) => [0, `부장${index}`, '', 1, '도시1', 40, 30, 50, 1, 150, 250, null, null] as const),
     ];
     source.scenario.generalStats = [
       { leadership: 50, strength: 50, intel: 50, politics: 50, charm: 50 },
@@ -344,7 +346,7 @@ afterAll(async () => {
   try {
     await app?.close();
     if (!failed && worldId) await db.world.delete({ where: { id: worldId } });
-    if (!failed) await db.user.deleteMany({ where: { id: { in: userIds } } });
+    if (!failed) await deleteTestUsers(db, userIds);
   } finally {
     await db.$disconnect();
   }
@@ -385,12 +387,15 @@ it('NPC자기부곡 지시는 정상 도시 준비와 NPC군주 배속으로 병
       .sort((x, y) => x.id - y.id);
     const candidate = candidates.find((g) => {
       const result = pledge(g.id);
-      return g.cityKey === home && result.ok && result.result.accepted === true;
+      // 통솔 40이 안 되는 장수에게는 군주가 병사를 배속하지 않는다.
+      return (
+        g.cityKey === home && g.leadership >= NPC_WAR.MIN_LEADERSHIP && result.ok && result.result.accepted === true
+      );
     });
     if (!candidate) {
       const reasons = candidates.map((g) => {
         const result = pledge(g.id);
-        return `${g.id}@${g.cityKey}:${result.ok ? `roll=${result.result.roll}/${result.result.chance}` : result.code}`;
+        return `${g.id}@${g.cityKey}:통솔 ${g.leadership}:${result.ok ? `roll=${result.result.roll}/${result.result.chance}` : result.code}`;
       });
       throw new Error(`INT19 정상 자금·동의 조건을 만족하는 NPC 서약 후보가 없습니다. ${reasons.join(' ')}`);
     }

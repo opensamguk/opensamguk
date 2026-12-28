@@ -283,6 +283,12 @@ it('등록·해제·새 대상 재등록에도 세대가 유지되고 비밀은 
     '공격받음',
     '외교 제안',
     '예턴 3칸 이하',
+    '예턴 끝남',
+    '병력 전멸',
+    '개인 서신',
+    '국가 멸망',
+    '새 월드 열림',
+    '정한 연월 도달',
   ]);
   const firstId = (await snapshot(user)).target!.id;
   expect(received[0]?.body).toEqual({

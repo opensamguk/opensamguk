@@ -38,6 +38,7 @@ type Query = { where: { worldId: string }; select: Record<string, boolean> };
 function transaction(rows: unknown[] = [], changes: Record<string, unknown> = {}) {
   const { state } = initialReplayState(initial, featureData);
   const world = {
+    eventState: state.events ?? null,
     ...Object.fromEntries(Object.entries(state).map(([key, value]) => [`${key}State`, value])),
     officeEffects: state.officeEffects,
     statRules: initial.statRules,
@@ -84,7 +85,10 @@ function transaction(rows: unknown[] = [], changes: Record<string, unknown> = {}
       findMany: vi.fn().mockResolvedValue(initial.generals.map((general) => ({ ...general, removedAt: null }))),
     },
     diplomacy: { findMany: vi.fn().mockResolvedValue([]) },
-    $queryRaw: vi.fn().mockResolvedValue([{ key: 'intel', value: {} }]),
+    $queryRaw: vi.fn().mockResolvedValue([
+      { key: 'intel', value: {} },
+      { key: 'troop', value: { troops: {} } },
+    ]),
     $executeRaw: write,
   };
   return { tx: tx as unknown as Prisma.TransactionClient, findMany, city, write };
@@ -150,7 +154,7 @@ it('AC-INT-28 readView는 열린 조약이 없으면 조약 키를 싣지 않고
   for (const fixture of [transaction([]), transaction([row('ENDED')])]) {
     const loaded = await readView(fixture.tx, 'world');
     expect(Object.hasOwn(loaded, 'treaties')).toBe(false);
-    expect(loaded.ext).toEqual({ intel: {} });
+    expect(loaded.ext).toEqual({ intel: {}, troop: { troops: {} } });
     expect(fixture.write).not.toHaveBeenCalled();
   }
 });

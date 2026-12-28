@@ -1,5 +1,5 @@
 import type { Prisma } from '@opensamguk/db';
-import { HERITAGE_DIRECT_INPUT_KINDS } from '@opensamguk/rules';
+import { HERITAGE_DIRECT_INPUT_KINDS, readHeritageCreationAllocation } from '@opensamguk/rules';
 import { hashState } from '@opensamguk/shared/node';
 import type { HeritageEntryWrite, HeritageRepository } from './port';
 
@@ -11,6 +11,34 @@ export class PgHeritageRepository implements HeritageRepository {
     await this.tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR SHARE`;
     const user = await this.tx.user.findUnique({ where: { id: userId }, select: { status: true } });
     return !user ? null : user.status === 'WITHDRAWN' ? ('WITHDRAWN' as const) : ('OPEN' as const);
+  }
+
+  /**
+   * 한 트랜잭션이 잔액을 바꿀 계정을 모두 모아 계정 번호 순서로 잠근다. 계정을 먼저, 잔액을 나중에 잠근다.
+   * 월드가 달라도 같은 순서로 기다리므로 서로의 잔액을 물고 멈추지 않는다. 잔액 행이 없으면 답에도 없다.
+   */
+  async lockAccounts(userIds: readonly string[]): Promise<Map<string, number>> {
+    const ids = [...new Set(userIds)].sort();
+    if (!ids.length) return new Map();
+    await this.tx.$queryRaw`
+      SELECT id FROM "User" WHERE id = ANY(${ids}::text[]) ORDER BY id COLLATE "C" FOR SHARE`;
+    const rows = await this.tx.$queryRaw<{ userId: string; balance: number }[]>`
+      SELECT "userId", "balance" FROM "HeritageAccount"
+      WHERE "userId" = ANY(${ids}::text[]) ORDER BY "userId" COLLATE "C" FOR UPDATE`;
+    return new Map(rows.map((row) => [row.userId, row.balance]));
+  }
+
+  /**
+   * 월드를 끝내기 전에 유산을 돌려받거나 새로 받을 수 있는 계정을 한 번에 잠근다.
+   * 끝낼 때는 대회와 경매 환불, 생성 환불, 기수 지급을 차례로 하므로 하나씩 잠그면 다른 월드와 서로 엇갈려 멈춘다.
+   */
+  async lockWorldAccounts(worldId: string): Promise<void> {
+    const rows = await this.tx.$queryRaw<{ userId: string }[]>`
+      SELECT "userId" FROM "HeritageEntry" WHERE "worldId" = ${worldId}
+      UNION SELECT "userId" FROM "General" WHERE "worldId" = ${worldId} AND "userId" IS NOT NULL
+      UNION SELECT "userId" FROM "InputEvent"
+        WHERE "worldId" = ${worldId} AND kind = ANY(${[...HERITAGE_DIRECT_INPUT_KINDS]}::text[])`;
+    await this.lockAccounts(rows.map((row) => row.userId));
   }
 
   async activity(worldId: string, endedSequence: number) {
@@ -77,9 +105,13 @@ export class PgHeritageRepository implements HeritageRepository {
   async creationSpends(worldId: string) {
     const rows = await this.tx.heritageEntry.findMany({
       where: { worldId, kind: 'CREATION_SPEND' },
-      select: { userId: true, key: true, delta: true },
+      select: { userId: true, key: true, delta: true, detail: true },
     });
-    return rows.map((row) => ({ ...row, sequence: Number(row.key.slice(`spend:${worldId}:`.length)) }));
+    return rows.map(({ detail, ...row }) => ({
+      ...row,
+      sequence: Number(row.key.slice(`spend:${worldId}:`.length)),
+      allocation: readHeritageCreationAllocation(detail),
+    }));
   }
 
   async refundKeys(worldId: string) {

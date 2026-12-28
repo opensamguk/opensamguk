@@ -15,7 +15,7 @@ export async function changeAdminRole(db: PrismaClient, input: z.input<typeof re
       SELECT "id", "status", "role" FROM "User" WHERE "email" = ${request.email} FOR UPDATE
     `;
     const user = rows[0];
-    if (!user || user.status !== 'ACTIVE') throw new Error('활성 대상 계정을 확인하세요.');
+    if (!user || user.status !== 'ACTIVE') throw new Error('대상 계정이 없거나 활성 상태가 아닙니다.');
     if (
       request.role === 'ADMIN' &&
       (await tx.sanction.findFirst({

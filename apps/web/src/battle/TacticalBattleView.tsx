@@ -165,7 +165,7 @@ function UnitCard({ unit, battle }: { unit: BattleUnit | null; battle: TacticalB
       <p className={styles.unitName} style={{ borderColor: side.color }}>
         {unit.generalName}
         <small>
-          {side.nationName}군 · {role}
+          {side.nationName}군, {role}
         </small>
       </p>
       <dl>
@@ -331,7 +331,7 @@ export function CouncilScreen({
             <div key={kind}>
               <dt>{kind === 'main' ? '부대' : kind === 'reinforce' ? '증원군' : '공동군'}</dt>
               <dd className="num">
-                {force(kind).length} ·{' '}
+                {force(kind).length},{' '}
                 {force(kind)
                   .reduce((sum, entry) => sum + entry.troops, 0)
                   .toLocaleString()}
@@ -494,7 +494,7 @@ export function TacticalBattleView({
         <aside className={styles.side} aria-label="고른 부대">
           {unit ? <UnitCard unit={unit} battle={battle} /> : null}
           {live ? (
-            <p className={styles.live}>직접 지휘 중입니다. 내 부대를 고르고 노란 칸을 누르면 이동을 지시합니다.</p>
+            <p className={styles.live}>직접 지휘 중입니다. 내 부대를 고르고 노란 칸을 누르면 그리로 움직입니다.</p>
           ) : null}
         </aside>
       ) : null}

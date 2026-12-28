@@ -4,6 +4,7 @@ import { emptyQueue, type WorldInit } from '@opensamguk/rules';
 import { monthlyFixture } from './monthlyFixture';
 import { saveInitialWorld } from '../src/world/persistence';
 import { controlClock } from '../src/world/clock';
+import { quietContest } from './quietContest';
 import { acquireLease, releaseLease } from '../src/lease';
 import { TurnLoop } from '../src/turnLoop';
 
@@ -85,6 +86,8 @@ export async function prepareSeasonWorld(
     name: `종료 시험 ${reason}`,
     turnTermMinutes: 60,
     endYear: initial.startYear,
+    // 종료 시험은 마지막 달과 종료 상태를 견준다. 열린 대회가 종료 때 정리되면 둘이 달라진다.
+    featureData: quietContest(),
   });
   if (reason === 'UNIFIED') await recordTestTurns(db, worldId, 1, 'rest');
   await options.beforeStart?.(worldId);

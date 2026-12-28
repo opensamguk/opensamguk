@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng, type Rng } from '@opensamguk/shared';
 import { commandWorld, testUnits } from '../../../../test/builtinCommandFixture';
 import { commandCases } from '../../contracts';
+import { developmentCost } from '../../developmentCost';
 import { TICKS_PER_MONTH } from '../../../clock/constants';
 import type { WorldState } from '../../../model/world';
 import { applyEffects, type Effect } from '../../effects';
@@ -15,6 +16,8 @@ import {
   stratagemProbability,
 } from './base';
 import { stratagemCommands } from './index';
+import { initialEquipment } from '../../../equipment/state';
+import { TEST_EQUIPMENT_CONFIG } from '../../../equipment/testFixture';
 
 const enabled = { general: stratagemCommands.map((def) => def.key), nation: [] };
 const resolver = createCommandResolverWithCommands(enabled, stratagemCommands);
@@ -71,6 +74,28 @@ function script(values: number[]) {
   };
   return { rng, calls, remaining: values };
 }
+
+it('INT-26 계략 도구의 확률 보정과 성공 때만 소모되는 장비 원장을 적용한다', () => {
+  const state = world();
+  state.equipment = initialEquipment({
+    ...TEST_EQUIPMENT_CONFIG,
+    treatmentTool: true,
+    moraleTool: true,
+    rareEquipment: true,
+    fullRareEquipment: true,
+  });
+  // 서적은 지력을 올리므로 도구만 빠진 상태를 기준으로 잡는다.
+  state.equipment.generals['1'] = { book: 'book_01' };
+  const normal = stratagemProbability(state, actor, args.cityKey, 'intel', 'fire_attack');
+  state.equipment.generals['1'] = { tool: { key: 'tool_05', charges: 1 }, book: 'book_01' };
+  expect(stratagemProbability(state, actor, args.cityKey, 'intel', 'fire_attack')).toBeCloseTo(normal + 0.5);
+  const fail = run('fire_attack', state, script([1, 1, 1]).rng);
+  expect(applyEffects(state, fail.effects).equipment?.generals['1']?.tool?.key).toBe('tool_05');
+  const hit = run('fire_attack', state, script([normal + 0.25, 100, 100, 201, 141]).rng);
+  expect(hit.stratagemSucceeded).toBe(true);
+  expect(applyEffects(state, hit.effects).equipment?.generals['1']).toEqual({ book: 'book_01' });
+  expect(state.equipment.generals['1']?.tool?.key).toBe('tool_05');
+});
 
 const goldens = [
   { key: 'fire_attack', fields: ['agriculture', 'commerce'] },
@@ -273,6 +298,7 @@ it('AC-INT-28 상시 5능력치 네 계략 성공 골든', () => {
             },
           ],
           "reports": [],
+          "stratagemSucceeded": true,
         },
       },
       {
@@ -434,6 +460,7 @@ it('AC-INT-28 상시 5능력치 네 계략 성공 골든', () => {
             },
           ],
           "reports": [],
+          "stratagemSucceeded": true,
         },
       },
       {
@@ -595,6 +622,7 @@ it('AC-INT-28 상시 5능력치 네 계략 성공 골든', () => {
             },
           ],
           "reports": [],
+          "stratagemSucceeded": true,
         },
       },
       {
@@ -765,6 +793,7 @@ it('AC-INT-28 상시 5능력치 네 계략 성공 골든', () => {
               "text": "도시2 대상 탈취 성공: 금 408, 쌀 729 획득",
             },
           ],
+          "stratagemSucceeded": true,
         },
       },
     ]
@@ -873,7 +902,7 @@ describe.each(stratagemCommands)('$key shared contract', (def) => {
       (s) => {
         s.cities[2]!.nationId = 1;
       },
-      { code: 'BAD_TARGET', message: '자기 국가 도시에는 계략을 쓸 수 없습니다.' },
+      { code: 'BAD_TARGET', message: '자국 도시에는 계략을 쓸 수 없습니다.' },
     ],
     [
       'unowned target',
@@ -950,7 +979,7 @@ describe.each(stratagemCommands)('$key shared contract', (def) => {
     });
 });
 
-it('effective stats clamp, cross round and ignore injury', () => {
+it('effective stats clamp, cross round and injury lowers the chance', () => {
   expect(effectiveStat({ leadership: 100, strength: 80, intel: 70 }, 'intel')).toBe(90);
   expect(effectiveStat({ leadership: 100, strength: 80, intel: 70 }, 'strength')).toBe(98);
   expect(effectiveStat({ leadership: 100.9, strength: 80, intel: 70 }, 'leadership')).toBe(100);
@@ -958,8 +987,8 @@ it('effective stats clamp, cross round and ignore injury', () => {
   expect(effectiveStat({ leadership: -1, strength: 900, intel: 900 }, 'leadership')).toBe(0);
   const state = world();
   const before = stratagemProbability(state, actor, 2, 'intel', 'fire_attack');
-  state.generals[1]!.injury = 100;
-  expect(stratagemProbability(state, actor, 2, 'intel', 'fire_attack')).toBe(before);
+  state.generals[1]!.injury = 50;
+  expect(stratagemProbability(state, actor, 2, 'intel', 'fire_attack')).toBeLessThan(before);
 });
 
 it('nine hand-calculated probability cells clamp after dividing by distance', () => {
@@ -1201,12 +1230,13 @@ it('seeded plunder preserves gold and rice after applying fractional formulae', 
       supplied: i % 2 === 0,
     });
     Object.assign(state.nations[2]!, { gold: input.int(0, 10000), rice: input.int(0, 10000) });
-    const result = run('plunder', state, createRng(`conserve-${i}`), input.int(0, 12) * 12 * TICKS_PER_MONTH);
+    const tick = input.int(0, 12) * 12 * TICKS_PER_MONTH;
+    const result = run('plunder', state, createRng(`conserve-${i}`), tick);
     if (result.history) successes++;
     const after = applyEffects(state, result.effects);
     for (const resource of ['gold', 'rice'] as const) {
       const total = (s: WorldState) => s.nations[1]![resource] + s.nations[2]![resource] + s.generals[1]![resource];
-      expect(total(after)).toBe(total(state) - 100);
+      expect(total(after)).toBe(total(state) - developmentCost(state, tick) * 5);
       expect(after.nations[2]![resource]).toBeGreaterThanOrEqual(0);
       expect(after.nations[2]![resource]).toBeLessThanOrEqual(state.nations[2]![resource]);
     }

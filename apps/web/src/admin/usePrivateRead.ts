@@ -56,7 +56,7 @@ export function usePrivateRead<T>(viewerId: string) {
         return;
       }
       if (identity.status === 'rejected' || result.status === 'rejected') {
-        setState({ data: null, pending: false, error: '조회하지 못했습니다. 입력을 확인한 뒤 다시 조회하세요.' });
+        setState({ data: null, pending: false, error: '불러오지 못했습니다. 입력한 값을 다시 봐 주세요.' });
         return;
       }
       setState({ data: result.value, pending: false, error: null });

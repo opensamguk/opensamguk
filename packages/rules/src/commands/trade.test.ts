@@ -119,10 +119,10 @@ describe('T2-07 / AC-M2-14 교역', () => {
     state.diplomacies = [{ nationA: 2, nationB: 1, state: 'WAR', untilTick: 0 }];
     expect(trade.check(state, actor, args)?.message).toBe('교전 중인 국가와는 교역할 수 없습니다.');
     state.cities[2]!.kind = 'PASS';
-    expect(trade.check(state, actor, args)?.message).toBe('관문은 교역 경로에 포함되지 않습니다.');
+    expect(trade.check(state, actor, args)?.message).toBe('관문은 교역할 수 있는 곳이 아닙니다.');
     delete state.cities[2]!.kind;
     state.cities[1]!.kind = 'PASS';
-    expect(trade.check(state, actor, args)?.message).toBe('관문은 교역 경로에 포함되지 않습니다.');
+    expect(trade.check(state, actor, args)?.message).toBe('관문은 교역할 수 있는 곳이 아닙니다.');
     delete state.cities[1]!.kind;
     state.cities[2]!.nationId = null;
     expect(trade.check(state, actor, args)?.code).toBe('BAD_TARGET');

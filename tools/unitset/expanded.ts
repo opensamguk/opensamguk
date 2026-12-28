@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { unitSetSchema, type UnitSetResource } from '../../packages/rules/src/world/resources';
 import type { OperationalMapResource } from '../../packages/rules/src/world/map/operational';
 import { validateUnitSet } from '../../packages/rules/src/world/validate/unitSet';
+import { UNIT_INFO } from './unitInfo';
 
 type Unit = UnitSetResource['crewTypes'][number];
 type Requirement = NonNullable<Unit['requirements']>[number];
@@ -21,24 +22,6 @@ const affinities: Record<number, number[]> = {
   3: [1, 1.2, 0.8, 1, 0.8, 1.2],
   4: [1, 1, 0.8, 1.2, 1, 1.2],
 };
-const references: Record<number, string> = {
-  1101: '資治通鑑 卷62: 道逢青州兵劫掠人',
-  1110: '三國志 卷32 先主傳: 謙以丹楊兵四千益先主',
-  1111: '三國志 卷31 劉二牧傳: 焉出青羌與戰',
-  1112: '晉書 卷120: 募賨人平定三秦',
-  1113: '三國志 卷62: 立解煩兩部',
-  1401: '三國志 卷30 倭人條: 兵用矛、楯、木弓',
-  1402: '資治通鑑 卷62: 名陷陳營',
-  1403: '三國志 卷6: 大戟士百餘人自隨',
-  1210: '三國志 卷30: 出好弓，所謂貊弓是也',
-  1301: '後漢書 卷73: 自號白馬義從',
-  1310: '三國志 卷30: 三郡烏丸爲天下名騎',
-  1307: '三國志 卷9: 督虎豹騎從圍南皮',
-};
-const fictional = new Set([
-  1102, 1103, 1104, 1105, 1106, 91100, 91101, 91102, 1201, 1202, 1203, 1204, 91200, 91201, 91202, 1302, 1303, 1304,
-  1305, 1306, 91300, 91301, 91302,
-]);
 // D-056 2026-11-06: 원작과 다른 수치는 새 expanded 판에만 적용한다.
 const balance: Record<number, Partial<Pick<Unit, 'attack' | 'defence' | 'cost'>>> = {
   1400: { attack: 102 },
@@ -162,14 +145,8 @@ export function buildExpandedUnitSet(source: unknown, map: OperationalMapResourc
       if ([1103, 1201, 1305, 91200].includes(unit.id)) effects.push('avoid');
       const requirements = conditions[unit.id];
       if (!requirements) throw Error(`승인된 병종 조건이 없습니다: ${unit.id}`);
-      const reference = references[unit.id];
-      const info = [
-        reference
-          ? `사료 근거: ${reference}. 병종 이름의 채택·수치·모집 조건은 게임 편성입니다.`
-          : fictional.has(unit.id)
-            ? '원작의 창작 병종입니다. 같은 부대 이름을 검토한 시대 사료 색인에서 확인하지 못했습니다.'
-            : '게임의 기본 병종 또는 원작 병종입니다.',
-      ];
+      const info = UNIT_INFO[unit.id];
+      if (!info) throw Error(`병종 설명이 없습니다: ${unit.id}`);
       return {
         ...unit,
         ...(requirements.length ? { requirements } : {}),

@@ -2,6 +2,7 @@ import { nextActionSequence, type Prisma, type RealtimeSignal } from '@opensamgu
 import { createHash } from 'node:crypto';
 import {
   applyTreatyInput,
+  ENGINE_USER_ID,
   TICKS_PER_MONTH,
   TREATY_INPUTS,
   treatyRespondByTick,
@@ -65,6 +66,26 @@ function pendingInput(
   if (kind === 'treaty.respond')
     return { kind, generalId: event.generalId, payload: TREATY_INPUTS[kind].payloadSchema.parse(event.payload) };
   return { kind, generalId: event.generalId, payload: TREATY_INPUTS[kind].payloadSchema.parse(event.payload) };
+}
+
+/** NPC 군주가 턴에서 정한 불가침 제의를 같은 트랜잭션에서 대기 입력으로 넣는다. */
+export async function enqueuePactOffer(
+  tx: Prisma.TransactionClient,
+  worldId: string,
+  generalId: number,
+  offer: { toNationId: number; months: number },
+  sequence: number,
+): Promise<void> {
+  await tx.inputEvent.create({
+    data: {
+      worldId,
+      userId: ENGINE_USER_ID,
+      generalId,
+      kind: 'treaty.propose',
+      idempotencyKey: `treaty.propose:npc:${sequence}`,
+      payload: { toNationId: offer.toNationId, clauses: [{ kind: 'nonAggression', months: offer.months }] },
+    },
+  });
 }
 
 // caller가 실제 cap6 선택, 리스·World 잠금과 최소 id PENDING 선택을 마친 뒤 부른다.
@@ -140,15 +161,19 @@ async function resolveTreatyInput(
     );
   const reject = (code: TreatyRejected['code'], message: string) => complete('REJECTED', { tick, code, message });
   if (world.status !== 'RUNNING') return reject('WORLD_CLOSED', '실행 중인 월드가 아닙니다.');
-  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${event.userId} FOR SHARE`;
-  const user = await tx.user.findUnique({ where: { id: event.userId }, select: { status: true } });
-  if (!user || user.status !== 'ACTIVE') return reject('ACTOR_INACTIVE', '행동할 수 없는 계정입니다.');
+  // NPC 군주의 제의는 엔진이 넣는다. 계정 대신 장수가 아직 NPC인지 본다.
+  const engine = event.userId === ENGINE_USER_ID && input.kind === 'treaty.propose';
+  if (!engine) {
+    await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${event.userId} FOR SHARE`;
+    const user = await tx.user.findUnique({ where: { id: event.userId }, select: { status: true } });
+    if (!user || user.status !== 'ACTIVE') return reject('ACTOR_INACTIVE', '행동할 수 없는 계정입니다.');
+  }
   await tx.$queryRaw`SELECT id FROM "General" WHERE "worldId" = ${world.id} AND id = ${input.generalId} FOR UPDATE`;
   const actor = await tx.general.findUnique({
     where: { worldId_id: { worldId: world.id, id: input.generalId } },
     select: { userId: true },
   });
-  if (!actor || actor.userId !== event.userId) return reject('NO_GENERAL', '내 장수가 아닙니다.');
+  if (!actor || actor.userId !== (engine ? null : event.userId)) return reject('NO_GENERAL', '내 장수가 아닙니다.');
   const before: WorldState = native
     ? (await loadReplayState(tx, world.id)).state
     : { ...(await loadWorld(tx, world.id)), ...(await loadTreaties(tx, world.id)) };
@@ -177,8 +202,19 @@ async function persistApplied(
   const worldId = world.id;
   const id = Number(result.treatyId);
   const persistWorld = options.expandedEnabled && (result.outcome === 'ACCEPTED' || result.outcome === 'BROKEN');
-  if (persistWorld)
-    await persistEffects(tx, worldId, next, [{ kind: 'world', state: next }], { tick: result.tick, sequence }, before);
+  if (persistWorld) {
+    // 불가침으로 갚은 원조 장부는 전략 원장에 있다. 원장은 뒤이은 공통 저장이 한 번만 쓴다.
+    const { nationStrategy } = before;
+    const saved = nationStrategy ? { ...next, nationStrategy } : next;
+    await persistEffects(
+      tx,
+      worldId,
+      saved,
+      [{ kind: 'world', state: saved }],
+      { tick: result.tick, sequence },
+      before,
+    );
+  }
   if (result.outcome === 'BROKEN') {
     if (input.kind !== 'treaty.break') throw new Error('파기 결과의 입력 종류를 확인하세요.');
     const stored = await tx.treaty.findUniqueOrThrow({ where: { worldId_id: { worldId, id } } });
@@ -232,7 +268,7 @@ async function persistApplied(
               name: receiver.name,
               nation: { id: receiver.id, name: receiver.name, color: receiver.color },
             },
-            body: `${nation.name} 국가가 조약을 파기했습니다. 지금까지 파기 ${changed.brokenTreaties}회입니다.`,
+            body: `${nation.name} 국가가 조약을 파기했습니다. 지금까지 ${changed.brokenTreaties}번 파기했습니다.`,
             sentAt,
             year: date.year,
             month: date.month,

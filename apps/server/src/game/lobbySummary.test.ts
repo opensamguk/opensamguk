@@ -25,6 +25,6 @@ it('AC-M2-02 설정 요약은 저장된 총합과 실제 옵션을 쓴다', () =
     { count: 5, total: 275, min: 15, max: 90 },
     1,
   );
-  expect(rows).toContainEqual({ name: '능력치', value: '5종 · 기본 총합 275' });
+  expect(rows).toContainEqual({ name: '능력치', value: '5종, 기본 총합 275' });
   expect(rows).toContainEqual({ name: '시나리오 모드', value: '가상' });
 });

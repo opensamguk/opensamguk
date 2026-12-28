@@ -19,7 +19,7 @@ export async function publishNotice(db: PrismaClient, input: Publication) {
       ? !input.title?.trim() || input.worldId !== undefined || input.pinned
       : input.title !== undefined || !input.worldId || !/^[0-9a-f-]{36}$/.test(input.worldId)
   )
-    throw new Error('공지 범위를 확인하세요.');
+    throw new Error('공지 범위에 맞게 월드를 골라 주세요.');
   if (input.scope === 'world-message' && input.pinned) throw new Error('메시지는 고정할 수 없습니다.');
   const result = await db.$transaction(async (tx) => {
     const now = (await tx.$queryRaw<Array<{ now: Date }>>`SELECT clock_timestamp() AS now`)[0]!.now;

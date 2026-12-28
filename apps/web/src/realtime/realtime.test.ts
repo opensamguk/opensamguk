@@ -102,11 +102,13 @@ describe('SSE 알림 해석', () => {
     ]);
     expect(invalidationTargets({ kind: 'turn.result' }, WORLD, trpc)).toEqual([
       trpc.equipment.mine.queryKey({ worldId: WORLD }),
+      trpc.heritage.benefits.queryKey({ worldId: WORLD }),
       trpc.home.get.queryKey({ worldId: WORLD }),
       trpc.turns.get.queryKey({ worldId: WORLD }),
       trpc.records.general.pathKey(),
       trpc.records.battles.queryKey({ worldId: WORLD }),
       trpc.records.activity.queryKey({ worldId: WORLD }),
+      trpc.records.nationEvents.queryKey({ worldId: WORLD }),
       trpc.city.get.queryKey({ worldId: WORLD }),
       trpc.personnel.officers.queryKey({ worldId: WORLD }),
       trpc.campaign.get.queryKey({ worldId: WORLD }),
@@ -117,6 +119,8 @@ describe('SSE 알림 해석', () => {
       trpc.personnel.officers.queryKey({ worldId: WORLD }),
       trpc.equipment.mine.queryKey({ worldId: WORLD }),
       trpc.world.summary.queryKey({ worldId: WORLD }),
+      trpc.nation.get.queryKey({ worldId: WORLD }),
+      trpc.ranking.nations.queryKey({ worldId: WORLD }),
       trpc.home.get.queryKey({ worldId: WORLD }),
       trpc.world.map.queryKey({ worldId: WORLD }),
       trpc.advice.get.queryKey({ worldId: WORLD }),
@@ -124,6 +128,8 @@ describe('SSE 알림 해석', () => {
       trpc.review.months.queryKey({ worldId: WORLD }),
       trpc.records.world.queryKey({ worldId: WORLD }),
       trpc.records.activity.queryKey({ worldId: WORLD }),
+      trpc.records.nation.queryKey({ worldId: WORLD }),
+      trpc.records.nationEvents.queryKey({ worldId: WORLD }),
       trpc.campaign.get.queryKey({ worldId: WORLD }),
       trpc.campaign.nationUnits.queryKey({ worldId: WORLD }),
     ]);
@@ -158,6 +164,16 @@ describe('SSE 재조회와 초안', () => {
     applyWorldEvent(client, trpc, WORLD, { kind });
     expect(same.map((key) => invalidated(client, key))).toEqual([true, true]);
     expect(invalidated(client, other)).toBe(false);
+    client.clear();
+  });
+
+  it.each(['turn.result', 'monthly.done'] as const)('AC-INT-32-6 %s가 소속 나라별 국가 사건을 갱신한다', (kind) => {
+    const client = new QueryClient();
+    const key = (worldId: string) => [...trpc.records.nationEvents.queryKey({ worldId }), 1, 'pages'];
+    for (const world of [WORLD, 'other']) client.setQueryData(key(world), {});
+    applyWorldEvent(client, trpc, WORLD, { kind });
+    expect(invalidated(client, key(WORLD))).toBe(true);
+    expect(invalidated(client, key('other'))).toBe(false);
     client.clear();
   });
 

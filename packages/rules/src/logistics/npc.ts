@@ -5,10 +5,12 @@ import { affordableRecruits, recruitCost } from '../commands/statScores';
 import { cloneWorld } from '../model/clone';
 import type { WorldState } from '../model/world';
 import type { NpcContext } from '../npc';
-import { frontier } from '../npc/frontier';
+import { npcNationPolicy, npcWarLimits } from '../npc/policy';
+import { warFront } from '../npc/war';
 import { recruitGoods } from './costs';
 import { assertLogisticsConserved, type LogisticsMovement } from './ledger';
 import { findLogisticsPath, runLogisticsAction, type LogisticsInput } from './operations';
+import { isTroopLeader } from '../worldEvents/state';
 import {
   LOGISTICS_GOODS,
   logisticsCapacity,
@@ -97,6 +99,7 @@ export function settleNpcLogistics(world: WorldState, tick: number, unitSet: Npc
     }
     if (
       general.userId === null &&
+      !isTroopLeader(world, general.id) &&
       !bound.has(general.id) &&
       general.nationId !== null &&
       world.cities[general.cityKey]?.nationId === general.nationId &&
@@ -137,9 +140,13 @@ export function settleNpcLogistics(world: WorldState, tick: number, unitSet: Npc
   for (const nation of nations) {
     const cities = (suppliedCities.get(nation.id) ?? []).sort((a, b) => a.cityKey - b.cityKey);
     const demands: Demand[] = [];
+    // NPC가 병사를 모으는 곳과 같은 판정이다. 전선 도시와, 싸울 채비를 할 때 통솔장이 있는 후방 도시에 모집 물자를 댄다.
+    const front = warFront(state, nation.id, tick);
+    const { minLeadership } = npcWarLimits(npcNationPolicy(nation));
     for (const city of cities) {
       const general = cityGenerals.get(city.cityKey);
-      if (!general || general.nationId !== nation.id || !frontier(state, nation.id, city.cityKey)) continue;
+      if (!general || general.nationId !== nation.id) continue;
+      if (!front.cities.has(city.cityKey) && !(front.preparing && general.leadership >= minLeadership)) continue;
       const resources = world.cityResources.cities[String(city.cityKey)]!;
       const plan = cityNpcRecruitPlan(world, general.id, { unitSet }, { resources, army: firstArmies.get(general.id) });
       if (!plan) continue;
@@ -147,14 +154,20 @@ export function settleNpcLogistics(world: WorldState, tick: number, unitSet: Npc
       const amount = Math.min(
         npc.recruitTarget,
         plan.limit,
-        affordableRecruits(world, { ...general, gold: resources.gold - budget }, plan.type.cost, plan.limit),
+        affordableRecruits(
+          world,
+          { ...general, gold: resources.gold - budget },
+          plan.type.cost,
+          plan.limit,
+          plan.type.armType,
+        ),
       );
       if (amount < 1) continue;
       demands.push({
         cityKey: city.cityKey,
         need: recruitGoods(stock.config, plan.type.armType, amount),
         budget,
-        recruitGold: recruitCost(world, general, amount, plan.type.cost, false),
+        recruitGold: recruitCost(world, general, amount, plan.type.cost, false, plan.type.armType),
       });
     }
     const byCity = new Map(demands.map((demand) => [demand.cityKey, demand]));

@@ -218,14 +218,21 @@ export async function dispatchNotificationBatch(db: PrismaClient, options: Dispa
   return { claimed, more: rows.length === 20 && !blocked && !options.shouldStop?.() };
 }
 
-export function startNotificationDispatcher(db: PrismaClient, options: DispatchOptions, failed: () => void) {
+export const startNotificationDispatcher = (db: PrismaClient, options: DispatchOptions, failed: () => void) =>
+  startDispatchLoop((shouldStop) => dispatchNotificationBatch(db, { ...options, shouldStop }), failed);
+
+/** 보낼 것이 없을 때까지 묶음을 보내고 10초 쉬기를 되풀이한다. stop은 하던 묶음이 끝나기를 기다린다. */
+export function startDispatchLoop(
+  batch: (shouldStop: () => boolean) => Promise<{ more: boolean }>,
+  failed: () => void,
+) {
   let stopping = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let active: Promise<void>;
   const run = async () => {
     try {
       while (!stopping) {
-        const result = await dispatchNotificationBatch(db, { ...options, shouldStop: () => stopping });
+        const result = await batch(() => stopping);
         if (!result.more) break;
       }
     } catch {

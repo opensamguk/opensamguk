@@ -15,6 +15,9 @@ export const GOVERNANCE_HOSTILE_COMMANDS = [
   'sabotage',
   'incite',
   'plunder',
+  'nation_flood',
+  'nation_false_report',
+  'nation_tit_for_tat',
 ] as const;
 const hostile = new Set<string>(GOVERNANCE_HOSTILE_COMMANDS);
 
@@ -29,7 +32,7 @@ export function governanceHostilityFailure(
   const nationId = world.generals[actor.generalId]?.nationId;
   if (nationId === null || nationId === undefined || !world.nations[nationId] || !value || typeof value !== 'object')
     return null;
-  const nationTarget = key === 'nation_declare' || key === 'nation_raid';
+  const nationTarget = key === 'nation_declare' || key === 'nation_raid' || key === 'nation_tit_for_tat';
   const targetKey = nationTarget ? 'nationId' : 'cityKey';
   if (!(targetKey in value)) return null;
   const target = (value as Record<string, unknown>)[targetKey];
@@ -65,9 +68,12 @@ export function createGovernanceCommandResolver(base: CommandResolver): CommandR
   const prepare = (actor: Actor, key: string, args: unknown) => {
     const def = definition(key);
     if (!def) return { failure: fail('UNKNOWN_COMMAND', '없는 명령입니다.') };
-    if (def.target !== (actor.target ?? 'general')) return { failure: fail('BAD_ARGS', '명령 대상이 다릅니다.') };
+    if (def.target !== (actor.target ?? 'general'))
+      return { failure: fail('BAD_ARGS', '여기서는 쓸 수 없는 명령입니다.') };
     const parsed = def.args.safeParse(args);
-    return parsed.success ? { def, args: parsed.data } : { failure: fail('BAD_ARGS', '명령 인자가 잘못되었습니다.') };
+    return parsed.success
+      ? { def, args: parsed.data }
+      : { failure: fail('BAD_ARGS', '명령에 넣은 값이 맞지 않습니다.') };
   };
   return {
     get: definition,

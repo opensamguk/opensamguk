@@ -3,17 +3,22 @@ import { useState } from 'react';
 import { QueryError } from '../game/QueryState';
 import { useHome, useWorldId, useWorldMap, useWorldSummary } from '../game/queries';
 import { IntelRecordsTab } from '../intel/IntelRecordsTab';
+import { CityLore } from '../lore/CityLore';
 import { CityInfo } from '../main/CityInfo';
+import { NationDelegation } from '../main/NationDelegation';
 import {
   capitalNameOf,
   NationExtras,
   NationFinanceGrid,
+  NationNpcPolicy,
+  NationRestrictions,
   NationSummaryGrid,
   NationTables,
   useNation,
   useNationPower,
 } from '../main/NationInfo';
 import { Panel } from '../main/Panel';
+import { RecruitmentNotice } from '../main/RecruitmentNotice';
 import {
   ActivityFeed,
   BattleList,
@@ -26,6 +31,7 @@ import {
 import { MapLegend, WorldMap } from '../main/WorldMap';
 import { MonthlyReview } from '../review/MonthlyReview';
 import { TimelapsePanel } from '../timelapse/TimelapsePanel';
+import { pigmentHex } from '../ui/color';
 import { NationBadge } from '../ui/NationBadge';
 import { EmptyState, LoadingState } from '../ui/States';
 import styles from './WorldPages.module.css';
@@ -68,6 +74,33 @@ export function MapPage() {
               <MapLegend cities={map.data.cities} nations={map.data.nations} />
             </div>
           </Panel>
+          {map.data.conflicts?.length ? (
+            <Panel title="분쟁 현황">
+              {map.data.conflicts.map(({ cityKey: key, cityName, shares }) => (
+                <section key={key}>
+                  <button type="button" onClick={() => setSelected(key)}>
+                    {cityName}
+                  </button>
+                  <ul>
+                    {shares.map(({ id, name, color, percent }) => (
+                      <li key={id}>
+                        <span>
+                          {name} {percent.toFixed(1)}%
+                        </span>{' '}
+                        <meter
+                          min={0}
+                          max={100}
+                          value={percent}
+                          aria-label={`${name} 공략 지분`}
+                          style={{ ['--meter' as string]: pigmentHex(color) }}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+            </Panel>
+          ) : null}
           {cityKey !== null ? (
             <Panel title="도시 정보">
               <CityInfo worldId={worldId} cityKey={cityKey} nations={map.data.nations} onSelectCity={setSelected} />
@@ -93,7 +126,7 @@ export function CityPage({ cityKeyParam }: { cityKeyParam: string }) {
   return (
     <section className={styles.page}>
       <header className={styles.header}>
-        <h1>{name ? `도시 정보 · ${name}` : '도시 정보'}</h1>
+        <h1>{name ? `도시 정보: ${name}` : '도시 정보'}</h1>
         {cityKey !== null ? backToMain(worldId, cityKey) : null}
       </header>
       {cityKey === null ? (
@@ -110,6 +143,7 @@ export function CityPage({ cityKeyParam }: { cityKeyParam: string }) {
           />
         </Panel>
       )}
+      {name ? <CityLore worldId={worldId} cityName={name} /> : null}
     </section>
   );
 }
@@ -126,7 +160,7 @@ export function NationPage({ nationIdParam }: { nationIdParam: string }) {
   return (
     <section className={styles.page}>
       <header className={styles.header}>
-        <h1>{nation.data ? `국가 정보 · ${nation.data.name}` : '국가 정보'}</h1>
+        <h1>{nation.data ? `국가 정보: ${nation.data.name}` : '국가 정보'}</h1>
         {backToMain(worldId)}
       </header>
       {nationId === null ? (
@@ -145,6 +179,10 @@ export function NationPage({ nationIdParam }: { nationIdParam: string }) {
             />
             {/* 소속국은 다음 세금·세곡과 봉급·순수입 예상을 함께 본다 (INT-26). */}
             <NationFinanceGrid nation={nation.data} />
+            <NationRestrictions worldId={worldId} nation={nation.data} />
+            <NationNpcPolicy worldId={worldId} nation={nation.data} />
+            <NationDelegation key={`delegation:${worldId}:${nation.data.id}`} worldId={worldId} nation={nation.data} />
+            <RecruitmentNotice key={`${worldId}:${nation.data.id}`} worldId={worldId} nation={nation.data} />
             <NationExtras worldId={worldId} nation={nation.data} />
           </Panel>
           <Panel title="소유 도시와 소속 장수">
@@ -181,13 +219,16 @@ export function RecordsPage({ tab, city }: { tab: RecordTab; city?: number }) {
   const summary = useWorldSummary(worldId);
   const map = useWorldMap(worldId);
   const home = useHome(worldId);
+  const [activityMonth, setActivityMonth] = useState('');
+  const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(activityMonth);
+  const activityPeriod = match ? { year: Number(match[1]), month: Number(match[2]) } : undefined;
   const label = RECORD_TABS.find((entry) => entry.kind === tab)!.label;
   const nations = map.data?.nations ?? [];
   const cities = map.data?.cities ?? [];
   return (
     <section className={styles.page}>
       <header className={styles.header}>
-        <h1>기록 · {label}</h1>
+        <h1>기록: {label}</h1>
         {backToMain(worldId, city)}
       </header>
       <nav className={styles.tabs} aria-label="기록 종류">
@@ -214,7 +255,16 @@ export function RecordsPage({ tab, city }: { tab: RecordTab; city?: number }) {
         </Panel>
       ) : tab === 'activity' ? (
         <Panel title={RECORD_LABELS.activity}>
-          <ActivityFeed key={worldId} worldId={worldId} />
+          <label>
+            기록 연월
+            <input type="month" value={activityMonth} onChange={(event) => setActivityMonth(event.target.value)} />
+          </label>
+          {activityMonth ? (
+            <button type="button" onClick={() => setActivityMonth('')}>
+              전체 기간
+            </button>
+          ) : null}
+          <ActivityFeed key={worldId} worldId={worldId} period={activityPeriod} />
         </Panel>
       ) : tab === 'battles' ? (
         <Panel title={RECORD_LABELS.battles}>
@@ -247,15 +297,26 @@ export function RecordsPage({ tab, city }: { tab: RecordTab; city?: number }) {
         </>
       ) : (
         <Panel title={RECORD_LABELS[tab]}>
-          <RecordList
-            key={tab}
-            kind={tab}
-            worldId={worldId}
-            clock={summary.data}
-            nations={nations}
-            cities={cities}
-            hasNation={home.data ? home.data.nation !== null : true}
-          />
+          {/* 국가 기록은 소속 나라를 안 뒤에 부른다. 모르는 채 부르면 앞 나라의 줄이 남을 수 있다. */}
+          {tab === 'nation' && home.isPending ? (
+            <LoadingState />
+          ) : (
+            <RecordList
+              key={tab}
+              kind={tab}
+              worldId={worldId}
+              clock={summary.data}
+              nations={nations}
+              cities={cities}
+              nationId={home.data ? (home.data.nation?.id ?? null) : undefined}
+            />
+          )}
+          {tab === 'general' && home.data?.general ? (
+            <details>
+              <summary>내 장수 열전</summary>
+              <ActivityFeed key={worldId} worldId={worldId} biography />
+            </details>
+          ) : null}
         </Panel>
       )}
     </section>

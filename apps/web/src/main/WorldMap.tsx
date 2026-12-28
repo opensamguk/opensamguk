@@ -2,8 +2,9 @@ import type { PublicGeography } from '@opensamguk/shared';
 import type { MapMode, MapModeRequest } from '../map3d/mapMode';
 import { lazy, Suspense, useMemo, useRef, useState } from 'react';
 import { OperationalWorldMap } from './OperationalWorldMap';
+import { isPaintedMap } from './paintedMapModel';
 import { CAPITAL_MARK, isCapital, levelName, type DrawnNation } from './siteMarkers';
-import { readableTextColor } from '../ui/color';
+import { pigmentHex, readableTextColor } from '../ui/color';
 import type { MapCity } from '../game/types';
 import { MapGenerals } from './MapGenerals';
 import { generalsByCity, generalsText, type MapGeneral } from './mapGeneralList';
@@ -91,6 +92,8 @@ export function WorldMap({
   operationalMap,
   fill = false,
   focusKey = null,
+  focusSeq = 0,
+  marchFrom = null,
   generals,
   stage = false,
   onModeChange,
@@ -109,6 +112,10 @@ export function WorldMap({
   fill?: boolean;
   // 운영 지도에서 처음 열 때 가운데 둘 거점 (인자 입력 화면, INT-25).
   focusKey?: number | null;
+  /** 바뀔 때마다 focusKey 거점으로 날아간다. 같은 거점을 다시 눌러도 된다. */
+  focusSeq?: number | undefined;
+  /** 여기서 고른 거점까지 가는 행군을 미리 보인다(인자 입력 화면). 3D 지도만 쓴다. */
+  marchFrom?: number | null | undefined;
   /** 지도 바탕 화면(INT-29). WebGL2가 되면 주소와 상관없이 3D로, 화면을 꽉 채워 그린다. */
   stage?: boolean;
   /** 전체/세부 모드(3D 지도만, INT-29). */
@@ -119,7 +126,8 @@ export function WorldMap({
   const [hover, setHover] = useState<{ key: number; x: number; y: number } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
   const use3d = useMemo(() => (stage ? hasWebgl2() : wants3dMap()), [stage]);
-  if (operationalMap && use3d)
+  // 그림 지도(D-124)는 3D 없이 같은 그림을 크게 펼친다.
+  if (operationalMap && use3d && !isPaintedMap(operationalMap))
     return (
       <Suspense fallback={<p role="status">3D 지도를 불러오는 중입니다</p>}>
         <Map3D
@@ -133,6 +141,7 @@ export function WorldMap({
           generals={generals}
           fill={fill}
           focusKey={focusKey}
+          marchFrom={marchFrom}
           stage={stage}
           onModeChange={onModeChange}
           modeRequest={modeRequest}
@@ -151,10 +160,12 @@ export function WorldMap({
         map={operationalMap}
         fill={fill}
         focusKey={focusKey}
+        focusSeq={focusSeq}
         generals={generals}
       />
     );
-  if (cities.some((city) => city.kind !== undefined)) return <p role="alert">운영 지도 자료를 다시 불러오세요.</p>;
+  if (cities.some((city) => city.kind !== undefined))
+    return <p role="alert">운영 지도를 불러오지 못했습니다. 화면을 새로 불러와 주세요.</p>;
   const nationById = new Map(nations.map((nation) => [nation.id, nation]));
   const generalsAt = generalsByCity(generals);
   const balloon = generals !== undefined;
@@ -174,7 +185,7 @@ export function WorldMap({
       </g>
       {cities.map((city) => {
         const nation = city.nationId === null ? undefined : nationById.get(city.nationId);
-        const fill = nation?.color ?? NEUTRAL;
+        const fill = nation ? pigmentHex(nation.color) : NEUTRAL;
         const mine = city.key === myCityKey;
         const selected = city.key === selectedKey;
         const r = cityRadius(city.level);
@@ -219,11 +230,23 @@ export function WorldMap({
           >
             <title>
               {cityLabel(city, nation, mine)}
-              {levelName(city.level) ? ` · ${levelName(city.level)}` : ''}
-              {here ? ` · ${here}` : ''}
+              {levelName(city.level) ? `, ${levelName(city.level)}` : ''}
+              {here ? `, ${here}` : ''}
+              {city.events?.length ? `, ${city.events.map(({ name }) => name).join(', ')}` : ''}
             </title>
             {mine ? <circle className={styles.mine} cx={city.x} cy={city.y} r={r + 5} /> : null}
             {selected ? <circle className={styles.selected} cx={city.x} cy={city.y} r={r + 3} /> : null}
+            {city.events?.[0] ? (
+              <circle
+                cx={city.x}
+                cy={city.y}
+                r={r + 2}
+                fill="none"
+                stroke={city.events[0].favorable ? 'var(--color-info)' : 'var(--color-danger)'}
+                strokeWidth={2}
+                data-city-event={city.events[0].kind}
+              />
+            ) : null}
             <circle
               className={isCut(city) ? `${styles.dot} ${styles.unsupplied}` : styles.dot}
               cx={city.x}
@@ -244,13 +267,13 @@ export function WorldMap({
               width={labelWidth}
               height={13}
               rx={2}
-              style={{ fill: nation?.color ?? 'var(--color-surface)' }}
+              style={{ fill: nation ? pigmentHex(nation.color) : 'var(--color-surface)' }}
             />
             <text
               className={styles.label}
               x={city.x}
               y={city.y + r + 11}
-              style={{ fill: nation ? readableTextColor(nation.color) : 'var(--color-text)' }}
+              style={{ fill: nation ? readableTextColor(pigmentHex(nation.color)) : 'var(--color-text)' }}
             >
               {name}
             </text>
@@ -330,12 +353,15 @@ function ClassicBalloon({
       <p className={tooltipStyles.tooltipTitle}>
         <span>{city.name}</span>
         <span className={tooltipStyles.tooltipGrade}>
-          {city.regionName ? `${city.regionName} · ` : ''}
+          {city.regionName ? `${city.regionName}, ` : ''}
           {grade ?? `규모 ${city.level}`}
         </span>
       </p>
       <p className={tooltipStyles.tooltipOwner}>
-        <span className={tooltipStyles.tooltipSwatch} style={{ background: nation?.color ?? NEUTRAL }} />
+        <span
+          className={tooltipStyles.tooltipSwatch}
+          style={{ background: nation ? pigmentHex(nation.color) : NEUTRAL }}
+        />
         {nation?.name ?? '공백지'}
       </p>
       {notes.map((note) => (
@@ -412,7 +438,7 @@ export function MapLegend({
       )}
       {ranked.map(({ nation, count }) => (
         <span key={nation.id} className={styles.legendItem} data-nation-id={nation.id}>
-          <span className={styles.swatch} style={{ background: nation.color }} aria-hidden="true" />
+          <span className={styles.swatch} style={{ background: pigmentHex(nation.color) }} aria-hidden="true" />
           {nation.name} {count}
         </span>
       ))}

@@ -75,7 +75,7 @@ describe('인물 관계', () => {
       within(region)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['관우 · 결의', '조운 · 군신']);
+    ).toEqual(['관우, 결의', '조운, 군신']);
     const faces = region.querySelectorAll('[data-variant="icon"]');
     // world.map이 오면 관우는 얼굴, 지도 목록에 없는 조운은 실루엣이다.
     await vi.waitFor(() => expect(faces[0]!.getAttribute('data-state')).toBe('image'));

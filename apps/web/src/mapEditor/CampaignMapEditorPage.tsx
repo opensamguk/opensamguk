@@ -199,7 +199,7 @@ export function CampaignMapEditorPage() {
     }));
   const siteOptions = map.sites.map((s) => (
     <option value={s.id} key={s.id}>
-      {s.name} · {labels[s.kind]} ({s.id})
+      {s.name}, {labels[s.kind]} ({s.id})
     </option>
   ));
   return (
@@ -209,7 +209,7 @@ export function CampaignMapEditorPage() {
           <a href="/dev/map-editor">기존 v2 편집기</a>
           <h1>통합 지도 편집기</h1>
           <p>
-            {map.sites.filter((s) => s.kind === 'CITY').length}도시 초안 ·{' '}
+            {map.sites.filter((s) => s.kind === 'CITY').length}도시 초안,{' '}
             {dirty ? '내보내지 않은 변경 있음' : '파일 상태와 같음'}
           </p>
         </div>
@@ -342,7 +342,7 @@ export function CampaignMapEditorPage() {
             <input type="checkbox" checked={showRelief} onChange={(e) => setShowRelief(e.target.checked)} />
             실제 지형 음영
           </label>
-          <p className={styles.help}>Natural Earth 실제 지형 · WGS84</p>
+          <p className={styles.help}>Natural Earth 실제 지형, WGS84</p>
           <svg
             ref={svgRef}
             className={styles.canvas}
@@ -596,12 +596,12 @@ export function CampaignMapEditorPage() {
                 {siteOptions}
                 {map.routes.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.id} · {labels[r.mode]}
+                    {r.id}, {labels[r.mode]}
                   </option>
                 ))}
                 {map.terrain.map((t) => (
                   <option key={t.id} value={t.id}>
-                    {t.id} · {labels[t.kind]}
+                    {t.id}, {labels[t.kind]}
                   </option>
                 ))}
               </select>
@@ -609,8 +609,8 @@ export function CampaignMapEditorPage() {
             {site && (
               <>
                 <p>
-                  {labels[site.kind]} · {site.id}
-                  {site.legacyCityId ? ` · 도시 키 ${site.legacyCityId}` : ''}
+                  {labels[site.kind]}, {site.id}
+                  {site.legacyCityId ? `, 도시 키 ${site.legacyCityId}` : ''}
                 </p>
                 <label>
                   거점 이름
@@ -649,7 +649,7 @@ export function CampaignMapEditorPage() {
                   </label>
                 )}
                 <p className={styles.help}>
-                  경도 {unprojectGeographicPoint(site.x, site.y).longitude.toFixed(3)} · 위도{' '}
+                  경도 {unprojectGeographicPoint(site.x, site.y).longitude.toFixed(3)}, 위도{' '}
                   {unprojectGeographicPoint(site.x, site.y).latitude.toFixed(3)}
                 </p>
                 <p className={styles.help}>종류와 ID는 유지합니다. 다른 종류는 새 거점으로 추가하세요.</p>
@@ -741,7 +741,7 @@ export function CampaignMapEditorPage() {
             {patch && (
               <>
                 <p>
-                  {patch.id} · {labels[patch.kind]}
+                  {patch.id}, {labels[patch.kind]}
                 </p>
                 <label>
                   지형 종류
@@ -806,7 +806,7 @@ export function CampaignMapEditorPage() {
           <section>
             <h2>검사</h2>
             <p>
-              {SITE_KINDS.map((k) => `${labels[k]} ${map.sites.filter((s) => s.kind === k).length}`).join(' · ')} · 경로{' '}
+              {SITE_KINDS.map((k) => `${labels[k]} ${map.sites.filter((s) => s.kind === k).length}`).join(', ')}, 경로{' '}
               {map.routes.length}
             </p>
             <p>{hasErrors ? '오류를 고쳐야 내보낼 수 있습니다.' : '파일 형식 검사 통과'}</p>

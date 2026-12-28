@@ -11,7 +11,7 @@
   },
   "protection": {
     "foundUntilMonths": 0,
-    "peaceMonths": 0,
+    "peaceMonths": 36,
     "maxGeneralsPerNation": null
   },
   "boost": {

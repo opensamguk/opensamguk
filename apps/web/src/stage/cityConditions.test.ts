@@ -4,6 +4,7 @@ import { cityConditions, seasonOf } from './cityConditions';
 describe('도시 값으로 성 화면 상황 고르기', () => {
   it('재해 번호, 공격, 보급, 폐허, 민심, 치안을 상황으로 바꾼다', () => {
     expect(cityConditions({ state: 7 })).toEqual(['flood']);
+    expect(cityConditions({ state: 8 })).toEqual(['famine']);
     expect(cityConditions({ state: 43, supplied: false })).toEqual(['battle', 'unsupplied']);
     expect(cityConditions({ ruin: { level: 1 }, trust: 20, security: 30, securityMax: 100 })).toEqual([
       'ruin',

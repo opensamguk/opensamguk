@@ -1,4 +1,5 @@
 import {
+  closeReplayContests,
   applyRecordedInput,
   applyTreatyInput,
   buildYearbook,
@@ -75,7 +76,7 @@ export function recordedArchive(
         reason,
         winnerNationId: reason === 'UNIFIED' ? 1 : null,
         ...date,
-        finalStateHash: hashState(replay),
+        finalStateHash: hashState(closeReplayContests(replay)),
       };
     }
   }

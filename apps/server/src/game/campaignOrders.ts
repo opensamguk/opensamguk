@@ -66,7 +66,7 @@ export async function requireCampaignOrderAccess(tx: Prisma.TransactionClient, c
 }
 function ready(world: Awaited<ReturnType<typeof requireWorld>>) {
   if (world.replayFormat !== 3)
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '휘하 지시를 사용할 수 없습니다.' });
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '이 월드에서는 휘하 지시를 쓸 수 없습니다.' });
   checkReplayOrigin(world.replayOrigin);
   if (world.replayOrigin.version !== 3 || !isDeepStrictEqual(world.unitSet, world.replayOrigin.initial.unitSet))
     throw new Error('휘하 지시의 원생성 기능·병종 사본이 다릅니다.');
@@ -132,7 +132,7 @@ export async function submitCampaignOrder(
     });
     if (prior) {
       if (prior.kind !== 'campaign.order' || !isDeepStrictEqual(prior.payload, payload))
-        throw new TRPCError({ code: 'CONFLICT', message: '같은 요청 번호로 다른 내용을 보냈습니다.' });
+        throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 내용으로 보낸 요청입니다.' });
       return {
         requestId: input.requestId,
         userId: ctx.user.id,
@@ -152,7 +152,7 @@ export async function submitCampaignOrder(
     const view = await readView(tx, world.id);
     const recipientId = payload.type === 'issue' ? payload.recipientId : actor.id;
     const recipient = await tx.general.findUnique({ where: { worldId_id: { worldId: world.id, id: recipientId } } });
-    if (!recipient) throw new TRPCError({ code: 'NOT_FOUND', message: '수신 장수가 없습니다.' });
+    if (!recipient) throw new TRPCError({ code: 'NOT_FOUND', message: '지시를 받을 장수가 없습니다.' });
     const slots = await readSlots(tx, world.id, recipientId);
     const assessment = applyCampaignOrder(view, payload, actor.id, {
       tick: world.clockTick,
@@ -174,7 +174,7 @@ export async function submitCampaignOrder(
         select: { id: true },
       })
     )
-      throw new TRPCError({ code: 'CONFLICT', message: '요청을 처리하는 중입니다.' });
+      throw new TRPCError({ code: 'CONFLICT', message: '요청이 아직 진행 중입니다.' });
     await tx.inputEvent.create({
       data: {
         worldId: world.id,

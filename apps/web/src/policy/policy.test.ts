@@ -60,9 +60,9 @@ describe('방침 문장', () => {
 
   it('미접속 안내는 응답의 날 수로 월드 시간 기준과 직접 칸 유지, 빈 칸 범위를 적는다', () => {
     expect(inactiveSentence(response())).toBe(
-      '정지한 시간을 빼고 월드 시간으로 14일 넘게 들어오지 않아도 직접 넣은 명령과 휴식은 그대로 하고 빈 칸만 기본 방침대로 합니다.',
+      '14일 넘게 자리를 비워도 넣어 둔 명령과 휴식은 그대로 따릅니다. 빈 칸만 기본 방침대로 합니다. 월드가 멈춘 동안은 날수에 넣지 않습니다.',
     );
-    expect(inactiveSentence(response({ inactiveAfterDays: 30 }))).toContain('월드 시간으로 30일 넘게');
+    expect(inactiveSentence(response({ inactiveAfterDays: 30 }))).toContain('30일 넘게');
   });
 
   it('빈 칸 표시는 확정된 방침을 따르고 방침이 없거나 모르면 빈 칸 휴식이다', () => {
@@ -87,7 +87,7 @@ describe('방침 문장', () => {
     expect(reject('WORLD_CLOSED')).toBe('훈련으로 바꾸지 못했습니다. 종료된 월드입니다.');
     expect(reject('ACTOR_INACTIVE')).toBe('훈련으로 바꾸지 못했습니다. 활성 계정이 아닙니다.');
     expect(reject('NO_GENERAL')).toBe('훈련으로 바꾸지 못했습니다. 내 장수가 아닙니다.');
-    expect(reject('BAD_POLICY')).toBe('훈련으로 바꾸지 못했습니다. 활동과 기본 방침 입력이 올바르지 않습니다.');
+    expect(reject('BAD_POLICY')).toBe('훈련으로 바꾸지 못했습니다. 활동이나 기본 방침 값이 올바르지 않습니다.');
     expect(reject('SOMETHING_NEW')).toBe('방침을 바꾸지 못했습니다.');
     expect(reject('toString')).toBe('방침을 바꾸지 못했습니다.');
   });

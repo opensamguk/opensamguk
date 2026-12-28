@@ -59,10 +59,11 @@ export const createDraft = (): CreateDraft => ({
   seed: '',
   fogOfWar: false,
 });
-export function initialCreateProfile(options: CreateOptions, preferredId = 'san10-191') {
+export function initialCreateProfile(options: CreateOptions, preferredId = 'san10-expanded-n19') {
+  // 가장 큰 지도(323거점)를 먼저 고르고, 그 자료가 없을 때만 작은 지도를 고른다(D-118).
   return (
     options.profiles.find((profile) => profile.id === preferredId)?.id ??
-    options.profiles.find((profile) => profile.id === 'san10-expanded-n19')?.id ??
+    options.profiles.find((profile) => profile.id === 'san10-191')?.id ??
     ''
   );
 }
@@ -90,7 +91,7 @@ function integer(value: string, min: number, max: number, field: 'turnTerm' | 'e
   if (!/^\d+$/.test(value)) throw new CreateDraftError(field, '연도와 턴 간격은 정수로 입력하세요.');
   const number = Number(value);
   if (!Number.isSafeInteger(number) || number < min || number > max)
-    throw new CreateDraftError(field, '연도와 턴 간격의 범위를 확인하세요.');
+    throw new CreateDraftError(field, '연도나 턴 간격이 범위를 벗어났습니다.');
   return number;
 }
 // 확장 묶음 잠금은 서버(apps/engine/src/admin/createRequests.ts)의 묶음 검사와 같아야 한다.
@@ -142,11 +143,11 @@ export function reviewCreation(
   const preset = profile?.presets.find((entry) => entry.key === draft.presetKey);
   const name = draft.name.trim(),
     seed = draft.seedMode === 'auto' ? autoSeed : draft.seed;
-  if (!uuid(viewerId) || options.userId !== viewerId) throw new Error('현재 계정과 생성 설정을 확인하세요.');
-  if (!profile) throw new CreateDraftError('profileId', '현재 시나리오를 선택하세요.');
-  if (!storedText(name)) throw new CreateDraftError('name', '월드 이름을 확인하세요.');
-  if (!preset) throw new CreateDraftError('presetKey', '현재 프리셋을 선택하세요.');
-  if (!storedText(seed)) throw new CreateDraftError('seed', '시드의 빈칸과 저장할 수 없는 문자를 확인하세요.');
+  if (!uuid(viewerId) || options.userId !== viewerId) throw new Error('지금 계정과 생성 설정을 다시 봐 주세요.');
+  if (!profile) throw new CreateDraftError('profileId', '지금 고를 수 있는 시나리오를 선택하세요.');
+  if (!storedText(name)) throw new CreateDraftError('name', '월드 이름을 다시 봐 주세요.');
+  if (!preset) throw new CreateDraftError('presetKey', '지금 고를 수 있는 프리셋을 선택하세요.');
+  if (!storedText(seed)) throw new CreateDraftError('seed', '시드가 비었거나 저장할 수 없는 문자가 들어 있습니다.');
   const changed = changedFields(profile, draft);
   for (const field of changed) {
     const list = versions?.[field];
@@ -199,7 +200,7 @@ export const createRejections = {
   ADMIN_REQUIRED: '관리자 권한이 없습니다.',
   ACTOR_SANCTIONED: '이용이 제한된 계정입니다.',
   RESOURCE_INVALID: '고정한 생성 자원을 확인하지 못했습니다.',
-  INPUT_INVALID: '월드 생성 설정을 확인하세요.',
+  INPUT_INVALID: '월드 생성 설정을 다시 봐 주세요.',
 } as const;
 export function ownCreateReply(reply: CreateReply, pointer: CreatePointer) {
   return (

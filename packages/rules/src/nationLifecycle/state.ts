@@ -13,7 +13,11 @@ export const nationLifecycleSchema = z.strictObject({
       .string()
       .regex(/^[1-9]\d*$/)
       .refine((key) => Number.isSafeInteger(Number(key))),
-    z.strictObject({ sinceTick: z.number().int().min(0).max(2_147_483_647) }),
+    z.strictObject({
+      sinceTick: z.number().int().min(0).max(2_147_483_647),
+      // 거병한 뒤 아직 건국하지 않았다. 건국하면 원장에서 빠진다.
+      uprising: z.literal(true).optional(),
+    }),
   ),
 });
 export type NationLifecycleState = z.infer<typeof nationLifecycleSchema>;

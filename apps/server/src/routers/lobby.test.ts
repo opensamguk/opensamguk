@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hashState } from '@opensamguk/shared/node';
-import { scenarioTitle } from './lobby';
+import { scenarioDetails } from './lobby';
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs/promises')>();
@@ -11,7 +11,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 const title = '【역사모드3】 군웅할거';
 const valid = { id: '1030', title };
 const findMany = vi.fn(async () => [] as Record<string, unknown>[]);
-const db = { gameResource: { findMany } } as unknown as Parameters<typeof scenarioTitle>[1];
+const db = { gameResource: { findMany } } as unknown as Parameters<typeof scenarioDetails>[1];
+const scenarioTitle = async (...args: Parameters<typeof scenarioDetails>) => (await scenarioDetails(...args)).title;
 const row = (content: unknown, version = 1) => ({
   kind: 'SCENARIO',
   name: '1030',
@@ -50,7 +51,8 @@ describe('T2-03·T4-77 / AC-M2-02·AC-P2-26 로비 시나리오 이름', () => {
       const error = await scenarioTitle(key, db).catch((failure: unknown) => failure);
       expect(error).toMatchObject({ code: 'INTERNAL_SERVER_ERROR', message: 'INTERNAL_SERVER_ERROR' });
       expect(String(error)).not.toContain(key);
-      expect(error).toHaveProperty('cause', undefined);
+      // 원인은 서버 기록에만 쓰도록 이어 두고 응답 메시지에는 넣지 않는다.
+      expect((error as Error).cause).toBeInstanceOf(Error);
     }
     expect(findMany).toHaveBeenCalledTimes(2);
     expect(readFile).not.toHaveBeenCalled();

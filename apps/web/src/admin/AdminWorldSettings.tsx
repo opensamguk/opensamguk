@@ -252,7 +252,7 @@ export function AdminWorldSettings({
       if (!mounted.current || generation.current !== own) return;
       if (result.status === 'PENDING') {
         setPollPaused(false);
-        setMessage(`변경 요청 ${result.requestId} 접수 완료. 엔진 적용을 기다리고 있습니다.`);
+        setMessage(`변경 요청 ${result.requestId} 들어감. 엔진이 적용하기를 기다리고 있습니다.`);
         return;
       }
       clearRequest();
@@ -274,19 +274,19 @@ export function AdminWorldSettings({
         setField(null);
         setReason('');
         setCommand(null);
-        setMessage('관리자 계정과 권한을 다시 확인하세요.');
+        setMessage('관리자 계정과 권한을 다시 봐 주세요.');
         void load();
       } else if (input && (code === 'BAD_REQUEST' || code === 'CONFLICT')) {
         clearRequest();
-        setMessage('요청을 찾지 못했거나 월드 상태가 달라졌습니다. 현재 설정을 확인하세요.');
+        setMessage('요청이 없거나 월드 상태가 달라졌습니다. 지금 설정을 다시 봐 주세요.');
         void load();
       } else {
         if (!input && code === 'NOT_FOUND' && !command) {
           setRequestMissing(true);
-          setMessage('접수 여부를 아직 확인하지 못했습니다. 다시 조회하거나 감사 기록에서 확인하세요.');
+          setMessage('요청이 들어갔는지 아직 알 수 없습니다. 다시 조회하거나 감사 기록을 찾아보세요.');
           return;
         }
-        setMessage('응답을 확인하지 못했습니다. 같은 번호로 요청 또는 결과를 다시 확인하세요.');
+        setMessage('답을 받지 못했습니다. 같은 번호로 요청이나 결과를 다시 봐 주세요.');
       }
     } finally {
       inFlight.current = false;
@@ -299,11 +299,11 @@ export function AdminWorldSettings({
     try {
       setting = settingValue(field, value, truce);
     } catch {
-      setMessage('보정 설정의 JSON 형식을 확인하세요.');
+      setMessage('보정 설정이 JSON 형식에 맞지 않습니다.');
       return;
     }
     if (!reason.trim() || (setting.kind === 'admin.world.setTurnTerm' && setting.turnTermMinutes < 1)) {
-      setMessage('변경 값과 사유를 확인하세요.');
+      setMessage('바꿀 값과 사유를 다시 봐 주세요.');
       return;
     }
     const id = crypto.randomUUID();
@@ -324,13 +324,13 @@ export function AdminWorldSettings({
           닫기
         </button>
       </div>
-      {pending ? <p role="status">현재 설정을 읽고 있습니다.</p> : null}
+      {pending ? <p role="status">지금 설정을 불러오는 중입니다.</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {message ? <p role="status">{message}</p> : null}
       {requestKey ? (
         <div className={styles.worldSettingsHeader}>
           <button type="button" disabled={busy} onClick={() => void run(requestKey)}>
-            적용 결과 조회
+            적용 결과 보기
           </button>
           {requestMissing ? (
             <button
@@ -356,7 +356,7 @@ export function AdminWorldSettings({
           현재 설정 조회
         </button>
       ) : null}
-      {data && !editable ? <p>진행 중이거나 일시정지한 월드에서 설정을 변경할 수 있습니다.</p> : null}
+      {data && !editable ? <p>진행 중이거나 일시정지한 월드에서 설정을 바꿀 수 있습니다.</p> : null}
       {data
         ? sections.map(([title, fields]) => (
             <fieldset key={title} className={styles.worldSettingsFields}>

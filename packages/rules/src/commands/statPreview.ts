@@ -1,13 +1,14 @@
-import { BALANCE } from '../balance';
 import { applyCampaignPreparation } from '../campaign/preparation';
 import type { WorldView } from '../model/world';
-import { DOMESTIC_SPECS } from './domestic/investment';
+import { DOMESTIC_SPECS, domesticInvestmentCost } from './domestic/investment';
 import { applyCityPreparation, applyCityUnitRecruitment } from '../cityResources/preparation';
 import { domesticStatScore } from './statScores';
 import type { Actor } from './types';
 
 export interface CommandStatPreview {
   goldCost: number;
+  /** goldCost 가운데 장수 개인 금으로 내는 몫. 도시 금으로 다 내면 없다. */
+  ownGold?: number;
   statScore?: number;
   gain?: number;
 }
@@ -33,7 +34,9 @@ export function commandStatPreview(
     if (!outcome.ok) return null;
     const gold = (state: WorldView) =>
       city ? state.cityResources!.cities[String(general.cityKey)]!.gold : state.generals[general.id]!.gold;
-    if (recruiting) return { goldCost: gold(view) - gold(outcome.state) };
+    const own = city ? view.generals[general.id]!.gold - outcome.state.generals[general.id]!.gold : 0;
+    const cost = { goldCost: gold(view) - gold(outcome.state) + own, ...(own > 0 ? { ownGold: own } : {}) };
+    if (recruiting) return cost;
     const field = key === 'morale' ? 'atmos' : 'train';
     const readiness = (state: WorldView) =>
       city
@@ -41,13 +44,13 @@ export function commandStatPreview(
             (row) => row.crewType === (value as { crewType: number }).crewType,
           )![field]
         : state.campaign!.units.find((unit) => 'unitId' in outcome && unit.id === outcome.unitId)![field];
-    return { goldCost: gold(view) - gold(outcome.state), gain: readiness(outcome.state) - readiness(view) };
+    return { ...cost, gain: readiness(outcome.state) - readiness(view) };
   }
   const spec = DOMESTIC_SPECS.find((row) => row.key === key);
   if (spec)
     return {
       statScore: domesticStatScore(view, general, key, spec.stat),
-      goldCost: BALANCE.DEVEL_COST * (spec.costFactor ?? 1),
+      goldCost: domesticInvestmentCost(view, general, spec, actor.tick ?? 0),
     };
   return null;
 }

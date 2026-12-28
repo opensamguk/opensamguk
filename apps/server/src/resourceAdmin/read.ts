@@ -52,8 +52,9 @@ interface Row {
   content: unknown;
 }
 
-const internal = () => new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '자원 판을 읽을 수 없습니다.' });
-const badInput = () => new TRPCError({ code: 'BAD_REQUEST', message: '요청 값을 확인하세요.' });
+const internal = (cause?: unknown) =>
+  new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '자원 판을 불러오지 못했습니다.', cause });
+const badInput = () => new TRPCError({ code: 'BAD_REQUEST', message: '입력한 값을 다시 봐 주세요.' });
 const encodeCursor = (id: string) => Buffer.from(`1:${id}`).toString('base64url');
 
 function rowCursor(row: Row): string {
@@ -118,8 +119,8 @@ async function readRows(
       ) r
       ORDER BY r.id COLLATE "C"
     `;
-  } catch {
-    throw internal();
+  } catch (error) {
+    throw internal(error);
   }
 }
 
@@ -136,8 +137,8 @@ function toMeta(row: Row, limits: Limits): ResourceMeta {
     };
     if (!measureJson(meta, limits.metaMax).ok) throw internal();
     return meta;
-  } catch {
-    throw internal();
+  } catch (error) {
+    throw internal(error);
   }
 }
 

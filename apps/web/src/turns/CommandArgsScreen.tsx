@@ -34,10 +34,14 @@ import styles from './CommandArgsScreen.module.css';
 export interface TargetGeneral extends GeneralFacts {
   portraitId?: number | null | undefined;
   cityName?: string | undefined;
+  troopName?: string | undefined;
+  // 다른 국가 장수에게 붙이는 국가 이름 (장수 따라 임관). 소재 도시는 안개라 싣지 않는다.
+  nationName?: string | undefined;
 }
 
-// 인자 입력 화면이 열릴 때 편집기에 받아 달라고 알리는 조회. 국가 대상은 순위·외교, 장수 대상은 국가 장수 상세, 등용은 등용 후보다.
-export type ArgNeed = 'nations' | 'generals' | 'recruits';
+// 인자 입력 화면이 열릴 때 편집기에 받아 달라고 알리는 조회. 국가 대상은 순위·외교, 장수 대상은 국가 장수 상세, 등용은 등용 후보,
+// 장수 따라 임관은 임관 대상 장수다.
+export type ArgNeed = 'nations' | 'generals' | 'recruits' | 'hosts';
 
 // 등용 대상 재야 장수 (commands.recruitCandidates). 불러오는 중·오류면 목록이 비고 note가 이유다.
 export interface RecruitChoices {
@@ -62,7 +66,9 @@ export interface ArgContext {
   unitSet?: WorldUnitSet | undefined;
   recruitment?: { byCrewType: Record<string, { message: string } | null> } | undefined;
   // 모병·징병 현황 줄 (home.get의 내 장수·국가).
-  me?: { id: number; leadership: number; crew: number; crewType: number; gold: number } | undefined;
+  me?:
+    | { id: number; leadership: number; commandLeadership?: number; crew: number; crewType: number; gold: number }
+    | undefined;
   tech?: number | undefined;
   // 내 도시 치안 (장비매매의 요구 치안과 견준다).
   security?: number | undefined;
@@ -74,6 +80,8 @@ export interface ArgContext {
   relations?: ReadonlyMap<number, string> | undefined;
   // 등용 후보 (개인 예턴만). 없으면 등용 대상은 번호로 넣는다.
   recruits?: RecruitChoices | undefined;
+  // 따라 임관할 수 있는 장수 (commands.joinCandidates, 개인 예턴만).
+  hosts?: RecruitChoices | undefined;
   // 내 부곡 (campaign.get). 모병, 훈련, 사기의 부곡 칸 선택지다. 없으면 모병은 새 부곡만 고를 수 있다.
   campaignUnits?: readonly CampaignUnitChoice[] | undefined;
 }
@@ -158,7 +166,7 @@ export function CommandArgsScreen({
       <div className={styles.notes} role="group" aria-label="명령 안내">
         {purse ? (
           <span className={styles.wallet} data-testid={nation ? 'args-treasury' : 'args-wallet'}>
-            {nation ? '국고 금' : '내 금'} <span className="num">{num(purse.gold)}</span> · 쌀{' '}
+            {nation ? '국고 금' : '내 금'} <span className="num">{num(purse.gold)}</span>, 쌀{' '}
             <span className="num">{num(purse.rice)}</span>
           </span>
         ) : null}
@@ -293,7 +301,7 @@ export function CityTargetPicker({
       distance === undefined ? '연결 없음' : `${here === null ? '' : '현재 도시에서 '}${distance}칸`,
     ]
       .filter(Boolean)
-      .join(' · ');
+      .join(', ');
   };
 
   return (
@@ -313,13 +321,14 @@ export function CityTargetPicker({
               path={selected ? pathTargets?.get(selected.key)?.path : undefined}
               onPick={pick}
               label={`${label} 지도`}
+              geography={map.operationalMap}
             />
           ) : (
             <p className={styles.muted}>지도를 불러오는 중입니다</p>
           )}
         </div>
         <p className={styles.muted}>
-          지도에서 도시를 누르거나 목록에서 고르세요. 거점 칸의 +숫자를 누르면 딸린 현이 펼쳐집니다.
+          도시는 지도에서 누르거나 목록에서 고릅니다. 거점 칸의 +숫자를 누르면 딸린 현이 펼쳐집니다.
         </p>
         {pathInfo ? (
           <p className={styles.route} data-testid="args-path">
@@ -332,7 +341,7 @@ export function CityTargetPicker({
           {herCity ? cityLabel(herCity.name, nationOf(herCity)?.name) : '—'} →{' '}
           <span className={styles.tagPick}>선택 도시</span>{' '}
           {selected ? cityLabel(selected.name, nationOf(selected)?.name) : '고르지 않음'}
-          {selected ? <span className={styles.muted}> · {describe(selected)}</span> : null}
+          {selected ? <span className={styles.muted}>, {describe(selected)}</span> : null}
         </p>
         {note ? (
           <p className={styles.muted} role="note">
@@ -357,7 +366,7 @@ export function CityTargetPicker({
           {groups.map((group) => (
             <div key={group.distance ?? 'none'} className={styles.group}>
               <p className={styles.groupHead}>
-                {group.distance === null ? '연결 없음' : group.distance === 0 ? '현재 도시' : `${group.distance}칸`} ·{' '}
+                {group.distance === null ? '연결 없음' : group.distance === 0 ? '현재 도시' : `${group.distance}칸`},{' '}
                 {group.items.length}곳
               </p>
               {group.items.map((city) => {
@@ -380,7 +389,7 @@ export function CityTargetPicker({
                       {cityLabel(city.name, nation?.name)}
                     </span>
                     <span className={styles.muted}>
-                      {[level, isCapital(city, nation) ? '수도' : null].filter(Boolean).join(' · ')}
+                      {[level, isCapital(city, nation) ? '수도' : null].filter(Boolean).join(', ')}
                     </span>
                     {own ? <Tag tone="muted">아국</Tag> : <span />}
                   </button>
@@ -406,6 +415,7 @@ export function NationTargetPicker({
   onChange,
   context,
   checks,
+  showIntroductions = false,
 }: {
   context: ArgContext;
   label: string;
@@ -414,15 +424,14 @@ export function NationTargetPicker({
   onChange: (value: string) => void;
   // 있으면 후보마다 가능·불가를 붙이고 가능한 국가를 앞에 둔다.
   checks?: ReadonlyMap<number, CandidateCheck> | undefined;
+  showIntroductions?: boolean;
 }) {
   const [query, setQuery] = useState('');
   const listId = useId();
   const map = context.map;
   const cities = useMemo(() => map?.cities ?? [], [map]);
   const nations = useMemo(
-    () =>
-      map?.nations ??
-      options.map((option) => ({ ...option, color: null as string | null, capitalCityKey: null as number | null })),
+    () => map?.nations ?? options.map((option) => ({ ...option, color: null, capitalCityKey: null, description: '' })),
     [map, options],
   );
   const allowed = useMemo(() => new Set(options.map((option) => option.id)), [options]);
@@ -472,6 +481,7 @@ export function NationTargetPicker({
               nations={map.nations}
               myCityKey={context.here}
               focusKey={context.here}
+              marchFrom={context.here}
               selectedKey={capital}
               onSelect={(key) => {
                 const owner = cities.find((city) => city.key === key)?.nationId ?? null;
@@ -488,9 +498,8 @@ export function NationTargetPicker({
           {selectedNation ? <NationBadge name={selectedNation.name} color={selectedNation.color} /> : '고르지 않음'}
           {selectedNation ? (
             <span className={styles.muted}>
-              {' '}
-              · {cardText(selectedNation)}
-              {relations?.get(selectedNation.id) ? ` · ${relations.get(selectedNation.id)}` : ''}
+              , {cardText(selectedNation)}
+              {relations?.get(selectedNation.id) ? `, ${relations.get(selectedNation.id)}` : ''}
             </span>
           ) : null}
         </p>
@@ -526,9 +535,19 @@ export function NationTargetPicker({
                 <span className={styles.cardHead}>
                   <NationBadge name={nation.name} color={nation.color} />
                   {relation ? <span className={styles.muted}>{relation}</span> : null}
+                  {showIntroductions && 'recruitmentBlocked' in nation && nation.recruitmentBlocked ? (
+                    <Tag tone="warning">임관 금지</Tag>
+                  ) : null}
                   {check ? check.ok ? <Tag tone="info">가능</Tag> : <Tag tone="warning">불가</Tag> : null}
                 </span>
                 <span className={styles.cardLine}>{cardText(nation)}</span>
+                {showIntroductions ? (
+                  <span className={styles.cardLine}>
+                    {('recruitmentNotice' in nation && nation.recruitmentNotice) ||
+                      nation.description?.trim() ||
+                      '임관 권유문 없음'}
+                  </span>
+                ) : null}
                 {check && !check.ok ? <span className={styles.reason}>{check.message}</span> : null}
               </button>
             );
@@ -565,7 +584,10 @@ export function GeneralTargetPicker({
   const rows = sortGenerals(pool, order, (general) => displayName(general.name));
   const selected = options.find((general) => String(general.id) === value) ?? null;
   const title = (general: TargetGeneral) =>
-    general.cityName ? `${displayName(general.name)} (${general.cityName})` : displayName(general.name);
+    [displayName(general.name), general.nationName ?? general.cityName]
+      .filter(Boolean)
+      .map((text, i) => (i === 0 ? text : `(${text})`))
+      .join(' ');
   return (
     <section className={styles.single} aria-label={`${label} 목록`}>
       {selected ? (
@@ -581,6 +603,7 @@ export function GeneralTargetPicker({
           </span>
           <div className={styles.pickedText}>
             <strong>{title(selected)}</strong>
+            {selected.troopName ? <span>부대 {selected.troopName}</span> : null}
             {[statLine(selected), troopLine(selected), purseLine(selected)].map((line, i) =>
               line ? <span key={i}>{line}</span> : null,
             )}
@@ -608,7 +631,11 @@ export function GeneralTargetPicker({
         ) : null}
         {rows.map((general) => {
           const stats = statLine(general);
-          const second = [order ? purseLine(general) : troopLine(general)].filter(Boolean).join('');
+          const second = general.troopName
+            ? `부대 ${general.troopName}`
+            : order
+              ? purseLine(general)
+              : troopLine(general);
           return (
             <button
               key={general.id}
@@ -645,156 +672,6 @@ export function GeneralTargetPicker({
           );
         })}
       </div>
-    </section>
-  );
-}
-
-// 병종 고르기. 병종표의 수치와 서버가 계산한 모집 조건 사유를 함께 보인다.
-// 표 위에 지금 통솔·최대 병력·병종·병력·금·기술을 한 줄로 둔다. 못 고르는 병종은 흐리게 두고 사유를 같은 줄에 적는다.
-export function UnitPicker({
-  label,
-  value,
-  options,
-  onChange,
-  context,
-  note = null,
-}: {
-  context: ArgContext;
-  label: string;
-  value: string;
-  options: ReadonlyArray<{ value: string; label: string }>;
-  onChange: (value: string) => void;
-  note?: string | null;
-}) {
-  const unitSet = context.unitSet;
-  const recruitment = context.recruitment;
-  const allowed = new Set(options.map((option) => option.value));
-  const rows = (unitSet?.crewTypes ?? []).filter((unit) => allowed.has(String(unit.id)));
-  const armName = (armType: number) => unitSet?.armTypes[String(armType)] ?? '';
-  // 병과별로 묶는다. 병종표 순서를 그대로 쓴다.
-  const arms = [...new Set(rows.map((unit) => unit.armType))];
-  const me = context.me;
-  const unitName = (id: number) => unitSet?.crewTypes.find((unit) => unit.id === id)?.name;
-  const status = me
-    ? [
-        `통솔 ${me.leadership}(최대 병력 ${num(me.leadership * 100)})`,
-        me.crew > 0 ? `현재 병종 ${unitName(me.crewType) ?? `병종 ${me.crewType}`}` : '현재 병종 없음',
-        `현재 병력 ${num(me.crew)}`,
-        `금 ${num(me.gold)}`,
-        context.tech === undefined ? null : `국가 기술 ${num(context.tech)}`,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : null;
-  return (
-    <section className={styles.single} aria-label={`${label} 표`}>
-      {status ? (
-        <p className={styles.status} data-testid="recruit-status">
-          {status}
-        </p>
-      ) : null}
-      {rows.length > 0 ? (
-        <div role="radiogroup" aria-label={label} className={styles.tableBox}>
-          <table className={styles.table}>
-            <caption className={styles.caption}>{label} · 100명당 비용</caption>
-            <thead>
-              <tr>
-                <th scope="col">{label}</th>
-                <th scope="col">계열</th>
-                <th scope="col" className="num">
-                  공격
-                </th>
-                <th scope="col" className="num">
-                  방어
-                </th>
-                <th scope="col" className="num">
-                  기동
-                </th>
-                <th scope="col" className="num">
-                  회피
-                </th>
-                <th scope="col" className="num">
-                  금
-                </th>
-                <th scope="col" className="num">
-                  쌀
-                </th>
-                <th scope="col">모집</th>
-              </tr>
-            </thead>
-            {arms.map((arm) => (
-              <tbody key={arm}>
-                {arms.length > 1 && armName(arm) ? (
-                  <tr className={styles.armHead}>
-                    <th scope="rowgroup" colSpan={9}>
-                      {armName(arm)} 계열
-                    </th>
-                  </tr>
-                ) : null}
-                {rows
-                  .filter((unit) => unit.armType === arm)
-                  .map((unit) => {
-                    const failure = recruitment?.byCrewType[String(unit.id)] ?? null;
-                    const checked = String(unit.id) === value;
-                    return (
-                      <tr key={unit.id} data-checked={checked} data-blocked={failure !== null}>
-                        <th scope="row">
-                          <label className={styles.unitName}>
-                            <input
-                              type="radio"
-                              name="crew-type"
-                              value={unit.id}
-                              checked={checked}
-                              onChange={() => onChange(String(unit.id))}
-                            />
-                            {unit.name}
-                          </label>
-                        </th>
-                        <td>{armName(unit.armType)}</td>
-                        <td className="num">{unit.attack}</td>
-                        <td className="num">{unit.defence}</td>
-                        <td className="num">{unit.speed}</td>
-                        <td className="num">{unit.avoid}</td>
-                        <td className="num">{unit.cost}</td>
-                        <td className="num">{unit.rice}</td>
-                        <td>
-                          {failure ? (
-                            <span className={styles.blockedCell}>
-                              <Tag tone="warning">불가</Tag> {failure.message}
-                            </span>
-                          ) : (
-                            <span className={styles.ok}>가능</span>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
-              </tbody>
-            ))}
-          </table>
-        </div>
-      ) : null}
-      {note ? (
-        <p className={styles.muted} role="note">
-          {note}
-        </p>
-      ) : null}
-      {rows.length === 0 ? (
-        <div className={styles.fields} role="radiogroup" aria-label={label}>
-          {options.map((option) => (
-            <label key={option.value} className={styles.unitName}>
-              <input
-                type="radio"
-                name="crew-type-fallback"
-                value={option.value}
-                checked={option.value === value}
-                onChange={() => onChange(option.value)}
-              />
-              {option.label}
-            </label>
-          ))}
-        </div>
-      ) : null}
     </section>
   );
 }

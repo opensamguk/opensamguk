@@ -59,13 +59,28 @@ it('T4-23 AC-P2-32 장비 미리보기는 탭 복원 뒤에도 서버의 칸 순
   );
 });
 
+it('AC-INT-32-5 시나리오가 준 이름난 장비와 새 도구를 이어받는 미리보기도 그대로 복원한다', () => {
+  const storage = memory(),
+    key = lineageStorageKey(USER, WORLD);
+  const from = { horse: 'horse_15_적토마', weapon: 'weapon_15_의천검', tool: { key: 'tool_25', charges: 3 } };
+  const equipment = { from, heir: { tool: { key: 'tool_08', charges: 1 } }, inherited: from };
+  const pending = { ...confirm, payload: { ...confirm.payload, expected: { equipment, ...preview } } };
+  storage.setItem(key, JSON.stringify(pending));
+  expect(readLineagePending(storage, key)).toEqual(pending);
+  // 남은 사용 횟수가 없는 도구는 서버가 준 모양이 아니다.
+  const empty = { ...equipment, from: { ...from, tool: { key: 'tool_25', charges: 0 } } };
+  const broken = { ...confirm, payload: { ...confirm.payload, expected: { equipment: empty, ...preview } } };
+  storage.setItem(key, JSON.stringify(broken));
+  expect(readLineagePending(storage, key)).toBeNull();
+});
+
 it.each([
   undefined,
   null,
   {},
   { from: {}, heir: null, inherited: null },
   { from: { weapon: 'horse_01' }, heir: null, inherited: null },
-  { from: { weapon: 'weapon_07' }, heir: null, inherited: null },
+  { from: { weapon: 'weapon_7' }, heir: null, inherited: null },
   { from: { extra: 'weapon_01' }, heir: null, inherited: null },
   { from: null, heir: null, inherited: null, extra: true },
 ])('T4-23 AC-P2-32 잘못된 장비 미리보기 %j는 복원하지 않는다', (equipment) => {

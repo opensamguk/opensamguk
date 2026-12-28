@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import type { CreationRules, StatKey } from './createForm';
-import type { HeritageCheck, HeritageRow, HeritageRules } from './heritage';
+import { pointText, type HeritageCheck, type HeritageRow, type HeritageRules } from './heritage';
 import styles from './CreateGeneralPage.module.css';
 
 // 유산 능력치 첩 (T4-96 AC-P2-33). 유산 월드(creationRules.heritage)에서만 그린다.
@@ -49,12 +49,12 @@ export function HeritageAllocation({
   const step = (row: HeritageRow, delta: 1 | -1) => {
     pressed.current = `${row.key}${delta > 0 ? '+' : '-'}`;
     const next = row.bonus + delta;
-    const spent = result.spent + delta;
-    const after = heritage.balance - spent;
+    const after = result.after - delta * heritage.statCost;
+    const spent = heritage.balance - after;
     onStep(row.key, next);
     setAnnounce(
-      `${row.label} 유산 +${next}. 최종 ${row.final === null ? '계산 전' : row.final + delta}. 이번 사용 ${spent}점, ${
-        after >= 0 ? `사용 뒤 잔액 ${after}점` : `${-after}점 부족`
+      `${row.label} 유산 +${next}. 최종 ${row.final === null ? '계산 전' : row.final + delta}. 이번 사용 ${pointText(spent)}, ${
+        after >= 0 ? `사용 뒤 잔액 ${pointText(after)}` : `${pointText(-after)} 부족`
       }.`,
     );
   };
@@ -64,8 +64,8 @@ export function HeritageAllocation({
       <legend>유산 능력치 (선택)</legend>
       <div id={`${id}-help`}>
         <p className={styles.hint}>
-          계정의 유산 포인트 1점으로 능력치 하나를 +1 올립니다. 능력치 하나에 +{heritage.perStat}, 이 장수에 합계 +
-          {heritage.perGeneral}까지 쓰며 최종 능력치도 최대 {rules.max}까지입니다.
+          계정의 유산 포인트 {pointText(heritage.statCost)}으로 능력치 하나를 +1 올립니다. 능력치 하나에 +
+          {heritage.perStat}, 이 장수에 합계 +{heritage.perGeneral}까지 쓰며 최종 능력치도 최대 {rules.max}까지입니다.
         </p>
         <p className={styles.hint}>
           만든 뒤에는 되돌릴 수 없습니다. 관리자가 이 월드를 강제로 끝내거나 초기화할 때만 돌려받습니다. 쓰지 않은
@@ -76,14 +76,14 @@ export function HeritageAllocation({
         <div>
           <dt>보유</dt>
           <dd ref={balance} tabIndex={-1}>
-            <span className={styles.pixelNum}>{heritage.balance}</span>점
+            <span className={styles.pixelNum}>{heritage.balance.toLocaleString('ko-KR')}</span>점
             {stale ? <span className={styles.staleMark}> 다시 확인 필요</span> : null}
           </dd>
         </div>
         <div>
           <dt>이번 사용</dt>
           <dd>
-            <span className={styles.pixelNum}>{result.spent}</span>점
+            <span className={styles.pixelNum}>{result.cost.toLocaleString('ko-KR')}</span>점
           </dd>
         </div>
         <div>
@@ -91,10 +91,10 @@ export function HeritageAllocation({
           <dd>
             {result.after >= 0 ? (
               <>
-                <span className={styles.pixelNum}>{result.after}</span>점
+                <span className={styles.pixelNum}>{result.after.toLocaleString('ko-KR')}</span>점
               </>
             ) : (
-              <span className={styles.short}>부족 {-result.after}점</span>
+              <span className={styles.short}>부족 {pointText(-result.after)}</span>
             )}
           </dd>
         </div>
@@ -121,7 +121,7 @@ export function HeritageAllocation({
         </div>
       ) : check === 'refreshed' ? (
         <p className={styles.heritageOk} role="status">
-          잔액을 다시 확인했습니다. 보유 {heritage.balance}점.
+          잔액을 다시 확인했습니다. 보유 {pointText(heritage.balance)}.
         </p>
       ) : null}
       <table className={styles.heritageTable}>

@@ -1,4 +1,6 @@
+import { cloneCampaign } from '../campaign/clone';
 import { syncLandScores } from '../construction/land';
+import { clonePlain } from '../plainClone';
 import type { PresetRules } from '../world/preset';
 import { cloneExtStateWithRegistry, extRegistryForRuleFeatures, type ExtStateRegistry } from '../commands/ext/state';
 import type { WorldState, WorldView } from './world';
@@ -16,10 +18,25 @@ export function cloneWorldWithRegistry(view: WorldView, registry: ExtStateRegist
   const nations: WorldState['nations'] = {};
   const generals: WorldState['generals'] = {};
   for (const key in view.cities) {
-    const city = view.cities[key]!;
-    cities[key] = { ...city, connections: [...city.connections] };
+    const { conflictOrder, ...city } = view.cities[key]!;
+    cities[key] = {
+      ...city,
+      connections: [...city.connections],
+      ...(conflictOrder ? { conflictOrder: [...conflictOrder] } : {}),
+    };
   }
-  for (const key in view.nations) nations[key] = { ...view.nations[key]! };
+  for (const key in view.nations) {
+    const { npcSettings, ...nation } = view.nations[key]!;
+    nations[key] = nation;
+    if (npcSettings) {
+      const { generalPriority, nationPriority, ...settings } = npcSettings;
+      nations[key]!.npcSettings = {
+        ...settings,
+        ...(generalPriority ? { generalPriority: [...generalPriority] } : {}),
+        ...(nationPriority ? { nationPriority: [...nationPriority] } : {}),
+      };
+    }
+  }
   for (const key in view.generals) {
     const movePath = view.generals[key]!.movePath;
     const general = { ...view.generals[key]! };
@@ -29,36 +46,44 @@ export function cloneWorldWithRegistry(view: WorldView, registry: ExtStateRegist
   }
   return {
     ...(view.fogOfWar === undefined ? {} : { fogOfWar: view.fogOfWar }),
-    ...(view.relations ? { relations: structuredClone(view.relations) as NonNullable<WorldState['relations']> } : {}),
-    ...(view.officeEffects ? { officeEffects: structuredClone(view.officeEffects) } : {}),
+    // 관계 쌍은 생성 때 고정되고 아무도 고치지 않으므로 천 쌍을 매 턴 베끼지 않는다.
+    ...(view.relations ? { relations: { ...view.relations } as NonNullable<WorldState['relations']> } : {}),
+    ...(view.cityOfficeVolunteers
+      ? {
+          cityOfficeVolunteers: clonePlain(view.cityOfficeVolunteers) as NonNullable<
+            WorldState['cityOfficeVolunteers']
+          >,
+        }
+      : {}),
+    ...(view.officeEffects ? { officeEffects: clonePlain(view.officeEffects) } : {}),
     ...(view.preparedTurns
-      ? { preparedTurns: structuredClone(view.preparedTurns) as NonNullable<WorldState['preparedTurns']> }
+      ? { preparedTurns: clonePlain(view.preparedTurns) as NonNullable<WorldState['preparedTurns']> }
       : {}),
     ...(view.nationResearch
-      ? { nationResearch: structuredClone(view.nationResearch) as NonNullable<WorldState['nationResearch']> }
+      ? { nationResearch: clonePlain(view.nationResearch) as NonNullable<WorldState['nationResearch']> }
       : {}),
     ...(view.nationLifecycle
-      ? { nationLifecycle: structuredClone(view.nationLifecycle) as NonNullable<WorldState['nationLifecycle']> }
+      ? { nationLifecycle: clonePlain(view.nationLifecycle) as NonNullable<WorldState['nationLifecycle']> }
       : {}),
     ...(view.nationStrategy
-      ? { nationStrategy: structuredClone(view.nationStrategy) as NonNullable<WorldState['nationStrategy']> }
+      ? { nationStrategy: clonePlain(view.nationStrategy) as NonNullable<WorldState['nationStrategy']> }
       : {}),
-    ...(view.cityRuins ? { cityRuins: structuredClone(view.cityRuins) as NonNullable<WorldState['cityRuins']> } : {}),
-    ...(view.equipment ? { equipment: structuredClone(view.equipment) as NonNullable<WorldState['equipment']> } : {}),
+    ...(view.cityRuins ? { cityRuins: clonePlain(view.cityRuins) as NonNullable<WorldState['cityRuins']> } : {}),
+    ...(view.equipment ? { equipment: clonePlain(view.equipment) as NonNullable<WorldState['equipment']> } : {}),
     ...(view.stratagemCards
-      ? { stratagemCards: structuredClone(view.stratagemCards) as NonNullable<WorldState['stratagemCards']> }
+      ? { stratagemCards: clonePlain(view.stratagemCards) as NonNullable<WorldState['stratagemCards']> }
       : {}),
-    ...(view.lineage ? { lineage: structuredClone(view.lineage) as NonNullable<WorldState['lineage']> } : {}),
-    ...(view.governance
-      ? { governance: structuredClone(view.governance) as NonNullable<WorldState['governance']> }
-      : {}),
-    ...(view.logistics ? { logistics: structuredClone(view.logistics) as NonNullable<WorldState['logistics']> } : {}),
+    ...(view.contest ? { contest: clonePlain(view.contest) as NonNullable<WorldState['contest']> } : {}),
+    ...(view.events ? { events: clonePlain(view.events) as NonNullable<WorldState['events']> } : {}),
+    ...(view.lineage ? { lineage: clonePlain(view.lineage) as NonNullable<WorldState['lineage']> } : {}),
+    ...(view.governance ? { governance: clonePlain(view.governance) as NonNullable<WorldState['governance']> } : {}),
+    ...(view.logistics ? { logistics: clonePlain(view.logistics) as NonNullable<WorldState['logistics']> } : {}),
     ...(view.cityResources
-      ? { cityResources: structuredClone(view.cityResources) as NonNullable<WorldState['cityResources']> }
+      ? { cityResources: clonePlain(view.cityResources) as NonNullable<WorldState['cityResources']> }
       : {}),
-    ...(view.campaign ? { campaign: structuredClone(view.campaign) as NonNullable<WorldState['campaign']> } : {}),
+    ...(view.campaign ? { campaign: cloneCampaign(view.campaign) as NonNullable<WorldState['campaign']> } : {}),
     ...(ext ? { ext } : {}),
-    ...(view.presetRules ? { presetRules: structuredClone(view.presetRules) as PresetRules } : {}),
+    ...(view.presetRules ? { presetRules: clonePlain(view.presetRules) as PresetRules } : {}),
     ...(view.recruitmentLocation ? { recruitmentLocation: view.recruitmentLocation } : {}),
     startYear: view.startYear,
     cities,
@@ -88,7 +113,7 @@ export function cloneWorldWithRegistry(view: WorldView, registry: ExtStateRegist
         }
       : {}),
     ...(view.nationTurns
-      ? { nationTurns: structuredClone(view.nationTurns) as NonNullable<WorldState['nationTurns']> }
+      ? { nationTurns: clonePlain(view.nationTurns) as NonNullable<WorldState['nationTurns']> }
       : {}),
     ...(view.assignmentOffers && Object.keys(view.assignmentOffers).length
       ? {
@@ -98,7 +123,7 @@ export function cloneWorldWithRegistry(view: WorldView, registry: ExtStateRegist
         }
       : {}),
     ...(view.officeTurns && Object.keys(view.officeTurns).length
-      ? { officeTurns: structuredClone(view.officeTurns) as NonNullable<WorldState['officeTurns']> }
+      ? { officeTurns: clonePlain(view.officeTurns) as NonNullable<WorldState['officeTurns']> }
       : {}),
   };
 }

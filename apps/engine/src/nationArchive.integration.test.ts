@@ -23,6 +23,7 @@ import { acquireLease, releaseLease, renewLease, LeaseLostError } from './lease'
 import { TurnLoop } from './turnLoop';
 import { exportReplay, replayArchive } from './replay';
 import { backfillWorld, backfillWorlds } from './cli/backfillYearbookNations';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -32,7 +33,7 @@ const users: string[] = [];
 const worldIds: string[] = [];
 afterAll(async () => {
   await db.world.deleteMany({ where: { id: { in: worldIds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 
@@ -130,7 +131,7 @@ async function birthFixture(attackTick = 100) {
 }
 async function birthAndRemove(frameFirst: boolean) {
   const item = await create(await birthFixture(frameFirst ? 10100 : 100));
-  await queue(item.worldId, 4, 'found', { name: '짧은 나라', color: '#123456' });
+  await queue(item.worldId, 4, 'uprising', {});
   await item.loop.advanceTo(50);
 
   if (frameFirst) await item.loop.advanceTo(10000);
@@ -162,6 +163,8 @@ describe('T4-56 / AC-P2-17 실제 PostgreSQL 국가 표시값 저장', () => {
   it('R1/S3 멸망 턴의 행동 번호·tick과 삭제 전 이름·색을 보존하고 옛 프레임은 남긴다', async () => {
     const initial = await warFixture();
     initial.generals[0]!.nextTurnTick = 10100;
+    // 작위가 낮은 나라에는 부대장이 붙지 않아 명단이 처음 장수와 같다.
+    initial.nations[1]!.level = 1;
     const { worldId, loop } = await create(initial);
     await loop.advanceTo(10000);
     const before = await archived(worldId);
@@ -177,6 +180,18 @@ describe('T4-56 / AC-P2-17 실제 PostgreSQL 국가 표시값 저장', () => {
         await db.inputEvent.findFirstOrThrow({ where: { worldId, kind: 'admin.nation.disband', status: 'APPLIED' } })
       ).sequence,
       removedTick: 10100,
+      finalSummary: expect.objectContaining({
+        nationId: 2,
+        philosophy: initial.nations[1]!.philosophy,
+        level: initial.nations[1]!.level,
+        tech: initial.nations[1]!.tech,
+        roster: initial.generals
+          .filter((general) => general.nationId === 2)
+          .map(({ id, name, portraitId }) => ({ generalId: id, name, portraitId })),
+        troops: initial.generals
+          .filter((general) => general.nationId === 2)
+          .reduce((sum, general) => sum + general.crew, 0),
+      }),
     });
     expect(
       await db.inputEvent.findFirstOrThrow({
@@ -198,11 +213,11 @@ describe('T4-56 / AC-P2-17 실제 PostgreSQL 국가 표시값 저장', () => {
     ]);
   });
 
-  it('R3/R4/S2 같은 달 건국·멸망과 같은 이름의 새 ID를 분리하고 다음 달 새 ID만 저장한다', async () => {
+  it('R3/R4/S2 같은 달 거병, 멸망과 같은 이름의 새 ID를 분리하고 다음 달 새 ID만 저장한다', async () => {
     const initial = await birthFixture();
     initial.generals.push({ ...initial.generals[3]!, id: 5, cityKey: 999, nextTurnTick: 200 });
     const { worldId, loop } = await create(initial);
-    await queue(worldId, 4, 'found', { name: '짧은 나라', color: '#123456' });
+    await queue(worldId, 4, 'uprising', {});
     await loop.advanceTo(50);
 
     await dissolve(worldId, 3);
@@ -210,12 +225,12 @@ describe('T4-56 / AC-P2-17 실제 PostgreSQL 국가 표시값 저장', () => {
     expect(await archived(worldId)).toEqual([]);
     expect(
       await db.removedNation.findUniqueOrThrow({ where: { worldId_nationId: { worldId, nationId: 3 } } }),
-    ).toMatchObject({ name: '짧은 나라', color: '#123456', removedTick: 100 });
-    await queue(worldId, 5, 'found', { name: '짧은 나라', color: '#654321' });
+    ).toMatchObject({ name: initial.generals[3]!.name, color: '#330000', removedTick: 100 });
+    await queue(worldId, 5, 'uprising', {});
     await loop.advanceTo(200);
     expect(await db.nation.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 4 } } })).toMatchObject({
-      name: '짧은 나라',
-      color: '#654321',
+      name: initial.generals[3]!.name,
+      color: '#330000',
     });
     await loop.advanceTo(10000);
     expect((await archived(worldId)).map(({ nationId }) => nationId)).toEqual([1, 2, 4]);
@@ -365,12 +380,12 @@ describe('T4-56 / AC-P2-17 실제 PostgreSQL 국가 표시값 저장', () => {
     );
   });
 
-  it('S2 건국 전 프레임에는 새 ID가 없고 다음 프레임부터 남긴다', async () => {
+  it('S2 거병 전 프레임에는 새 ID가 없고 다음 프레임부터 남긴다', async () => {
     const initial = await birthFixture(30100);
     initial.generals[3]!.nextTurnTick = 10050;
     const { worldId, loop } = await create(initial);
     await loop.advanceTo(10000);
-    await queue(worldId, 4, 'found', { name: '다음 달 나라', color: '#123456' });
+    await queue(worldId, 4, 'uprising', {});
     await loop.advanceTo(10050);
     await loop.advanceTo(20000);
     expect((await archived(worldId)).filter(({ tick }) => tick === 10000).map(({ nationId }) => nationId)).toEqual([
@@ -486,7 +501,7 @@ describe('T4-56 / AC-P2-17 실제 PostgreSQL legacy 백필', () => {
     expect(dry).toMatchObject({ status: 'ok', inserted: 0, wouldInsert: expected.length });
     expect(await archived(worldId)).toEqual([]);
     expect((await cli(worldId, true)).inserted).toBe(expected.length);
-    expect(await archived(worldId)).toEqual(expected);
+    expect(await archived(worldId)).toEqual(expected.map((row) => ({ ...row, power: null, troops: null })));
     expect(await db.removedNation.findMany({ where: { worldId } })).toEqual(removed);
     expect(await backfillWorld(db, worldId, true)).toMatchObject({
       status: 'ok',

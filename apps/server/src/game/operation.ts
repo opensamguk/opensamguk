@@ -1,12 +1,15 @@
 import type { Prisma } from '@opensamguk/db';
 import {
   calculateOperationForecast,
+  commandRegistry,
+  extensionCommands,
   isInactive,
   isPastOperationTarget,
   isPolicyKey,
   isPolicyMode,
   nowTick,
   operationTargetTick,
+  ruleRegistry,
   suggestOperationTurns,
   toGameDate,
   unitSetSchema,
@@ -17,22 +20,16 @@ import {
 import { TRPCError } from '@trpc/server';
 import type { Context } from '../context';
 import { nextTurnAt, readWorld, requireGeneral, worldClock, type ClockWorld } from '../queries';
-import { publicNationDisplaySelect } from '../visibility';
+import { logInfo, logSelect, publicNationDisplaySelect } from '../visibility';
 import { readView } from './queries';
+import { worldResolver } from './resolver';
 import { displaySlots, readSlots } from './slots';
 
 type Tx = Prisma.TransactionClient;
 type Actor = Awaited<ReturnType<typeof requireGeneral>>;
 type OperationContext = Pick<Context, 'db' | 'now'> & { user: NonNullable<Context['user']> };
 type ReadWorld = Parameters<Parameters<typeof readWorld>[2]>[1];
-type OperationWorld = ReadWorld & {
-  policyFromSequence: number | null;
-  actionSequence: number;
-  replayFormat: number;
-
-  unitSet: Prisma.JsonValue;
-  tick: number;
-};
+type OperationWorld = ReadWorld & Prisma.WorldGetPayload<Record<string, never>> & { tick: number };
 type GameDate = ReturnType<typeof toGameDate>;
 const include = {
   target: { select: { cityKey: true, name: true, nation: { select: publicNationDisplaySelect } } },
@@ -65,7 +62,7 @@ const canSuggest = (operation: Operation, actor: Actor) =>
       : allowed;
 const canClose = (operation: Operation, actor: Actor) =>
   operation.createdById !== actor.id && actor.officerLevel !== 12
-    ? denied('NO_PERMISSION', '만든 장수나 군주만 작전을 닫을 수 있습니다.')
+    ? denied('NO_PERMISSION', '작전을 만든 장수나 군주만 닫을 수 있습니다.')
     : operation.status !== 'OPEN'
       ? denied('WRONG_STATUS', '닫힌 작전입니다.')
       : allowed;
@@ -122,12 +119,9 @@ async function readOperation<T>(
   read: (tx: Tx, world: OperationWorld, actor: Actor) => Promise<T>,
 ) {
   return readWorld(ctx.db, worldId, async (tx, world) => {
-    const extra = await tx.world.findUniqueOrThrow({
-      where: { id: worldId },
-      select: { policyFromSequence: true, actionSequence: true, unitSet: true, replayFormat: true },
-    });
+    const stored = await tx.world.findUniqueOrThrow({ where: { id: worldId } });
     const actor = await requireGeneral(tx, worldId, ctx.user.id);
-    return read(tx, { ...world, ...extra, tick: clock(world, ctx.now) }, actor);
+    return read(tx, { ...world, ...stored, tick: clock(world, ctx.now) }, actor);
   });
 }
 async function readRecord(tx: Tx, worldId: string, id: string, actor: Actor) {
@@ -219,6 +213,7 @@ export async function adviceOperationTurns(
   return candidates;
 }
 async function timelines(tx: Tx, world: OperationWorld, operation: Operation, actor: Actor, view: WorldView) {
+  const { resolver } = worldResolver(world);
   const members = currentMembers(operation).sort(
     (a, b) => a.general.nextTurnTick - b.general.nextTurnTick || a.generalId - b.generalId,
   );
@@ -226,7 +221,7 @@ async function timelines(tx: Tx, world: OperationWorld, operation: Operation, ac
     members.map(async ({ general }) => {
       const slots = await readSlots(tx, world.id, general.id);
       const forecast = calculateOperationForecast(forecastInput(world, general, operation, slots, view));
-      const display = displaySlots(slots);
+      const display = displaySlots(slots, resolver);
       const cells = forecast.cells.map(({ slot, tick, date }) => ({
         slot,
         tick,
@@ -329,7 +324,13 @@ export function suggestOperation(ctx: OperationContext, input: { worldId: string
       crewType: actor.crewType,
       actor: { generalId: actor.id, tick: world.tick, unitSet: unitSetSchema.parse(world.unitSet) },
     });
-    return { ...result, revision: actor.turnRevision, current: displaySlots(turns), slots: displaySlots(result.slots) };
+    const { resolver } = worldResolver(world);
+    return {
+      ...result,
+      revision: actor.turnRevision,
+      current: displaySlots(turns, resolver),
+      slots: displaySlots(result.slots, resolver),
+    };
   });
 }
 
@@ -357,19 +358,20 @@ export function createOperation(ctx: OperationContext, input: CreateOperationInp
       if (isPastOperationTarget(world.startYear, world.tick, input.targetYear, input.targetMonth)) throw new Error();
       targetTick = operationTargetTick(world.startYear, input.targetYear, input.targetMonth);
     } catch {
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '작전 목표 연월을 확인하세요.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '작전 목표 연월이 이미 지났거나 맞지 않습니다.' });
     }
     const target = await tx.city.findUnique({
       where: { worldId_cityKey: { worldId: input.worldId, cityKey: input.targetCityKey } },
       select: { cityKey: true },
     });
-    if (!target) throw new TRPCError({ code: 'BAD_REQUEST', message: '목표 도시를 확인하세요.' });
+    if (!target)
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '목표 도시를 찾을 수 없습니다. 다시 골라 주세요.' });
     const members = await tx.general.findMany({
       where: { worldId: input.worldId, nationId: actor.nationId, removedAt: null, id: { in: input.memberIds } },
       select: { id: true },
     });
     if (new Set(input.memberIds).size !== input.memberIds.length || members.length !== input.memberIds.length)
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '참여 장수를 확인하세요.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '참여할 수 없는 장수가 있습니다. 다시 골라 주세요.' });
     const operation = await tx.operation.create({
       data: {
         worldId: input.worldId,
@@ -414,6 +416,54 @@ export function closeOperation(ctx: OperationContext, input: { worldId: string; 
     );
   });
 }
+/**
+ * 감찰로 보이는 기록이다. 턴 명령과 인사 기록만 보인다.
+ * 주인 확인, 유산, 경매, 투표처럼 장수 본인에게만 알린 것은 여기에 없으므로 보이지 않는다.
+ */
+const inspectedLogs = [
+  ...new Set([
+    ...commandRegistry.keys(),
+    ...extensionCommands.map((command) => command.key),
+    ...ruleRegistry.features.flatMap(
+      (feature) => feature.commandBindings?.map(({ definition }) => definition.key) ?? [],
+    ),
+    'personnel.appoint',
+    'personnel.dismiss',
+  ]),
+];
+export function inspectMemberRecords(ctx: OperationContext, worldId: string, generalId: number) {
+  return readOperation(ctx, worldId, async (tx, world, actor) => {
+    if (!officer(actor)) throw new TRPCError({ code: 'FORBIDDEN', message: '직책자만 감찰할 수 있습니다.' });
+    const member = await tx.general.findFirst({
+      where: { worldId, id: generalId, nationId: actor.nationId, removedAt: null },
+      select: { nationJoinedTick: true },
+    });
+    if (!member) throw new TRPCError({ code: 'NOT_FOUND', message: '소속 장수를 찾을 수 없습니다.' });
+    // 앞서 있던 나라에서 남긴 기록은 보이지 않는다. 임관한 때를 모르면 아무것도 보이지 않는다.
+    if (member.nationJoinedTick === null) return { logs: [], battles: [] };
+    const tick = { gt: member.nationJoinedTick };
+    const [logs, battles] = await Promise.all([
+      tx.generalLog.findMany({
+        where: { worldId, generalId, tick, commandKey: { in: inspectedLogs } },
+        orderBy: [{ tick: 'desc' }, { id: 'desc' }],
+        take: 10,
+        select: logSelect,
+      }),
+      tx.battleLog.findMany({
+        where: { worldId, generalId, tick },
+        orderBy: [{ tick: 'desc' }, { attackerId: 'desc' }],
+        take: 10,
+        select: { tick: true, attackerId: true, text: true },
+      }),
+    ]);
+    const date = (tick: number) => toGameDate(world.startYear, tick);
+    return {
+      logs: logs.map((log) => ({ ...logInfo(log), gameDate: date(log.tick) })),
+      battles: battles.map((battle) => ({ ...battle, gameDate: date(battle.tick) })),
+    };
+  });
+}
+
 export function inspectMembers(ctx: OperationContext, worldId: string) {
   return readOperation(ctx, worldId, async (tx, world, actor) => {
     if (!officer(actor)) throw new TRPCError({ code: 'FORBIDDEN', message: '직책자만 감찰할 수 있습니다.' });
@@ -423,6 +473,12 @@ export function inspectMembers(ctx: OperationContext, worldId: string) {
       orderBy: [{ officerLevel: 'desc' }, { id: 'asc' }],
     });
     const view = await readView(tx, worldId);
+    const { resolver } = worldResolver(world);
+    const battles = await tx.generalBattleStats.findMany({
+      where: { worldId, generalId: { in: rows.map(({ id }) => id) } },
+      select: { generalId: true, lastTick: true, engagements: true },
+    });
+    const byGeneral = new Map(battles.map(({ generalId, ...stats }) => [generalId, stats]));
     return {
       items: await Promise.all(
         rows.map(async (general) => ({
@@ -434,7 +490,9 @@ export function inspectMembers(ctx: OperationContext, worldId: string) {
           cityName: general.city?.name ?? '',
           isHuman: general.userId !== null,
           ...operationReadiness(view, general.id),
-          turns: displaySlots(await readSlots(tx, worldId, general.id)).slice(0, 5),
+          stratagemSuccesses: general.stratagemSuccesses,
+          battle: byGeneral.get(general.id) ?? null,
+          turns: displaySlots(await readSlots(tx, worldId, general.id), resolver).slice(0, 5),
           nextTurnAt: nextTurnAt(world, general.nextTurnTick),
           lastActiveAt: general.lastActiveAt?.toISOString() ?? null,
           idle: operationIdle(general, world.tick, world.turnTermMinutes),

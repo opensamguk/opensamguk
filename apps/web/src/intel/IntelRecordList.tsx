@@ -221,7 +221,7 @@ export function IntelRecordsPanel({
       <EmptyState title="국가에 소속되면 나라의 첩보 기록을 봅니다" />
     ) : data.items.length === 0 ? (
       <EmptyState title="아직 첩보 기록이 없습니다">
-        <p>예턴에 첩보를 넣으면 그 도시의 그때 값이 기록됩니다.</p>
+        <p>예턴에 첩보를 넣으면 그때의 도시 값이 기록됩니다.</p>
       </EmptyState>
     ) : (
       <IntelRecordList records={data.items} cities={cities} {...(onSelectCity ? { onSelectCity } : {})} />

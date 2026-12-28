@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb, type Prisma } from '@opensamguk/db';
-import { type WorldInit } from '@opensamguk/rules';
+import { initialNationStrategy, type WorldInit } from '@opensamguk/rules';
 import { monthlyFixture } from '../test/monthlyFixture';
 import { featureRegistry, generateReplayV2EngineArchive } from '../test/replayFeaturesFixture';
 import { saveInitialWorld, readWorldState } from './world/persistence';
@@ -14,6 +14,7 @@ import { TurnLoop } from './turnLoop';
 import { exportReplay, replayArchive, replayToEnd, type ReplayArchiveV3 } from './replay';
 import { processInputs } from './inputs';
 import { engineRegistry, type EngineFeature, type EngineRegistry, type QueuedInputHandler } from './features';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -24,7 +25,7 @@ const leases: Lease[] = [];
 afterAll(async () => {
   for (const lease of leases) await releaseLease(db, lease);
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 async function user(id = `t226-${randomUUID()}`) {
@@ -32,13 +33,14 @@ async function user(id = `t226-${randomUUID()}`) {
   users.push(id);
   return id;
 }
-async function create(format: 3 = 3, initial?: WorldInit) {
+async function create(format: 3 = 3, initial?: WorldInit, featureData?: ReplayArchiveV3['origin']['featureData']) {
   const state = initial ?? (await monthlyFixture());
   const { worldId } = await saveInitialWorld(db, state, {
     replayFormat: format,
     name: '재생 기능 통합',
     turnTermMinutes: 60,
     endYear: null,
+    ...(featureData ? { featureData, exactFeatureData: true } : {}),
   });
   worlds.push(worldId);
   await controlClock(db, worldId, 'start');
@@ -137,8 +139,9 @@ describe('T2-26 실제 DB 형식·C2', () => {
     const archive = await exportReplay(db, value.worldId);
     expect(replayArchive(archive, 2)).toHaveLength(2);
     if (archive.version === 3) {
-      archive.inputs[0]!.tick = 9999;
-      (archive.inputs[0]!.result as { activeTick: number }).activeTick = 9999;
+      const created = archive.inputs.find(({ kind }) => kind === 'general.create')!;
+      created.tick = 9999;
+      (created.result as { activeTick: number }).activeTick = 9999;
       expect(() => replayArchive(archive, 2)).toThrow('월 창');
     }
   });
@@ -188,6 +191,8 @@ describe('T2-26 실제 DB 형식·C2', () => {
     expect(archive.inputs.map(({ kind, status }) => [kind, status])).toEqual([
       ['general.create', 'APPLIED'],
       ['turns.set', 'APPLIED'],
+      // 첫 월 정산 뒤에 부대장을 붙인다.
+      ['events.step', 'APPLIED'],
       ['general.create', 'REJECTED'],
     ]);
     expect(archive.months).toHaveLength(12);
@@ -206,10 +211,15 @@ describe('T2-26 실제 DB 형식·C2', () => {
     ))
       await user(userId);
     const actor = await user();
-    const value = await create(3, archive.origin.initial);
+    const value = await create(3, archive.origin.initial, archive.origin.featureData);
     await db.world.update({
       where: { id: value.worldId },
-      data: { endYear: archive.config.endYear, outcomeFromSequence: archive.config.outcomeFromSequence },
+      data: {
+        endYear: archive.config.endYear,
+        outcomeFromSequence: archive.config.outcomeFromSequence,
+        replayOrigin: archive.origin as unknown as Prisma.InputJsonValue,
+        nationStrategyState: initialNationStrategy() as Prisma.InputJsonValue,
+      },
     });
     await db.$transaction(async (tx) => {
       for (const input of [...archive.inputs, ...archive.afterEnd])

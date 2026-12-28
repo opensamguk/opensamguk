@@ -23,7 +23,8 @@ it('AC-INT-28 five input combinations use the complete registry', async () => {
     expect(archive.origin.initial).not.toHaveProperty('ruleFeatures');
   }
   expect(new Set(hashes).size).toBe(5);
-});
+  // 다섯 조합을 12개월씩 만들고 다시 재생하므로 바쁜 컴퓨터에서는 기본 5초를 넘긴다.
+}, 20_000);
 it.each([
   [],
   null,

@@ -11,23 +11,23 @@ export function searchFilter(data: FormData): Inputs['user']['search'] {
     const worldId = text(data, 'worldId'),
       generalName = text(data, 'generalName');
     if (!uuid.test(worldId) || !generalName || generalName.length > 30)
-      throw new Error('월드 UUID와 장수 이름 앞부분1~30자를 입력하세요.');
+      throw new Error('월드 UUID와 장수 이름 앞 1~30자를 입력하세요.');
     return { query: { worldId, generalName } };
   }
   const query = text(data, 'query');
-  if (query.length < 3 || query.length > 254) throw new Error('이메일 앞부분3~254자 또는 사용자 UUID를 입력하세요.');
+  if (query.length < 3 || query.length > 254) throw new Error('이메일 앞 3~254자나 사용자 UUID를 입력하세요.');
   return { query };
 }
 
 // datetime-local의 입력을 운영 화면에 명시한 한국 시각으로 해석한다.
 export function koreanDate(value: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error('날짜와 시각을 확인하세요.');
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error('날짜와 시각을 다시 입력하세요.');
   const date = new Date(value + ':00+09:00');
   if (
     !Number.isFinite(date.getTime()) ||
     new Date(date.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 16) !== value
   )
-    throw new Error('날짜와 시각을 확인하세요.');
+    throw new Error('날짜와 시각을 다시 입력하세요.');
   return date.toISOString();
 }
 
@@ -45,8 +45,9 @@ export function auditFilter(data: FormData): AuditFilter {
   }
   const action = text(data, 'action'),
     targetId = text(data, 'targetId');
-  if (action && (action.length > 100 || !/^[a-z][a-z0-9.]*$/.test(action))) throw new Error('행위 종류를 확인하세요.');
-  if (targetId.length > 200) throw new Error('대상은200자 이하로 입력하세요.');
+  if (action && (action.length > 100 || !/^[a-z][a-z0-9.]*$/.test(action)))
+    throw new Error('행위 종류를 다시 입력하세요.');
+  if (targetId.length > 200) throw new Error('대상은 200자까지 입력할 수 있습니다.');
   if (action) filter.action = action;
   if (targetId) filter.targetId = targetId;
   return filter;

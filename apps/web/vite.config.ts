@@ -5,9 +5,9 @@ import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { resolveApiTarget } from './apiTarget';
-import { devPortraits } from './devPortraits';
+import { packedImages } from './packedImages';
 import { resolveImageBaseUrl } from './src/portrait/imageBase';
-import { PUBLIC_IMAGES } from '@opensamguk/shared/public-images';
+import PUBLIC_IMAGES from '@opensamguk/shared/public-image-catalog' with { type: 'json' };
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -87,13 +87,52 @@ function publicBuildMeta(imageBaseUrl: string): Plugin {
   };
 }
 
+// 화면을 나눠 받으면 여러 화면이 함께 쓰는 CSS 조각이 공통 스타일보다 먼저 실려, 공통 단추 같은 규칙이 화면별 규칙을 덮는다.
+// 공통 스타일(src/styles)을 한 조각으로 떼고 그 링크를 맨 앞으로 옮긴다. 순서는 공개 자산 검사(tools/public-assets)가 확인한다.
+function baseStylesFirst(): Plugin {
+  return {
+    name: 'opensamguk:base-styles-first',
+    apply: 'build',
+    config: () => ({
+      build: {
+        rolldownOptions: {
+          output: { codeSplitting: { groups: [{ name: 'base', test: /[\\/]src[\\/]styles[\\/]/ }] } },
+        },
+      },
+    }),
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const link = /[ \t]*<link rel="stylesheet"[^>]*href="[^"]*\/base-[^"/]+\.css"[^>]*>\r?\n?/.exec(html)?.[0];
+        if (!link) throw new Error('공통 스타일 조각(base)을 index.html에서 찾지 못했습니다.');
+        const rest = html.replace(link, '');
+        const first = rest.search(/[ \t]*<link rel="stylesheet"/);
+        return first < 0 ? html : rest.slice(0, first) + link + rest.slice(first);
+      },
+    },
+  };
+}
+
+// 개발 서버도 API 서버(72초)보다 오래 쉬는 연결을 둔다. Node 기본값은 6초쯤에 끊어, 그 순간에 보낸 요청이 ECONNRESET으로 떨어진다.
+function keepIdleConnections(): Plugin {
+  return {
+    name: 'opensamguk:keep-idle-connections',
+    apply: 'serve',
+    configureServer({ httpServer }) {
+      if (httpServer && 'keepAliveTimeout' in httpServer) httpServer.keepAliveTimeout = 75_000;
+    },
+  };
+}
+
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, repoRoot, '');
   const apiTarget = resolveApiTarget(process.env, env);
   const isPublic = mode === PUBLIC_MODE;
   const imageBase = isPublic && command === 'build' ? publicImageBase(env) : '';
   return {
-    plugins: isPublic ? [react(), publicBuildMeta(imageBase)] : [react(), devPortraits(repoRoot)],
+    plugins: isPublic
+      ? [react(), packedImages(), baseStylesFirst(), publicBuildMeta(imageBase)]
+      : [react(), packedImages(), baseStylesFirst(), keepIdleConnections()],
     // 환경변수는 루트 .env 하나로 모은다. 화면에는 VITE_로 시작하는 공개값만 들어간다.
     envDir: repoRoot,
     server: {
@@ -104,6 +143,10 @@ export default defineConfig(({ command, mode }) => {
         '/trpc': apiTarget,
         // 월드 SSE (T2-09). 응답을 묶지 않고 그대로 흘려보낸다.
         '/sse': apiTarget,
+      },
+      // 화면은 라우터가 나눠 받는다. 서버가 뜰 때 미리 변환해, 처음 여는 화면이 변환을 기다리지 않게 한다.
+      warmup: {
+        clientFiles: ['./src/main.tsx', './src/{layout,pages}/*.tsx', './src/**/*Page.tsx', '!./src/**/*.test.tsx'],
       },
     },
     // 공개 빌드는 기본 SVG도 data: 주소로 넣지 않고 파일로 내보낸다. 일반 빌드의 인라인 한도는 그대로다.

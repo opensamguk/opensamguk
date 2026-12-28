@@ -1,7 +1,7 @@
 import { toGameDate } from '../clock/clock';
 import type { WorldView } from '../model/world';
 import type { NpcCandidate } from '../npc';
-import { frontier } from '../npc/frontier';
+import { warFront } from '../npc/war';
 
 // 실행 가능 여부와 패·대기·권한은 기존 chooser가 같은 명령 check로 판정한다.
 export function nationStrategyNpcCandidates(view: WorldView, nationId: number, tick: number): NpcCandidate[] {
@@ -19,6 +19,8 @@ export function nationStrategyNpcCandidates(view: WorldView, nationId: number, t
         strength[general.nationId] = (strength[general.nationId] ?? 0) + general.crew;
     }
   }
+  // 원작 전선 판정에서 적과 맞닿은 도시만 급하게 보강한다. 빈 땅은 쳐들어오지 않는다.
+  const { threatened } = warFront(view, nationId, tick);
   for (const city of Object.values(view.cities)) {
     if (
       city.nationId !== nationId ||
@@ -28,7 +30,7 @@ export function nationStrategyNpcCandidates(view: WorldView, nationId: number, t
     result.push({
       key: 'nation_mobilize',
       args: { cityKey: city.cityKey },
-      score: frontier(view, nationId, city.cityKey) ? 130 : 60,
+      score: threatened.has(city.cityKey) ? 130 : 60,
       reason: '수비가 부족한 자기 거점을 백성동원으로 보강한다.',
     });
   }

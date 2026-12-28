@@ -280,7 +280,7 @@ async function verifySelection(page: Page, stack: LegalStack, mode: Mode, run: R
   const dialog = await step(run, () => reviewCreationPage(page));
   await step(run, () => expect(dialog.getByText(profile.label, { exact: true })).toBeVisible());
   await step(run, () =>
-    expect(dialog.getByText(new RegExp(`${mode.year}년 · ${mode.nations}국 · NPC 491명`))).toBeVisible(),
+    expect(dialog.getByText(new RegExp(`${mode.year}년, ${mode.nations}국, NPC 491명`))).toBeVisible(),
   );
   for (const ref of Object.values(profile.selection))
     await step(run, () => expect(dialog.getByText(ref, { exact: true })).toBeVisible());
@@ -297,7 +297,7 @@ async function verifySelection(page: Page, stack: LegalStack, mode: Mode, run: R
   ]);
   expect(response.status()).toBe(200);
   await step(run, () =>
-    expect(controls.getByRole('button', { name: '같은 요청 접수 확인', exact: true })).toBeEnabled(),
+    expect(controls.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toBeEnabled(),
   );
   expect(writes).toHaveLength(1);
   const input = (writes[0]!.postDataJSON() as Record<string, CreateInput>)['0']!;

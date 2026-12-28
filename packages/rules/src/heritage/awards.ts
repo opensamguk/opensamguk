@@ -28,7 +28,8 @@ export function seasonHeritageAwards(input: SeasonHeritageInput): SeasonHeritage
   const userIds = [...new Set([...activity.keys(), ...winners])].sort();
   return userIds.flatMap((userId) => {
     const activityMonths = activity.get(userId) ?? 0;
-    const activityPoints = HERITAGE_V1.activityMonths.filter((threshold) => activityMonths >= threshold).length;
+    const activityPoints =
+      HERITAGE_V1.activityPoints * HERITAGE_V1.activityMonths.filter((threshold) => activityMonths >= threshold).length;
     const winPoints = winners.has(userId) ? HERITAGE_V1.winPoints : 0;
     const total = Math.min(HERITAGE_V1.perSeason, activityPoints + winPoints);
     return total > 0 ? [{ userId, activityMonths, activityPoints, winPoints, total }] : [];

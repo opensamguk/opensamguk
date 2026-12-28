@@ -104,7 +104,7 @@ describe('useTreatyRequests', () => {
   });
 
   it('INTERNAL_SERVER_ERROR는 확정 거절로 보지 않고 같은 requestId로 되찾는다. 그 결과가 HTTP 200 rejected면 엔진 거절로 끝낸다', async () => {
-    sendAction.mockRejectedValueOnce(serverError('INTERNAL_SERVER_ERROR', '조약 요청 기록을 확인하지 못했습니다.'));
+    sendAction.mockRejectedValueOnce(serverError('INTERNAL_SERVER_ERROR', '조약 요청 기록을 불러오지 못했습니다.'));
     const { result } = renderHook(() => useTreatyRequests('w1', KEY), { wrapper });
     let id = '';
     await act(async () => {
@@ -137,14 +137,14 @@ describe('useTreatyRequests', () => {
   });
 
   it('접수 단계의 CONFLICT는 다시 보내지 않고 서버가 받지 않은 요청으로 끝낸다', async () => {
-    sendAction.mockRejectedValueOnce(serverError('CONFLICT', '요청을 처리하는 중입니다.'));
+    sendAction.mockRejectedValueOnce(serverError('CONFLICT', '요청이 아직 진행 중입니다.'));
     const { result } = renderHook(() => useTreatyRequests('w1', KEY), { wrapper });
     await act(async () => {
       result.current.send(accept);
       await Promise.resolve();
     });
     expect(result.current.tracked).toEqual([]);
-    expect(result.current.finished[0]).toMatchObject({ result: 'refused', reason: '요청을 처리하는 중입니다.' });
+    expect(result.current.finished[0]).toMatchObject({ result: 'refused', reason: '요청이 아직 진행 중입니다.' });
     expect(sendAction).toHaveBeenCalledOnce();
   });
 

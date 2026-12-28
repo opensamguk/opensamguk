@@ -78,7 +78,7 @@ type Tab = (typeof TABS)[number][0];
 
 function readOnlyReason(board: GovernanceBoard): string {
   if (board.status !== 'RUNNING') return '진행 중인 월드가 아니라 황실 정보는 볼 수만 있습니다.';
-  if (board.settling) return '월 정산 중이라 지금은 볼 수만 있습니다. 정산이 끝나면 다시 요청하세요.';
+  if (board.settling) return '월 정산 중이라 지금은 볼 수만 있습니다. 정산이 끝난 뒤에 보내세요.';
   if (board.view.enabled && board.view.viewerGeneralId === null) return '장수가 있어야 황실 요청을 보낼 수 있습니다.';
   return '이 월드의 이용이 제한된 동안에는 볼 수만 있습니다.';
 }
@@ -112,11 +112,11 @@ function GovernanceBoardView({ worldId }: { worldId: string }) {
   const when: When = (tick) => (clock ? formatYearMonth(personalLogDate(tick, clock)) : '—');
   const cityName = (key: number) => map.data?.cities.find((city) => city.key === key)?.name ?? `거점 ${key}`;
   const lock = !state
-    ? '황실 정보를 확인하는 중입니다.'
+    ? '황실 정보를 불러오는 중입니다.'
     : state.pending
-      ? '앞 황실 요청의 결과를 기다리는 중입니다. 상태를 확인한 뒤 보내세요.'
+      ? '앞서 보낸 황실 요청의 결과가 나온 뒤에 보내세요.'
       : board.stale
-        ? '보이는 값이 오래됐을 수 있습니다. 새로 확인한 뒤 보내세요.'
+        ? '지금 보이는 값이 옛것일 수 있습니다. 새로 확인을 누른 뒤 보내세요.'
         : !board.canSubmit
           ? readOnlyReason(state.board)
           : null;
@@ -155,10 +155,10 @@ function GovernanceBoardView({ worldId }: { worldId: string }) {
       ) : null}
       {!state || !view ? (
         board.busy ? (
-          <LoadingState>황실 정보를 확인하는 중</LoadingState>
+          <LoadingState>황실 정보를 불러오는 중</LoadingState>
         ) : (
           <div className={styles.row}>
-            {board.retryWait ? <p role="status">{board.retryWait}초 뒤에 다시 확인하세요.</p> : null}
+            {board.retryWait ? <p role="status">{board.retryWait}초 뒤에 다시 눌러 주세요.</p> : null}
             <button
               type="button"
               className={styles.secondary}
@@ -174,7 +174,7 @@ function GovernanceBoardView({ worldId }: { worldId: string }) {
           {board.stale ? (
             <div className={styles.row}>
               <p className={styles.note}>
-                보이는 값이 오래됐을 수 있습니다. 새로 확인하기 전에는 새 요청을 보내지 않습니다.
+                지금 보이는 값이 옛것일 수 있습니다. 새로 확인하기 전에는 새 요청을 보내지 않습니다.
               </p>
               <button
                 type="button"
@@ -189,31 +189,31 @@ function GovernanceBoardView({ worldId }: { worldId: string }) {
           {state.pending ? (
             <div className={styles.status} role="status" aria-live="polite">
               <p>
-                <strong>요청 처리 대기</strong> · {describeAction(view, state.pending.payload)}
+                <strong>결과 기다리는 중</strong>: {describeAction(view, state.pending.payload)}
               </p>
               <p className={styles.note}>
                 {!board.unconfirmed
-                  ? '접수한 요청을 처리하고 있습니다. 결과가 나올 때까지 다른 황실 요청은 기다려 주세요.'
+                  ? '요청이 들어갔습니다. 결과가 나온 뒤에 다른 황실 요청을 보낼 수 있습니다.'
                   : board.oldActor
-                    ? '이 요청의 접수 기록을 찾지 못했습니다. 장수가 이미 바뀌어 이전 장수 명의 요청은 앞으로도 처리되지 않습니다. 기록 지우기를 누르면 지금 장수와 접수 기록을 한 번 더 확인하고 이 탭의 기록만 지웁니다. 다시 보내지 않습니다.'
-                    : '이 요청의 접수 기록을 아직 찾지 못했습니다. 보내던 요청이 늦게 접수될 수도 있습니다. 다시 접수해도 같은 요청은 한 번만 처리됩니다. 결과를 받기 전에는 새 요청을 만들지 않습니다.'}
+                    ? '이 요청이 전해진 기록이 없습니다. 장수가 이미 바뀌어 앞으로도 실행되지 않습니다. 기록 지우기를 누르면 지금 장수와 전해진 기록을 한 번 더 살핀 뒤 이 탭의 기록만 지웁니다. 다시 보내지는 않습니다.'
+                    : '이 요청이 전해진 기록을 아직 찾지 못했습니다. 늦게 전해질 수도 있습니다. 다시 보내도 같은 요청은 한 번만 실행됩니다. 결과를 받기 전에는 새 요청을 만들지 않습니다.'}
               </p>
               {board.oldActor && state.pending.generalId !== undefined ? (
                 <p className={styles.note}>
-                  이 요청은 이전 장수({generalName(view, state.pending.generalId)}) 명의로 보냈습니다. 같은 번호로
-                  결과만 확인합니다.
+                  이 요청은 이전 장수({generalName(view, state.pending.generalId)}) 이름으로 보냈습니다. 같은 번호로
+                  결과만 볼 수 있습니다.
                 </p>
               ) : null}
               {board.unconfirmed && !board.oldActor && !board.canSubmit ? (
-                <p className={styles.note}>지금은 다시 접수할 수 없습니다. 상태만 확인하세요.</p>
+                <p className={styles.note}>지금은 다시 보낼 수 없고 결과만 볼 수 있습니다.</p>
               ) : null}
               <div className={styles.row}>
                 <button type="button" className={styles.secondary} disabled={board.busy} onClick={board.recheck}>
-                  같은 요청 상태 확인
+                  보낸 요청 결과 보기
                 </button>
                 {board.unconfirmed && !board.oldActor && board.canSubmit ? (
                   <button type="button" className={styles.secondary} disabled={board.busy} onClick={board.resubmit}>
-                    같은 요청 다시 접수
+                    같은 요청 다시 보내기
                   </button>
                 ) : null}
                 {board.unconfirmed && board.oldActor ? (
@@ -293,7 +293,7 @@ function Body({ ctx, tab, setTab }: { ctx: Ctx; tab: Tab; setTab: (tab: Tab) => 
               <>
                 {' '}
                 <span className={styles.count}>{formatCount(received)}</span>
-                <span className={styles.srOnly}>건 응답 대기</span>
+                <span className={styles.srOnly}>건이 답을 기다림</span>
               </>
             ) : null}
           </button>
@@ -316,7 +316,7 @@ function Body({ ctx, tab, setTab }: { ctx: Ctx; tab: Tab; setTab: (tab: Tab) => 
   );
 }
 
-// 사용할 수 있으면 실제 단추, 막혀 있으면 점선 단추(누르면 이유)를 그린다.
+// 사용할 수 있으면 실제 단추, 막혀 있으면 못 쓰는 단추(누르면 이유)를 그린다.
 function Action({
   ctx,
   label,
@@ -331,7 +331,7 @@ function Action({
   tone?: 'primary' | 'secondary' | 'danger';
 }) {
   const why = ctx.lock ?? reason;
-  if (why || !payload) return <DisabledReason reason={why ?? '입력을 확인하세요.'}>{label}</DisabledReason>;
+  if (why || !payload) return <DisabledReason reason={why ?? '입력한 값을 다시 봐 주세요.'}>{label}</DisabledReason>;
   return (
     <button type="button" className={styles[tone]} disabled={ctx.busy} onClick={(event) => ctx.ask(payload, event)}>
       {label}
@@ -391,19 +391,19 @@ function Hud({ ctx }: { ctx: Ctx }) {
         </dd>
         <dd className={styles.note}>
           {view.throne.emperorGeneralId === null
-            ? `천자 소재 거점 소유국 군주가 정통성 ${view.limits.ascendAt} 이상이면 즉위할 수 있습니다.`
+            ? `천자가 있는 거점을 가진 나라의 군주가 정통성 ${view.limits.ascendAt} 이상이면 즉위할 수 있습니다.`
             : `${when(view.throne.sinceTick)} 즉위`}
         </dd>
       </div>
       <div>
-        <dt>천자 소재 거점</dt>
+        <dt>천자가 있는 거점</dt>
         <dd>
-          <b>{cityName(view.seat.cityKey)}</b> · 소유 <Nation view={view} id={view.seat.nationId} />
+          <b>{cityName(view.seat.cityKey)}</b>, 소유 <Nation view={view} id={view.seat.nationId} />
         </dd>
         <dd className={styles.note}>거점을 잃은 황제는 폐위됩니다.</dd>
       </div>
       <div>
-        <dt>내 국가 정통성{own !== null ? ` · ${nationName(view, own)}` : ''}</dt>
+        <dt>내 국가 정통성{own !== null ? `, ${nationName(view, own)}` : ''}</dt>
         {legit === null ? (
           <dd className={styles.note}>소속 국가가 없습니다.</dd>
         ) : (
@@ -412,7 +412,7 @@ function Hud({ ctx }: { ctx: Ctx }) {
               <Meter value={legit} at={view.limits.ascendAt} label={nationName(view, own)} />
             </dd>
             <dd className={styles.note}>
-              {legit} / 100 · 즉위 기준 {view.limits.ascendAt}
+              {legit} / 100, 즉위 기준 {view.limits.ascendAt}
             </dd>
           </>
         )}
@@ -421,9 +421,9 @@ function Hud({ ctx }: { ctx: Ctx }) {
         <dt>즉위</dt>
         <dd>
           {view.roles.emperor
-            ? `재위 중 · ${when(view.throne.sinceTick)}부터`
+            ? `재위 중, ${when(view.throne.sinceTick)}부터`
             : ascend.allowed
-              ? '조건을 모두 채웠습니다. 직접 요청해야 즉위합니다.'
+              ? '조건을 모두 채웠습니다. 즉위하려면 직접 요청해야 합니다.'
               : ascend.message}
         </dd>
         {!view.roles.emperor && ascend.allowed ? (
@@ -492,9 +492,9 @@ function CrownTab({ ctx }: { ctx: Ctx }) {
               </ul>
             )}
             <p className={styles.note}>
-              즉위하려면 황위가 비어 있어야 합니다. 거점 {seat}을 소유한 국가의 군주여야 합니다. 그 국가는 봉신국이
-              아니어야 합니다. 그 국가의 정통성은 {view.limits.ascendAt} 이상이어야 합니다. 사람 군주는 자동으로
-              즉위하지 않으며 처리할 때 다시 판정합니다.
+              즉위하려면 황위가 비어 있어야 합니다. 거점 {seat}을 가진 국가의 군주여야 하고 그 국가는 봉신국이 아니어야
+              합니다. 그 국가의 정통성은 {view.limits.ascendAt} 이상이어야 합니다. 사람 군주는 저절로 즉위하지 않습니다.
+              조건은 요청을 처리할 때 다시 봅니다.
             </p>
             <div className={styles.row}>
               <Action
@@ -561,11 +561,11 @@ function CourtTab({ ctx }: { ctx: Ctx }) {
                 <dt>대행 권한</dt>
                 <dd>{OFFICE_POWER[office]}</dd>
                 <dt>봉록</dt>
-                <dd>매월 금 {formatCount(stipendGold)} · 천자 소재 거점 금에서 지급</dd>
+                <dd>매월 금 {formatCount(stipendGold)}, 천자가 있는 거점의 금에서 지급</dd>
               </dl>
               {pending && pending.kind === 'COURT' ? (
                 <p className={styles.note}>
-                  <Tag tone="accent">응답 대기</Tag> 임명 제안: {generalName(view, pending.targetGeneralId)} · 기한{' '}
+                  <Tag tone="accent">응답 대기</Tag> 임명 제안: {generalName(view, pending.targetGeneralId)}, 기한{' '}
                   {when(pending.expiresTick)}
                 </p>
               ) : null}
@@ -599,7 +599,7 @@ function CourtTab({ ctx }: { ctx: Ctx }) {
             </li>
           ))}
           <li>
-            직위는 황제 권한을 나눠 대행합니다. 다른 봉신 영주 아래 관계는 건드리지 않습니다. 승상과 사도는 자국이
+            세 직위는 황제의 권한을 나눠 맡습니다. 다른 봉신 영주 아래 관계는 건드리지 않습니다. 승상과 사도는 자국이
             하위국이거나 그 아래 계열인 관계를 해제하거나 면제할 수 없습니다. 황제가 바뀌면 세 직위가 비워집니다.
           </li>
         </ul>
@@ -643,7 +643,7 @@ function CourtOfferForm({ ctx }: { ctx: Ctx }) {
               return (
                 <option key={id} value={id}>
                   {generalName(view, id)}
-                  {row?.nationId ? ` · ${nationName(view, row.nationId)}` : ''}
+                  {row?.nationId ? `, ${nationName(view, row.nationId)}` : ''}
                 </option>
               );
             })}
@@ -653,8 +653,8 @@ function CourtOfferForm({ ctx }: { ctx: Ctx }) {
           <p className={styles.note}>제안할 수 있는 빈 직위가 없습니다. 바꾸려면 먼저 해임하세요.</p>
         )}
         <p className={styles.note}>
-          사람 장수는 본인이 수락해야 임명됩니다. NPC 장수는 월 정산에서 판정합니다. {view.limits.offerMonths}개월 안에
-          응답이 없으면 제안이 지워집니다.
+          사람 장수는 본인이 수락해야 임명됩니다. NPC 장수는 월 정산 때 정해집니다. {view.limits.offerMonths}개월 안에
+          답이 없으면 제안이 지워집니다.
         </p>
         <div className={styles.row}>
           <Action
@@ -684,7 +684,7 @@ function CensureForm({ ctx }: { ctx: Ctx }) {
             <option value="">국가를 고르세요</option>
             {options.map((row) => (
               <option key={row.id} value={row.id}>
-                {row.name} · 정통성 {legitimacyOf(view, row.id) ?? '—'}
+                {row.name}, 정통성 {legitimacyOf(view, row.id) ?? '—'}
               </option>
             ))}
           </select>
@@ -724,7 +724,7 @@ function RealmTab({ ctx }: { ctx: Ctx }) {
           {view.seat.nationId === id ? <Tag tone="info">거점</Tag> : null}
           <span className={styles.note}>
             정통성 {legitimacyOf(view, id) ?? '—'}
-            {edge ? ` · ${when(edge.sinceTick)}부터 ${nationName(view, edge.overlordNationId)}의 봉신` : ' · 최상위'}
+            {edge ? `, ${when(edge.sinceTick)}부터 ${nationName(view, edge.overlordNationId)}의 봉신` : ', 최상위'}
           </span>
         </span>
         {kids.length ? <ul>{kids.map(node)}</ul> : null}
@@ -745,7 +745,7 @@ function RealmTab({ ctx }: { ctx: Ctx }) {
         같은 계열 국가끼리는 선전포고, 공격, 공격 계략을 할 수 없습니다. 깊이는 최상위 0에서 최대 {view.limits.maxDepth}
         단계입니다.
       </p>
-      <h4>내 관계 · {formatCount(scope.mine.length)}건</h4>
+      <h4>내 관계, {formatCount(scope.mine.length)}건</h4>
       {scope.mine.length ? (
         <div className={styles.cards}>
           {scope.mine.map((row) => (
@@ -753,18 +753,18 @@ function RealmTab({ ctx }: { ctx: Ctx }) {
           ))}
         </div>
       ) : (
-        <p className={styles.note}>자국이 당사국이거나 내가 다룰 수 있는 봉신 관계가 없습니다.</p>
+        <p className={styles.note}>우리 나라의 봉신 관계도, 내가 다룰 수 있는 봉신 관계도 없습니다.</p>
       )}
       <OfferComposer ctx={ctx} />
       <details className={styles.disc}>
         <summary>
-          전체 계열도 (공개) · {formatCount(view.nations.length)}개국 · 관계 {formatCount(view.vassals.length)}건
+          전체 계열도 (공개), {formatCount(view.nations.length)}개국, 관계 {formatCount(view.vassals.length)}건
         </summary>
         <div className={styles.discBody}>
           <ul className={styles.tree} aria-label="전체 봉신 계열도">
             {scope.tops.map(node)}
           </ul>
-          <h4>다른 관계 · {formatCount(scope.others.length)}건</h4>
+          <h4>다른 관계, {formatCount(scope.others.length)}건</h4>
           {scope.others.length ? (
             <div className={styles.cards}>
               {scope.others.map((row) => (
@@ -781,7 +781,7 @@ function RealmTab({ ctx }: { ctx: Ctx }) {
         <ul>
           <li>누구나: 황제, 거점, 직위 명단, 정통성, 관계의 존재(상위, 하위, 시작 연월)</li>
           <li>공납 비율과 면제 기한: 두 나라 군주와 황제. 황제국이 직접 상위인 관계는 승상과 사도도</li>
-          <li>제안 내용: 보낸 쪽과 받는 쪽 당사자만</li>
+          <li>제안 내용: 보낸 쪽과 받는 쪽만</li>
           <li>공납 기록: 두 나라 군주만. 봉록 기록: 지급하는 거점 소유국 군주와, 받은 장수 본인의 입금만</li>
         </ul>
       </details>
@@ -811,13 +811,13 @@ function RelationCard({ ctx, row }: { ctx: Ctx; row: GovernanceVassalRow }) {
         {party ? <Tag tone="info">당사국</Tag> : null}
       </h4>
       <p className={styles.note}>
-        {row.id}번 계약 · {when(row.sinceTick)}부터
+        {row.id}번 계약, {when(row.sinceTick)}부터
       </p>
       {row.goldBp !== undefined && row.riceBp !== undefined ? (
         <dl className={styles.preview}>
           <dt>공납 비율</dt>
           <dd>
-            금 {percent(row.goldBp)} · 쌀 {percent(row.riceBp)}
+            금 {percent(row.goldBp)}, 쌀 {percent(row.riceBp)}
           </dd>
           <dt>면제</dt>
           <dd>{remitting ? `${when(row.remitUntilTick!)}까지` : '없음'}</dd>
@@ -907,13 +907,13 @@ function OfferComposer({ ctx }: { ctx: Ctx }) {
   const authorities = [
     [
       'OWN',
-      `자국 명의 · ${nationName(view, view.ownNationId)}`,
+      `자국 명의, ${nationName(view, view.ownNationId)}`,
       '자국 군주로서 보냅니다. 군주에서 물러나면 제안이 무효가 됩니다.',
     ],
     [
       'EMPIRE',
-      `황실 명의 · ${nationName(view, view.throne.emperorNationId)}`,
-      `${view.roles.emperor ? '황제 본인' : '승상 대행'}. 요구만 가능하며 황위나 승상직이 바뀌면 무효가 됩니다.`,
+      `황실 명의, ${nationName(view, view.throne.emperorNationId)}`,
+      `${view.roles.emperor ? '황제 본인' : '승상 대행'}. 요구만 할 수 있고 황위나 승상직이 바뀌면 무효가 됩니다.`,
     ],
   ] as const;
   return (
@@ -949,7 +949,7 @@ function OfferComposer({ ctx }: { ctx: Ctx }) {
               .filter((row) => row.id !== check.source)
               .map((row) => (
                 <option key={row.id} value={row.id}>
-                  {row.name} · 정통성 {legitimacyOf(view, row.id) ?? '—'}
+                  {row.name}, 정통성 {legitimacyOf(view, row.id) ?? '—'}
                 </option>
               ))}
           </select>
@@ -1013,12 +1013,12 @@ function OfferComposer({ ctx }: { ctx: Ctx }) {
             <dl className={styles.preview} aria-label="제안 미리보기">
               <dt>수락되면</dt>
               <dd>
-                상위 {nationName(view, check.upper)} · 하위 {nationName(view, check.lower)}
+                상위 {nationName(view, check.upper)}, 하위 {nationName(view, check.lower)}
               </dd>
               <dt>공납 상한</dt>
               <dd>비율은 각각 최대 {percent(view.limits.maxBp)}이며 수락 뒤에는 바꿀 수 없습니다.</dd>
               <dt>기한</dt>
-              <dd>{view.limits.offerMonths}개월 안에 응답이 없으면 지워집니다.</dd>
+              <dd>{view.limits.offerMonths}개월 안에 답이 없으면 지워집니다.</dd>
             </dl>
           ) : null}
           {check.reasons.length ? (
@@ -1029,7 +1029,7 @@ function OfferComposer({ ctx }: { ctx: Ctx }) {
             </ul>
           ) : null}
           <p className={styles.note}>
-            전쟁 중인 계열끼리는 합칠 수 없고 미결 제안 수에도 한도가 있습니다. 처리할 때 다시 판정합니다.
+            전쟁 중인 계열끼리는 합칠 수 없고 답을 기다리는 제안 수에도 한도가 있습니다. 조건은 처리할 때 다시 봅니다.
           </p>
         </div>
         <div className={styles.row}>
@@ -1044,7 +1044,7 @@ function OffersTab({ ctx }: { ctx: Ctx }) {
   const { received, sent } = splitOffers(ctx.view);
   return (
     <>
-      <h4>받은 제안 · {formatCount(received.length)}건</h4>
+      <h4>받은 제안, {formatCount(received.length)}건</h4>
       {received.length ? (
         <div className={styles.cards}>
           {received.map((offer) => (
@@ -1052,9 +1052,9 @@ function OffersTab({ ctx }: { ctx: Ctx }) {
           ))}
         </div>
       ) : (
-        <p className={styles.note}>응답할 제안이 없습니다.</p>
+        <p className={styles.note}>답할 제안이 없습니다.</p>
       )}
-      <h4>보낸 제안 · {formatCount(sent.length)}건</h4>
+      <h4>보낸 제안, {formatCount(sent.length)}건</h4>
       {sent.length ? (
         <div className={styles.cards}>
           {sent.map((offer) => (
@@ -1062,10 +1062,10 @@ function OffersTab({ ctx }: { ctx: Ctx }) {
           ))}
         </div>
       ) : (
-        <p className={styles.note}>응답을 기다리는 보낸 제안이 없습니다.</p>
+        <p className={styles.note}>보낸 제안 가운데 답을 기다리는 것이 없습니다.</p>
       )}
       <p className={styles.note}>
-        제안 내용은 보낸 쪽과 받는 쪽만 봅니다. 사람이 받은 제안은 자동으로 수락되지 않습니다. 기한이 지나면 지워집니다.
+        제안 내용은 보낸 쪽과 받는 쪽만 봅니다. 사람이 받은 제안은 직접 수락해야 합니다. 기한이 지나면 지워집니다.
       </p>
     </>
   );
@@ -1110,7 +1110,7 @@ function OfferCard({ ctx, offer, received }: { ctx: Ctx; offer: GovernanceOfferR
             />
           </div>
         ) : (
-          <p className={styles.note}>상대 장수의 응답을 기다립니다.</p>
+          <p className={styles.note}>상대 장수의 답을 기다립니다.</p>
         )}
       </article>
     );
@@ -1121,8 +1121,8 @@ function OfferCard({ ctx, offer, received }: { ctx: Ctx; offer: GovernanceOfferR
       : [offer.targetNationId, offer.fromNationId];
   const by =
     offer.authority === 'EMPIRE'
-      ? `${nationName(view, offer.fromNationId)} 황실 명의 · ${generalName(view, offer.actorId)}`
-      : `${nationName(view, offer.fromNationId)} 명의 · 군주 ${generalName(view, offer.sourceMonarchId)}`;
+      ? `${nationName(view, offer.fromNationId)} 황실 명의, ${generalName(view, offer.actorId)}`
+      : `${nationName(view, offer.fromNationId)} 명의, 군주 ${generalName(view, offer.sourceMonarchId)}`;
   return (
     <article className={received ? `${styles.card} ${styles.mine}` : styles.card}>
       <h4>
@@ -1134,11 +1134,11 @@ function OfferCard({ ctx, offer, received }: { ctx: Ctx; offer: GovernanceOfferR
         <dd>{by}</dd>
         <dt>수락되면</dt>
         <dd>
-          상위 {nationName(view, upper)} · 하위 {nationName(view, lower)}
+          상위 {nationName(view, upper)}, 하위 {nationName(view, lower)}
         </dd>
         <dt>공납</dt>
         <dd>
-          금 {percent(offer.goldBp)} · 쌀 {percent(offer.riceBp)}
+          금 {percent(offer.goldBp)}, 쌀 {percent(offer.riceBp)}
         </dd>
         <dt>기한</dt>
         <dd>{when(offer.expiresTick)}</dd>
@@ -1154,7 +1154,7 @@ function OfferCard({ ctx, offer, received }: { ctx: Ctx; offer: GovernanceOfferR
           />
         </div>
       ) : (
-        <p className={styles.note}>상대 군주의 응답을 기다립니다. NPC 국가는 월 정산에서 판정합니다.</p>
+        <p className={styles.note}>상대 군주의 답을 기다립니다. NPC 국가는 월 정산 때 정해집니다.</p>
       )}
     </article>
   );
@@ -1165,8 +1165,8 @@ function HistoryTab({ ctx }: { ctx: Ctx }) {
   if (!rows.length)
     return (
       <p className={styles.note}>
-        볼 수 있는 기록이 없습니다. 공납 기록은 당사국 군주만, 봉록 기록은 지급하는 거점 소유국 군주와 받은 장수 본인의
-        입금만 보입니다.
+        볼 수 있는 기록이 없습니다. 공납 기록은 두 나라 군주가, 봉록 기록은 봉록을 주는 거점의 소유국 군주가 봅니다.
+        봉록을 받은 장수는 자기 입금만 봅니다.
       </p>
     );
   const columns: Column<GovernanceMovementRow>[] = [
@@ -1177,9 +1177,9 @@ function HistoryTab({ ctx }: { ctx: Ctx }) {
       render: (row) => {
         if (row.kind === 'STIPEND') {
           const office = officeByRef(row.refId);
-          return `봉록${office ? ` · ${OFFICE_LABEL[office]}` : ''}`;
+          return `봉록${office ? `, ${OFFICE_LABEL[office]}` : ''}`;
         }
-        return `공납 · ${nationName(view, row.fromNationId)}→${nationName(view, row.toNationId)}`;
+        return `공납, ${nationName(view, row.fromNationId)}→${nationName(view, row.toNationId)}`;
       },
     },
     {
@@ -1211,8 +1211,8 @@ function HistoryTab({ ctx }: { ctx: Ctx }) {
         mobileDetails={['holder', 'resource']}
       />
       <p className={styles.note}>
-        이체 한 건은 출금과 입금 두 줄입니다. 공납은 정해진 달, 봉록은 매월 월 정산에서만 생깁니다. 잔액과 다른 사람
-        지갑은 보이지 않습니다.
+        이체 한 건은 출금과 입금 두 줄로 나옵니다. 공납은 정해진 달에, 봉록은 달마다 월 정산에서만 생깁니다. 잔액과 다른
+        사람 지갑은 보이지 않습니다.
       </p>
     </>
   );
@@ -1225,8 +1225,8 @@ function confirmText(
 ): Omit<Confirm, 'payload' | 'userId' | 'session' | 'generalId'> {
   const seat = cityName(view.seat.cityKey);
   const vassal = (id: number) => view.vassals.find((row) => row.id === id);
-  const pair = (upper: number, lower: number) => `상위 ${nationName(view, upper)} · 하위 ${nationName(view, lower)}`;
-  const recheck = '처리할 때 조건을 다시 판정합니다. 그사이 바뀌면 거부됩니다.';
+  const pair = (upper: number, lower: number) => `상위 ${nationName(view, upper)}, 하위 ${nationName(view, lower)}`;
+  const recheck = '조건은 처리할 때 다시 봅니다. 그사이 바뀌면 거부됩니다.';
   switch (payload.type) {
     case 'throne.ascend':
       return {
@@ -1247,7 +1247,7 @@ function confirmText(
         danger: true,
         lines: [
           '황위에서 물러납니다. 다시 오르려면 조건을 채우고 즉위를 요청해야 합니다.',
-          '세 직위와 응답 대기 중인 조정 제안, 황실 명의 제안이 함께 정리됩니다. 봉신 관계는 그대로입니다.',
+          '세 직위와 답을 기다리던 조정 제안, 황실 명의 제안도 함께 정리됩니다. 봉신 관계는 그대로입니다.',
         ],
       };
     case 'vassal.offer': {
@@ -1263,8 +1263,8 @@ function confirmText(
             ? `명의: ${nationName(view, source)} (자국 군주)`
             : `명의: ${nationName(view, source)} 황실 (${view.roles.emperor ? '황제 본인' : '승상 대행'})`,
           `수락되면: ${pair(upper, lower)}`,
-          `공납: 금 ${percent(payload.goldBp)} · 쌀 ${percent(payload.riceBp)}. 수락 뒤에는 비율을 바꿀 수 없습니다.`,
-          `${view.limits.offerMonths}개월 안에 응답이 없으면 지워집니다. 사람 군주는 직접 수락해야 하고 NPC 국가는 월 정산에서 판정합니다.`,
+          `공납: 금 ${percent(payload.goldBp)}, 쌀 ${percent(payload.riceBp)}. 수락 뒤에는 비율을 바꿀 수 없습니다.`,
+          `${view.limits.offerMonths}개월 안에 답이 없으면 지워집니다. 사람 군주는 직접 수락해야 하고 NPC 국가는 월 정산 때 정해집니다.`,
         ],
       };
     }
@@ -1287,7 +1287,7 @@ function confirmText(
         danger: false,
         lines: [
           `수락하면: ${pair(upper, lower)}`,
-          `공납: 금 ${percent(offer.goldBp)} · 쌀 ${percent(offer.riceBp)}. 하위국 수도 창고에서 걷습니다.`,
+          `공납: 금 ${percent(offer.goldBp)}, 쌀 ${percent(offer.riceBp)}. 하위국 수도 창고에서 걷습니다.`,
           '수락 때 양쪽 군주가 기록됩니다. 어느 쪽 군주가 바뀌어도 관계가 해제됩니다.',
           '같은 계열 국가끼리는 선전포고, 공격, 공격 계략을 할 수 없습니다.',
           recheck,
@@ -1329,7 +1329,7 @@ function confirmText(
         lines: [
           `대상: ${generalName(view, payload.generalId)}`,
           `맡으면: ${OFFICE_POWER[payload.office]}`,
-          `${view.limits.offerMonths}개월 안에 응답이 없으면 지워집니다.`,
+          `${view.limits.offerMonths}개월 안에 답이 없으면 지워집니다.`,
         ],
       };
     case 'court.respond': {
@@ -1382,7 +1382,7 @@ function confirmText(
         danger: false,
         lines: [
           row ? `대상: ${pair(row.overlordNationId, row.vassalNationId)}` : `${payload.vassalId}번 계약`,
-          `처리한 달부터 ${payload.months}개월 동안 공납을 걷지 않습니다. 이미 면제 중이면 이번 요청 기준으로 다시 정합니다.`,
+          `처리한 달부터 ${payload.months}개월 동안 공납을 걷지 않습니다. 이미 면제 중이면 기간을 이번 요청대로 다시 정합니다.`,
           '면제한 공납은 나중에 몰아서 걷지 않습니다.',
         ],
       };

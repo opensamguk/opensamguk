@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { createDb } from '@opensamguk/db';
 import { hashState } from '@opensamguk/shared/node';
 import { prepareSeasonWorld, seasonInitial } from '../test/seasonFixture';
+import { quietContest } from '../test/quietContest';
 import { saveInitialWorld } from './world/persistence';
 import { acquireLease, releaseLease } from './lease';
 import { controlClock } from './world/clock';
@@ -50,6 +51,19 @@ async function checkEnd(worldId: string, reason: 'END_YEAR' | 'UNIFIED') {
     orderBy: { id: 'asc' },
     include: { nation: true },
   });
+  expect(result.finalNations).toMatchObject(
+    (await db.nation.findMany({ where: { worldId }, orderBy: { id: 'asc' } })).map(
+      ({ id, philosophy, level, tech }) => ({
+        nationId: id,
+        philosophy,
+        level,
+        tech,
+        roster: finished
+          .filter(({ nationId }) => nationId === id)
+          .map(({ id, name, portraitId }) => ({ generalId: id, name, portraitId })),
+      }),
+    ),
+  );
   expect(value.archive).toEqual(
     finished.map((general) => ({
       worldId,
@@ -64,6 +78,7 @@ async function checkEnd(worldId: string, reason: 'END_YEAR' | 'UNIFIED') {
       experience: general.experience,
       wins: general.battleWins,
       captures: general.captures,
+      stratagemSuccesses: general.stratagemSuccesses,
     })),
   );
   const archive = await exportReplay(db, worldId);
@@ -71,6 +86,12 @@ async function checkEnd(worldId: string, reason: 'END_YEAR' | 'UNIFIED') {
   expect(value.world.actionSequence).toBe(result.endedSequence + archive.afterEnd.length);
   expect(value.logs.every((log) => log.tick <= result.endedTick)).toBe(true);
   expect(value.months.every((month) => month.tick <= result.endedTick)).toBe(true);
+  expect(value.months.every((month) => month.activeGenerals !== null)).toBe(true);
+  expect(result.traitDistribution).toMatchObject({
+    philosophies: expect.any(Array),
+    personalities: expect.any(Array),
+    specialties: expect.any(Array),
+  });
   if (reason === 'UNIFIED') {
     expect(value.archive).toHaveLength(1);
     expect(archive.months).toHaveLength(0);
@@ -80,10 +101,15 @@ async function checkEnd(worldId: string, reason: 'END_YEAR' | 'UNIFIED') {
     expect(value.logs.map((log) => log.ordinal).sort((a, b) => a - b)).toEqual(value.logs.map((_, ordinal) => ordinal));
     expect(result.winnerName).toBeTruthy();
     expect(result.winnerColor).toBeTruthy();
+    expect(result.winnerSummary).toMatchObject({ generals: 1, cities: expect.any(Number), power: expect.any(Number) });
   } else {
+    expect(result.winnerSummary).toBeNull();
     expect(result.endedMonth).toBe(12);
     expect(value.months).toHaveLength(12);
-    expect(result.finalStateHash).toBe(value.months.at(-1)?.stateHash);
+    // 종료할 때 대회와 경매에 닫힘 표시만 더하므로 그것을 빼면 마지막 달과 같다. 종료 해시는 위에서 저장 상태와 견줬다.
+    const { contest } = value.replay.state;
+    const open = { ...value.replay, state: { ...value.replay.state, contest: { ...contest!, closed: false } } };
+    expect(hashState(open)).toBe(value.months.at(-1)?.stateHash);
   }
   return value;
 }
@@ -117,7 +143,9 @@ for (const reason of ['END_YEAR', 'UNIFIED'] as const) {
         expect(await db.seasonGeneral.count({ where: { worldId } })).toBe(0);
         expect((await db.world.findUniqueOrThrow({ where: { id: worldId } })).status).toBe('RUNNING');
         expect(await db.yearbookSnapshot.count({ where: { worldId } })).toBe(reason === 'END_YEAR' ? 11 : 0);
-        expect(await db.generalLog.count({ where: { worldId } })).toBe(0);
+        // 달마다 붙는 부대장의 휴식은 종료 사건보다 앞선 기록이다.
+        const from = reason === 'END_YEAR' ? 120000 : 0;
+        expect(await db.generalLog.count({ where: { worldId, tick: { gte: from } } })).toBe(0);
         await new TurnLoop(db, lease).advanceTo(120000);
         await checkEnd(worldId, reason);
       } finally {
@@ -248,15 +276,16 @@ it('종료 연도 정산과 같은 tick인 장수 턴은 실행하지 않는다'
     name: '경계',
     turnTermMinutes: 60,
     endYear: initial.startYear,
+    featureData: quietContest(),
   });
   worlds.push(worldId);
   await controlClock(db, worldId, 'start');
   const lease = (await acquireLease(db, worldId))!;
   try {
     await new TurnLoop(db, lease).advanceTo(120000);
-    expect(await db.generalLog.count({ where: { worldId, commandKey: 'rest' } })).toBe(0);
+    expect(await db.generalLog.count({ where: { worldId, generalId: 1, commandKey: 'rest' } })).toBe(0);
     const finished = await checkEnd(worldId, 'END_YEAR');
-    expect(finished.archive).toHaveLength(1);
+    expect(finished.archive.filter(({ generalId }) => generalId === 1)).toHaveLength(1);
   } finally {
     await releaseLease(db, lease);
   }

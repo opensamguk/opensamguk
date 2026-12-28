@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createDb } from '../packages/db/src/index';
+import { authzCase } from '../apps/server/src/authz/case';
 import { buildServer } from '../apps/server/src/server';
 import { appRouter } from '../apps/server/src/router';
 import { newSession } from '../apps/server/src/auth/session';
@@ -15,9 +16,11 @@ import { exportReplay, replayArchive } from '../apps/engine/src/replay';
 import { rngFor } from '../packages/shared/src/index';
 import { defaultOfficeEffects, residentOfficeBonuses, runMonthly } from '../packages/rules/src/index';
 import { commandInitial } from '../packages/rules/test/commandFixture';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 import { recordTestTurns } from '../apps/engine/test/seasonFixture';
 import { settlePendingBattle } from '../apps/engine/test/tacticalSettlement';
 import { recruitmentFixtureData } from './fixtures/recruitment';
+import { holdNpcDraft } from './npc-draft-fixture';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw Error('전용 테스트 DB가 필요합니다.');
@@ -36,7 +39,7 @@ afterAll(async () => {
   await app.close();
   await db.worldCreateRequest.deleteMany({ where: { requestedBy: { in: users } } });
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 }, 60_000);
 async function identity(role: 'ADMIN' | 'USER' = 'USER', status: 'ACTIVE' | 'SANCTIONED' = 'ACTIVE'): Promise<Actor> {
@@ -96,6 +99,7 @@ async function applyQueued(worldId: string, kind: string, waiting: Promise<unkno
 }
 async function claim(worldId: string, generalId: number, actor: Actor) {
   const input = { worldId, generalId, expectedUserId: actor.id, idempotencyKey: randomUUID() };
+  await holdNpcDraft(db, worldId, actor.id, [generalId]);
   const response = await applyQueued(worldId, 'general.possess', call('entry.possess', input, actor));
   expect(response).toMatchObject({ status: 200 });
   expect(await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: generalId } } })).toMatchObject({
@@ -173,6 +177,79 @@ async function enableClaims(worldId: string, operator: Actor) {
   await advance(worldId, 0);
 }
 
+it('INT-26 도시 관직 자원을 접수하고 권한과 자동 거부를 재생한다', async () => {
+  const operator = await identity('ADMIN');
+  const ruler = await identity();
+  const applicant = await identity();
+  const other = await identity();
+  const sanctioned = await identity('USER', 'SANCTIONED');
+  const worldId = await createWorld();
+  await enableClaims(worldId, operator);
+  await claim(worldId, 1, ruler);
+  await claim(worldId, 3, applicant);
+  await claim(worldId, 2, other);
+  const volunteer = { worldId, requestId: randomUUID(), action: { action: 'request', officerLevel: 4 } };
+  const board = { worldId };
+  await authzCase('personnel.volunteers', 'unauthenticated', async () =>
+    expect(await call('personnel.volunteers', board)).toMatchObject({ code: 'UNAUTHORIZED' }),
+  )();
+  await authzCase('personnel.volunteers', 'sanctioned', async () =>
+    expect(await call('personnel.volunteers', board, sanctioned)).toMatchObject({ code: 'UNAUTHORIZED' }),
+  )();
+  await authzCase('personnel.volunteers', 'invalidInput', async () =>
+    expect(await call('personnel.volunteers', {}, applicant)).toMatchObject({
+      code: 'BAD_REQUEST',
+    }),
+  )();
+  await authzCase('personnel.volunteer', 'unauthenticated', async () =>
+    expect(await call('personnel.volunteer', volunteer)).toMatchObject({ code: 'UNAUTHORIZED' }),
+  )();
+  await authzCase('personnel.volunteer', 'sanctioned', async () =>
+    expect(await call('personnel.volunteer', volunteer, sanctioned)).toMatchObject({ code: 'UNAUTHORIZED' }),
+  )();
+  await authzCase('personnel.volunteer', 'invalidInput', async () =>
+    expect(
+      await call('personnel.volunteer', { ...volunteer, action: { action: 'request', officerLevel: 12 } }, applicant),
+    ).toMatchObject({ code: 'BAD_REQUEST' }),
+  )();
+  await authzCase('personnel.volunteer', 'success', async () => {
+    expect(
+      await applyQueued(worldId, 'personnel.volunteer', call('personnel.volunteer', volunteer, applicant)),
+    ).toMatchObject({
+      status: 200,
+      data: { status: 'applied', result: { generalId: 3, quarter: 0, status: 'pending' } },
+    });
+  })();
+  await authzCase('personnel.volunteers', 'success', async () => {
+    expect(await call('personnel.volunteers', board, ruler)).toMatchObject({
+      status: 200,
+      data: { canDecide: true, requests: [{ generalId: 3, defaultDecision: 'reject', status: 'pending' }] },
+    });
+  })();
+  await authzCase('personnel.volunteers', 'otherUser', async () =>
+    expect(await call('personnel.volunteers', board, other)).toMatchObject({ status: 200, data: { requests: [] } }),
+  )();
+  await authzCase('personnel.volunteer', 'otherUser', async () => {
+    const approve = { ...volunteer, requestId: randomUUID(), action: { action: 'approve', generalId: 3, quarter: 0 } };
+    expect(
+      await applyQueued(worldId, 'personnel.volunteer', call('personnel.volunteer', approve, other)),
+    ).toMatchObject({ status: 400 });
+  })();
+  const state = await loadWorld(db, worldId);
+  expect(state.cityOfficeVolunteers).toMatchObject({ requests: { '3': { generalId: 3 } } });
+  const request = state.cityOfficeVolunteers!.requests['3']!;
+  expect(request.defaultReason).toBe('secret');
+  await advance(worldId, request.dueTick);
+  expect(await call('personnel.volunteers', board, applicant)).toMatchObject({
+    status: 200,
+    data: { requests: [{ status: 'rejected', resultReason: '기한이 지나 자동 거부' }] },
+  });
+  const archive = await exportReplay(db, worldId);
+  expect(replayArchive(archive, archive.months.length).map(({ stateHash }) => stateHash)).toEqual(
+    archive.months.map(({ stateHash }) => stateHash),
+  );
+});
+
 it('AC-M3-12 실제 HTTP 임명·교체·이동·해임과 12개월 정산 해시가 일치한다', async () => {
   const operator = await identity('ADMIN'),
     ruler = await identity(),
@@ -222,7 +299,17 @@ it('AC-M3-12 실제 HTTP 임명·교체·이동·해임과 12개월 정산 해�
   });
   expect(await call('personnel.officers', { worldId }, ruler)).toMatchObject({
     data: {
-      officeCities: expect.arrayContaining([{ cityKey: 1, name: '도시1' }]),
+      officeCities: expect.arrayContaining([
+        {
+          cityKey: 1,
+          name: '도시1',
+          offices: {
+            2: expect.objectContaining({ title: '공조' }),
+            3: expect.objectContaining({ title: '군승' }),
+            4: expect.objectContaining({ title: '태수' }),
+          },
+        },
+      ]),
       members: expect.arrayContaining([expect.objectContaining({ generalId: 3, officerCityKey: 1, resident: true })]),
     },
   });
@@ -269,7 +356,7 @@ it('AC-M3-12 실제 HTTP 임명·교체·이동·해임과 12개월 정산 해�
   const beforeMonth = await db.$transaction((tx) => loadWorld(tx, worldId));
   expect(beforeMonth.cities[1]).toMatchObject({ nationId: 1, commerce: 100, population: 20000 });
   expect(runMonthly(beforeMonth, 10000, rngFor('war-contract', 'monthly', 191, 1)).officeTaxLogs).toEqual([
-    { generalId: 6, text: '도시1 주재로 세수 10% 보정' },
+    { generalId: 6, text: '도시1 주재로 세수가 10% 늘었습니다.' },
   ]);
   await advance(worldId, 10000);
   const militaryState = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 6 } } });
@@ -294,7 +381,7 @@ it('AC-M3-12 실제 HTTP 임명·교체·이동·해임과 12개월 정산 해�
       where: { worldId, tick: 10000, commandKey: 'office.residence' },
       select: { generalId: true, text: true },
     }),
-  ).toEqual([{ generalId: 6, text: '도시1 주재로 세수 10% 보정' }]);
+  ).toEqual([{ generalId: 6, text: '도시1 주재로 세수가 10% 늘었습니다.' }]);
   const dismiss = call('personnel.dismiss', { worldId, generalId: 6, requestId: randomUUID() }, ruler);
   expect(await applyQueued(worldId, 'personnel.dismiss', dismiss)).toMatchObject({ status: 200 });
   expect(
@@ -352,7 +439,8 @@ it('AC-M3-12 PostgreSQL 전투가 담당 도시를 빼앗으면 같은 장수 �
   expect(
     await db.generalLog.findFirstOrThrow({ where: { worldId, generalId: 1, commandKey: 'recruit' } }),
   ).toMatchObject({ kind: 'success' });
-  for (const commandKey of ['train', 'train', 'train', 'train', 'morale', 'morale', 'morale', 'morale']) {
+  // 모병한 병사는 훈련과 사기 70으로 시작한다.
+  for (const commandKey of ['train', 'morale']) {
     const current = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId: worldId, id: 1 } } });
     await recordTestTurns(db, worldId, 1, commandKey, {});
     await advance(worldId, current.nextTurnTick);

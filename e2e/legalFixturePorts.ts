@@ -26,6 +26,8 @@ export async function listenLegalLoopback<T>(
 }
 
 export async function listenLegalHttp(server: Server, options?: BindOptions): Promise<void> {
+  // Node 기본값은 6초쯤 쉰 연결을 끊는다. 그 순간에 보낸 시험 요청이 ECONNRESET으로 떨어지므로 API 서버(72초)보다 길게 둔다.
+  server.keepAliveTimeout = 75_000;
   await listenLegalLoopback(
     (port) =>
       new Promise<void>((resolve, reject) => {

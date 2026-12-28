@@ -485,6 +485,32 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         }),
     );
   }
+  // NPC 군주는 후방에 여섯 달 넘게 머문 사람에게 전선 발령을 제안하고, 두 달 동안 답이 없으면 수락으로 본다.
+  // 이 인수는 같은 도시에서 명령을 이어 가므로 두 사람이 제안을 직접 거절한다.
+  async function refuseAssignments(world: OwnedWorld, people: readonly Actor[]) {
+    for (const person of people) {
+      const where = { worldId: world.id, targetGeneralId: person.generalId, status: 'PENDING' } as const;
+      const offer = await db.assignmentOffer.findFirst({
+        where,
+        select: { id: true, cityKey: true, createdTick: true },
+      });
+      if (!offer) continue;
+      expect(
+        await api(
+          person.page,
+          'offers.respond',
+          { worldId: world.id, requestId: randomUUID(), offerId: offer.id, accept: false },
+          true,
+        ),
+      ).toMatchObject({ http: 200 });
+      await drain(world);
+      expect(await db.assignmentOffer.count({ where })).toBe(0);
+      evidence.refusedAssignments = [
+        ...((evidence.refusedAssignments ?? []) as unknown[]),
+        { generalId: person.generalId, ...offer },
+      ];
+    }
+  }
   async function snapshot(world: OwnedWorld) {
     return db.$transaction((tx) => loadReplayState(tx, world.id), {
       isolationLevel: 'RepeatableRead',
@@ -795,7 +821,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
       });
       main = a!;
       isolated = b!;
-      await step('F02', 'F02 화면 실제 사람 생성·임관·각자 2월 이동·30칸·새 부곡 모병', async () => {
+      await step('F02', 'F02 화면 실제 사람 생성, 임관, 각자 2월 이동, 30칸, 새 부곡 모병', async () => {
         owner = await createActor(main, '도시검사1');
         other = await createActor(main, '도시검사2');
         // 아직 모집/정산하지 않았으므로 실제 사람 생성 뒤 첫 상세 화면에서만 0 panel을 검사한다.
@@ -922,7 +948,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
     },
     async commands(currentInfo) {
       info = currentInfo;
-      await step('F03', 'F03 실제 세수 후 도시 모병·징병·훈련·사기 예약과 단차감', async () => {
+      await step('F03', 'F03 실제 세수 후 도시 모병, 징병, 훈련, 사기 예약과 단차감', async () => {
         expect((await snapshot(main)).state.cityResources!.cities[String(cityKey)]!.gold).toBeGreaterThanOrEqual(1000);
         await actor.page.reload();
         const commands: Array<{
@@ -950,6 +976,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           },
         ];
         for (const command of commands) {
+          await refuseAssignments(main, [actor, protectedActor]);
           const fields: Record<string, string> =
             command.key === 'recruit' || command.key === 'conscript'
               ? // 모병, 징병의 기본 모집 대상은 부곡(unitId)이다. 이 인수는 현재 도시 수비병 갈래를 본다.
@@ -998,6 +1025,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
             commandKey: command.key,
             cityKey,
             gold: resource.gold,
+            generalGold: general.gold,
             requiredGold,
             population: city.population,
             requiredPopulation: recruiting ? Number(command.args.amount) : 0,
@@ -1007,9 +1035,10 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           const previousPreconditions = (evidence.cityCommandPreconditions ?? []) as unknown[];
           previousPreconditions.push(evidence.fundingPrecondition);
           evidence.cityCommandPreconditions = previousPreconditions;
+          // NPC 군주가 도시 금을 먼저 다 쓸 수 있다. 모자란 만큼은 명령한 장수의 개인 금으로 낸다(D-117).
           expect(
-            resource.gold,
-            `${command.key}: NPC 실행 뒤 실제 도시 금이 필요비용 이상이어야 한다`,
+            resource.gold + general.gold,
+            `${command.key}: NPC 실행 뒤 도시 금과 장수 금을 더해 필요비용 이상이어야 한다`,
           ).toBeGreaterThanOrEqual(requiredGold);
           if (recruiting) expect(city.population).toBeGreaterThanOrEqual(Number(command.args.amount));
           else {
@@ -1050,8 +1079,8 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
               before.state.nations[id]!.rice,
             ]);
           expect([after.state.generals[actor.generalId]!.gold, after.state.generals[actor.generalId]!.rice]).toEqual([
-            before.state.generals[actor.generalId]!.gold,
-            before.state.generals[actor.generalId]!.rice,
+            expected.state.generals[actor.generalId]!.gold,
+            expected.state.generals[actor.generalId]!.rice,
           ]);
           expect(await turns(main, protectedActor)).toEqual(protectedTurns);
           expect(
@@ -1072,13 +1101,43 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
     },
     async boundaries(currentInfo) {
       info = currentInfo;
-      await step('F04', 'F04 일반 장수403·쿠키 신원409 미접수 뒤 통제 직책 UI 배속', async () => {
+      await step('F04', 'F04 일반 장수403, 쿠키 신원409 미접수 뒤 통제 직책 UI 배속', async () => {
         const rejected = {
           worldId: main.id,
           requestId: randomUUID(),
           expectedUserId: actor.userId,
           payload: { cityKey, unitId: actor.unitId, crewType: 1100, amount: 10 },
         };
+        const setOwnLevel = async (officerLevel: number, reason: string) => {
+          const { officerLevel: before } = await db.general.findUniqueOrThrow({
+            where: { worldId_id: { worldId: main.id, id: actor.generalId } },
+          });
+          if (before === officerLevel) return;
+          if (!main.hold) throw new Error('자기 사람만의 권한 고정물을 만들지 못했습니다.');
+          cityRun.controller.signal.throwIfAborted();
+          await db.$transaction(async (tx) => {
+            await lockLease(tx, main.hold!.lease);
+            await tx.$queryRaw`SELECT id FROM "World" WHERE id=${main.id} FOR UPDATE`;
+            cityRun.controller.signal.throwIfAborted();
+            await tx.general.update({
+              where: { worldId_id: { worldId: main.id, id: actor.generalId } },
+              data: { officerLevel },
+            });
+            await assertLease(tx, main.hold!.lease);
+            cityRun.controller.signal.throwIfAborted();
+          });
+          controlledChanges.push({
+            worldId: main.id,
+            generalId: actor.generalId,
+            field: 'officerLevel',
+            before,
+            after: officerLevel,
+            reason,
+            fullSeasonEvidence: false,
+          });
+        };
+        // NPC 군주가 앞선 달에 사람 장수를 수뇌로 앉힐 수 있어, 거부를 보기 전에 일반 장수로 되돌린다.
+        await setOwnLevel(1, '일반 장수의 배속 거부를 보는 고정물');
         const eventCount = await db.inputEvent.count({
           where: { worldId: main.id },
         });
@@ -1119,28 +1178,8 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
               (general) => general.nationId === nationId && general.officerLevel === level,
             ),
         );
-        if (role === undefined || !main.hold) throw new Error('자기 사람만의 권한 고정물을 만들지 못했습니다.');
-        cityRun.controller.signal.throwIfAborted();
-        await db.$transaction(async (tx) => {
-          await lockLease(tx, main.hold!.lease);
-          await tx.$queryRaw`SELECT id FROM "World" WHERE id=${main.id} FOR UPDATE`;
-          cityRun.controller.signal.throwIfAborted();
-          await tx.general.update({
-            where: { worldId_id: { worldId: main.id, id: actor.generalId } },
-            data: { officerLevel: role },
-          });
-          await assertLease(tx, main.hold!.lease);
-          cityRun.controller.signal.throwIfAborted();
-        });
-        controlledChanges.push({
-          worldId: main.id,
-          generalId: actor.generalId,
-          field: 'officerLevel',
-          before: 1,
-          after: role,
-          reason: '실제 생성·출사 뒤 배속 권한 UI 고정물',
-          fullSeasonEvidence: false,
-        });
+        if (role === undefined) throw new Error('자기 사람만의 권한 고정물을 만들지 못했습니다.');
+        await setOwnLevel(role, '실제 생성, 출사 뒤 배속 권한 UI 고정물');
         await actor.page.reload();
         await actor.page.bringToFront();
         expect((await board(main, actor, cityKey)).canAllocate).toBe(true);
@@ -1181,10 +1220,10 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           requestId: request.requestId,
           status: 'pending',
         });
-        await expect(resourcePanel(actor.page)).toContainText('배속 요청을 확인하는 중입니다.');
+        await expect(resourcePanel(actor.page)).toContainText('앞서 보낸 배속의 결과를 기다리고 있습니다.');
         await photo(actor.page, info, '04-allocation-pending');
         await actor.page.reload();
-        await expect(resourcePanel(actor.page)).toContainText('배속 요청을 확인하는 중입니다.');
+        await expect(resourcePanel(actor.page)).toContainText('앞서 보낸 배속의 결과를 기다리고 있습니다.');
         const before = await snapshot(main),
           protectedTurns = await turns(main, protectedActor),
           ownerTurns = await turns(main, actor);
@@ -1210,8 +1249,8 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         expect(newUnit.troops).toBe(oldUnit.troops + 10);
         const transferred = oldCity.garrison.find((row) => row.crewType === 1100)!;
         expect([newUnit.train, newUnit.atmos]).toEqual([
-          Math.floor((oldUnit.troops * oldUnit.train + 10 * transferred.train) / (oldUnit.troops + 10)),
-          Math.floor((oldUnit.troops * oldUnit.atmos + 10 * transferred.atmos) / (oldUnit.troops + 10)),
+          Math.round((oldUnit.troops * oldUnit.train + 10 * transferred.train) / (oldUnit.troops + 10)),
+          Math.round((oldUnit.troops * oldUnit.atmos + 10 * transferred.atmos) / (oldUnit.troops + 10)),
         ]);
         expect(newUnit.troops + newCity.garrison.reduce((sum, row) => sum + row.troops, 0)).toBe(
           oldUnit.troops + oldCity.garrison.reduce((sum, row) => sum + row.troops, 0),
@@ -1233,7 +1272,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           unitIncrease: 10,
         };
       });
-      await step('F05', 'F05 도시 선택·저장 전 초안·375px·키보드', async () => {
+      await step('F05', 'F05 도시 선택, 저장 전 초안, 375px, 키보드', async () => {
         await put(actor, 4, '농지 개간');
         const editor = actor.page.getByTestId('turn-editor');
         const identity = await editor.elementHandle();
@@ -1289,7 +1328,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         await actor.page.setViewportSize({ width: 1280, height: 900 });
         await editor.getByRole('button', { name: '편집 취소', exact: true }).click();
       });
-      await step('F06', 'F06 실제 HTTP 동일 UUID 한 번·다른 내용409·타인 결과404', async () => {
+      await step('F06', 'F06 실제 HTTP 동일 UUID 한 번, 다른 내용409, 타인 결과404', async () => {
         const accepted = request!;
         const before = await snapshot(main);
         const count = await db.inputEvent.count({ where: { worldId: main.id } });
@@ -1336,7 +1375,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           rejectedInputCount: 0,
         };
       });
-      await step('F08', 'F08 같은 탭 pending을 API 재시작 뒤 복구·새 context는 알려진 UUID 조회', async () => {
+      await step('F08', 'F08 같은 탭 pending을 API 재시작 뒤 복구, 새 context는 알려진 UUID 조회', async () => {
         await actor.page.bringToFront();
         const form = actor.page.getByRole('form', {
           name: '도시 병력 배속',
@@ -1375,7 +1414,9 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         await actor.page.reload();
         // 방금 다시 띄운 API의 첫 조회(신원, 도시 자원, 신원 재확인)라 바쁜 CI에서 기본 5초를 넘긴 적이 있다(PR #674 머지
         // 대기열). 그때 판은 오류 없이 불러오는 중이었다. 재시작 직후의 이 확인에만 30초를 준다.
-        await expect(resourcePanel(actor.page)).toContainText('배속 요청을 확인하는 중입니다.', { timeout: 30_000 });
+        await expect(resourcePanel(actor.page)).toContainText('앞서 보낸 배속의 결과를 기다리고 있습니다.', {
+          timeout: 30_000,
+        });
         expect(browserCalls.slice(start).filter((call) => call.path === 'cityResources.allocate')).toHaveLength(1);
         await drain(main);
         await expect(resourcePanel(actor.page)).toContainText('도시 병력을 부곡에 배속했습니다.');

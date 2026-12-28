@@ -1,4 +1,3 @@
-import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, Outlet, useLocation, useParams } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -20,14 +19,11 @@ import styles from './GameLayout.module.css';
 import { SanctionNotice } from '../sanction/SanctionNotice';
 import { FirstTurnGuide } from '../onboarding/FirstTurnGuide';
 import { useNarrowTable } from '../ui/useNarrowTable';
-
-// 전용 화면 뒤에 까는 게임 바탕(성 화면 바닥). 그림이 승인 목록에 없으면 바탕색만 남는다.
-const backdropSource = 'apps/web/src/art/city/scene/ground/luoyang.webp';
-const backdropImage = hasPublicImage(backdropSource) ? `url("${publicImageUrl(backdropSource)}")` : undefined;
+import { WaterClock } from './WaterClock';
 
 // 핵심 조작은 메인 한 화면에서 한다 (소유자 UI 정정 2026-10-21). 메뉴의 다른 주소는 넓게 보는 보조 화면이다.
 // 위쪽 띠에는 월드 이름, 현재 연월, 다음 턴까지 남은 시간, 메뉴, 로그아웃. 메인 본문은 화면 폭을 다 쓰고,
-// 전용 화면은 게임 바탕 위 키트 창 하나에 담는다.
+// 전용 화면은 창 하나에 담는다 (D-122).
 export function GameLayout() {
   const { worldId } = useParams({ from: '/w/$worldId' });
   const { pathname } = useLocation();
@@ -90,15 +86,11 @@ export function GameLayout() {
   const accountInMenu = narrow && !entry;
   const onMain = pathname.replace(/\/$/, '') === `/w/${worldId}`;
   const accountLinks = (className: string | undefined) => <AccountLinks className={className} logout={accountInMenu} />;
-  // 전용 화면(메인과 장수 생성 밖의 모든 주소)은 게임 바탕 위의 큰 창 하나로 연다 (INT-29 화면 개편 초안).
-  // 아래 약 150px은 나중에 들어올 명령 띠 자리로 비워 둔다.
+  // 전용 화면(메인과 장수 생성 밖의 모든 주소)은 화면 높이에 맞춘 자리 하나로 연다.
   const windowed = !entry && !onMain;
 
   return (
     <div className={styles.shell} data-has-navigation={!entry} data-windowed={windowed ? 'true' : undefined}>
-      {windowed ? (
-        <div className={styles.backdrop} aria-hidden="true" style={{ backgroundImage: backdropImage }} />
-      ) : null}
       <header className={`${styles.topbar} kit-bar-top`}>
         <Link to="/lobby" className={`${styles.navLink} kit-button`} data-kind="secondary">
           로비
@@ -107,6 +99,7 @@ export function GameLayout() {
         <span className={`${styles.meta} ${styles.date}`} data-testid="game-date">
           {date}
         </span>
+        <WaterClock seconds={countdown.seconds} turnMinutes={data?.turnTermMinutes} />
         <span
           className={styles.meta}
           data-testid="next-turn"
@@ -135,9 +128,11 @@ export function GameLayout() {
       ) : null}
       <main className={styles.content}>
         {windowed ? (
-          <div className={`${styles.window} kit-window`}>
-            <SanctionNotice worldId={worldId} />
-            <Outlet />
+          <div className={`${styles.frame} kit-window`}>
+            <div className={styles.window}>
+              <SanctionNotice worldId={worldId} />
+              <Outlet />
+            </div>
           </div>
         ) : (
           <>

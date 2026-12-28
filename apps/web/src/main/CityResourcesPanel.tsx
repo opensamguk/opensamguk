@@ -59,11 +59,11 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
       const before = await api.auth.me.query(undefined, options);
       const userId = before.user?.id;
       if (!userId || (expected && userId !== expected))
-        throw new IdentityChanged('계정이 바뀌었습니다. 다시 확인하세요.');
+        throw new IdentityChanged('로그인한 계정이 바뀌었습니다. 화면을 새로 불러와 주세요.');
       const board = await api.cityResources.get.query({ worldId, cityKey }, options);
       const after = await api.auth.me.query(undefined, options);
       if (board.userId !== userId || after.user?.id !== userId)
-        throw new IdentityChanged('계정이 바뀌었습니다. 다시 확인하세요.');
+        throw new IdentityChanged('로그인한 계정이 바뀌었습니다. 화면을 새로 불러와 주세요.');
       return { userId, board };
     },
     [api, worldId, cityKey],
@@ -75,7 +75,8 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
       while (valid()) {
         const options = { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) };
         const me = await api.auth.me.query(undefined, options);
-        if (me.user?.id !== current.userId) throw new IdentityChanged('계정이 바뀌었습니다. 다시 확인하세요.');
+        if (me.user?.id !== current.userId)
+          throw new IdentityChanged('로그인한 계정이 바뀌었습니다. 화면을 새로 불러와 주세요.');
         const result = await api.cityResources.request.query(
           { worldId, requestId: request.requestId },
           { signal: AbortSignal.any([signal, AbortSignal.timeout(10_000)]) },
@@ -86,11 +87,11 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
           result.userId !== current.userId ||
           result.requestId !== request.requestId
         )
-          throw new IdentityChanged('계정이나 요청이 바뀌었습니다. 다시 확인하세요.');
+          throw new IdentityChanged('계정이나 요청이 바뀌었습니다. 화면을 새로 불러와 주세요.');
         if (!valid()) return;
         if (result.status !== 'pending') {
           if (!forgetAllocation(sessionStorage, allocationStorageKey(current.userId, worldId), request))
-            throw new IdentityChanged('요청 기록이 바뀌었습니다. 다시 확인하세요.');
+            throw new IdentityChanged('앞서 보낸 요청이 바뀌었습니다. 화면을 새로 불러와 주세요.');
           const fresh = await snapshot(signal, current.userId);
           if (!valid()) return;
           setView({ ...fresh, pending: null });
@@ -100,7 +101,7 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
           return;
         }
         if (Date.now() >= deadline) {
-          setNotice('아직 처리 중입니다. 같은 요청의 상태를 다시 확인하세요.');
+          setNotice('아직 결과가 나오지 않았습니다. 조금 뒤 보낸 요청 결과 보기를 누르세요.');
           return;
         }
         await new Promise<void>((resolve) => {
@@ -138,7 +139,7 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
         setNotice(
           error instanceof IdentityChanged
             ? error.message
-            : (serverMessage(error) ?? '도시 자원을 확인하지 못했습니다. 다시 확인하세요.'),
+            : (serverMessage(error) ?? '도시 자원을 불러오지 못했습니다. 다시 확인을 눌러 주세요.'),
         );
       }
     } finally {
@@ -194,7 +195,7 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
         .catch((error) => {
           if (generation.current !== stamp || signal.aborted) return;
           setView(null);
-          setNotice(error instanceof IdentityChanged ? error.message : '도시 자원을 다시 확인하지 못했습니다.');
+          setNotice(error instanceof IdentityChanged ? error.message : '도시 자원을 새로 불러오지 못했습니다.');
         });
     }, 15_000);
     return () => clearInterval(timer);
@@ -216,18 +217,19 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
       setView({ ...fresh, pending: current.pending });
       if (submit) {
         if (fresh.board.actorId !== actorId)
-          throw new IdentityChanged('장수가 바뀌었습니다. 배속을 보내지 않았습니다. 화면을 다시 확인하세요.');
+          throw new IdentityChanged('그사이 장수가 바뀌어 배속을 보내지 않았습니다. 화면을 다시 봐 주세요.');
         if (
           !fresh.board.visible ||
           !fresh.board.canAllocate ||
           request.payload.amount >
             allocationLimit(fresh.board, Number(request.payload.unitId), request.payload.crewType)
         )
-          throw new Error('수량, 병종, 지휘 상한을 다시 확인하세요.');
+          throw new Error('수량과 병종, 지휘 상한을 다시 살펴 주세요.');
         const me = await api.auth.me.query(undefined, {
           signal: AbortSignal.any([run.signal, AbortSignal.timeout(10_000)]),
         });
-        if (me.user?.id !== current.userId) throw new IdentityChanged('계정이 바뀌었습니다. 다시 확인하세요.');
+        if (me.user?.id !== current.userId)
+          throw new IdentityChanged('로그인한 계정이 바뀌었습니다. 화면을 새로 불러와 주세요.');
         if (!run.current()) return;
         // 마지막 신원 조회까지 마친 뒤 저장한다. 저장과 mutation 호출 사이에는 await를 두지 않는다.
         sessionStorage.setItem(allocationStorageKey(current.userId, worldId), JSON.stringify(request));
@@ -261,13 +263,13 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
         }
         setNotice(
           cleanupFailed
-            ? '요청 기록을 지우지 못했습니다. 같은 요청의 상태를 다시 확인하세요.'
+            ? '요청 기록을 지우지 못했습니다. 보낸 요청 결과를 다시 봐 주세요.'
             : error instanceof IdentityChanged
               ? error.message
               : (serverMessage(error) ??
                 (submit && !mutationStarted
-                  ? '배속을 보내지 않았습니다. 신원과 도시를 다시 확인하세요.'
-                  : '접수 상태를 확인하지 못했습니다. 자동으로 다시 보내지 않습니다.')),
+                  ? '배속을 보내지 않았습니다. 계정과 도시가 맞는지 봐 주세요.'
+                  : '요청이 전해졌는지 알 수 없습니다. 저절로 다시 보내지는 않습니다.')),
         );
       }
     } finally {
@@ -285,9 +287,9 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
       ) : null}
       {!view ? (
         <>
-          <p>도시 자원을 확인하고 있습니다.</p>
+          <p>도시 자원을 불러오고 있습니다.</p>
           {retryUntil > now ? (
-            <p role="status">{Math.ceil((retryUntil - now) / 1000)}초 뒤에 다시 확인하세요.</p>
+            <p role="status">{Math.ceil((retryUntil - now) / 1000)}초 뒤에 다시 눌러 주세요.</p>
           ) : null}
           <button type="button" disabled={retryUntil > now} onClick={() => void load()}>
             다시 확인
@@ -300,9 +302,9 @@ function ResourceBoard({ worldId, cityKey }: { worldId: string; cityKey: number 
           <ResourceSummary board={view.board} />
           {view.pending ? (
             <>
-              <p role="status">배속 요청을 확인하는 중입니다. 새 배속은 처리 결과가 나온 뒤에 보내세요.</p>
+              <p role="status">앞서 보낸 배속의 결과를 기다리고 있습니다. 새 배속은 그 뒤에 보내 주세요.</p>
               <button type="button" disabled={busy} onClick={() => void act(view.pending!, false)}>
-                같은 요청 상태 확인
+                보낸 요청 결과 보기
               </button>
             </>
           ) : view.board.canAllocate ? (
@@ -351,9 +353,9 @@ function ResourceSummary({ board }: { board: VisibleCityResources }) {
           rowKey={(row) => row.crewType}
         />
       ) : (
-        <p>도시 수비병이 없습니다. 모병과 징병은 개인 예턴에서 예약합니다.</p>
+        <p>도시 수비병이 없습니다. 개인 예턴에 모병이나 징병을 넣으면 모입니다.</p>
       )}
-      <p className={styles.note}>수비병은 도시 방어에 참전합니다. 부곡에 배속한 인원은 도시 수비병에서 빠집니다.</p>
+      <p className={styles.note}>수비병은 도시를 지키는 싸움에 나섭니다. 부곡에 배속한 만큼 줄어듭니다.</p>
     </>
   );
 }
@@ -393,14 +395,14 @@ function AllocationForm({
           <option value="">부곡을 고르세요</option>
           {board.targets.map((row) => (
             <option key={row.id} value={row.id}>
-              부곡 {row.id} · 소유 {row.ownerName} · 지휘 {row.commanderName} · {number(row.troops)}명
+              부곡 {row.id}, 소유 {row.ownerName}, 지휘 {row.commanderName}, {number(row.troops)}명
             </option>
           ))}
         </select>
       </label>
       {target ? (
         <p className={styles.note}>
-          지휘관 전체 병력 {number(target.commanded)}/{number(target.capacity)}명 · 배속 가능 {number(limit)}명
+          지휘관 전체 병력 {number(target.commanded)}/{number(target.capacity)}명, 배속 가능 {number(limit)}명
         </p>
       ) : null}
       <label>
@@ -419,9 +421,11 @@ function AllocationForm({
       <button type="submit" disabled={busy || !valid}>
         도시 수비병을 부곡에 배속
       </button>
-      {!board.targets.length ? <p>소유자와 지휘관이 이 도시에 모인 자국 부곡이 없습니다.</p> : null}
+      {!board.targets.length ? (
+        <p>배속할 자국 부곡이 없습니다. 소유자와 지휘관이 모두 이 도시에 있어야 합니다.</p>
+      ) : null}
       <p className={styles.note}>
-        금, 쌀, 인구와 장수의 예약30칸은 바꾸지 않습니다. 병종과 지휘 상한은 처리할 때 다시 확인합니다.
+        배속해도 금, 쌀, 인구와 장수의 예약 30칸은 그대로입니다. 병종과 지휘 상한은 배속할 때 다시 따집니다.
       </p>
     </form>
   );

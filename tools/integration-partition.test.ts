@@ -1,7 +1,16 @@
 import { readdir, readFile } from 'node:fs/promises';
 import ts from 'typescript';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { ENGINE_INTEGRATION_FILES, integrationPartition } from './integration-partition';
+import {
+  AUTHZ_SHARD_TOTAL,
+  balancedShards,
+  ENGINE_INTEGRATION_FILES,
+  ENGINE_SHARD_TOTAL,
+  INTEGRATION_SECONDS,
+  integrationFiles as shardedFiles,
+  integrationPartition,
+  integrationSeconds,
+} from './integration-partition';
 
 async function integrationFiles() {
   async function appFiles(directory: string): Promise<string[]> {
@@ -32,8 +41,7 @@ async function integrationFiles() {
 }
 
 function partition(files: string[]) {
-  // 엔진 쪽은 나누는 engine과 따로 도는 engine-long을 합친 것이다.
-  const engine = [...integrationPartition('engine'), ...integrationPartition('engine-long')];
+  const engine = integrationPartition('engine');
   const excluded = new Set(engine);
   return { engine, api: files.filter((file) => !excluded.has(file)) };
 }
@@ -87,6 +95,23 @@ describe('INT-01 / AC-INT-01 PostgreSQL CI 분할', () => {
     expect([...api, ...engine].sort()).toEqual(files);
     expect(new Set([...api, ...engine]).size).toBe(files.length);
     expect(api).toContain('tools/int06-campaign.integration.test.ts');
+  });
+
+  it('잰 시간으로 나눈 조각은 모든 파일을 한 번씩 돌리고 가장 긴 조각이 평균의 1.2배를 넘지 않는다', () => {
+    expect(shardedFiles()).toEqual(files);
+    for (const file of Object.keys(INTEGRATION_SECONDS)) expect(files, '사라진 파일의 시간 기록').toContain(file);
+    const { engine, api } = partition(files);
+    for (const [suite, total] of [
+      [engine, ENGINE_SHARD_TOTAL],
+      [api, AUTHZ_SHARD_TOTAL],
+    ] as const) {
+      const shards = balancedShards(suite, total);
+      expect(shards.flat().sort()).toEqual([...suite].sort());
+      expect(balancedShards([...suite].reverse(), total)).toEqual(shards);
+      const seconds = shards.map((shard) => shard.reduce((sum, file) => sum + integrationSeconds(file), 0));
+      const average = seconds.reduce((sum, value) => sum + value, 0) / total;
+      expect(Math.max(...seconds)).toBeLessThanOrEqual(average * 1.2);
+    }
   });
 
   it('승인한 파일만 엔진 묶음에 넣는다', () => {

@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { rngFor } from '@opensamguk/shared';
+import { battleTacticsStats } from '../battle/tactics';
+import { equipmentBattleEffects } from '../equipment/battle';
 import { commandWorld, testUnits } from '../../test/commandFixture';
 import { deepFreeze } from '../personnel/testFixture';
 import { simulateBattle } from '../battle/simulate';
 import { commanderBattleModifiers } from '../general/fiveStatsBattle';
 import { STANDARD_EQUIPMENT_CONFIG } from '../equipment/catalog';
 import { initialEquipment } from '../equipment/state';
+import { TEST_EQUIPMENT_CONFIG } from '../equipment/testFixture';
 import { emptyCampaignState } from './state';
-import { fightCampaignUnits, fightCampaignWall } from './skirmish';
+import { emptyCityResourcesState } from '../cityResources/state';
+import { fightCampaignCityGarrison, fightCampaignUnits, fightCampaignWall } from './skirmish';
 
 function fixture() {
   const world = commandWorld();
@@ -50,11 +54,27 @@ describe('AC-INT-09 부곡별 실제 교전·군량', () => {
     expect(equipped.state.generals[2]).toMatchObject({ leadership: 100, strength: 100 });
     expect(world).toEqual(before);
   });
+  it('INT-26 탁주는 교전 지휘관과 수비 장수에게 한 번씩 적용되고 소유자 장비는 보존된다', () => {
+    const world = fixture();
+    world.equipment = initialEquipment({ ...STANDARD_EQUIPMENT_CONFIG, treatmentTool: true, moraleTool: true });
+    const held = { tool: { key: 'tool_02', charges: 1 } } as const;
+    world.equipment.generals = { '1': held, '2': { ...held, horse: 'horse_01' }, '3': held };
+    const manuallyRaised = structuredClone(world);
+    manuallyRaised.campaign!.units[0]!.atmos = 100;
+    manuallyRaised.campaign!.units[1]!.atmos = 100;
+    delete manuallyRaised.equipment!.generals['2']!.tool;
+    delete manuallyRaised.equipment!.generals['3'];
+    const result = fightCampaignUnits(deepFreeze(world), 1, 2, testUnits, rng());
+    expect(result).toEqual(fightCampaignUnits(manuallyRaised, 1, 2, testUnits, rng()));
+    expect(result.state.equipment!.generals).toEqual({ '1': held, '2': { horse: 'horse_01' } });
+  });
+
   it('AC-P2-12 미장착 부곡은 확장 전과 같은 전투 결과와 난수 위치를 유지한다', () => {
     const plain = fixture(),
       equipped = structuredClone(plain),
       firstRng = rng(),
       secondRng = rng();
+    plain.equipment = initialEquipment(TEST_EQUIPMENT_CONFIG);
     equipped.equipment = initialEquipment(STANDARD_EQUIPMENT_CONFIG);
     const baseline = fightCampaignUnits(plain, 1, 2, testUnits, firstRng);
     const result = fightCampaignUnits(equipped, 1, 2, testUnits, secondRng);
@@ -113,6 +133,9 @@ describe('AC-INT-09 부곡별 실제 교전·군량', () => {
     const expected = simulateBattle(
       {
         attacker: { crew: 1000, crewType: 1100, train: 80, atmos: 80 },
+        attackerTactics: battleTacticsStats(world.generals[2]!),
+        attackerInjury: world.generals[2]!.injury,
+        attackerEquipment: equipmentBattleEffects(world, 2),
         siege: true,
         coefMode: 'multiply',
         defender: { crew: 1000, crewType: 1000, train: 100, atmos: 100 },
@@ -132,6 +155,22 @@ describe('AC-INT-09 부곡별 실제 교전·군량', () => {
     expect(result.state.cities[2]!.wall).toBe(expected.defender.crew);
     expect(result.state.generals[1]!.rice).toBe(4990);
     expect(result.state.generals[3]).toEqual(world.generals[3]);
+  });
+  it('사기가 다해 백성으로 돌아간 수비병은 교전 피해로 세지 않는다', () => {
+    const world = fixture();
+    world.cityResources = emptyCityResourcesState(world);
+    const garrison = (atmos: number) => [{ crewType: 1100, troops: 500, train: 80, atmos }];
+    world.cityResources.cities['2']!.rice = 10_000;
+    world.cityResources.cities['2']!.garrison = garrison(0);
+    const fled = fightCampaignCityGarrison(world, 1, 2, 1100, testUnits, rng());
+    expect(fled.defenderLoss).toBe(0);
+    expect(fled.state.cities[2]!.population).toBe(world.cities[2]!.population + 500);
+    world.cityResources.cities['2']!.garrison = garrison(1);
+    const broken = fightCampaignCityGarrison(world, 1, 2, 1100, testUnits, rng());
+    const back = broken.state.cities[2]!.population - world.cities[2]!.population;
+    expect(back).toBeGreaterThan(0);
+    expect(broken.state.cityResources!.cities['2']!.garrison).toEqual([]);
+    expect(broken.defenderLoss).toBe(500 - back);
   });
   it('이중 배치·빈 부대·General 중복 병력·같은 국가 교전은 거부한다', () => {
     const world = fixture();

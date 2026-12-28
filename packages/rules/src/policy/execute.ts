@@ -41,7 +41,7 @@ export function runPolicyCommand(
       commandKey: 'rest',
       result: {
         ...rest,
-        logs: [{ kind: 'success', text: `기본 방침 실패: ${result.message} → 휴식` }],
+        logs: [{ kind: 'success', text: `기본 방침 실패: ${result.message} 대신 휴식했습니다.` }],
       },
     };
   }

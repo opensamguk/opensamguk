@@ -22,6 +22,15 @@ function general(changes: Partial<General> = {}): General {
     id: 1,
     userId: 'own',
     nationId: 1,
+    nationJoinedTick: null,
+    defenseThreshold: null,
+    proficiency: null,
+    statExperience: null,
+    heritageBenefits: null,
+    heritageSpecialty: null,
+    heritageTurnTime: null,
+    heritageStatReset: null,
+    combatSpecial: null,
     cityKey: 1,
     officerLevel: 12,
     movePath: [],
@@ -48,6 +57,7 @@ function general(changes: Partial<General> = {}): General {
     atmos: 0,
     experience: 0,
     dedication: 10,
+    stratagemSuccesses: 0,
     battleWins: 0,
     captures: 0,
     age: 31,
@@ -95,6 +105,7 @@ describe('인사부 내부 읽기', () => {
       officerLevel: 5,
       title: '수뇌',
       isHuman: false,
+      expellable: false,
       city: { cityKey: 2, name: '장안' },
       dedication: 10,
     });
@@ -110,15 +121,73 @@ describe('인사부 내부 읽기', () => {
         officerLevel: true,
         userId: true,
         dedication: true,
+        portraitId: true,
+        removedAt: true,
+        stratagemSuccesses: true,
+        battleWins: true,
+        diplomaticDelegate: { select: { nationId: true, role: true } },
         city: { select: { cityKey: true, name: true } },
       },
     });
+  });
+  it('오호장군은 재직 장수의 승전 횟수와 장수 번호 순으로 정한다', async () => {
+    const { db, rows } = fixture();
+    rows[0]!.battleWins = 4;
+    rows[1]!.battleWins = 4;
+    rows[2]!.battleWins = 6;
+    rows[2]!.removedAt = 191;
+    const board = await readPersonnelBoard(db, { worldId: 'world', userId: 'own' });
+    expect(board.topVictories?.map(({ generalId, wins }) => [generalId, wins])).toEqual([
+      [1, 4],
+      [3, 4],
+    ]);
+  });
+  it('지방 관직의 능력치 기준과 직책별 후보 자격을 내려준다', async () => {
+    const { db, rows } = fixture();
+    rows[2]!.strength = 70;
+    vi.spyOn(db.city, 'findMany').mockResolvedValue([{ cityKey: 1, name: '낙양', level: 9, region: 1 }] as never);
+    vi.spyOn(db.nation, 'findUniqueOrThrow').mockResolvedValue({ level: 4, name: '조조', capitalCityKey: 1 } as never);
+    const board = await readPersonnelBoard(db, { worldId: 'world', userId: 'own' }, true, false, 60);
+    expect(board.localOfficeMinimum).toBe(60);
+    // 도시마다 자리 이름과 녹봉, 맡은 일, 원전을 준다 (D-119).
+    expect(board.officeCities![0]!.offices[4]).toEqual({
+      title: '하남윤',
+      note: { salary: '2,000석', duty: '백성을 다스리고 농사를 권합니다.', source: '후한서 지 27, 백관지 4' },
+    });
+    expect(board.officeCities![0]!.offices[3].title).toBe('군승');
+    expect(board.members.map(({ eligibleLocalOffices }) => eligibleLocalOffices)).toEqual([[], [], [2, 4]]);
+  });
+  it('AC-INT-32-6 군주와 수뇌에게만 추방을 열고 수뇌, 본인, 외교권자는 대상에서 뺀다', async () => {
+    const input = { worldId: 'world', userId: 'own' };
+    const { db, rows } = fixture(general({ officerLevel: 5 }));
+    const board = await readPersonnelBoard(db, input);
+    expect(board.expel).toEqual({ ok: true });
+    expect(board.members.map(({ officerLevel, expellable }) => [officerLevel, expellable])).toEqual([
+      [12, false],
+      [5, false],
+      [1, true],
+    ]);
+    Object.assign(
+      rows.find((row) => row.officerLevel === 1)!,
+      {
+        diplomaticDelegate: { nationId: 1, role: 'AMBASSADOR' },
+      },
+    );
+    expect((await readPersonnelBoard(db, input)).members.at(-1)!.expellable).toBe(false);
+    expect((await readPersonnelBoard(fixture(general({ officerLevel: 1 })).db, input)).expel.ok).toBe(false);
+  });
+  it('임관한 해를 1년으로 세고 기록이 없는 장수는 연차를 생략한다', async () => {
+    const { db, rows } = fixture();
+    rows[0]!.nationJoinedTick = 119_000;
+    rows[1]!.nationJoinedTick = 120_000;
+    const board = await readPersonnelBoard(db, { worldId: 'world', userId: 'own', tick: 120_000 });
+    expect(board.members.map(({ tenureYears }) => tenureYears)).toEqual([2, 1, undefined]);
   });
   it.each([0, 1, 5, 10, 11, 12])('현재 행위자 직책 %i로만 인사 권한을 계산한다', async (officerLevel) => {
     const { db } = fixture(general({ officerLevel }));
     const input = { worldId: 'world', userId: 'own', generalId: 999, nationId: 999, officerLevel: 12 };
     expect((await readPersonnelBoard(db, input)).appoint).toEqual(
-      officerLevel === 12 ? { ok: true } : { ok: false, reason: '군주만 임명·해임할 수 있습니다.' },
+      officerLevel === 12 ? { ok: true } : { ok: false, reason: '임명과 해임은 군주만 할 수 있습니다.' },
     );
   });
   it('다른 사용자는 그 세션 장수를 조회하고 그 장수의 현재 국가로 제한한다', async () => {

@@ -1,12 +1,17 @@
+import { cloneState } from './campaign/clone';
+import { clonePlain } from './plainClone';
+import { CONTEST_STEP_KIND } from './contest/feature';
+import { EVENTS_STEP_KIND } from './worldEvents/feature';
 import { shiftCityLandTurns } from './cityUpgrade/upgrade';
 import { providedRuleData } from './providedRuleData';
-import { emptyTurns, validatePolicyInput } from './replayInputs';
+import { advanceHeritageTurnTime } from './heritage/turnTime';
+import { emptyTurns, registerNewGenerals, validatePolicyInput } from './replayInputs';
 import { ruleRegistry, settleMonthlyFeatures, type RuleRegistry } from './ruleRegistry';
 import type { CommandResolver } from './commands/resolve';
 import { resolverForRuleFeatures } from './ruleCommands';
 import { rngFor } from '@opensamguk/shared';
 import { runGeneralTurn } from './commands/turn';
-import type { UnitSetResource } from './world/resources';
+import type { StatRules, UnitSetResource } from './world/resources';
 import { TICKS_PER_MONTH } from './clock/constants';
 import { toWorldState, type WorldState, type OfficeRevisions } from './model/world';
 import { monthlyDate, runMonthly } from './monthly/index';
@@ -64,16 +69,28 @@ export function initialReplayStateWithRegistry(
   registry: RuleRegistry,
   featureData?: ReplayOriginData,
 ): ReplayState {
-  const hasUpgrade = featureData === undefined || Object.hasOwn(featureData, 'city-upgrade-v1');
+  // 이 기능이 생기기 전 월드의 생성 기록에는 키가 없다. 없는 채로 재생해야 해시가 그대로다.
+  const added = ['city-upgrade-v1', 'turn-commands-v1', 'contest-v1', 'world-events-v1', 'staff-offices-v1'].filter(
+    (key) =>
+      // 겨루기, 월드 사건, 속관은 상태를 따로 저장하므로 생성 기록이 아예 없어도 켜지 않는다.
+      featureData === undefined
+        ? ['contest-v1', 'world-events-v1', 'staff-offices-v1'].includes(key)
+        : !Object.hasOwn(featureData, key),
+  );
   featureData = { ...providedRuleData(initial, 60), ...featureData };
-  if (!hasUpgrade) delete featureData['city-upgrade-v1'];
+  for (const key of added) delete featureData[key];
   let replay: ReplayState = {
     state: toWorldState(initial),
     turns: Object.fromEntries(initial.generals.map(({ id }) => [id, emptyTurns()])),
     revisions: Object.fromEntries(initial.generals.map(({ id }) => [id, 0])),
     monthlyTick: 0,
   };
-  for (const key of registry.features.map((feature) => feature.key).sort()) {
+  // 가문은 관계에 적힌 부부를 혼인한 채로 시작하므로 엔진처럼 관계부터 만든다.
+  const keys = registry.features.map((feature) => feature.key).sort();
+  for (const key of [
+    ...keys.filter((key) => key === 'relations-v1'),
+    ...keys.filter((key) => key !== 'relations-v1'),
+  ]) {
     const feature = registry.features.find((feature) => feature.key === key);
     if (!feature) throw new Error(`모르는 규칙 기능입니다: ${key}`);
     replay = feature.initReplayState?.(replay, { initial, data: featureData?.[key] }) ?? replay;
@@ -129,7 +146,8 @@ export function runArchiveReplayAction(
 }
 
 export function runSimulationAction(replay: ReplayState, seed: string, unitSet: UnitSetResource, convergence: boolean) {
-  return replayAction(replay, seed, unitSet, undefined, ruleRegistry, false, convergence);
+  // 모의실행도 작업 상태를 혼자 가진다. 턴마다 월드를 통째로 복사하지 않는다.
+  return replayAction(replay, seed, unitSet, undefined, ruleRegistry, true, convergence);
 }
 
 function replayAction(
@@ -148,15 +166,16 @@ function replayAction(
   // 보관 루프에서는 규칙이 새 상태를 만들 때까지 직전 월드 상태를 읽는다.
   const next = ownsArchiveState
     ? {
-        ...structuredClone({ ...replay, state: undefined, turns: {} }),
+        ...clonePlain({ ...replay, state: undefined, turns: {} }),
         state: replay.state,
         turns: { ...replay.turns },
       }
-    : structuredClone(replay);
+    : { ...clonePlain({ ...replay, state: undefined }), state: cloneState(replay.state) };
   const personnel = Object.hasOwn(replay, 'offices');
   const queue = next.turns[action.generalId] ?? emptyTurns();
-  const turns = ownsArchiveState ? structuredClone(queue) : queue;
+  const turns = ownsArchiveState ? clonePlain(queue) : queue;
   const command = turns[0]!;
+  const lastActiveTick = next.policy?.lastActiveTicks[action.generalId];
   const result = runGeneralTurn(
     next.state,
     { generalId: action.generalId, tick: action.tick, unitSet },
@@ -164,6 +183,12 @@ function replayAction(
     seed,
     {
       ...(next.policy ? { policy: next.policy.policies[action.generalId]! } : {}),
+      ...(next.policy && lastActiveTick !== undefined
+        ? { activity: { lastActiveTick, turnTermMinutes: next.policy.turnTermMinutes } }
+        : {}),
+      ...(next.policy
+        ? { court: { lastActiveTicks: next.policy.lastActiveTicks, turnTermMinutes: next.policy.turnTermMinutes } }
+        : {}),
       turnRevision: next.revisions[action.generalId] ?? 0,
       ...(convergence === undefined ? {} : { convergence }),
     },
@@ -171,19 +196,20 @@ function replayAction(
     personnel ? { offices: next.offices! } : undefined,
   );
   next.state = result.state;
+  registerNewGenerals(replay.state, next);
   const resize = result.nation && !('code' in result.nation.result) ? result.nation.result.cityResize : undefined;
   if (resize) {
     next.turns[action.generalId] = turns;
     for (const [id, queue] of Object.entries(next.turns)) {
       if (replay.state.generals[Number(id)]?.cityKey !== resize.cityKey) continue;
-      const shifted = structuredClone(queue);
+      const shifted = clonePlain(queue);
       if (shiftCityLandTurns(shifted, resize)) {
         next.turns[Number(id)] = shifted;
         next.revisions[Number(id)] = (next.revisions[Number(id)] ?? 0) + 1;
       }
     }
   }
-  next.state.generals[action.generalId]!.nextTurnTick += TICKS_PER_MONTH;
+  advanceHeritageTurnTime(next.state.generals[action.generalId]!, action.tick);
   if (personnel) {
     const packet = completePersonnelStep(
       replay.state,
@@ -232,7 +258,7 @@ export function applyRecordedInput(
   replay: ReplayState,
   input: RecordedInput,
   registry: RuleRegistry = ruleRegistry,
-  context?: { unitSet?: UnitSetResource },
+  context?: { unitSet?: UnitSetResource; seed?: string; statRules?: StatRules },
 ): ReplayState {
   if (isAdminClockKind(input.kind)) return applyAdminClockRecord(replay, input);
   if (isAdminGameKind(input.kind)) validateAdminGameRecord(input);
@@ -247,6 +273,8 @@ export function applyRecordedInput(
     input.kind === 'campaign.order'
       ? kind.apply(replay, input, { ...context, resolver: resolverForRuleFeatures(replay.state, registry) })
       : kind.apply(replay, input, context);
+  // 경기 진행은 장수의 금, 쌀, 명성만 옮긴다. 엔진도 이 걸음 뒤에는 다른 기능의 후처리를 부르지 않는다.
+  if (input.kind === CONTEST_STEP_KIND) return next;
   const features = registry.features.map((feature) => feature.key).sort();
   // 엄격한 후속 적재 전에 멸망·거점 소유 변경에 따른 계략 패를 정리한다.
   const ordered = ['stratagem-cards-v1', ...features.filter((key) => key !== 'stratagem-cards-v1')];
@@ -255,7 +283,7 @@ export function applyRecordedInput(
     const feature = registry.features.find((feature) => feature.key === key);
     next =
       feature?.afterAppliedInput?.(replay, next, input, {
-        route: input.kind === 'battle.step' ? 'queued' : kind.route,
+        route: input.kind === 'battle.step' || input.kind === EVENTS_STEP_KIND ? 'queued' : kind.route,
       }) ?? next;
   }
   return next;

@@ -119,30 +119,30 @@ const RAW_NA = {
 // 화면에 그려진 기대값. 도시 점 색은 브라우저 계산값, 연결선은 양 끝 좌표다.
 const DRAWN_GA = {
   cities: [
-    { key: '1', label: '업, 위, 수도', fill: 'rgb(0, 0, 128)' },
-    { key: '2', label: '허창, 오', fill: 'rgb(255, 0, 0)' },
-    { key: '3', label: '낙양, 위', fill: 'rgb(0, 0, 128)' },
-    { key: '4', label: '완, 오, 수도', fill: 'rgb(255, 0, 0)' },
+    { key: '1', label: '업, 위, 수도', fill: 'rgb(16, 16, 95)' },
+    { key: '2', label: '허창, 오', fill: 'rgb(189, 32, 32)' },
+    { key: '3', label: '낙양, 위', fill: 'rgb(16, 16, 95)' },
+    { key: '4', label: '완, 오, 수도', fill: 'rgb(189, 32, 32)' },
   ],
   lines: ['120,90,300,220', '300,220,320,400', '300,220,480,120'],
   legend: '보급 끊김 0공백지 0위 2오 2',
   nations: [
-    { id: '1', text: '위 2', swatch: 'rgb(0, 0, 128)' },
-    { id: '2', text: '오 2', swatch: 'rgb(255, 0, 0)' },
+    { id: '1', text: '위 2', swatch: 'rgb(16, 16, 95)' },
+    { id: '2', text: '오 2', swatch: 'rgb(189, 32, 32)' },
   ],
 };
 const DRAWN_NA = {
   cities: [
-    { key: '1', label: '성도, 촉, 수도', fill: 'rgb(0, 128, 0)' },
+    { key: '1', label: '성도, 촉, 수도', fill: 'rgb(32, 111, 32)' },
     { key: '2', label: '면죽, 공백지', fill: 'rgb(214, 208, 196)' },
-    { key: '3', label: '한중, 촉', fill: 'rgb(0, 128, 0)' },
-    { key: '4', label: '장안, 한, 수도', fill: 'rgb(255, 215, 0)' },
+    { key: '3', label: '한중, 촉', fill: 'rgb(32, 111, 32)' },
+    { key: '4', label: '장안, 한, 수도', fill: 'rgb(223, 198, 66)' },
   ],
   lines: ['25,20,250,200', '250,200,460,300', '460,300,680,480'],
   legend: '보급 끊김 0공백지 1촉 2한 1',
   nations: [
-    { id: '1', text: '촉 2', swatch: 'rgb(0, 128, 0)' },
-    { id: '2', text: '한 1', swatch: 'rgb(255, 215, 0)' },
+    { id: '1', text: '촉 2', swatch: 'rgb(32, 111, 32)' },
+    { id: '2', text: '한 1', swatch: 'rgb(223, 198, 66)' },
   ],
 };
 
@@ -283,7 +283,7 @@ function whenText(takenAt: number, year: number, month: number): string {
   const minute = at.getUTCMinutes();
   const today = iso(takenAt).slice(0, 10) === new Date().toISOString().slice(0, 10);
   const day = today ? '' : `${at.getUTCMonth() + 1}월 ${at.getUTCDate()}일 `;
-  return `${year}년 ${month}월 · ${day}${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute === 0 ? '' : ` ${minute}분`} 기준`;
+  return `${year}년 ${month}월, ${day}${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${minute === 0 ? '' : ` ${minute}분`} 기준`;
 }
 
 // 지금 고른 탭의 지도에서 도시 키·이름표·점 색, 연결선, 범례를 읽는다.
@@ -500,6 +500,8 @@ test('사본 없는 월드 탭은 안내만 두고 공개 월드가 0개면 문�
   await choose(page, 2, da.id);
   await expect(page.getByRole('tabpanel')).toHaveText('아직 공개 지도가 없습니다');
   await expect(worldMap(page)).toHaveCount(0);
+  // 탭을 누르며 내려간 화면을 되돌려 같은 자리에서 잰다.
+  await page.evaluate(() => window.scrollTo(0, 0));
   const email = await page.getByLabel('이메일').boundingBox();
   const slot = await area(page).boundingBox();
   expect(email && slot).toBeTruthy();
@@ -603,7 +605,7 @@ test('지연 시간이 지난 사본 B를 다시 받으면 그 사본의 도시 
     const city = worldMap(page).locator('[data-city-key="3"]');
     await expect(city).toHaveAttribute('aria-label', `낙양, ${B_NATION.name}`);
     await expect(city).toHaveAttribute('data-nation-id', '2');
-    await expect(city.locator('circle')).toHaveCSS('fill', 'rgb(0, 170, 0)');
+    await expect(city.locator('circle')).toHaveCSS('fill', 'rgb(38, 143, 38)');
     await expect(area(page).getByLabel('지도 범례')).toContainText(`${B_NATION.name} 3`);
     await expect(area(page)).not.toContainText(NOW_NATION.name);
   } finally {

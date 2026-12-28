@@ -47,7 +47,7 @@ export async function readValidationContext(
   if (context === undefined) return { ok: true, selected: [] };
   const kind = 'map' in context ? 'MAP' : 'SCENARIO';
   if ((kind === 'MAP' && target.kind !== 'SCENARIO') || (kind === 'SCENARIO' && target.kind !== 'MAP'))
-    throw new TRPCError({ code: 'BAD_REQUEST', message: '검사 대상의 자원 종류를 확인하세요.' });
+    throw new TRPCError({ code: 'BAD_REQUEST', message: '검사할 자원의 종류가 맞지 않습니다.' });
   const selected: ContextMeta[] = [],
     contents: unknown[] = [];
   for (const ref of references(context).toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
@@ -59,7 +59,7 @@ export async function readValidationContext(
       throw error;
     }
     if (resource.meta.kind !== kind)
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '검사 대상의 자원 종류를 확인하세요.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '검사할 자원의 종류가 맞지 않습니다.' });
     if (resource.meta.revision !== ref.revision || resource.meta.contentHash !== ref.contentHash) return { ok: false };
     const { id, kind: selectedKind, name, version, revision, contentHash } = resource.meta;
     selected.push({ id, kind: selectedKind, name, version, revision, contentHash });

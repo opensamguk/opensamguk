@@ -174,7 +174,8 @@ it('같은 사람 판에서 realtime 턴·가속·예턴 편집·충돌·정지�
     expect(
       (
         await db.generalLog.findMany({
-          where: { worldId, commandKey: { not: 'general.possess' } },
+          // 달마다 정해지는 명품 발견은 예턴이 아니다.
+          where: { worldId, generalId: 1, commandKey: { notIn: ['general.possess', 'equipment.discovery'] } },
           orderBy: { tick: 'asc' },
         })
       ).map((log) => log.commandKey),
@@ -299,7 +300,9 @@ it('가속 턴 commit과 겹친 API edit는 STALE이며 재시도한 편집은 �
     expect((await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } })).turnRevision).toBe(
       saved.data.revision + 1,
     );
-    expect(await db.inputEvent.count({ where: { worldId, kind: { not: 'general.possess' } } })).toBe(2);
+    expect(await db.inputEvent.count({ where: { worldId, kind: { notIn: ['general.possess', 'events.step'] } } })).toBe(
+      2,
+    );
   } finally {
     release();
     await releaseLease(db, lease);

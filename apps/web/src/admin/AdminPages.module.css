@@ -27,10 +27,8 @@
   color: var(--color-accent-text);
 }
 /* 다크 모드의 남색은 밝아서 금니 글자가 묻힌다. 머리줄 글자색을 따른다. */
-@media (prefers-color-scheme: dark) {
-  .top h1 {
-    color: inherit;
-  }
+.top h1 {
+  color: inherit;
 }
 .side {
   display: flex;
@@ -109,13 +107,17 @@
   cursor: pointer;
 }
 .shell button[type='submit'] {
-  color: var(--color-accent-text);
-  background: var(--color-accent);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 .shell button:disabled {
   color: var(--color-text-muted);
   background: transparent;
-  border-style: dashed;
+  border-color: transparent;
   box-shadow: none;
   cursor: not-allowed;
 }
@@ -154,6 +156,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
   gap: var(--space-3);
+  margin-block-end: var(--space-3);
   align-items: end;
 }
 .form label {

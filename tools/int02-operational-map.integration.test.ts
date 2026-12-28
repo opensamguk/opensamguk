@@ -15,6 +15,7 @@ import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { exportReplay, replayArchive } from '../apps/engine/src/replay';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-INT-02 저장 어댑터 검사. 정식 53도시·191년 시나리오 인수는 INT-03/04/12다.
 const url = process.env.TEST_DATABASE_URL;
@@ -64,7 +65,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: ownedUsers } } });
+  await deleteTestUsers(db, ownedUsers);
   await db.$disconnect();
 });
 
@@ -88,25 +89,29 @@ it('INT-02 실제 DB·API는 세 전략 앵커와 시설/표시를 분리하고 
 });
 
 it('INT-02 새 장수는 도시에서 생성되고 월간 정산·재시작·동일 시드 재생이 같다', async () => {
+  expect((await request('general.mine', { worldId })).data.creationRules.personalities).toContainEqual({
+    name: '대의',
+    experiencePercent: 110,
+    train: -5,
+  });
+  const draft = {
+    name: '지도검사',
+    sex: 'MALE' as const,
+    portraitId: null,
+    leadership: 55,
+    strength: 55,
+    intel: 55,
+    politics: 55,
+    charm: 55,
+  };
+  expect((await request('general.create', { ...draft, worldId, personality: '없는 성격' }, cookie, true)).code).toBe(
+    'BAD_REQUEST',
+  );
+  expect(await db.inputEvent.count({ where: { worldId, kind: 'general.create' } })).toBe(0);
   const lease = await acquireLease(db, worldId);
   if (!lease) throw Error('시험 엔진 리스가 없습니다.');
   try {
-    const creating = request(
-      'general.create',
-      {
-        worldId,
-        name: '지도검사',
-        sex: 'MALE' as const,
-        portraitId: null,
-        leadership: 55,
-        strength: 55,
-        intel: 55,
-        politics: 55,
-        charm: 55,
-      },
-      cookie,
-      true,
-    );
+    const creating = request('general.create', { ...draft, worldId, personality: '대의' }, cookie, true);
     await expect
       .poll(() => db.inputEvent.count({ where: { worldId, kind: 'general.create', status: 'PENDING' } }))
       .toBe(1);
@@ -114,6 +119,7 @@ it('INT-02 새 장수는 도시에서 생성되고 월간 정산·재시작·동
     expect((await creating).data).toMatchObject({ status: 'created' });
     const actor = await db.general.findUniqueOrThrow({ where: { worldId_userId: { worldId, userId } } });
     expect([1, 2]).toContain(actor.cityKey);
+    expect(actor.personality).toBe('대의');
     await new TurnLoop(db, lease).advanceTo(TICKS_PER_MONTH);
     expect(await db.city.findUniqueOrThrow({ where: { worldId_cityKey: { worldId, cityKey: 99 } } })).toMatchObject({
       kind: 'PASS',

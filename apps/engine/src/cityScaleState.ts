@@ -8,6 +8,7 @@ import {
   type WorldView,
   type CityRuinsState,
 } from '@opensamguk/rules';
+import { plainCityRows } from './worldReadRows';
 
 type StoredWorld = Pick<
   Prisma.WorldGetPayload<Record<string, never>>,
@@ -39,11 +40,11 @@ export async function assertStoredCityRuins(
   checkedOrigin?: ReturnType<typeof checkWorldReplay>,
   loadedCities?: Prisma.CityGetPayload<Record<string, never>>[],
 ): Promise<void> {
-  const rows = loadedCities ?? (await tx.city.findMany({ where: { worldId: world.id }, omit: { kind: true } }));
+  const rows = loadedCities ?? (await tx.city.findMany({ where: { worldId: world.id } }));
   readStoredCityRuins(
     world,
     {
-      cities: Object.fromEntries(rows.map((city) => [city.cityKey, city])),
+      cities: Object.fromEntries(plainCityRows(rows).map((city) => [city.cityKey, city])),
     },
     checkedOrigin,
   );

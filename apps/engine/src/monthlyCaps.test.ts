@@ -71,6 +71,7 @@ async function fixture(treaties: Treaty[] = [], policyFromSequence: number | nul
   stored.world.governanceState!.monthlyTick = 50000;
   stored.world.lineageState!.monthlyTick = 50000;
   stored.world.stratagemCardsState!.monthlyTick = 50000;
+  stored.world.contestState!.monthlyTick = 50000;
   const world = {
     id: 'world',
     startYear: initial.startYear,
@@ -91,6 +92,7 @@ async function fixture(treaties: Treaty[] = [], policyFromSequence: number | nul
   const generals = withWorld(initial.generals).map((row) => ({
     ...row,
     turnRevision: 0,
+    stratagemSuccesses: 0,
     battleWins: 0,
     captures: 0,
     defaultPolicy: 'none',
@@ -204,8 +206,12 @@ async function fixture(treaties: Treaty[] = [], policyFromSequence: number | nul
     removedNation: { create: vi.fn() },
     yearbookNation: { createMany: vi.fn().mockResolvedValue({ count: 2 }) },
     nationHistory: { findUnique: vi.fn().mockResolvedValue(null), upsert: vi.fn() },
+    generalBattleStats: { findMany: vi.fn().mockResolvedValue([]) },
     rankingSnapshot: { upsert: vi.fn() },
-    $queryRaw: vi.fn(async () => [{ key: 'intel', value: {} }]),
+    $queryRaw: vi.fn(async () => [
+      { key: 'intel', value: {} },
+      { key: 'troop', value: { troops: {} } },
+    ]),
     $executeRaw: vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const sql = strings.join('?');
       if (sql.includes('INSERT INTO "NationOfficeTurn"')) {

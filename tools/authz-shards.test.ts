@@ -115,14 +115,20 @@ describe('T3-04 AC-M3-03 권한 조각 합본', () => {
   it('분할 인자는 API·엔진의 정해진 조각만 허용하고 잘못된 경로를 DB 전에 거부한다', () => {
     expect(integrationShardArgs(undefined, undefined, undefined)).toEqual([]);
     expect(integrationShardArgs('engine', undefined, undefined)).toEqual([]);
-    expect(integrationShardArgs('api', '1/3', join(root, 'report.json'))).toContain('--shard=1/3');
-    for (const shard of ['1/4', '2/4', '3/4', '4/4'])
-      expect(integrationShardArgs('engine', shard, join(root, 'report.json'))).toEqual([
-        `--shard=${shard}`,
-        '--reporter=default',
-        '--reporter=json',
-        `--outputFile.json=${join(root, 'report.json')}`,
-      ]);
+    const reporting = ['--reporter=default', '--reporter=json', `--outputFile.json=${join(root, 'report.json')}`];
+    for (const [suite, shards] of [
+      ['api', ['1/3', '2/3', '3/3']],
+      ['engine', ['1/4', '2/4', '3/4', '4/4']],
+    ] as const) {
+      const files = shards.flatMap((shard) => {
+        const args = integrationShardArgs(suite, shard, join(root, 'report.json'));
+        expect(args.slice(-3)).toEqual(reporting);
+        return args.slice(0, -3);
+      });
+      expect(files.every((file) => file.endsWith('.integration.test.ts'))).toBe(true);
+      expect(new Set(files).size).toBe(files.length);
+      expect(files.includes('tools/scenarios.integration.test.ts')).toBe(suite === 'engine');
+    }
     for (const suite of [undefined, 'all']) expect(() => integrationShardArgs(suite, '1/3', root)).toThrow('suite');
     for (const [shard, report] of [
       [undefined, root],
@@ -143,9 +149,6 @@ describe('T3-04 AC-M3-03 권한 조각 합본', () => {
       ['1-4', root],
     ])
       expect(() => integrationShardArgs('engine', shard, report)).toThrow('shard-spec');
-    // 나눌 수 없는 긴 엔진 시험은 분할 인자를 받지 않는다.
-    expect(integrationShardArgs('engine-long', undefined, undefined)).toEqual([]);
-    expect(() => integrationShardArgs('engine-long', '1/4', root)).toThrow('suite');
   });
   it('자기 artifact 디렉터리 이름·파일 수·형식을 확인한다', () => {
     const prefix = join(tmpdir(), 'opensamguk-authz-');
@@ -191,19 +194,7 @@ describe('T3-04 AC-M3-03 권한 조각 합본', () => {
     expect(merge.name).toBe('opensamguk-database-authz');
     expect(merge.needs).toEqual(['database-authz-shard']);
     expect(merge.if).toMatch(/^always\(\)/);
-    // 나눌 수 없는 긴 엔진 시험은 자기 job에서 돌고 필수 관문이 함께 기다린다.
-    const long = jobs['database-engine-long'];
-    expect(long.services).toEqual(engine.services);
-    expect(long.env.INTEGRATION_SUITE).toBe('engine-long');
-    expect(long.env).not.toHaveProperty('INTEGRATION_SHARD');
-    expect(long).not.toHaveProperty('strategy');
-    expect(jobs['database-browser'].needs).toEqual([
-      'database-authz',
-      'database-engine',
-      'database-engine-long',
-      'database-e2e',
-    ]);
-    expect(jobs['database-browser'].steps[0].run).toContain('test "$ENGINE_LONG" = success');
+    expect(jobs['database-browser'].needs).toEqual(['database-authz', 'database-engine', 'database-e2e']);
     expect(jobs['database-browser'].steps[0].run).toContain('test "$AUTHZ" = success');
     expect(jobs['database-browser'].steps[0].run).toContain('test "$ENGINE" = success');
   });

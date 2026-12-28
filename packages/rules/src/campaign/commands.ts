@@ -1,4 +1,4 @@
-import { moveStep } from '../commandPaths';
+import { forcedMarchPath, moveStep } from '../commandPaths';
 import { applyMarchSupply, previewMarchSupply, marchForce } from './supply';
 import { cloneWorld } from '../model/clone';
 import type { Rng } from '@opensamguk/shared';
@@ -7,6 +7,7 @@ import type { CommandResolver } from '../commands/resolve';
 import { fail, success } from '../commands/support';
 import type { Actor, CommandDef, CommandResult } from '../commands/types';
 import type { WorldView } from '../model/world';
+import { allegianceFailure, followAllegiance } from './allegiance';
 import { campaignAttack } from './attack';
 import { followCampaignCommanders } from './movement';
 import {
@@ -15,19 +16,29 @@ import {
   campaignRecruitArgs,
   type CampaignPreparationKey,
 } from './preparation';
-import { readCampaignState, type CampaignState } from './state';
+import { readCampaignState } from './state';
+import { endExpeditionAtHome } from './expedition';
 import { hasCampaignOrderAuthority } from './orders';
 
 const preparation = ['recruit', 'conscript', 'train', 'morale', 'dismiss'] as const;
-const military = new Set<string>([...preparation, 'attack', 'move', 'return']);
-const allegiance = new Set(['join', 'join_random', 'found', 'uprising', 'resign', 'accept_invite']);
+const military = new Set<string>([...preparation, 'attack', 'move', 'forced_march', 'return']);
+const allegiance = new Set(['join', 'join_random', 'join_general', 'found', 'uprising', 'resign', 'accept_invite']);
 const stratagems = new Set(['fire_attack', 'sabotage', 'incite']);
 
-function descendants(campaign: CampaignState, id: number) {
-  const ids = [id];
-  for (let index = 0; index < ids.length; index++)
-    ids.push(...campaign.links.filter((link) => link.masterId === ids[index]).map((link) => link.personId));
-  return ids;
+// NPC의 순간이동은 발령처럼 행군 보급을 쓰지 않는다.
+const marches = (key: string, actor: Actor) =>
+  key === 'forced_march' || key === 'return' || (key === 'move' && !actor.warp);
+// 귀환은 수도로 바로 가고, 이동과 강행은 이번 턴에 걷는 도시 목록을 함께 넘긴다.
+function marchPlan(view: WorldView, actor: Actor, key: string, value: unknown) {
+  const owner = view.generals[actor.generalId]!,
+    tick = actor.tick ?? 0;
+  if (key === 'return') return { destination: view.nations[owner.nationId!]?.capitalCityKey, options: {} };
+  const { cityKey } = value as { cityKey: number };
+  const cityPath =
+    key === 'move'
+      ? moveStep(view, owner.id, cityKey, tick)?.path
+      : (forcedMarchPath(view, owner.id, cityKey, tick) ?? undefined);
+  return { destination: cityPath?.at(-1), options: cityPath ? { cityPath } : {} };
 }
 function gate(view: WorldView, actor: Actor, key: string, value: unknown) {
   const general = view.generals[actor.generalId];
@@ -42,18 +53,8 @@ function gate(view: WorldView, actor: Actor, key: string, value: unknown) {
     campaign.links.some((link) => link.personId === general.id) &&
     !hasCampaignOrderAuthority(view, actor, key, value)
   )
-    return fail('COMMAND_DISABLED', '휘하 NPC의 군사 행동은 상관의 부곡 명령으로 실행합니다.');
-  if (allegiance.has(key)) {
-    if (campaign.links.some((link) => link.personId === general.id))
-      return fail('BAD_STATE', '휘하 관계를 해제한 뒤 소속을 바꿀 수 있습니다.');
-    if (
-      descendants(campaign, general.id)
-        .slice(1)
-        .some((id) => view.generals[id]!.userId !== null)
-    )
-      return fail('BAD_STATE', '사람 휘하의 동의 없이 소속을 바꿀 수 없습니다. 먼저 관계를 해제하세요.');
-  }
-  return null;
+    return fail('COMMAND_DISABLED', '휘하 NPC의 군사 행동은 상관이 부곡 명령으로 내려야 합니다.');
+  return allegiance.has(key) ? allegianceFailure(view, general.id, campaign) : null;
 }
 export { gate as checkCampaignActor };
 function preparationDefinition(base: CommandDef, key: CampaignPreparationKey): CommandDef {
@@ -78,30 +79,6 @@ function preparationDefinition(base: CommandDef, key: CampaignPreparationKey): C
 export function createCampaignCommandResolver(base: CommandResolver): CommandResolver {
   const overrides = new Map<string, CommandDef>([['attack', campaignAttack]]);
   for (const key of preparation) overrides.set(key, preparationDefinition(base.get(key)!, key));
-  const found = base.get('found')!,
-    uprising = base.get('uprising')!;
-  const checkUprising = (view: WorldView, actor: Actor, value: unknown) =>
-    found.check(view, actor, value) ??
-    (readCampaignState(view.campaign, view).units.some(
-      (unit) =>
-        unit.ownerId === actor.generalId &&
-        unit.troops > 0 &&
-        view.generals[unit.commanderId]!.cityKey === view.generals[actor.generalId]!.cityKey,
-    )
-      ? null
-      : fail('NO_CREW', '거병할 병력이 없습니다.'));
-  overrides.set('uprising', {
-    ...uprising,
-    check: checkUprising,
-    precheck: checkUprising,
-    execute(view, actor, value, rng) {
-      const result = found.execute(view, actor, value, rng);
-      return {
-        ...result,
-        logs: [{ kind: 'success', text: `${(found.args.parse(value) as { name: string }).name} 거병` }],
-      };
-    },
-  });
   function definition(key: string): CommandDef | undefined {
     const original = base.get(key);
     if (!original) return undefined;
@@ -109,7 +86,7 @@ export function createCampaignCommandResolver(base: CommandResolver): CommandRes
     const check = (view: WorldView, actor: Actor, value: unknown) => {
       const failure = gate(view, actor, key, value) ?? def.check(view, actor, value);
       if (failure) return failure;
-      if ((key === 'move' || key === 'return') && view.campaign?.supplyLedger) {
+      if (marches(key, actor) && view.campaign?.supplyLedger) {
         const owner = view.generals[actor.generalId]!;
         const units = view.campaign.units.filter(
           (unit) =>
@@ -118,25 +95,12 @@ export function createCampaignCommandResolver(base: CommandResolver): CommandRes
             unit.supply &&
             view.generals[unit.commanderId]?.cityKey === owner.cityKey,
         );
-        const destination =
-          key === 'return'
-            ? view.nations[owner.nationId!]?.capitalCityKey
-            : moveStep(view, actor.generalId, (value as { cityKey: number }).cityKey, actor.tick ?? 0)?.destination;
+        const { destination, options } = marchPlan(view, actor, key, value);
         if (units.length && destination != null && destination !== owner.cityKey) {
           try {
-            previewMarchSupply(
-              view,
-              marchForce(units),
-              destination,
-              key === 'move'
-                ? {
-                    cityPath: moveStep(view, actor.generalId, (value as { cityKey: number }).cityKey, actor.tick ?? 0)!
-                      .path,
-                  }
-                : {},
-            );
-          } catch {
-            return fail('BAD_TARGET', '행군 경로를 사용할 수 없습니다.');
+            previewMarchSupply(view, marchForce(units), destination, options);
+          } catch (error) {
+            return fail('BAD_TARGET', `이 길로는 행군할 수 없습니다. ${(error as Error).message}`);
           }
         }
       }
@@ -146,14 +110,14 @@ export function createCampaignCommandResolver(base: CommandResolver): CommandRes
       ...def,
       check,
       precheck: (view, actor, value) =>
-        key === 'move' || key === 'return'
+        key === 'move' || marches(key, actor)
           ? check(view, actor, value)
           : (gate(view, actor, key, value) ?? def.precheck(view, actor, value)),
       execute(view, actor, value, rng): CommandResult {
         const failure = check(view, actor, value);
         if (failure) throw new Error(failure.message);
         let executionView = view;
-        if ((key === 'move' || key === 'return') && view.campaign?.supplyLedger) {
+        if (marches(key, actor) && view.campaign?.supplyLedger) {
           const owner = view.generals[actor.generalId]!;
           const units = view.campaign.units.filter(
             (unit) =>
@@ -162,36 +126,14 @@ export function createCampaignCommandResolver(base: CommandResolver): CommandRes
               unit.supply &&
               view.generals[unit.commanderId]?.cityKey === owner.cityKey,
           );
-          const destination =
-            key === 'return'
-              ? view.nations[owner.nationId!]?.capitalCityKey
-              : moveStep(view, actor.generalId, (value as { cityKey: number }).cityKey, actor.tick ?? 0)?.destination;
+          const { destination, options } = marchPlan(view, actor, key, value);
           if (units.length && destination != null && destination !== owner.cityKey) {
             const supplied = cloneWorld(view);
-            if (
-              !applyMarchSupply(
-                supplied,
-                units,
-                destination,
-                key === 'move'
-                  ? {
-                      cityPath: moveStep(
-                        view,
-                        actor.generalId,
-                        (value as { cityKey: number }).cityKey,
-                        actor.tick ?? 0,
-                      )!.path,
-                    }
-                  : {},
-              )
-            )
+            if (!applyMarchSupply(supplied, units, destination, options))
               return {
-                ...success('보급 고갈: 원정 병력을 해산하고 장수들이 복귀했습니다.'),
+                ...success('보급이 떨어져 원정 병력을 해산하고 장수들이 돌아왔습니다.'),
                 effects: [{ kind: 'world', state: supplied }],
               };
-            if (key === 'return')
-              for (const unit of supplied.campaign!.units)
-                if (units.some((row) => row.id === unit.id)) delete unit.supply;
             executionView = supplied;
           }
         }
@@ -228,19 +170,21 @@ export function createCampaignCommandResolver(base: CommandResolver): CommandRes
           }
           state.campaign = campaign;
         }
-        if (allegiance.has(key)) {
-          const owner = state.generals[actor.generalId]!;
-          for (const id of descendants(readCampaignState(view.campaign, view), actor.generalId).slice(1)) {
-            const child = state.generals[id]!;
-            if (child.nationId !== owner.nationId) {
-              if (child.userId !== null) throw new Error('다른 사람의 소속을 강제로 바꿀 수 없습니다.');
-              child.nationId = owner.nationId;
-              child.officerLevel = owner.nationId === null ? 0 : 1;
-            }
-          }
-        }
+        if (allegiance.has(key)) followAllegiance(view, state, actor.generalId);
         if (state.campaign) state.campaign.units = state.campaign.units.filter((unit) => unit.troops > 0);
         state = followCampaignCommanders(view, state);
+        const owner = state.generals[actor.generalId]!;
+        // 출병은 전투 정산에서 푼다. 다른 명령은 자기 도시로 옮겨 왔거나 수도와 이어진 도시에 머물면 원정을 끝낸다.
+        if (key !== 'attack')
+          endExpeditionAtHome(
+            state,
+            (state.campaign?.units ?? [])
+              .filter(
+                (unit) => unit.ownerId === owner.id && state.generals[unit.commanderId]!.cityKey === owner.cityKey,
+              )
+              .map((unit) => unit.commanderId),
+            owner.cityKey !== view.generals[owner.id]!.cityKey,
+          );
         return { ...result, effects: [{ kind: 'world', state }] };
       },
     };
@@ -248,9 +192,12 @@ export function createCampaignCommandResolver(base: CommandResolver): CommandRes
   function prepare(view: WorldView, actor: Actor, key: string, value: unknown) {
     const def = definition(key);
     if (!def) return { failure: base.precheck(view, actor, key, value) ?? fail('UNKNOWN_COMMAND', '없는 명령입니다.') };
-    if (def.target !== (actor.target ?? 'general')) return { failure: fail('BAD_ARGS', '명령 대상이 다릅니다.') };
+    if (def.target !== (actor.target ?? 'general'))
+      return { failure: fail('BAD_ARGS', '여기서는 쓸 수 없는 명령입니다.') };
     const parsed = def.args.safeParse(value);
-    return parsed.success ? { def, args: parsed.data } : { failure: fail('BAD_ARGS', '명령 인자가 잘못되었습니다.') };
+    return parsed.success
+      ? { def, args: parsed.data }
+      : { failure: fail('BAD_ARGS', '명령에 넣은 값이 맞지 않습니다.') };
   }
   return {
     get: definition,

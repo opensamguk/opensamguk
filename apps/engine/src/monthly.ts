@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Prisma } from '@opensamguk/db';
 import {
   assertSlotSet,
@@ -15,12 +16,14 @@ import {
   type WorldState,
   unitSetSchema,
   readLineageResources,
+  seasonOutcome,
 } from '@opensamguk/rules';
 import { rngFor } from '@opensamguk/shared';
 import { hashState } from '@opensamguk/shared/node';
 import { engineFeatures } from './features';
 import { loadWorld } from './worldLoader';
 import { persistRanking } from './ranking';
+import { activeSeasonGenerals, nationTroopTotals } from './seasonArchive';
 import { persistYearbookNations, persistRemovedNations, persistPublicNationEvents } from './nationArchive';
 import { persistCommandMeta } from './commandPersistence';
 import { persistExt } from './extState';
@@ -37,6 +40,7 @@ import { persistGovernanceState } from './governance/repository';
 import { persistLineageState } from './lineage/repository';
 import { persistStratagemCardsState } from './stratagemCards/state';
 import { persistEquipmentState } from './equipmentState';
+import { persistContestState } from './contest/state';
 
 export async function loadReplayState(
   tx: Prisma.TransactionClient,
@@ -94,12 +98,14 @@ export async function loadReplayState(
   return replay;
 }
 
+/** beforeEnd는 이 달로 월드가 끝날 때 환불과 기수 지급보다 먼저 부른다. 월 정산은 유산 계정을 직접 다루지 않는다. */
 export async function persistMonthly(
   tx: Prisma.TransactionClient,
   worldId: string,
   seed: string,
   tick: number,
   sequence: number,
+  beforeEnd?: () => Promise<void>,
 ): Promise<WorldState> {
   const beforeReplay = await loadReplayState(tx, worldId);
   const before = beforeReplay.state;
@@ -127,7 +133,10 @@ export async function persistMonthly(
   for (const city of Object.values(next.cities)) {
     const old = before.cities[city.cityKey]!;
     if (JSON.stringify(city) !== JSON.stringify(old)) {
-      await tx.city.update({ where: { worldId_cityKey: { worldId, cityKey: city.cityKey } }, data: city });
+      await tx.city.update({
+        where: { worldId_cityKey: { worldId, cityKey: city.cityKey } },
+        data: city,
+      });
     }
   }
   for (const nation of Object.values(next.nations)) {
@@ -148,6 +157,9 @@ export async function persistMonthly(
           ...general,
           movePath: [...(general.movePath ?? [])],
           ...(before.officeEffects ? { officerCityKey: general.officerCityKey ?? null } : {}),
+          ...(general.nationId === before.generals[general.id]!.nationId
+            ? {}
+            : { nationJoinedTick: general.nationId === null ? null : tick }),
         },
       });
     }
@@ -157,33 +169,19 @@ export async function persistMonthly(
     await tx.publicNationEvent.createMany({
       data: disasterPublic.map(({ kind, text }) => ({ worldId, tick, sequence, kind, text, nations: [] })),
     });
-  const disasterPersonal = result.disasterLogs.filter((log) => log.generalId !== undefined);
-  if (disasterPersonal.length)
+  // 같은 월 정산의 개인 기록은 한 줄로 이어 번호를 매긴다. (월드, 장수, 순번, 줄 번호가 겹치지 않는다.)
+  const monthlyLogs = [
+    ...result.disasterLogs.flatMap(({ generalId, kind, text }) =>
+      generalId === undefined ? [] : [{ generalId, kind: kind as string, text, commandKey: 'monthly.disaster' }],
+    ),
+    ...result.officeTaxLogs.map((log) => ({ ...log, kind: 'success', commandKey: 'office.residence' })),
+    ...result.rareEquipmentLogs.map((log) => ({ ...log, kind: 'success', commandKey: 'equipment.discovery' })),
+    ...result.specialtyGrowthLogs.map((log) => ({ ...log, kind: 'success', commandKey: 'specialty.growth' })),
+  ];
+  if (monthlyLogs.length)
     await tx.generalLog.createMany({
-      data: disasterPersonal.map((log, ordinal) => ({
-        worldId,
-        tick,
-        sequence,
-        ordinal,
-        generalId: log.generalId!,
-        commandKey: 'monthly.disaster',
-        kind: log.kind,
-        text: log.text,
-      })),
+      data: monthlyLogs.map((log, ordinal) => ({ ...log, worldId, tick, sequence, ordinal })),
     });
-  if (result.officeTaxLogs.length) {
-    await tx.generalLog.createMany({
-      data: result.officeTaxLogs.map((log, ordinal) => ({
-        ...log,
-        worldId,
-        tick,
-        sequence,
-        ordinal: ordinal + disasterPersonal.length,
-        commandKey: 'office.residence',
-        kind: 'success',
-      })),
-    });
-  }
   await tx.diplomacy.deleteMany({ where: { worldId } });
   await tx.diplomacy.createMany({ data: next.diplomacies.map((entry) => ({ ...entry, worldId })) });
   await persistExt(tx, worldId, before.ext, next.ext);
@@ -196,10 +194,14 @@ export async function persistMonthly(
   await persistGovernanceState(tx, worldId, before, next);
   await persistLineageState(tx, worldId, before, next);
   await persistEquipmentState(tx, worldId, before, next);
+  if (next.cityOfficeVolunteers && !isDeepStrictEqual(before.cityOfficeVolunteers, next.cityOfficeVolunteers))
+    await tx.world.update({ where: { id: worldId }, data: { cityOfficeVolunteers: next.cityOfficeVolunteers } });
   await persistStratagemCardsState(tx, worldId, before, next, tick);
+  await persistContestState(tx, worldId, before, next);
   await persistCampaignState(tx, worldId, before, next);
   await persistCityResourcesState(tx, worldId, before, next, readCampaignArmyTypes(world));
   if (treatyEnabled) await persistTreatyClosures(tx, worldId, before, next, { tick, sequence });
+  if (seasonOutcome(next, { endYear: world.endYear, settled: date })) await beforeEnd?.();
   for (const key of ruleRegistry.monthlyOrder ?? []) {
     const feature = engineFeatures.find((feature) => feature.key === key);
     if (feature)
@@ -213,6 +215,7 @@ export async function persistMonthly(
   await persistRemovedNations(tx, worldId, before, next, { tick, sequence });
   await tx.world.update({ where: { id: worldId }, data: { monthlyTick: tick } });
   const snapshot = await loadReplayState(tx, worldId);
+  const rankedNations = await persistRanking(tx, worldId, next, seed, { tick, ...date });
   await tx.yearbookSnapshot.create({
     data: {
       worldId,
@@ -221,9 +224,10 @@ export async function persistMonthly(
       sequence,
       data: yearbook as unknown as Prisma.InputJsonValue,
       stateHash: hashState(snapshot),
+      activeGenerals: activeSeasonGenerals(next, date.year).length,
     },
   });
-  await persistYearbookNations(tx, worldId, tick, next);
+  await persistYearbookNations(tx, worldId, tick, rankedNations, nationTroopTotals(next, date.year));
   for (const nation of yearbook.nations) {
     const where = { worldId_tick_nationId: { worldId, tick, nationId: nation.nationId } };
     // 같은 월드 잠금 안에서 기존 사건을 보존하고 월간 수치를 덧붙인다.
@@ -235,6 +239,5 @@ export async function persistMonthly(
       update: { data },
     });
   }
-  await persistRanking(tx, worldId, next, seed, { tick, ...date });
   return next;
 }

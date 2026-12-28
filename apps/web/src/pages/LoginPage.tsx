@@ -53,5 +53,5 @@ export function LoginPage() {
 function statusText(health: { isPending: boolean; isError: boolean; data: { db: 'ok' | 'down' } | undefined }): string {
   if (health.isPending) return '서버 확인 중…';
   if (health.isError || !health.data) return '서버에 연결할 수 없습니다';
-  return health.data.db === 'ok' ? '서버 정상 · DB 정상' : '서버 정상 · DB 연결 안 됨';
+  return health.data.db === 'ok' ? '서버 정상, DB 정상' : '서버 정상, DB 연결 안 됨';
 }

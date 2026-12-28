@@ -33,6 +33,7 @@ import { readView } from '../apps/server/src/game/queries';
 import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
 import type { readCityResourceBoard, readCityResourceRequest } from '../apps/server/src/game/cityResourcesApi';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-INT-18B 실제 PG와 세션 쿠키를 쓰는 Fastify 주입 검사다. TCP HTTP·Chromium은 별도 인수다.
 // 원생성·첫 달 재생은 수정하지 않은 정식 191년 21국·491명·61거점으로 검사한다.
@@ -360,7 +361,7 @@ afterAll(async () => {
     },
     async () => {
       if (!deletedWorldRows) return;
-      await db.user.deleteMany({ where: { id: { in: userIds } } });
+      await deleteTestUsers(db, userIds);
     },
     async () => db.$disconnect(),
   ]) {
@@ -478,8 +479,8 @@ describe('AC-INT-18B 정식 자료 기반 권한·잔량 통제 고정물', () =
     expect(units).toHaveLength(2);
     expect(units.find(({ id }) => id === staff.unitId)).toMatchObject({
       troops: 201,
-      train: Math.floor((200 * 40) / 201),
-      atmos: Math.floor((200 * 60) / 201),
+      train: Math.round((200 * 40) / 201),
+      atmos: Math.round((200 * 60) / 201),
     });
     expect(units.find(({ crewType }) => crewType === recruitType.id)).toMatchObject({
       troops: 1,
@@ -507,16 +508,25 @@ describe('AC-INT-18B 정식 자료 기반 권한·잔량 통제 고정물', () =
       orderBy: { sequence: 'asc' },
       select: { kind: true, sequence: true, tick: true, generalId: true, status: true, payload: true, result: true },
     });
-    expect(events.map(({ kind }) => kind)).toEqual(['turns.set', 'nationTurns.set']);
+    // 겨루기 진행과 월드 사건은 엔진이 턴 사이에 남기는 입력이라 예턴 둘과 따로 재생한다.
+    const engineKinds = ['contest.step', 'events.step'];
+    const orders = events.filter(({ kind }) => !engineKinds.includes(kind));
+    const steps = new Map(events.filter(({ kind }) => engineKinds.includes(kind)).map((row) => [row.sequence, row]));
+    expect(orders.map(({ kind }) => kind)).toEqual(['turns.set', 'nationTurns.set']);
     let sequence = startSequence;
-    for (const event of events) {
+    for (const event of orders) {
       if (event.status !== 'APPLIED' || event.sequence !== ++sequence) throw new Error('예턴 기록 순서를 확인하세요.');
       replay = applyRecordedInput(replay, { ...event, sequence: event.sequence, status: event.status });
     }
     expect(replay).toEqual(before);
     const endSequence = (await db.world.findUniqueOrThrow({ where: { id: worldId } })).actionSequence;
     expect(endSequence).toBeGreaterThan(sequence);
-    while (sequence++ < endSequence) replay = runReplayAction(replay, opening.seed, opening.unitSet);
+    while (sequence++ < endSequence) {
+      const step = steps.get(sequence);
+      replay = step
+        ? applyRecordedInput(replay, { ...step, sequence, status: 'APPLIED' })
+        : runReplayAction(replay, opening.seed, opening.unitSet);
+    }
     expect(replay).toEqual(after);
   });
   it('동시200명 요청 둘은 도시300명에서 한 번만 성공하고 두 월드를 격리한다', async () => {
@@ -539,8 +549,8 @@ describe('AC-INT-18B 정식 자료 기반 권한·잔량 통제 고정물', () =
     expect(city.rice).toBe(before.state.cityResources!.cities[String(f.cityKey)]!.rice);
     expect(after.state.campaign!.units.reduce((sum, row) => sum + row.troops, 0)).toBe(202);
     expect(after.state.campaign!.units.find((unit) => unit.troops === 201)).toMatchObject({
-      train: Math.floor((200 * 40) / 201),
-      atmos: Math.floor((200 * 60) / 201),
+      train: Math.round((200 * 40) / 201),
+      atmos: Math.round((200 * 60) / 201),
     });
     expect(after.state.nations).toEqual(before.state.nations);
     for (const actor of f.actors) {
@@ -779,7 +789,11 @@ describe('AC-INT-18B 수정하지 않은 정식 491명 첫 달과 원생성 arch
       first = replayArchive(archive, 1);
     expect(first).toHaveLength(1);
     expect(replayArchive(archive, 1)).toEqual(first);
-    expect(first[0]!.stateHash).toBe(hashState(await snapshot(cleanWorld)));
+    // 부대장 같은 사건은 월 해시를 저장한 뒤에 이어지므로 저장한 월 해시와 견준다.
+    const month = await db.yearbookSnapshot.findUniqueOrThrow({
+      where: { worldId_tick: { worldId: cleanWorld, tick: 10_000 } },
+    });
+    expect(first[0]!.stateHash).toBe(month.stateHash);
     expect((await snapshot(isolatedWorld)).state.cityResources).toEqual(
       initialReplayState(archive.origin.initial, { policy: { version: 1, turnTermMinutes: 60 } }).state.cityResources,
     );

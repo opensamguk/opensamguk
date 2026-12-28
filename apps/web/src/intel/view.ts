@@ -33,7 +33,7 @@ export const techLabel = (tech: IntelTech) => TECH_LABELS[tech];
 
 export function crewTypesText(list: IntelCrewTypes) {
   if (list.length === 0) return '장수 없음';
-  return list.map((row) => `${row.name} ${number(row.generals)}`).join(' · ');
+  return list.map((row) => `${row.name} ${number(row.generals)}`).join(', ');
 }
 
 export type MissingColumn = 'domestic' | 'crewTypes' | 'tech';
@@ -46,7 +46,7 @@ export function missingReason(record: Pick<IntelRecordView, 'owner'>, column: Mi
 }
 
 export function recordedAtText(record: Pick<IntelRecordView, 'year' | 'month' | 'ageMonths'>) {
-  return `${formatYearMonth({ year: record.year, month: record.month })} · ${ageLabel(record.ageMonths)}`;
+  return `${formatYearMonth({ year: record.year, month: record.month })}, ${ageLabel(record.ageMonths)}`;
 }
 
 // 기록 당시 주인과 지금 주인이 다른가. 지금 주인을 모르면(지도에 없는 도시) 표시하지 않는다.

@@ -499,13 +499,34 @@ export function defineInt19OrdersSuite(mode: 'authz' | 'scenario') {
           signal();
           await db.user.update({ where: { id: blocked.userId }, data: { status: 'SANCTIONED' } });
           signal();
-          nationId = [...initial.nations].sort((x, y) => {
-            const count = (id: number, capital: number | null) =>
-              initial.generals.filter(
-                (g) => g.nationId === id && g.cityKey === capital && g.officerLevel !== 12 && g.activeFromYear <= 191,
-              ).length;
-            return count(y.id, y.capitalCityKey) - count(x.id, x.capitalCityKey) || x.id - y.id;
-          })[0]!.id;
+          // 초반 3년은 사람이 맡은 장수가 열 명 이상인 국가에 임관할 수 없으니 두 사람이 들어갈 자리가 남는 국가만 고른다.
+          const members = (id: number) =>
+            initial.generals.filter((g) => g.nationId === id && g.activeFromYear <= 191).length;
+          const count = (id: number, capital: number | null) =>
+            initial.generals.filter(
+              (g) => g.nationId === id && g.cityKey === capital && g.officerLevel !== 12 && g.activeFromYear <= 191,
+            ).length;
+          const cities = (id: number) => initial.cities.filter((city) => city.nationId === id).length;
+          nationId = [...initial.nations]
+            .filter(
+              ({ id, capitalCityKey }) =>
+                members(id) <= 8 &&
+                count(id, capitalCityKey) > 0 &&
+                // 뒤에서 NPC를 이웃 거점으로 옮기므로 수도 옆에 자기 도시나 빈 도시가 있어야 한다.
+                initial.cities
+                  .find((city) => city.cityKey === capitalCityKey)
+                  ?.connections.some((key) => {
+                    const owner = initial.cities.find((city) => city.cityKey === key)?.nationId;
+                    return owner === null || owner === id;
+                  }),
+            )
+            // NPC 전쟁으로 몇 달 안에 망하지 않도록 도시가 많은 국가부터 고른다.
+            .sort(
+              (x, y) =>
+                cities(y.id) - cities(x.id) ||
+                count(y.id, y.capitalCityKey) - count(x.id, x.capitalCityKey) ||
+                x.id - y.id,
+            )[0]!.id;
           for (const actor of [a, b]) await setTurns(actor, 'join', { nationId });
           const generated = await db.general.findMany({ where: { worldId, userId: { in: [a.userId, b.userId] } } });
           await advance(Math.max(...generated.map((g) => g.nextTurnTick)));
@@ -992,7 +1013,11 @@ export function defineInt19OrdersSuite(mode: 'authz' | 'scenario') {
       const first = replayArchive(archive, months);
       expect(replayArchive(archive, months)).toEqual(first);
       expect(first).toHaveLength(months);
-      expect(first.at(-1)!.stateHash).toBe(hashState(await snapshot()));
+      // 부대장 같은 월드 사건은 월 해시를 저장한 뒤에 이어지므로 저장한 월 해시와 견준다.
+      const saved = await db.yearbookSnapshot.findUniqueOrThrow({
+        where: { worldId_tick: { worldId, tick: months * TICKS_PER_MONTH } },
+      });
+      expect(first.at(-1)!.stateHash).toBe(saved.stateHash);
       expect(hashState(await snapshot(otherWorldId))).toBe(otherHash);
       expect(hashState(initial)).toBe(originHash);
     }, 600_000);

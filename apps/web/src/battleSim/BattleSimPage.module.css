@@ -77,17 +77,18 @@
 }
 
 .side legend {
-  padding: 6px 12px 5px;
   font-family: var(--font-title);
   font-size: var(--title-sm);
-  font-weight: 400;
-  line-height: 1;
-  color: var(--color-accent-text);
-  background: var(--color-accent);
-  border: var(--frame);
+  font-weight: var(--title-weight);
+  padding: 0 0 6px;
+  color: inherit;
+  background: var(--kit-rule) 0 100% / auto 5px repeat-x;
+  border: 0;
+  line-height: 1.2;
 }
 
 .side + .side legend {
+  color: var(--color-accent-text);
   background: var(--color-info);
 }
 
@@ -131,7 +132,8 @@
   min-height: 44px;
   font: inherit;
   padding: var(--space-1) var(--space-2);
-  border: 2px solid var(--color-ink);
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
   border-radius: var(--radius);
   background: var(--color-surface-raised);
   color: var(--color-text);
@@ -139,7 +141,7 @@
 
 .input[aria-invalid='true'] {
   border-color: var(--color-danger);
-  border-style: dashed;
+  border-color: transparent;
 }
 
 .hint,
@@ -158,9 +160,10 @@
   gap: var(--space-2);
 }
 
-/* 점선 실행 버튼(DisabledReason)도 누르는 대상 44px을 지킨다. */
+/* 막힌 실행 버튼(DisabledReason)도 누르는 대상 44px을 지킨다. */
 .actions button,
-.row button {
+.row button,
+.side button {
   min-height: 44px;
   min-width: 44px;
 }
@@ -177,8 +180,12 @@
 }
 
 .primary {
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 
 .secondary {
@@ -189,7 +196,7 @@
 .assumptions {
   margin-top: var(--space-4);
   padding: var(--space-3);
-  border: 1px dashed var(--color-text-muted);
+  border: 0;
   border-radius: var(--radius);
   background: var(--color-surface-muted);
   font-size: var(--text-sm);
@@ -213,12 +220,12 @@
 .result h2 {
   display: inline-flex;
   margin: 0 0 var(--space-3);
-  padding: 6px 12px 5px;
   font-size: var(--title-sm);
-  line-height: 1;
-  color: var(--color-accent-text);
-  background: var(--color-accent);
-  border: var(--frame);
+  padding: 0 0 6px;
+  color: inherit;
+  background: var(--kit-rule) 0 100% / auto 5px repeat-x;
+  border: 0;
+  line-height: 1.2;
 }
 
 .row {

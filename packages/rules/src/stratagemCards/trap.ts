@@ -63,9 +63,9 @@ export function triggerStratagemTrap(view: WorldView, actor: Actor, cityKey: num
   return {
     state,
     cancelled,
-    text: `${city!.name}: 함정에 걸려 병력 ${crewLoss}명, 사기 합계 ${atmosLoss}를 잃었습니다.`,
+    text: `${city!.name}에서 함정에 걸려 병력 ${crewLoss}명, 사기 합계 ${atmosLoss}를 잃었습니다.`,
     history: [
-      { nationId, text: `${city!.name}: 함정 발동, 병력 ${crewLoss}명 손실${cancelled ? ', 점령 실패' : ''}` },
+      { nationId, text: `${city!.name}에서 함정에 걸려 병력 ${crewLoss}명 손실${cancelled ? ', 점령 실패' : ''}` },
       { nationId: defenderNation, text: `${city!.name}: 함정 발동` },
     ],
   };

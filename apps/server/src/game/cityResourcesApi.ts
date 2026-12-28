@@ -9,6 +9,7 @@ import {
   cityResourceResultSchema,
   TICKS_PER_MONTH,
   validateCityResourceRecord,
+  commandLeadership,
 } from '@opensamguk/rules';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
@@ -27,7 +28,7 @@ function identity(ctx: ActorContext, started: number) {
 }
 function ready(world: Awaited<ReturnType<typeof requireWorld>>) {
   if (world.replayFormat !== 3)
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '도시 자원 기능을 사용할 수 없습니다.' });
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '이 월드에서는 도시 자원을 쓸 수 없습니다.' });
   const origin: unknown = world.replayOrigin;
   checkReplayOrigin(origin);
   if (origin.version !== 3) throw new Error('도시 자원 기능 사본이 생성 기록과 다릅니다.');
@@ -87,9 +88,9 @@ export async function submitCityResourceRequest(
     parsed = cityResourceInputSchema.safeParse(input.payload),
     expectedUser = z.uuid().safeParse(input.expectedUserId);
   if (!request.success || !parsed.success || !expectedUser.success)
-    throw new TRPCError({ code: 'BAD_REQUEST', message: '도시 병력 배속 입력을 확인하세요.' });
+    throw new TRPCError({ code: 'BAD_REQUEST', message: '도시 병력 배속에 넣은 값을 다시 봐 주세요.' });
   if (expectedUser.data !== ctx.user.id)
-    throw new TRPCError({ code: 'CONFLICT', message: '로그인 계정이 바뀌었습니다. 화면을 다시 불러오세요.' });
+    throw new TRPCError({ code: 'CONFLICT', message: '로그인한 계정이 바뀌었습니다. 화면을 새로 고쳐 주세요.' });
   const started = performance.now();
   await ctx.db.$transaction(async (tx) => {
     const auth = identity(ctx, started);
@@ -111,7 +112,7 @@ export async function submitCityResourceRequest(
     });
     if (previous) {
       if (previous.kind !== 'city.resources' || !isDeepStrictEqual(previous.payload, parsed.data))
-        throw new TRPCError({ code: 'CONFLICT', message: '같은 요청 번호로 다른 내용을 보냈습니다.' });
+        throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 내용으로 보낸 요청입니다.' });
       return;
     }
     if (world.status !== 'RUNNING')
@@ -185,7 +186,7 @@ export async function readCityResourceBoard(ctx: ActorContext, worldId: string, 
               ...unit,
               ownerName: view.generals[unit.ownerId]!.name,
               commanderName: view.generals[unit.commanderId]!.name,
-              capacity: view.generals[unit.commanderId]!.leadership * 100,
+              capacity: commandLeadership(view.generals[unit.commanderId]!) * 100,
               commanded: view
                 .campaign!.units.filter((entry) => entry.commanderId === unit.commanderId)
                 .reduce((sum, entry) => sum + entry.troops, 0),
@@ -210,7 +211,7 @@ export async function readCityResourceBoard(ctx: ActorContext, worldId: string, 
               .map((person) => ({
                 id: person.id,
                 name: person.name,
-                capacity: person.leadership * 100,
+                capacity: commandLeadership(person) * 100,
                 commanded: view
                   .campaign!.units.filter((unit) => unit.commanderId === person.id)
                   .reduce((sum, unit) => sum + unit.troops, 0),
