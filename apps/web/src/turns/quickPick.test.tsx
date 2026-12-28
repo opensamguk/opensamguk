@@ -136,7 +136,7 @@ it('비어 있는 칸이 없으면 넣지 않고 판을 열어 칸을 고르게 
   expect(save).not.toHaveBeenCalled();
 });
 
-it('저장하지 않은 편집이 있으면 함께 저장하지 않고 넣은 칸을 알린다', async () => {
+it.each(['저장', '편집 취소'])('저장하지 않은 편집이 있으면 넣은 칸을 알리고 %s 뒤에는 안내를 지운다', async (then) => {
   const { held, pick } = await open([farm, rest, rest]);
   fireEvent.click(document.querySelector('tr[data-slot="1"]')!);
   fireEvent.click(screen.getByRole('button', { name: '밀기' }));
@@ -146,6 +146,8 @@ it('저장하지 않은 편집이 있으면 함께 저장하지 않고 넣은 �
   expect(row(1)).toContain('상업 투자');
   expect(held).toHaveBeenCalledTimes(1);
   expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: then }));
+  await waitFor(() => expect(screen.queryByTestId('quick-note')).toBeNull());
 });
 
 /** 명령 띠에서 묶음을 펴고 상업 투자를 누른다. */
