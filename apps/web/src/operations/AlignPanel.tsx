@@ -80,11 +80,8 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
   }, [notice, stale, queryClient, trpc, worldId, operationId]);
   const dataUpdates =
     queryClient.getQueryState(trpc.operation.suggest.queryKey({ worldId, id: operationId }))?.dataUpdateCount ?? 0;
-  const waitingRefresh =
-    refreshFrom !== null &&
-    refreshFrom.worldId === worldId &&
-    refreshFrom.operationId === operationId &&
-    dataUpdates <= refreshFrom.count;
+  const askedAgain = refreshFrom !== null && refreshFrom.worldId === worldId && refreshFrom.operationId === operationId;
+  const waitingRefresh = askedAgain && dataUpdates <= refreshFrom.count;
   const refreshing = suggest.isFetching || (waitingRefresh && !suggest.isError);
 
   const data = suggest.data;
@@ -154,7 +151,7 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
           </button>
         )}
       </div>
-      {stale ? (
+      {stale && askedAgain ? (
         <p role="alert" className={styles.warn}>
           다른 곳에서 예턴이 바뀌었습니다.{' '}
           {refreshing

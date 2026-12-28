@@ -7,8 +7,16 @@
   display: flex;
   flex-direction: column;
   width: min(1000px, calc(100vw - var(--rail) - 60px));
-  max-height: calc(100dvh - var(--hud) - var(--tabbar) - 24px);
+  max-height: calc(100dvh - 82px - var(--tabbar) - 12px);
   padding: 14px 18px 16px;
+}
+/* 휴대폰 가로: 다른 창과 같은 높이에서 시작하고 아래 틀까지 화면에 들어온다. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .window {
+    top: 58px;
+    max-height: calc(100dvh - 58px - 8px);
+    padding: 8px 14px 10px;
+  }
 }
 .head {
   display: flex;

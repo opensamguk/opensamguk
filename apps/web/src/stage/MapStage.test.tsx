@@ -53,12 +53,12 @@ vi.mock('../turns/TurnEditor', () => {
   const draft = { turns: [slot(true), slot(false)], pending: null, saving: false, edit: mocks.edit };
   return {
     TurnEditor: ({
-      suspended,
+      scene,
       pickRequest,
       onPickHeld,
       renderTop,
     }: {
-      suspended: boolean;
+      scene: string;
       pickRequest: { key: string } | null;
       onPickHeld: () => void;
       renderTop: (draft: object) => ReactNode;
@@ -68,7 +68,7 @@ vi.mock('../turns/TurnEditor', () => {
         <button type="button" onClick={onPickHeld}>
           편집기 {pickRequest?.key ?? '없음'}
         </button>
-        <p>{suspended ? '띠 멈춤' : '띠 열림'}</p>
+        <output aria-label="화면">{scene}</output>
         <table>
           <tbody>
             <tr data-slot="2" tabIndex={-1} />
@@ -245,13 +245,10 @@ describe('성 화면의 단추와 장수 목록', () => {
   it('전용 화면이 떠 있는 동안 뒤의 명령 띠는 누를 수 없다', () => {
     show();
     expect(screen.getByTestId('stage-band').hasAttribute('inert')).toBe(false);
-    expect(screen.getByText('띠 열림')).toBeTruthy();
     cleanup();
     mocks.pathname = '/w/w/auction';
     show();
     expect(screen.getByTestId('stage-band').hasAttribute('inert')).toBe(true);
-    // 열려 있던 명령 입력 화면은 inert가 막지 못하니 편집기에 닫으라고 알린다.
-    expect(screen.getByText('띠 멈춤')).toBeTruthy();
   });
   it('창 주소로 바로 들어와도 닫을 때 주소가 실어 온 도시로 돌아간다', () => {
     mocks.pathname = '/w/w/records';
@@ -265,13 +262,34 @@ describe('성 화면의 단추와 장수 목록', () => {
     show();
     expect(screen.getByTestId('map-stage').dataset.view).toBe('overview');
   });
-  it('전체 지도에서 예턴 창을 열면 성 화면으로 돌아간다', () => {
+  it.each([
+    ['turns', 'city'],
+    ['nation/turns', 'city'],
+    ['operations/op-1', 'city'],
+    ['operations', 'overview'],
+    ['records', 'overview'],
+  ])('전체 지도에서 연 %s 창 뒤의 화면은 %s다', (path, view) => {
     mocks.hash = 'overview';
     const again = show().rerender;
     mocks.hash = '';
-    mocks.pathname = '/w/w/turns';
-    again(stage(<h1>예턴 편집</h1>));
-    expect(screen.getByTestId('map-stage').dataset.view).toBe('city');
+    mocks.pathname = `/w/w/${path}`;
+    again(stage());
+    expect(screen.getByTestId('map-stage').dataset.view).toBe(view);
+  });
+  it('주소나 화면이 바뀔 때마다 편집기에 알려 열려 있던 명령 입력 화면을 닫게 한다', () => {
+    const scenes = new Set<string | null>();
+    const seen = () => scenes.add(screen.getByLabelText('화면').textContent);
+    mocks.hash = 'main-records';
+    const again = show().rerender;
+    seen();
+    mocks.hash = 'main-commands';
+    again(stage());
+    seen();
+    mocks.hash = '';
+    mocks.pathname = '/w/w/records';
+    again(stage());
+    seen();
+    expect(scenes.size).toBe(3);
   });
   it('주소 끝표가 바뀌어도 창은 하나만 열린다', () => {
     mocks.hash = 'main-records';

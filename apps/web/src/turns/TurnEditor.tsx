@@ -75,8 +75,8 @@ export interface TurnEditorProps<S extends DisplaySlot = DisplaySlot> {
   pickRequest?: { key: string; seq: number } | null | undefined;
   // 띠 밖에서 고른 명령을 바로 저장하지 않았을 때 부른다(빈 칸이 없음, 저장하지 않은 편집이 남음). 편집기를 보여 준다.
   onPickHeld?: (() => void) | undefined;
-  /** 전용 창이 위에 떠 있다. 명령 띠의 입력 화면을 닫는다. */
-  suspended?: boolean | undefined;
+  /** 지금 보이는 화면. 바뀌면 열려 있던 명령 입력 화면을 닫는다. */
+  scene?: string | undefined;
   // 칸 목록이 감춰져 있다. 띠에서 고른 명령은 보이지 않는 이전 선택 대신 비어 있는 첫 칸에 넣는다. 이전 선택은 남긴다.
   collapsed?: boolean | undefined;
 }
@@ -121,7 +121,7 @@ function SourceEditor<S extends DisplaySlot>({
   pickerTarget,
   pickRequest,
   onPickHeld,
-  suspended,
+  scene,
   collapsed,
 }: Omit<TurnEditorProps<S>, 'source'> & { source: TurnSourceFactory<S> }) {
   const trpc = useTRPC();
@@ -159,7 +159,7 @@ function SourceEditor<S extends DisplaySlot>({
       pickerTarget={pickerTarget}
       pickRequest={pickRequest}
       onPickHeld={onPickHeld}
-      suspended={suspended}
+      scene={scene}
       collapsed={collapsed}
     />
   );
@@ -195,7 +195,7 @@ function Editor<S extends DisplaySlot>({
   pickerTarget,
   pickRequest,
   onPickHeld,
-  suspended,
+  scene,
   collapsed = false,
 }: {
   worldId: string;
@@ -209,8 +209,8 @@ function Editor<S extends DisplaySlot>({
   pickerTarget?: HTMLElement | null | undefined;
   pickRequest?: { key: string; seq: number } | null | undefined;
   onPickHeld?: (() => void) | undefined;
-  /** 전용 창이 위에 떠 있다. 명령 띠의 입력 화면을 닫는다. */
-  suspended?: boolean | undefined;
+  /** 지금 보이는 화면. 바뀌면 열려 있던 명령 입력 화면을 닫는다. */
+  scene?: string | undefined;
   collapsed?: boolean | undefined;
 }) {
   const trpc = useTRPC();
@@ -662,20 +662,18 @@ function Editor<S extends DisplaySlot>({
     failureRef.current?.focus();
   }, [showFailure, collapsed]);
 
+  // 저장하지 않은 편집이 있으면 명령도 편집에만 더한다(save는 편집이 없을 때만 온다). 묻지 않고 함께 저장하지 않는다.
   const onPut = (turn: Turn, save = false) => {
     if (putBlocked) return;
     setQuickNote(null);
     const quickPut = quick && selected.size === 1 && selected.has(quick.slot);
-    if (quickPut || collapsed) {
-      if (quickPut) setQuick((now) => now && { ...now, slot: -1 });
-      // 저장하지 않은 다른 편집이 있으면 함께 저장하지 않는다. 이 명령도 편집에 더하고 판을 열어 확인받는다.
-      if (save && draft) {
-        save = false;
-        setQuickNote(
-          `${Math.min(...selected) + 1}번 칸에 넣었습니다. 저장하지 않은 편집이 있으니 확인한 뒤 저장해 주세요.`,
-        );
-        onPickHeld?.();
-      }
+    if (quickPut) setQuick((now) => now && { ...now, slot: -1 });
+    // 판이 닫혀 있어 편집이 안 보이면 판을 열어 확인받는다.
+    if (draft && (quickPut || collapsed)) {
+      setQuickNote(
+        `${Math.min(...selected) + 1}번 칸에 넣었습니다. 저장하지 않은 편집이 있으니 확인한 뒤 저장해 주세요.`,
+      );
+      onPickHeld?.();
     }
     const edit = { put: { indices: [...selected].sort((a, b) => a - b), turn } };
     if (save) sentOutside.current = collapsed || Boolean(quickPut);
@@ -992,8 +990,8 @@ function Editor<S extends DisplaySlot>({
             targetLabel={targetLabel}
             focusRef={focusRef}
             onPut={onPut}
-            onSave={(turn) => onPut(turn, true)}
-            suspended={suspended}
+            onSave={draft ? undefined : (turn) => onPut(turn, true)}
+            scene={scene}
             cityChoicesFor={cityChoicesFor}
             precheck={source.precheck}
             argContext={argContext}
@@ -1035,6 +1033,7 @@ function Editor<S extends DisplaySlot>({
               argContext={{ ...argContext, campaignUnits: proposalUnits }}
               onNeed={onNeed}
               propose={propose}
+              scene={scene}
             />
           )}
         />

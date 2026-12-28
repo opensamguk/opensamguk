@@ -94,6 +94,16 @@ const box = (page: Page, side: '공격' | '수비', name: string) =>
   group(page, side).getByRole('textbox', { name, exact: true });
 const result = (page: Page) => page.getByTestId('battle-result');
 // T4-86: 시뮬레이터가 더하는 요청은 월드 병종표와 내 부곡 조회(INT-26) 둘이다. 계산 중에는 늘지 않는다.
+// 성 화면이 권한과 제재 계정까지 안 뒤에 부르는 조회. 이것까지 나간 뒤에 바탕 조회 목록을 정한다.
+const STAGE_QUERIES = [
+  'advice.get',
+  'equipment.mine',
+  'message.unread',
+  'notice.nation.get',
+  'sanction.mine',
+  'turns.get',
+  'world.map',
+];
 const SIMULATOR_QUERIES = ['resources.worldRules', 'campaign.get'];
 
 async function openSimulatorFromMenu(page: Page) {
@@ -238,9 +248,7 @@ test('메뉴로 들어가 진짜 Worker가 계산한 결과가 Node의 simulateB
   // 성 화면은 창 뒤에서도 살아 있어 주기마다, 월 정산 알림과 재연결 때 제 조회를 다시 받는다. 시뮬레이터를 열기 전에
   // 성 화면이 부른 조회를 적어 둔다. 권한을 안 뒤에 부르는 것까지 기다린다.
   await page.goto(`/w/${ctx.worldId}`);
-  await expect
-    .poll(asked)
-    .toEqual(expect.arrayContaining(['advice.get', 'equipment.mine', 'message.unread', 'turns.get', 'world.map']));
+  await expect.poll(asked).toEqual(expect.arrayContaining(STAGE_QUERIES));
   const stageQueries = new Set(asked());
   await openSimulatorFromMenu(page);
   await expect(page.getByText(`이 월드의 병종표(${ctx.unitSetKey})로 한 번 맞붙은 결과를 계산합니다.`)).toBeVisible();

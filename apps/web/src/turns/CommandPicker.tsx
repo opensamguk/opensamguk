@@ -118,7 +118,8 @@ interface Props {
   // 명령 고르기의 첫 초점 자리(띠의 첫 패). 예턴 칸에서 Enter를 누르면 여기로 온다.
   focusRef?: RefObject<HTMLButtonElement | null> | undefined;
   onPut: (turn: Turn) => void;
-  onSave?: (turn: Turn) => void;
+  // 없으면 저장 단추를 보이지 않고 넣기만 한다.
+  onSave?: ((turn: Turn) => void) | undefined;
   // 없거나 null을 돌려주면 지도의 모든 도시가 후보다.
   cityChoicesFor?: ((commandKey: string) => CityChoices | null) | undefined;
   // 있으면 고른 명령을 넣기 전에 서버 사전 검사를 받아 경고를 미리 보인다. 30칸 표와 같은 조회 키라 캐시를 같이 쓴다.
@@ -133,8 +134,9 @@ interface Props {
   role?: BandRole | undefined;
   // 띠 밖에서 고른 명령. seq가 바뀌면 띠에서 누른 것과 같이 처리한다.
   pickRequest?: { key: string; seq: number } | null | undefined;
-  // 띠 위에 다른 창이 떴다. 열려 있던 입력 화면과 목록을 닫는다(모달은 부모의 inert를 따르지 않는다).
-  suspended?: boolean | undefined;
+  // 지금 보이는 화면. 뒤로 가기로 화면이 바뀌면 열려 있던 입력 화면과 목록을 닫는다. 모달은 부모가 숨거나 inert여도 남아
+  // 다른 칸에 저장하거나 새 화면을 못 누르게 막기 때문이다.
+  scene?: string | undefined;
   // 직위상 직접 넣을 수 없는 명령이면 넣기 대신 권한자에게 제안한다 (D-100). to는 받는 사람 설명이다.
   propose?: { to: string; onPropose: (turn: Turn, note: string) => void } | undefined;
 }
@@ -186,7 +188,7 @@ export function CommandPicker({
   recent,
   role = 'ruler',
   pickRequest,
-  suspended,
+  scene,
   propose,
 }: Props) {
   const [category, setCategory] = useState<string>('all');
@@ -441,11 +443,13 @@ export function CommandPicker({
     setValues({});
     setPreparationTarget('unit');
   };
+  const shownScene = useRef(scene);
   useEffect(() => {
-    if (!suspended) return;
+    if (shownScene.current === scene) return;
+    shownScene.current = scene;
     close();
     setCategory('all');
-  }, [suspended]);
+  }, [scene]);
   const reselect = () => {
     close();
     requestAnimationFrame(() => focusRef?.current?.focus());

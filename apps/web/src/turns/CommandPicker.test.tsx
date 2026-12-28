@@ -1037,7 +1037,7 @@ it('숙련 전환은 바꿀 병종과 받을 병종을 따로 고르고 병종 �
   expect(document.body.textContent).not.toMatch(/병종 [12](?!\d)/);
 });
 
-it('띠 위에 다른 창이 뜨면 열려 있던 입력 화면과 세부 명령 목록을 닫는다', () => {
+it('보이는 화면이 바뀌면 열려 있던 입력 화면과 세부 명령 목록을 닫는다', () => {
   const input = props({
     commands: [
       {
@@ -1048,10 +1048,10 @@ it('띠 위에 다른 창이 뜨면 열려 있던 입력 화면과 세부 명령
       },
     ],
   });
-  const view = render(<CommandPicker {...input} />);
+  const view = render(<CommandPicker {...input} scene="성" />);
   fireEvent.click(commandButton('숙련 전환'));
   expect(screen.getByTestId('command-args-screen')).toBeTruthy();
-  view.rerender(<CommandPicker {...input} suspended />);
+  view.rerender(<CommandPicker {...input} scene="기록" />);
   expect(screen.queryByTestId('command-args-screen')).toBeNull();
   expect(screen.queryByRole('group', { name: /세부 명령$/ })).toBeNull();
   expect(input.onPut).not.toHaveBeenCalled();

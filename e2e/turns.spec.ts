@@ -299,7 +299,10 @@ test.describe('예턴 편집', () => {
 
     await row(page, 9).click();
     await pick(page, '휴식');
-    await editor(page).getByRole('button', { name: '9번 칸에 저장', exact: true }).click();
+    // 저장하지 않은 편집이 있으면 띠는 넣기만 하고 한꺼번에 저장하는 것은 편집기의 저장 단추다.
+    await expect(editor(page).getByRole('button', { name: '9번 칸에 저장', exact: true })).toHaveCount(0);
+    await pickerRegion(editor(page)).getByRole('button', { name: '9번 칸에 넣기', exact: true }).click();
+    await editor(page).getByRole('button', { name: '저장', exact: true }).click();
     await expect(editor(page).getByText('저장했습니다.')).toBeVisible();
     const saved = await turns(page, world);
     expect(saved.revision).toBe(initial.revision + 1);

@@ -14,6 +14,9 @@ export function pageTone(path: string): WindowTone {
   return PAGE_TONES.find(([pattern]) => pattern.test(path))?.[1] ?? 'info';
 }
 
+/** 예턴 편집기가 있는 창. 예턴은 성 화면에서만 고치므로(D-106) 전체 지도에서 열면 성으로 돌아간다. */
+export const editsTurns = (path: string): boolean => /(^|\/)turns$|^operations\/./.test(path);
+
 /** 월드 주소에서 게임 화면 위에 열린 창의 경로. 게임 화면 자체면 null이다. */
 export function pagePath(pathname: string, worldId: string): string | null {
   const root = `/w/${worldId}`;

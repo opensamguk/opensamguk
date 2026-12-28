@@ -155,6 +155,26 @@ const press = async () => {
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '상업 투자' })));
 };
 
+it('예턴 창이 열려 있어도 저장하지 않은 편집이 있으면 띠에서 누른 명령을 편집에만 더한다', async () => {
+  await open([farm, rest, rest]);
+  fireEvent.click(document.querySelector('tr[data-slot="1"]')!);
+  fireEvent.click(screen.getByRole('button', { name: '고른 칸 비우기' }));
+  await screen.findByRole('button', { name: '편집 취소' });
+  fireEvent.click(screen.getByRole('button', { name: '선택 해제' }));
+  fireEvent.click(document.querySelector('tr[data-slot="3"]')!);
+  await press();
+  expect(row(3)).toContain('상업 투자');
+  expect(save).not.toHaveBeenCalled();
+  // 저장 단추를 눌러야 비운 칸과 함께 저장된다.
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0]![0].slots.map((slot: { commandKey: string } | null) => slot?.commandKey)).toEqual([
+    undefined,
+    undefined,
+    'market',
+  ]);
+});
+
 it('칸 목록을 감추면 띠에서 누른 명령도 비어 있는 첫 칸 하나에만 넣는다', async () => {
   const { held, hide } = await open([farm, rest, rest, rest]);
   fireEvent.click(document.querySelector('tr[data-slot="1"]')!);

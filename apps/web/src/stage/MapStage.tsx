@@ -60,7 +60,7 @@ import { CityStrip, GeneralRail, Medals, QuickCommands, StatusStrip, type RailGe
 import { useInboxCount } from '../inbox/useInboxCount';
 import { bandRole } from '../turns/commandBand';
 import { SanctionNotice } from '../sanction/SanctionNotice';
-import { pagePath, pageTone, type WindowTone } from './stageWindow';
+import { editsTurns, pagePath, pageTone, type WindowTone } from './stageWindow';
 import { StageMenu } from './StageMenu';
 import { StageNotices } from './StageNotices';
 import { useStageSound } from './stageSound';
@@ -215,8 +215,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
       setMenuOpen(false);
       setDistrict(null);
       setQuick(false);
-      // 예턴은 성 화면에서만 고친다(D-106). 전체 지도에서 예턴 창을 열면 성으로 돌아간다.
-      if (/(^|\/)turns$/.test(page)) setView('city');
+      if (editsTurns(page)) setView('city');
     } else if (hash === 'main-commands' || hash === 'main-records' || hash === 'overview') {
       setTurnsOpen(hash === 'main-commands');
       setPanel(hash === 'main-records' ? 'records' : null);
@@ -970,7 +969,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
               pickerTarget={view === 'city' ? bandSlot : null}
               pickRequest={pick}
               onPickHeld={showTurns}
-              suspended={page !== null}
+              scene={`${pathname}#${hash} ${view}`}
               collapsed={!turnsOpen}
             />
           </div>
