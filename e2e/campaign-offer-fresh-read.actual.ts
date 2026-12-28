@@ -58,7 +58,7 @@ npcCommitTest('AC-INT-11 A 이전 표시→실제 NPC commit→명시적 최신 
     expect(posts).toHaveLength(1);
     await checkDraft();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
-    releasePolls();
+    await releasePolls();
     offer.journal.push({
       case: 'A',
       stale: old.revision,

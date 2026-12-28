@@ -772,8 +772,9 @@ export class OfferFixture {
     const gate = deferred<void>();
     this.releases.push(() => gate.resolve());
     let holding = true;
-    await page.route('**/trpc/**', (route) =>
-      this.track(
+    const held: Promise<unknown>[] = [];
+    await page.route('**/trpc/**', (route) => {
+      const work = this.track(
         (async () => {
           if (this.scope.signal.aborted) return route.abort('aborted');
           if (
@@ -796,11 +797,15 @@ export class OfferFixture {
             if (!ownFreshReadCancelledOldPoll) throw error;
           }
         })(),
-      ),
-    );
-    return () => {
+      );
+      held.push(work);
+      return work;
+    });
+    // 오가던 조회가 남은 채 시험이 끝나면 화면을 닫을 때 끊겨 실패로 남으므로 모두 끝난 뒤에 돌아온다.
+    return async () => {
       holding = false;
       gate.resolve();
+      await Promise.allSettled(held);
     };
   }
   observePosts() {
