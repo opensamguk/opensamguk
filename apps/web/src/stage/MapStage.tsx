@@ -156,8 +156,9 @@ export function MapStage() {
     },
     [infoCity, narrow, panel, sound],
   );
-  // 빠른 명령을 바로 저장하지 못했다. 까닭과 고를 칸이 보이도록 예턴 판을 연다.
+  // 빠른 명령을 바로 저장하지 못했다. 까닭과 고를 칸이 보이도록 예턴 판을 연다. 전체 지도에서는 편집기가 안 보이니 성으로 간다.
   const showTurns = useCallback(() => {
+    setView('city');
     setTurnsOpen(true);
     if (narrow) setPanel(null);
   }, [narrow]);

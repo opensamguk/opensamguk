@@ -470,6 +470,7 @@ export function NationRestrictions({ worldId, nation }: { worldId: string; natio
                 type="number"
                 min={1}
                 max={99}
+                readOnly={save.isPending}
                 value={confidentialDraft ?? restrictions.confidentialYears ?? ''}
                 onChange={(event) => setConfidentialDraft(event.target.value)}
               />

@@ -80,9 +80,13 @@ describe('신상 화면 (AC-INT-32-6)', () => {
     fireEvent.click(screen.getByRole('button', { name: '내 초상 쓰기' }));
     expect(act.portrait).toHaveBeenCalledWith(1_000_001);
   });
-  it('첫 달이 지나면 삭제와 거병이 사라지고, 지나기 전에는 확인을 거쳐 보낸다', () => {
-    show(board());
-    expect(screen.queryByText('장수 삭제')).toBeNull();
+  it('첫 달이 지나면 거병만 사라지고 삭제는 남으며, 둘 다 확인을 거쳐 보낸다', () => {
+    const later = actions();
+    show(board(), later);
+    expect(screen.queryByText('사전 거병')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '장수 지우기' }));
+    fireEvent.click(screen.getByRole('button', { name: '네, 장수 지우기' }));
+    expect(later.simple.mock.calls).toEqual([['leave']]);
     cleanup();
     const act = actions();
     show(board({ early: true }), act);
@@ -245,5 +249,47 @@ describe('설문 화면 (AC-INT-32-6)', () => {
     showSurvey(surveys([survey({ voters: 1 })], true));
     expect(screen.queryByRole('button', { name: '보고 있는 설문 고치기' })).toBeNull();
     expect(readOptions(' 가 \n\n나')).toEqual(['가', '나']);
+  });
+  const editPage = (rows: SurveyItem[], act: ReturnType<typeof surveyActions>, onPick = vi.fn()) => (
+    <SurveyView
+      board={surveys(rows, true)}
+      surveyId={5}
+      comments={[]}
+      busy={false}
+      notice={null}
+      onPick={onPick}
+      actions={act}
+    />
+  );
+  it('AC-INT-32-5 고치기를 시작했을 때 본 번호를 함께 보내고, 그사이 바뀌었으면 저장하지 않는다', async () => {
+    const act = surveyActions();
+    const onPick = vi.fn();
+    const { rerender } = render(editPage([survey()], act, onPick));
+    fireEvent.click(screen.getByRole('button', { name: '보고 있는 설문 고치기' }));
+    // 새 설문이 열려도 양식이 닫히지 않게 보던 설문을 고른 것으로 둔다.
+    expect(onPick).toHaveBeenCalledWith(5);
+    const form = () => within(screen.getByRole('form', { name: '설문 고치기' }));
+    fireEvent.change(form().getByLabelText('제목'), { target: { value: '새 제목' } });
+    rerender(editPage([survey({ revision: 3, options: ['가', '나'] })], act, onPick));
+    expect(form().getByLabelText('제목')).toHaveProperty('value', '새 제목');
+    expect(form().getByRole('alert').textContent).toContain('고치는 사이 설문이 바뀌어');
+    fireEvent.submit(screen.getByRole('form', { name: '설문 고치기' }));
+    expect(act.update).not.toHaveBeenCalled();
+    rerender(editPage([survey()], act, onPick));
+    fireEvent.click(form().getByRole('button', { name: '고친 내용 저장' }));
+    await waitFor(() => expect(act.update).toHaveBeenCalledTimes(1));
+    expect(act.update).toHaveBeenCalledWith(5, 2, expect.objectContaining({ title: '새 제목' }));
+  });
+  it('AC-INT-32-5 고치던 설문이 목록에서 사라지면 새 설문으로 등록하지 않고 알린다', () => {
+    const act = surveyActions();
+    const { rerender } = render(editPage([survey()], act));
+    fireEvent.click(screen.getByRole('button', { name: '보고 있는 설문 고치기' }));
+    rerender(editPage([survey({ id: 40 })], act));
+    const form = screen.getByRole('form', { name: '설문 고치기' });
+    expect(within(form).getByRole('alert').textContent).toContain('목록에서 사라져');
+    expect(within(form).getByRole('button', { name: '고친 내용 저장' })).toHaveProperty('disabled', true);
+    fireEvent.submit(form);
+    expect(act.create).not.toHaveBeenCalled();
+    expect(act.update).not.toHaveBeenCalled();
   });
 });

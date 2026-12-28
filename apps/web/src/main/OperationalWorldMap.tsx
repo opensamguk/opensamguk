@@ -185,14 +185,27 @@ export function OperationalWorldMap({
   // 길은 표식에 실제로 있는 문으로만 드나든다(D-052). 문 칸은 문이 난 변까지의 반지름만큼 떨어진다.
   // 문은 도시 규모로만 정해지므로 규모가 바뀔 때만 다시 계산한다. 지도 전체 길 계산이 여기에 걸려 있다.
   const levelKey = cities.map((city) => `${city.key}:${city.level}`).join(',');
+  // 관문이 바라보는 방향. 지도 자료가 바뀔 때만 센다. 그림 지도는 관문 그림에 방향이 없어 세지 않는다.
+  const axes = useMemo(
+    () =>
+      new Map(
+        painted
+          ? []
+          : map.sites
+              .filter((site) => site.kind === 'PASS')
+              .map((site) => [site.id, passAxis(site.position, passNeighbours(site.id, map))] as const),
+      ),
+    [painted, map],
+  );
   const gateCells = useMemo(() => {
+    if (painted) return () => 0;
     const levels = new Map(
       levelKey ? levelKey.split(',').map((entry) => entry.split(':').map(Number) as [number, number]) : [],
     );
     const gates = new Map<string, SiteGate>(
       map.sites.map((site) => {
         const level = site.kind === 'CITY' && site.anchorKey !== undefined ? levels.get(site.anchorKey) : undefined;
-        const axis = site.kind === 'PASS' ? passAxis(site.position, passNeighbours(site.id, map)) : undefined;
+        const axis = axes.get(site.id);
         const box = markerBox(site.kind, level, axis);
         const allowed = markerGates(site.kind, level, axis);
         // 관은 길 방향 변(짧은 쪽)에 문이 있다. 나머지는 정사각형이라 어느 변이든 같다.
@@ -202,7 +215,7 @@ export function OperationalWorldMap({
       }),
     );
     return (siteId: string) => gates.get(siteId) ?? 0;
-  }, [levelKey, map]);
+  }, [levelKey, map, painted, axes]);
   // 땅길은 확대 전후 모두 같은 가로세로 칸 길로 그린다(D-055). 지형 칸을 읽으면 산을 돌고 물을 짧게 건넌다.
   // 지형은 물길(laneIds)과 같은 때 한 번 읽히므로 길 계산이 더 늘지 않는다.
   // 그림 지도는 길의 굽이가 자료에 있어 칸 길을 계산하지 않는다.
@@ -366,6 +379,9 @@ export function OperationalWorldMap({
         height: layout.height / pixelsPerUnit,
       }
     : view;
+  // 화면 밖 거점은 Tab으로 건너뛴다. 방향키와 확대 단추로 지도를 옮기면 그때 보이는 거점이 순서에 든다.
+  const onScreen = ({ x, y }: { x: number; y: number }) =>
+    x >= shown.x && x <= shown.x + shown.width && y >= shown.y && y <= shown.y + shown.height;
   // 이름표 글자는 7단위다. 화면에서 14px보다 커지지 않게 줄인다.
   const labelScale = pixelsPerUnit > 2 ? 2 / pixelsPerUnit : 1;
   const closeChoices = (restoreFocus: boolean) => {
@@ -645,18 +661,18 @@ export function OperationalWorldMap({
           const action = city && onSelect ? () => choose(city.key) : undefined;
           const target = city ? targetByKey.get(city.key) : undefined;
           const level = site.kind === 'CITY' ? city?.level : undefined;
-          const axis = site.kind === 'PASS' ? passAxis(site.position, passNeighbours(site.id, map)) : undefined;
+          const axis = axes.get(site.id);
           const spot = placed?.get(site.id);
           // 고름 고리의 반지름. 그림 지도는 화면 크기로 정한 성 그림에 맞춘다.
           const radius = spot ? Math.max(8, spot.size * 0.42) / paintedScale : markerUnits(site.kind, level) / 2;
           const ring = spot ? 1 / paintedScale : 1;
           // 이름표는 그림 아래 변 바로 밑에 단다. 가로 성벽 관은 그림이 낮아 더 붙는다.
-          const below = markerBox(site.kind, level, axis).height / 2;
+          const below = spot ? 0 : markerBox(site.kind, level, axis).height / 2;
           return (
             <g
               key={site.id}
               role={action ? 'button' : 'img'}
-              tabIndex={action ? (layout.mobile && !target ? -1 : 0) : undefined}
+              tabIndex={action ? ((layout.mobile ? target : onScreen(site.position)) ? 0 : -1) : undefined}
               aria-label={label}
               aria-pressed={action ? selected : undefined}
               data-anchor-key={city?.key}

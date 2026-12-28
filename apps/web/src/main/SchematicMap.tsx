@@ -1,7 +1,7 @@
 // 도식 축소 지도 (D-101, D-102). 그림 지도 대신 세력색 칸과 길 선으로 그린다. 대상 도시 고르기와 전체 축소에 쓴다.
 // 후보만 밝히고 나머지는 흐리게 둔다. 현(단계 2)은 거점(큰 도시) 칸 옆 "+N"으로 접고, 그 칸을 누르면 딸린 현 펼침판이 열린다.
 // 부모와 주인이 다른 현(이반 현)은 묶지 않고 따로 그린다.
-import { useCallback, useMemo, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { PublicGeography } from '@opensamguk/shared';
 import { pigmentHex } from '../ui/color';
 import { isPaintedMap, PAINTED, routePaths } from './paintedMapModel';
@@ -175,8 +175,31 @@ export function SchematicMap({
   const height = Math.max(spanY + pad * 2, 110);
   const unit = Math.max(width, height) / 70;
   // 내 성 둘레만 보이는 축소 지도는 틀 밖 거점을 그리지 않는다. 눈에 안 보이는 단추가 초점을 받지 않게 한다.
-  const visible = center
-    ? drawable.filter((city) => city.x >= minX && city.x <= minX + width && city.y >= minY && city.y <= minY + height)
+  // 틀을 꽉 채우느라(slice) 위아래나 양옆이 잘리므로, 실제 크기로 보이는 범위를 센다. 크기를 모르면 잘리지 않는다고 본다.
+  const cropped = center !== undefined;
+  const svg = useRef<SVGSVGElement>(null);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  useEffect(() => {
+    const element = svg.current;
+    if (!cropped || !element) return;
+    const read = () => {
+      const box = element.getBoundingClientRect();
+      setSize((old) =>
+        old.width === box.width && old.height === box.height ? old : { width: box.width, height: box.height },
+      );
+    };
+    read();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(read);
+    observer?.observe(element);
+    return () => observer?.disconnect();
+  }, [cropped]);
+  const scale = Math.max(size.width / width, size.height / height);
+  const halfX = (size.width > 0 && scale > 0 ? size.width / scale : width) / 2;
+  const halfY = (size.height > 0 && scale > 0 ? size.height / scale : height) / 2;
+  const visible = cropped
+    ? drawable.filter(
+        (city) => Math.abs(city.x - minX - width / 2) <= halfX && Math.abs(city.y - minY - height / 2) <= halfY,
+      )
     : drawable;
 
   const color = (city: SchematicCity) =>
@@ -272,9 +295,10 @@ export function SchematicMap({
   return (
     <div className={styles.wrap} data-compact={compact || undefined}>
       <svg
+        ref={svg}
         className={styles.map}
         viewBox={`${minX} ${minY} ${width} ${height}`}
-        preserveAspectRatio={center ? 'xMidYMid slice' : undefined}
+        preserveAspectRatio={cropped ? 'xMidYMid slice' : undefined}
         role="group"
         aria-label={label}
       >

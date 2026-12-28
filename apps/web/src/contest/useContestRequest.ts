@@ -19,21 +19,31 @@ const WAIT_MS = 20_000;
 const SENT = '아직 진행 중입니다.';
 const LATER = '처리가 늦어지고 있습니다. 결과가 나올 때까지 계속 확인합니다.';
 const LOST = '답을 받지 못했습니다. 요청이 들어갔는지 확인하고 있습니다.';
-const ABSENT = '요청이 들어가지 않았습니다. 다시 보내 주세요.';
+const REFUSED = '요청이 들어가지 않았습니다. 다시 보내 주세요.';
+const UNSURE = '요청이 들어갔는지 확인하지 못했습니다. 같은 내용을 다시 보내도 한 번만 처리합니다.';
 const CHECKING = 'check';
 const wait = (ms: number) => new Promise<void>((next) => setTimeout(next, ms));
 
 // 결과를 아직 모르는 요청. 내용마다 하나씩 이 탭에 적어 두고, 화면을 다시 열면 그 결과부터 묻는다.
-type Open = Record<string, { requestId: string; done: string }>;
+// 서버가 못 찾았다고 답해도 요청이 늦게 닿을 수 있어 번호를 버리지 않는다. 하루가 지나면 더 올 수 없으니 지운다.
+type OpenRequest = { requestId: string; done: string; at: number };
+type Open = Record<string, OpenRequest>;
 const PREFIX = 'opensamguk.openRequests.v1';
+const KEEP_MS = 24 * 60 * 60_000;
+const fresh = (row: OpenRequest | undefined) => (row && Date.now() - row.at < KEEP_MS ? row : undefined);
 function readOpen(scope: string): Open {
   try {
     const saved: unknown = JSON.parse(window.sessionStorage.getItem(scope) ?? '{}');
     if (!saved || typeof saved !== 'object') return {};
     return Object.fromEntries(
       Object.entries(saved as Record<string, unknown>).filter((entry): entry is [string, Open[string]] => {
-        const row = entry[1] as Partial<Open[string]> | null;
-        return typeof row?.requestId === 'string' && typeof row.done === 'string';
+        const row = entry[1] as Partial<OpenRequest> | null;
+        return (
+          typeof row?.requestId === 'string' &&
+          typeof row.done === 'string' &&
+          typeof row.at === 'number' &&
+          fresh(row as OpenRequest) !== undefined
+        );
       }),
     );
   } catch {
@@ -47,6 +57,17 @@ function writeOpen(scope: string, open: Open) {
   } catch {
     // 저장소가 막혀 있어도 열린 화면에서는 번호를 기억한다.
   }
+}
+/** 요청 한 줄만 고쳐 쓴다. 앞서 닫은 화면의 늦은 답이 새 화면이 적은 번호를 지우지 않게 한다. */
+function keep(run: { scope: string; open: Open }, key: string, row: OpenRequest) {
+  run.open[key] = row;
+  writeOpen(run.scope, { ...readOpen(run.scope), [key]: row });
+}
+function forget(run: { scope: string; open: Open }, key: string, requestId: string) {
+  delete run.open[key];
+  const saved = readOpen(run.scope);
+  if (saved[key]?.requestId === requestId) delete saved[key];
+  writeOpen(run.scope, saved);
 }
 
 /** 판을 아직 읽지 않았으면 undefined, 맡은 장수가 없으면 null이다. */
@@ -93,16 +114,13 @@ export function useContestRequest(worldId: string, area: ContestArea, generalId:
       const show = (notice: ContestNotice | null) => {
         if (here()) setState((old) => ({ ...old, busy: key, notice }));
       };
-      const requestId = run.open[key]?.requestId ?? crypto.randomUUID();
-      const forget = () => {
-        delete run.open[key];
-        writeOpen(run.scope, run.open);
-      };
-      run.open[key] = { requestId, done };
-      writeOpen(run.scope, run.open);
+      const before = fresh(run.open[key]);
+      const requestId = before?.requestId ?? crypto.randomUUID();
+      if (submit) keep(run, key, { requestId, done, at: Date.now() });
       show({ tone: 'info', text: SENT });
       let answer: RequestState | null = null;
       let result: ContestNotice | null = null;
+      let refused: ContestNotice | null = null;
       let lost = false;
       if (submit)
         try {
@@ -112,8 +130,12 @@ export function useContestRequest(worldId: string, area: ContestArea, generalId:
           // 서버가 답한 거절은 접수되지 않은 요청이다. 답이 없으면 들어갔는지부터 확인한다.
           if (code === undefined || code === 'INTERNAL_SERVER_ERROR') lost = true;
           else {
-            forget();
-            result = { tone: 'error', text: serverMessage(error) ?? ABSENT };
+            refused = { tone: 'error', text: serverMessage(error) ?? REFUSED };
+            // 전에 답을 잃은 번호면 앞서 보낸 요청이 이미 들어갔거나 늦게 닿을 수 있다. 번호를 두고 그 결과부터 묻는다.
+            if (!before) {
+              forget(run, key, requestId);
+              result = refused;
+            }
           }
         }
       const started = Date.now();
@@ -131,21 +153,17 @@ export function useContestRequest(worldId: string, area: ContestArea, generalId:
           const code = errorCode(error);
           if (code === undefined || code === 'INTERNAL_SERVER_ERROR') lost = true;
           else if (code !== 'NOT_FOUND') result = { tone: 'error', text: serverMessage(error) ?? LOST };
+          else if (refused) result = refused;
           // 보낸 요청이 늦게 닿을 수 있어 한 번 더 묻는다. 번호는 남겨 같은 내용을 다시 눌러도 한 번만 처리한다.
-          else if (++missing >= 2) result = { tone: 'error', text: ABSENT };
+          else if (++missing >= 2) result = { tone: submit ? 'error' : 'info', text: UNSURE };
         }
       }
       if (answer && answer.status !== 'pending') {
-        forget();
+        forget(run, key, requestId);
         result =
           answer.status === 'applied'
             ? { tone: 'ok', text: ('text' in answer ? answer.text : null) ?? done }
             : { tone: 'error', text: answer.reason };
-      }
-      if (!submit && missing >= 2) {
-        // 다시 연 화면에서 찾지 못한 요청은 들어가지 않은 것이다. 새로 보낸 것이 없으니 알리지 않는다.
-        forget();
-        result = null;
       }
       show(result);
       if (submit || result) await refresh();

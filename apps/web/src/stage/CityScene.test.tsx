@@ -9,6 +9,7 @@ import { CastleWindow, INSIDE_BUILDINGS, insideBlock } from './CastleWindow';
 import { CampScene, CityScene } from './CityScene';
 import { CITY_LAND, asSiteKind, cityGrade, type CityLand, type LandBuilding } from './cityLand';
 import { DISTRICTS, PICTURE_SPOTS, districtOf, pictureOf } from './cityPictures';
+import { buildLine, loadTalk } from './cityTalk';
 import { LotPicker, reserveInDraft } from './LotWindow';
 
 afterEach(cleanup);
@@ -83,6 +84,28 @@ describe('성 전경 (D-106, D-123)', () => {
     expect(bubble.textContent!.length).toBeGreaterThan(5);
     fireEvent.click(bubble);
     expect(screen.queryByTestId('city-bubble')).toBeNull();
+  });
+
+  it('AC-INT-32-6 같은 건물을 두 자리에 지어도 끝난 자리마다 다 지었다고 말한다', async () => {
+    const works = (first: number, cityKey = 3) => ({
+      ...smallLand([
+        { slotId: '1.5,1.5', building: 'citadel', remainingTurns: first, score: 0 },
+        { slotId: '-1.5,-1.5', building: 'citadel', remainingTurns: 2, score: 0 },
+      ]),
+      cityKey,
+    });
+    const page = (land: CityLand) => <CityScene cityName="복양" kind="CITY" level={5} land={land} />;
+    const { rerender } = render(page(works(1)));
+    await screen.findByRole('button', { name: '시장 사람의 말 듣기' }, { timeout: 5000 });
+    const said = () => screen.queryByTestId('city-bubble')?.textContent ?? '';
+    const pack = await loadTalk('central');
+    const line = buildLine(pack, 'citadel', 'after')!.text;
+    // 다른 도시로 옮긴 것은 완공이 아니다.
+    rerender(page(works(0, 4)));
+    expect(said()).not.toContain(line);
+    rerender(page(works(1)));
+    rerender(page(works(0)));
+    expect(said()).toContain(line);
   });
 
   it('성 밖에 나와 있으면 진영 화면이고 구역이 없다', () => {

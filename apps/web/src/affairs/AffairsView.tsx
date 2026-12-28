@@ -132,30 +132,28 @@ export function AffairsView({
             </ActionButton>
           </Row>
           {board.early ? (
-            <>
-              <Row title="사전 거병" note="첫 달이 지나기 전에는 턴을 쓰지 않고 바로 세력을 일으킵니다.">
-                <Confirmed
-                  allowed={allowed.uprise}
-                  busy={working}
-                  label="거병하기"
-                  question="지금 거병합니까?"
-                  onConfirm={() => actions.simple('uprise')}
-                />
-              </Row>
-              <Row
-                title="장수 삭제"
-                note="첫 달이 지나기 전에, 만든 지 두 턴이 지난 재야 장수만 지웁니다. 되돌릴 수 없습니다."
-              >
-                <Confirmed
-                  allowed={allowed.leave}
-                  busy={working}
-                  label="장수 지우기"
-                  question={`${displayName(board.me.name)}의 기록이 사라집니다. 지웁니까?`}
-                  onConfirm={() => actions.simple('leave')}
-                />
-              </Row>
-            </>
+            <Row title="사전 거병" note="첫 달이 지나기 전에는 턴을 쓰지 않고 바로 세력을 일으킵니다.">
+              <Confirmed
+                allowed={allowed.uprise}
+                busy={working}
+                label="거병하기"
+                question="지금 거병합니까?"
+                onConfirm={() => actions.simple('uprise')}
+              />
+            </Row>
           ) : null}
+          <Row
+            title="장수 삭제"
+            note="월드가 시작한 뒤 열두 달 안에, 만든 지 두 턴이 지난 재야 장수만 지웁니다. 되돌릴 수 없습니다."
+          >
+            <Confirmed
+              allowed={allowed.leave}
+              busy={working}
+              label="장수 지우기"
+              question={`${displayName(board.me.name)}의 기록이 사라집니다. 지웁니까?`}
+              onConfirm={() => actions.simple('leave')}
+            />
+          </Row>
           {board.repick ? (
             <Row
               title="장수 다시 고르기"

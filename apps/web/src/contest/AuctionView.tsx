@@ -47,6 +47,8 @@ function BidForm({
   const [extend, setExtend] = useState(false);
   const id = useId();
   const value = readAmount(text, { min, max });
+  // 남이 값을 올려도 적어 둔 값과 연장 선택은 그대로 둔다. 얼마를 더 부를지는 본인이 고친다.
+  const short = text.trim() !== '' && Number(text) < min;
   return (
     <form
       className={styles.form}
@@ -76,6 +78,11 @@ function BidForm({
       <ActionButton allowed={allowed} busy={busy || value === null} kind="accent" type="submit">
         입찰
       </ActionButton>
+      {short && min <= max ? (
+        <span role="status">
+          적은 값 {number(Number(text))}은 부를 수 있는 가장 낮은 값 {number(min)}보다 적습니다. 값을 고쳐 주세요.
+        </span>
+      ) : null}
       <span className={styles.muted}>
         {min < max
           ? `${number(min)}부터 ${number(max)}까지 부를 수 있습니다.`
@@ -305,7 +312,7 @@ export function ResourceAuctionView({
           <p className={styles.muted}>{chosen.id}번 경매는 마감가까지 찼습니다.</p>
         ) : (
           <BidForm
-            key={`${chosen.id}-${chosen.nextBid}`}
+            key={chosen.id}
             label={`${chosen.id}번, ${RESOURCE[chosen.lot.resource]} ${number(chosen.lot.amount)}`}
             unit={RESOURCE[chosen.pay]}
             min={chosen.nextBid}
@@ -542,7 +549,7 @@ export function UniqueAuctionView({
           )}
           {detail.phase === 'open' ? (
             <BidForm
-              key={`${detail.id}-${detail.nextBid}`}
+              key={detail.id}
               label={detail.item.name}
               unit="유산 포인트"
               min={detail.nextBid}

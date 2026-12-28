@@ -9,6 +9,7 @@ import { formatWhen, number, readAmount } from './contestView';
 import type { ContestNotice } from './useContestRequest';
 
 const PRESETS = [10, 20, 50, 100, 200, 500, 1000];
+const NAMELESS = '무명장수에게는 걸 수 없습니다';
 
 export function TournamentBettingView({
   board,
@@ -25,7 +26,7 @@ export function TournamentBettingView({
   const [target, setTarget] = useState<number | null>(null);
   const [amount, setAmount] = useState('');
   const amountId = useId();
-  const chosen = rows.find((row) => row.person.id === target);
+  const chosen = rows.find((row) => row.person.id === target && row.bettable);
   const limit = { min: rules.min, max: Math.max(0, board.remaining) };
   const value = readAmount(amount, limit);
   return (
@@ -71,14 +72,23 @@ export function TournamentBettingView({
                 key={row.person.id}
                 type="button"
                 className={styles.betCard}
-                aria-pressed={row.person.id === target}
-                aria-label={`${displayName(row.person.name)}, 배당 ${row.odds === null ? '없음' : `${row.odds}배`}`}
+                aria-pressed={row === chosen}
+                aria-label={`${displayName(row.person.name)}, ${
+                  row.bettable ? `배당 ${row.odds === null ? '없음' : `${row.odds}배`}` : NAMELESS
+                }`}
+                disabled={!row.bettable}
                 onClick={() => setTarget(row.person.id === target ? null : row.person.id)}
               >
                 <Person person={row.person} size={40} />
                 <span className={styles.odds}>{row.odds === null ? '—' : `${row.odds}배`}</span>
                 <span className={styles.betLine}>
-                  전체 <b className="num">{number(row.total)}</b>
+                  {row.bettable ? (
+                    <>
+                      전체 <b className="num">{number(row.total)}</b>
+                    </>
+                  ) : (
+                    NAMELESS
+                  )}
                 </span>
                 {row.mine > 0 ? (
                   <span className={styles.betMine}>

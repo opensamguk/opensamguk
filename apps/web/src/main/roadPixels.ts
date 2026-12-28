@@ -119,11 +119,10 @@ export function roadLayer(
 export function passNeighbours(siteId: string, map: Pick<PublicGeography, 'sites' | 'routes'>): Point[] {
   const siteById = new Map(map.sites.map((site) => [site.id, site]));
   return map.routes.flatMap((route) => {
-    if (!route.enabled || route.mode === 'RIVER') return [];
+    if (!route.enabled || route.mode === 'RIVER' || (route.from !== siteId && route.to !== siteId)) return [];
     const points = routePoints(route, siteById);
     if (!points || points.length < 2) return [];
     if (route.from === siteId) return [points[1]!];
-    if (route.to === siteId) return [points[points.length - 2]!];
-    return [];
+    return [points[points.length - 2]!];
   });
 }

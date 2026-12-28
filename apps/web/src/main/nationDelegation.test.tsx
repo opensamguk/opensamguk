@@ -4,13 +4,16 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NationView } from '../game/types';
 import { NationDelegation } from './NationDelegation';
+import { NationRestrictions } from './NationInfo';
 
 const { save } = vi.hoisted(() => ({ save: vi.fn() }));
-vi.mock('../trpc', () => ({
+vi.mock('../trpc', async (original) => ({
+  ...(await original<typeof import('../trpc')>()),
   useTRPC: () => ({
     nation: {
       get: { queryKey: () => ['nation'] },
       setDelegation: { mutationOptions: (options: object) => ({ ...options, mutationFn: save }) },
+      setRestrictions: { mutationOptions: (options: object) => ({ ...options, mutationFn: save }) },
     },
   }),
 }));
@@ -52,4 +55,26 @@ describe('군주 업무 위임 화면', () => {
     cleanup();
     expect(show().container.textContent).toBe('');
   });
+});
+
+it('AC-INT-32-6 기밀실 소속 연차를 저장하는 동안에는 값을 고칠 수 없다', async () => {
+  let finish!: () => void;
+  save.mockReturnValue(new Promise<void>((done) => (finish = done)));
+  const restrictions = { recruitmentBlocked: false, warBlocked: false, confidentialYears: 3 };
+  const editor = { pending: null, warChanges: 1 };
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <NationRestrictions
+        worldId="w"
+        nation={{ id: 1, restrictions: { ...restrictions, editor } } as unknown as NationView}
+      />
+    </QueryClientProvider>,
+  );
+  const years = screen.getByLabelText<HTMLInputElement>('기밀실 최소 소속 연차');
+  fireEvent.change(years, { target: { value: '5' } });
+  fireEvent.click(screen.getByRole('button', { name: '기밀 권한 변경' }));
+  await waitFor(() => expect(years.readOnly).toBe(true));
+  finish();
+  await waitFor(() => expect(years.readOnly).toBe(false));
+  expect(save.mock.calls[0]![0]).toMatchObject({ setting: 'confidential', confidentialYears: 5 });
 });

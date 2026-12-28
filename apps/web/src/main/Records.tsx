@@ -88,11 +88,15 @@ function useCursorPages<P extends { nextCursor: string | null }>(
 const withCursor = <T extends object>(input: T, cursor: string | undefined) =>
   cursor === undefined ? input : { ...input, cursor };
 
-function useRecords(kind: RecordKind, worldId: string, enabled: boolean) {
+// 국가 기록은 서버가 물을 때마다 지금 소속 나라로 찾는다. 나라가 바뀌면 앞 나라의 줄과 커서를 이어 쓰지 않게 키를 나눈다.
+function useRecords(kind: RecordKind, worldId: string, enabled: boolean, nationId?: number | null) {
   const trpc = useTRPC();
   const procedures = {
     general: { key: trpc.records.general.queryKey({ worldId }), fetch: trpcClient.records.general.query },
-    nation: { key: trpc.records.nation.queryKey({ worldId }), fetch: trpcClient.records.nation.query },
+    nation: {
+      key: [...trpc.records.nation.queryKey({ worldId }), nationId ?? null],
+      fetch: trpcClient.records.nation.query,
+    },
     world: { key: trpc.records.world.queryKey({ worldId }), fetch: trpcClient.records.world.query },
   } as const;
   const procedure = procedures[kind];
@@ -180,7 +184,7 @@ export function RecordList({
   clock,
   nations,
   cities = [],
-  hasNation = true,
+  nationId,
   compact = false,
   worldLines = true,
 }: {
@@ -190,13 +194,14 @@ export function RecordList({
   nations: readonly MapNation[];
   // 중원 정세 글줄의 도시 이름. 없으면 도시 번호로 쓴다.
   cities?: readonly Pick<MapCity, 'key' | 'name'>[];
-  hasNation?: boolean;
+  /** 국가 기록을 볼 때 지금 소속 나라. 재야면 null, 아직 모르면 비운다. */
+  nationId?: number | null | undefined;
   compact?: boolean;
   // 연감 달마다 앞 달과 견준 영토 글줄과 월단평 머리글을 쓸지. 서버 사건(WorldFeed)이 있으면 끈다.
   worldLines?: boolean;
 }) {
-  const enabled = kind !== 'nation' || hasNation;
-  const query = useRecords(kind, worldId, enabled);
+  const enabled = kind !== 'nation' || nationId !== null;
+  const query = useRecords(kind, worldId, enabled, nationId);
   if (!enabled) return <EmptyState title="소속 국가가 없습니다" />;
   if (query.isPending) return <LoadingState />;
   if (query.isError) {
@@ -210,7 +215,7 @@ export function RecordList({
   return (
     <TextEntityScope worldId={worldId}>
       <div className={compact ? `${styles.records} ${styles.compact}` : styles.records} data-record-kind={kind}>
-        {kind === 'nation' && !compact ? <NationChronicle worldId={worldId} /> : null}
+        {kind === 'nation' && !compact ? <NationChronicle worldId={worldId} nationId={nationId} /> : null}
         {body ?? <EmptyState title={emptyText[kind]} />}
         {compact ? <MoreLink worldId={worldId} tab={kind} /> : <MoreButton query={query} />}
       </div>
@@ -218,9 +223,9 @@ export function RecordList({
   );
 }
 
-function NationChronicle({ worldId }: { worldId: string }) {
+function NationChronicle({ worldId, nationId }: { worldId: string; nationId: number | null | undefined }) {
   const trpc = useTRPC();
-  const query = useCursorPages(trpc.records.nationEvents.queryKey({ worldId }), (cursor) =>
+  const query = useCursorPages([...trpc.records.nationEvents.queryKey({ worldId }), nationId ?? null], (cursor) =>
     trpcClient.records.nationEvents.query(withCursor({ worldId }, cursor)),
   );
   if (query.isPending) return <p role="status">국가 사건을 불러오는 중…</p>;

@@ -1,10 +1,10 @@
 import type { AppRouter } from '@opensamguk/server/router';
-import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import type { inferRouterOutputs } from '@trpc/server';
-import { useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import { usePrivateRead } from '../admin/usePrivateRead';
 import { Portrait } from '../portrait/Portrait';
-import { useTRPC } from '../trpc';
+import { useTRPCClient } from '../trpc';
 import { EmptyState, ErrorState, LoadingState } from '../ui/States';
 import { NationBadge } from '../ui/NationBadge';
 import { AccountFrame } from './AccountParts';
@@ -16,19 +16,44 @@ export type PastPlayDetail = Outputs['pastPlay'];
 const day = (value: string) => new Date(value).toLocaleDateString('ko-KR');
 const count = (value: number) => value.toLocaleString('ko-KR');
 
+/**
+ * 열 때와 창으로 돌아올 때 읽는 본인 자료. 창을 떠나면 usePrivateRead가 지우고, 지금 계정이 viewerId라고 같은 요청에서
+ * 확인된 답만 보인다. 공통 조회 캐시에는 넣지 않는다.
+ */
+function useOwnRecord<T>(viewerId: string, query: (signal: AbortSignal) => Promise<T>) {
+  const { data, error, read } = usePrivateRead<T>(viewerId);
+  const load = useCallback(() => void read(query), [read, query]);
+  useLayoutEffect(load, [load]);
+  // usePrivateRead가 지운 다음에 다시 읽도록 같은 사건을 뒤이어 듣는다.
+  useEffect(() => {
+    const back = () => {
+      if (!document.hidden) load();
+    };
+    for (const event of ['focus', 'online']) window.addEventListener(event, back);
+    document.addEventListener('visibilitychange', back);
+    return () => {
+      for (const event of ['focus', 'online']) window.removeEventListener(event, back);
+      document.removeEventListener('visibilitychange', back);
+    };
+  }, [load]);
+  return { data, error, load };
+}
+
 /** /account/plays: 끝난 월드에서 내 장수가 남긴 기록. 본인만 본다. */
 export function PastPlaysPage({ viewerId }: { viewerId: string }) {
-  const trpc = useTRPC();
+  const api = useTRPCClient();
   const [picked, setPicked] = useState<string | null>(null);
-  // 계정이 바뀌면 앞 계정의 기록을 다시 쓰지 않는다.
-  const list = useQuery({ ...trpc.account.pastPlays.queryOptions(), gcTime: 0, staleTime: 0 });
+  const list = useOwnRecord<PastPlay[]>(
+    viewerId,
+    useCallback((signal) => api.account.pastPlays.query(undefined, { signal }), [api]),
+  );
   const plays = list.data;
   const chosen = plays?.find((row) => row.worldId === picked) ?? plays?.[0];
   return (
     <AccountFrame title="지난 플레이 기록" panels signedIn key={viewerId}>
-      {list.isError ? (
+      {list.error ? (
         <section className={`${styles.panel} ${styles.wide}`}>
-          <ErrorState title="지난 기록을 불러오지 못했습니다" onRetry={() => void list.refetch()} />
+          <ErrorState title="지난 기록을 불러오지 못했습니다" onRetry={list.load} />
         </section>
       ) : !plays ? (
         <LoadingState />
@@ -60,16 +85,20 @@ export function PastPlaysPage({ viewerId }: { viewerId: string }) {
               ))}
             </ul>
           </section>
-          <PastPlayCard key={chosen.worldId} play={chosen} />
+          <PastPlayCard key={chosen.worldId} viewerId={viewerId} play={chosen} />
         </>
       )}
     </AccountFrame>
   );
 }
 
-function PastPlayCard({ play }: { play: PastPlay }) {
-  const trpc = useTRPC();
-  const detail = useQuery({ ...trpc.account.pastPlay.queryOptions({ worldId: play.worldId }), gcTime: 0 });
+function PastPlayCard({ viewerId, play }: { viewerId: string; play: PastPlay }) {
+  const api = useTRPCClient();
+  const { worldId } = play;
+  const detail = useOwnRecord<PastPlayDetail>(
+    viewerId,
+    useCallback((signal) => api.account.pastPlay.query({ worldId }, { signal }), [api, worldId]),
+  );
   return (
     <section className={styles.panel} aria-label={`${play.worldName} 기록`}>
       <h2>{play.name}</h2>
@@ -99,8 +128,8 @@ function PastPlayCard({ play }: { play: PastPlay }) {
           승리 {count(play.wins)}회, 점령 {count(play.captures)}회, 계략 성공 {count(play.stratagemSuccesses)}회
         </dd>
       </dl>
-      {detail.isError ? (
-        <ErrorState title="자세한 기록을 불러오지 못했습니다" onRetry={() => void detail.refetch()} />
+      {detail.error ? (
+        <ErrorState title="자세한 기록을 불러오지 못했습니다" onRetry={detail.load} />
       ) : detail.data ? (
         <Detail play={play} detail={detail.data} />
       ) : (

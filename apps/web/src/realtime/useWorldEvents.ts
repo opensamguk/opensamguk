@@ -33,6 +33,8 @@ export function invalidationTargets(event: WorldEvent, worldId: string, trpc: Tr
         // 내 턴의 교전 보고와 그 턴이 남긴 공개 사건(장수 동향·중원 정세 두 scope 모두).
         trpc.records.battles.queryKey({ worldId }),
         trpc.records.activity.queryKey({ worldId }),
+        // 국가 명령과 첩보가 남긴 우리 나라 사건.
+        trpc.records.nationEvents.queryKey({ worldId }),
         trpc.city.get.queryKey({ worldId }),
         trpc.personnel.officers.queryKey({ worldId }),
         // 모병, 징병, 배속으로 부곡이 생기거나 바뀐다. 예턴 편집기의 부곡 칸 선택지(내 부곡, 국가 부곡)를 다시 받는다.
@@ -61,6 +63,9 @@ export function invalidationTargets(event: WorldEvent, worldId: string, trpc: Tr
         trpc.records.world.queryKey({ worldId }),
         // 정산 중 생긴 국가 사건(멸망 등)과 평판 사건. 다른 장수의 턴은 알림이 없어 정산 때 함께 다시 읽는다.
         trpc.records.activity.queryKey({ worldId }),
+        // 국가 역사 탭의 달마다 수치와 우리 나라 사건.
+        trpc.records.nation.queryKey({ worldId }),
+        trpc.records.nationEvents.queryKey({ worldId }),
         // NPC 군주의 월간 배속(nation_city_allocate)이 부곡을 바꾼다.
         trpc.campaign.get.queryKey({ worldId }),
         trpc.campaign.nationUnits.queryKey({ worldId }),

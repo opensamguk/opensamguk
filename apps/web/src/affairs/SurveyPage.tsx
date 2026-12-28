@@ -96,8 +96,8 @@ export function SurveyPage() {
                 const made = await api.survey.create.mutate({ worldId, ...draft, closePrevious });
                 setPicked(made.id);
               }, '설문을 열었습니다.'),
-            update: (id, draft: SurveyDraft) =>
-              run(() => api.survey.update.mutate({ worldId, surveyId: id, ...draft }), '설문을 고쳤습니다.'),
+            update: (id, revision, draft: SurveyDraft) =>
+              run(() => api.survey.update.mutate({ worldId, surveyId: id, revision, ...draft }), '설문을 고쳤습니다.'),
             close: (id) => void run(() => api.survey.close.mutate({ worldId, surveyId: id }), '설문을 끝냈습니다.'),
           }}
         />

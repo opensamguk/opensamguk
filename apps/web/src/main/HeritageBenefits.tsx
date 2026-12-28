@@ -6,6 +6,7 @@ import { useTRPC } from '../trpc';
 import { pointText } from '../general/heritage';
 import { serverMessage } from '../turns/apiError';
 import { retryUnlessClientError } from '../game/errors';
+import { ErrorState } from '../ui/States';
 
 type Benefits = Extract<inferRouterOutputs<AppRouter>['heritage']['benefits'], { enabled: true }>;
 type Benefit = Benefits['options'][number];
@@ -18,8 +19,24 @@ export function HeritageBenefits({ worldId }: { worldId: string }) {
     refetchInterval: (query) =>
       query.state.data?.enabled && query.state.data.latest?.status === 'PENDING' ? 1000 : false,
   });
-  if (!query.data?.enabled) return null;
-  return <PurchaseForm key={query.data.generalId} worldId={worldId} data={query.data} refresh={query.refetch} />;
+  const reason = serverMessage(query.error);
+  const retry = () => void query.refetch();
+  if (!query.data)
+    return query.isError ? (
+      <ErrorState title={`유산 혜택을 불러오지 못했습니다${reason ? `. ${reason}` : ''}`} onRetry={retry} />
+    ) : null;
+  if (!query.data.enabled) return null;
+  return (
+    <>
+      {query.isError ? (
+        <ErrorState
+          title={`유산 혜택을 새로 불러오지 못했습니다. 아래 포인트와 단계는 앞서 본 값입니다${reason ? `. ${reason}` : ''}`}
+          onRetry={retry}
+        />
+      ) : null}
+      <PurchaseForm key={query.data.generalId} worldId={worldId} data={query.data} refresh={query.refetch} />
+    </>
+  );
 }
 
 function PurchaseForm({

@@ -267,6 +267,24 @@ describe('속관 (D-119)', () => {
     await waitFor(() => expect(view.mutations).toHaveLength(1));
     expect(view.mutations[0]!.input.payload).toMatchObject({ type: 'staffOffice', personId: 2, office: null });
   });
+  const moved = (): Board => {
+    const board = staffed(null);
+    const office = board.staffOffices!.offices[0]!;
+    const offices = [office, { ...office, key: 'granary' as const, title: '창조연', holderId: 2 }];
+    return { ...board, revision: 2, staffOffices: { ...board.staffOffices!, offices } };
+  };
+  it('AC-INT-32-5 해임을 누른 사이 다른 직함을 받았으면 보내지 않고 알린다', async () => {
+    const view = mount((read) => (read === 1 ? staffed(2) : moved()));
+    fireEvent.click(await screen.findByRole('button', { name: '호조연 해임' }));
+    expect(await screen.findByText(/그사이 속관이 바뀌었습니다/)).toBeTruthy();
+    expect(view.mutations).toHaveLength(0);
+  });
+  it('AC-INT-32-5 임명하려던 자리를 그사이 다른 가신이 맡았으면 보내지 않고 알린다', async () => {
+    const view = mount((read) => (read === 1 ? staffed(null) : { ...staffed(3), revision: 2 }));
+    fireEvent.change(await screen.findByLabelText('호조연 임명'), { target: { value: '2' } });
+    expect(await screen.findByText(/그사이 속관이 바뀌었습니다/)).toBeTruthy();
+    expect(view.mutations).toHaveLength(0);
+  });
 });
 
 describe('명시적인 새 휘하 제안 준비', () => {

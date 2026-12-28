@@ -75,7 +75,9 @@ export function PortraitReview({ viewerId }: { viewerId: string }) {
   return (
     <section>
       <h2>초상 관리</h2>
-      <p>사용자가 올린 초상을 최근 순서로 봅니다. 지우거나 막으면 그 초상을 쓰던 장수는 기본 얼굴로 보입니다.</p>
+      <p>
+        초상이나 게시판 그림을 올린 사용자를 봅니다. 초상을 지우거나 막으면 그 초상을 쓰던 장수는 기본 얼굴로 보입니다.
+      </p>
       <div className={styles.form}>
         <button type="button" disabled={query.pending} onClick={() => read(FIRST)}>
           올린 초상 보기
@@ -109,6 +111,9 @@ export function PortraitReview({ viewerId }: { viewerId: string }) {
               )}
               <h3>{row.nickname ?? '별명 없음'}</h3>
               <code>{row.userId}</code>
+              {row.portrait === null && row.boardImages > 0 ? (
+                <p>초상 없이 게시판 그림만 {row.boardImages.toLocaleString('ko-KR')}장 올렸습니다.</p>
+              ) : null}
               {row.block ? <p>사유: {row.block.reason}</p> : null}
               {row.block ? (
                 <button type="button" disabled={!ready} onClick={() => void manage(row.userId, { action: 'unblock' })}>
@@ -159,7 +164,7 @@ export function PortraitReview({ viewerId }: { viewerId: string }) {
                     지우기
                   </button>
                   <button type="button" disabled={!ready} onClick={() => setAsking({ row, images: false })}>
-                    지우고 막기
+                    {row.portrait === null ? '막기' : '지우고 막기'}
                   </button>
                 </>
               )}

@@ -8,6 +8,7 @@ import {
   DISTRICTS,
   PICTURE_SPOTS,
   districtCounts,
+  districtOf,
   pictureOf,
   type DistrictKey,
   type PictureName,
@@ -169,20 +170,24 @@ export function CityScene({
     const timer = setTimeout(() => setBubble(null), TALK_FOR);
     return () => clearTimeout(timer);
   }, [bubble]);
-  // 공사가 끝난 달에는 그 구역에서 다 지었다는 말을 한다.
-  const before = useRef<Map<string, { building: string; district: DistrictKey }>>(new Map());
+  // 공사가 끝난 달에는 그 구역에서 다 지었다는 말을 한다. 같은 건물을 여러 곳에 지을 수 있어 자리마다 따로 센다.
+  // 다른 도시로 옮겼거나 공사를 거둔 자리는 완공이 아니다.
+  const before = useRef<{ cityKey: number | undefined; works: Map<string, string> }>({
+    cityKey: undefined,
+    works: new Map(),
+  });
   useEffect(() => {
-    const now = new Map<string, { building: string; district: DistrictKey }>();
-    for (const district of DISTRICTS)
-      for (const work of counts.get(district.key)!.works)
-        now.set(`${district.key}:${work.building}`, { building: work.building, district: district.key });
-    if (pack)
-      for (const [id, work] of before.current) {
-        const line = now.has(id) ? null : buildLine(pack, work.building, 'after');
-        if (line) setBubble({ district: work.district, who: line.who, text: line.text });
+    const works = new Map<string, string>();
+    for (const { id, zone, building: row } of land?.slots ?? []) {
+      if (!row) continue;
+      if (row.remainingTurns > 0) works.set(id, row.building);
+      else if (pack && before.current.cityKey === land?.cityKey && before.current.works.get(id) === row.building) {
+        const line = buildLine(pack, row.building, 'after');
+        if (line) setBubble({ district: districtOf(row.building, zone), who: line.who, text: line.text });
       }
-    before.current = now;
-  }, [counts, pack]);
+    }
+    before.current = { cityKey: land?.cityKey, works };
+  }, [land, pack]);
 
   const at = ([x, y]: readonly [number, number]) => ({ left: `${x}%`, top: `${y}%` });
   return (

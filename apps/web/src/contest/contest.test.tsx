@@ -148,6 +148,19 @@ describe('베팅 화면 (AC-INT-32-2, AC-INT-32-3)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^베팅\s*\(사용 불가\)$/ }));
     expect(screen.getByRole('note').textContent).toBe('금 500은 남겨야 합니다.');
   });
+  it('AC-INT-32-3 무명장수는 고르지 못하게 잠그고 까닭을 보인다', () => {
+    const board = bettingBoard();
+    const rows = board.rows.map((row, index) =>
+      index === 15 ? { ...row, person: { ...row.person, id: -3, name: '무명장수' }, bettable: false } : row,
+    );
+    render(<TournamentBettingView board={{ ...board, rows }} {...idle} onBet={vi.fn()} />);
+    const card = screen.getByRole('button', { name: '무명장수, 무명장수에게는 걸 수 없습니다' });
+    expect(card).toHaveProperty('disabled', true);
+    expect(card.textContent).toContain('무명장수에게는 걸 수 없습니다');
+    fireEvent.click(card);
+    expect(screen.getByText('위에서 장수를 고르세요')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^여포, 배당/ })).toHaveProperty('disabled', false);
+  });
   it('국가 베팅은 정해진 수만큼 골라야 하고 순서와 상관없이 같은 표로 보낸다', () => {
     const onBet = vi.fn(async () => true);
     render(<NationBettingDetailView board={nationDetail()} {...idle} onBet={onBet} />);
@@ -170,6 +183,27 @@ describe('경매 화면 (AC-INT-32-4)', () => {
     expect(screen.getByLabelText('입찰가 (금)')).toHaveProperty('value', '1801');
     fireEvent.click(screen.getByRole('button', { name: '입찰' }));
     expect(onBid).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), 1801);
+  });
+  it('AC-INT-32-4 최솟값이 오르면 적은 값을 그대로 두고 입찰을 잠근 뒤 까닭을 적는다', () => {
+    const onBid = vi.fn(async () => true);
+    const page = (nextBid: number) => {
+      const board = auctionBoard();
+      const buyRice = board.buyRice.map((row) => (row.id === 2 ? { ...row, nextBid } : row));
+      return <ResourceAuctionView board={{ ...board, buyRice }} {...idle} onBid={onBid} onOpen={vi.fn()} />;
+    };
+    const { rerender } = render(page(1801));
+    fireEvent.click(screen.getByRole('button', { name: '2번, 쌀 2,000' }));
+    const amount = screen.getByLabelText('입찰가 (금)');
+    fireEvent.change(amount, { target: { value: '1900' } });
+    rerender(page(2501));
+    expect(screen.getByLabelText('입찰가 (금)')).toHaveProperty('value', '1900');
+    expect(screen.getByText(/적은 값 1,900은 부를 수 있는 가장 낮은 값 2,501보다 적습니다/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '입찰' })).toHaveProperty('disabled', true);
+    fireEvent.submit(amount.closest('form')!);
+    expect(onBid).not.toHaveBeenCalled();
+    fireEvent.change(amount, { target: { value: '2600' } });
+    fireEvent.click(screen.getByRole('button', { name: '입찰' }));
+    expect(onBid).toHaveBeenCalledWith(expect.objectContaining({ id: 2 }), 2600);
   });
   it('경매를 여는 값이 규칙에 맞지 않으면 까닭을 적고 막는다', () => {
     const board = auctionBoard();
@@ -228,6 +262,29 @@ describe('경매 화면 (AC-INT-32-4)', () => {
     rerender(<UniqueAuctionView board={uniqueBoard()} detail={null} detailError={retry} {...view} />);
     fireEvent.click(screen.getByRole('button', { name: /다시/ }));
     expect(retry).toHaveBeenCalledOnce();
+  });
+  it('AC-INT-32-4 유니크 경매도 최솟값이 오르면 적은 값과 연장 선택을 그대로 둔다', () => {
+    const onBid = vi.fn(async () => true);
+    const view = { ...idle, picked: 4, onPick: vi.fn(), onBid, onOpen: vi.fn() };
+    const page = (nextBid: number) => (
+      <UniqueAuctionView
+        board={uniqueBoard()}
+        detail={{ ...uniqueRow(4), nextBid, bids: [], points: 9000, maxBid: 9000 }}
+        detailError={null}
+        {...view}
+      />
+    );
+    const { rerender } = render(page(6060));
+    const amount = () => screen.getByRole('spinbutton', { name: /^입찰가/ });
+    fireEvent.change(amount(), { target: { value: '6100' } });
+    fireEvent.click(screen.getByRole('checkbox'));
+    rerender(page(8080));
+    expect(amount()).toHaveProperty('value', '6100');
+    expect(screen.getByRole('checkbox')).toHaveProperty('checked', true);
+    expect(screen.getByRole('button', { name: '입찰' })).toHaveProperty('disabled', true);
+    fireEvent.change(amount(), { target: { value: '8100' } });
+    fireEvent.click(screen.getByRole('button', { name: '입찰' }));
+    expect(onBid).toHaveBeenCalledWith(4, 8100, true);
   });
   it('장비가 없는 월드는 까닭을 보인다', () => {
     const idleView = { ...idle, picked: null, onPick: vi.fn(), onBid: vi.fn(), onOpen: vi.fn() };

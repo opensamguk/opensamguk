@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { TRPCClientError } from '@trpc/client';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { EquipmentRead } from '../equipment/useEquipment';
@@ -13,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   summary: undefined as unknown,
   ranking: { top: [], me: null, at: null } as unknown,
   rules: { unitSet: { crewTypes: [] } } as unknown,
+  benefits: (async () => ({ enabled: false })) as () => Promise<unknown>,
 }));
 vi.mock('../trpc', () => ({
   useTRPC: () => ({
@@ -21,7 +23,7 @@ vi.mock('../trpc', () => ({
       generals: { queryOptions: () => ({ queryKey: ['ranking'], queryFn: async () => mocks.ranking }) },
     },
     heritage: {
-      benefits: { queryOptions: () => ({ queryKey: ['benefits'], queryFn: async () => ({ enabled: false }) }) },
+      benefits: { queryOptions: () => ({ queryKey: ['benefits'], queryFn: () => mocks.benefits() }) },
     },
     resources: {
       worldRules: { queryOptions: () => ({ queryKey: ['rules'], queryFn: async () => mocks.rules }) },
@@ -150,6 +152,20 @@ describe('장수 정보 칸 장비 상태', () => {
     expect(status.getAttribute('data-state')).toBe('loading');
     expect(status.textContent).toContain('장비 합산값을 불러오는 중입니다.');
   });
+});
+
+it('AC-INT-32-6 유산 혜택을 못 불러오면 까닭과 다시 시도 단추를 보이고, 꺼진 월드면 감춘다', async () => {
+  mocks.summary = summary(192, 1);
+  const refuse = new TRPCClientError('유산 기록을 읽지 못했습니다.', {
+    result: { error: { data: { code: 'NOT_FOUND' } } } as never,
+  });
+  mocks.benefits = async () => Promise.reject(refuse);
+  renderCard();
+  const alert = await screen.findByRole('alert');
+  expect(alert.textContent).toContain('유산 혜택을 불러오지 못했습니다. 유산 기록을 읽지 못했습니다.');
+  mocks.benefits = async () => ({ enabled: false });
+  fireEvent.click(screen.getByRole('button', { name: '다시 시도' }));
+  await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
 });
 
 describe('장수 정보 칸 나이', () => {

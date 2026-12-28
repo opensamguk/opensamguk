@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { MapCity, WorldMap as WorldMapResponse } from '../game/types';
 import { WorldMap } from './WorldMap';
-import { OPERATIONAL_GIS_SHA256 } from './operationalGeography';
+import { HSG_TERRAIN_SHA256, OPERATIONAL_GIS_SHA256 } from './operationalGeography';
 import { publicGeographySchema } from '@opensamguk/shared';
 import { readFileSync } from 'node:fs';
 import { URL as NodeURL } from 'node:url';
@@ -19,6 +19,13 @@ import {
   wheelFactor,
   zoomAround,
 } from './OperationalWorldMap';
+
+const roads = vi.hoisted(() => ({ passNeighbours: vi.fn() }));
+vi.mock('./roadPixels', async (original) => {
+  const actual = await original<typeof import('./roadPixels')>();
+  roads.passNeighbours.mockImplementation(actual.passNeighbours);
+  return { ...actual, passNeighbours: roads.passNeighbours };
+});
 
 afterEach(cleanup);
 const makeCity = (key: number, name: string, kind: 'CITY' | 'PASS', x: number): MapCity => ({
@@ -148,6 +155,37 @@ it('AC-INT-10 거점 목록은 도시·관문만 선택하고 확대·방향키�
   expect(Number(svg.getAttribute('viewBox')!.split(' ')[2])).toBeLessThan(500);
   fireEvent.click(screen.getByRole('button', { name: '지도 전체' }));
   expect(svg.getAttribute('viewBox')).toBe('0 0 1000 700');
+});
+
+it('AC-INT-32-6 화면 밖 거점은 초점을 받지 않고, 방향키로 지도를 옮기면 그때 받는다', () => {
+  draw();
+  const svg = screen.getByTestId('world-map');
+  const tab = (name: RegExp) => svg.querySelector(`[aria-label^="${name.source}"]`)?.getAttribute('tabindex');
+  expect([tab(/허창/), tab(/관문/)]).toEqual(['0', '0']);
+  fireEvent.change(screen.getByRole('combobox', { name: '지도 거점' }), { target: { value: '2' } });
+  expect(svg.getAttribute('viewBox')).toBe('350 25 500 350');
+  expect([tab(/허창/), tab(/관문/)]).toEqual(['-1', '0']);
+  // 지도 자체는 늘 초점을 받아 키보드만으로도 옮길 수 있다.
+  expect(svg.getAttribute('tabindex')).toBe('0');
+  fireEvent.keyDown(svg, { key: 'ArrowLeft' });
+  expect([tab(/허창/), tab(/관문/)]).toEqual(['0', '0']);
+});
+
+it('AC-INT-32-6 관문 방향은 관문을 그리는 지도에서 지도 자료가 바뀔 때만 센다', () => {
+  roads.passNeighbours.mockClear();
+  draw();
+  expect(roads.passNeighbours).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: '지도 확대' }));
+  expect(roads.passNeighbours).toHaveBeenCalledTimes(1);
+  cleanup();
+  // 그림 지도의 관문 그림에는 방향이 없어 아예 세지 않는다.
+  roads.passNeighbours.mockClear();
+  draw({
+    canvas: { width: 1400, height: 1000 },
+    basemap: { ...map.basemap, source: 'hsg11-terrain', projection: 'hsg11-hex', sha256: HSG_TERRAIN_SHA256 },
+  });
+  expect(screen.getByTestId('world-map').querySelector('[data-site-kind="PASS"]')).not.toBeNull();
+  expect(roads.passNeighbours).not.toHaveBeenCalled();
 });
 
 it('AC-INT-10 수로는 출발 도시·항구·경유지·도착 항구·도시 순서로 그린다', () => {

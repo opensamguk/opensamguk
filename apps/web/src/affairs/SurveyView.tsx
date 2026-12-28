@@ -25,7 +25,8 @@ type Actions = {
   vote: (id: number, revision: number, choices: number[]) => void;
   comment: (id: number, text: string) => Promise<boolean>;
   create: (draft: SurveyDraft, closePrevious: boolean) => Promise<boolean>;
-  update: (id: number, draft: SurveyDraft) => Promise<boolean>;
+  /** revision은 고치기를 시작했을 때 본 내용 번호다. 그사이 바뀌었으면 서버가 거절한다. */
+  update: (id: number, revision: number, draft: SurveyDraft) => Promise<boolean>;
   close: (id: number) => void;
 };
 const day = (value: string) =>
@@ -49,11 +50,14 @@ export const toLocalInput = (value: string | null) => {
 
 function SurveyForm({
   survey,
+  blocked,
   busy,
   onSave,
   onCancel,
 }: {
   survey: SurveyItem | null;
+  /** 저장할 수 없게 된 까닭. 적어 둔 내용은 옮겨 적을 수 있게 남긴다. */
+  blocked: string | null;
   busy: boolean;
   onSave: (draft: SurveyDraft, closePrevious: boolean) => Promise<boolean>;
   onCancel: () => void;
@@ -83,7 +87,7 @@ function SurveyForm({
       aria-label={survey ? '설문 고치기' : '새 설문'}
       onSubmit={(event) => {
         event.preventDefault();
-        if (problem) return;
+        if (problem || blocked) return;
         void onSave(
           {
             title: title.trim(),
@@ -157,9 +161,19 @@ function SurveyForm({
           앞서 연 설문을 끝낸다
         </label>
       )}
+      {blocked ? (
+        <p className={styles.notice} data-tone="error" role="alert">
+          {blocked}
+        </p>
+      ) : null}
       {problem ? <p className={styles.muted}>{problem}</p> : null}
       <div className={styles.actions}>
-        <button type="submit" className="kit-button" data-kind="accent" disabled={busy || problem !== null}>
+        <button
+          type="submit"
+          className="kit-button"
+          data-kind="accent"
+          disabled={busy || problem !== null || blocked !== null}
+        >
           {survey ? '고친 내용 저장' : '설문 열기'}
         </button>
         <button type="button" className="kit-button" data-kind="secondary" onClick={onCancel}>
@@ -281,13 +295,28 @@ export function SurveyView({
   onPick: (id: number) => void;
   actions: Actions;
 }) {
-  const [editing, setEditing] = useState<'new' | 'edit' | null>(null);
+  // 고치기는 시작했을 때의 설문을 붙잡는다. 목록에서 빠져도 새 설문 등록으로 바뀌지 않는다.
+  const [editing, setEditing] = useState<'new' | SurveyItem | null>(null);
   const [text, setText] = useState('');
   const commentId = useId();
   const survey = board.rows.find((row) => row.id === surveyId) ?? null;
   // 이 설문을 처음 열었을 때의 내용 번호. 달라지면 고른 항목을 비우고 알린다.
   const [seen, setSeen] = useState({ id: survey?.id, revision: survey?.revision });
   if (survey && seen.id !== survey.id) setSeen({ id: survey.id, revision: survey.revision });
+  const target = editing === null || editing === 'new' ? null : editing;
+  const latest = target && board.rows.find((row) => row.id === target.id);
+  const blocked = !target
+    ? null
+    : !latest
+      ? '고치던 설문이 목록에서 사라져 저장할 수 없습니다. 그만두고 목록을 다시 봐 주세요.'
+      : latest.revision !== target.revision || !latest.open || latest.voters > 0
+        ? '고치는 사이 설문이 바뀌어 저장할 수 없습니다. 그만두고 새 내용을 본 뒤 다시 고쳐 주세요.'
+        : null;
+  // 고르지 않고 맨 앞 설문을 보다가 고치기 시작하면 그 설문을 고른 것으로 둔다. 새 설문이 열려도 양식이 닫히지 않는다.
+  const start = (next: 'new' | SurveyItem) => {
+    if (survey) onPick(survey.id);
+    setEditing(next);
+  };
   return (
     <>
       {notice ? (
@@ -299,13 +328,13 @@ export function SurveyView({
         <Section title="설문 관리">
           {editing === null ? (
             <div className={styles.actions}>
-              <button type="button" className="kit-button" onClick={() => setEditing('new')}>
+              <button type="button" className="kit-button" onClick={() => start('new')}>
                 새 설문
               </button>
               {survey?.open ? (
                 <>
                   {survey.voters === 0 ? (
-                    <button type="button" className="kit-button" onClick={() => setEditing('edit')}>
+                    <button type="button" className="kit-button" onClick={() => start(survey)}>
                       보고 있는 설문 고치기
                     </button>
                   ) : null}
@@ -323,12 +352,12 @@ export function SurveyView({
             </div>
           ) : (
             <SurveyForm
-              key={editing}
-              survey={editing === 'edit' ? survey : null}
+              survey={target}
+              blocked={blocked}
               busy={busy}
               onCancel={() => setEditing(null)}
               onSave={(draft, closePrevious) =>
-                editing === 'edit' && survey ? actions.update(survey.id, draft) : actions.create(draft, closePrevious)
+                target ? actions.update(target.id, target.revision, draft) : actions.create(draft, closePrevious)
               }
             />
           )}
@@ -386,7 +415,9 @@ export function SurveyView({
           ) : null}
         </Section>
       ) : (
-        <EmptyState title="아직 열린 설문이 없습니다">운영자가 설문을 열면 여기에서 투표합니다.</EmptyState>
+        <EmptyState title={board.rows.length > 0 ? '보던 설문이 목록에 없습니다' : '아직 열린 설문이 없습니다'}>
+          운영자가 설문을 열면 여기에서 투표합니다.
+        </EmptyState>
       )}
       {board.rows.length > 1 ? (
         <Section title="설문 목록">

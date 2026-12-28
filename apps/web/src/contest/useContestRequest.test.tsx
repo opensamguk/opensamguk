@@ -115,10 +115,71 @@ describe('대회, 베팅, 경매, 신상 요청 따라가기', () => {
     act(() => void result.current.send('bet:3:100', lost, '걸었습니다.'));
     await advance(3_000);
     await waitFor(() => expect(result.current.busy).toBeNull());
-    expect(result.current.notice?.text).toBe('요청이 들어가지 않았습니다. 다시 보내 주세요.');
+    // 늦게 닿을 수도 있으니 들어가지 않았다고 단정하지 않는다.
+    expect(result.current.notice?.text).toContain('확인하지 못했습니다');
     act(() => void result.current.send('bet:3:100', async (id) => (ids.push(id), APPLIED), '걸었습니다.'));
     await waitFor(() => expect(result.current.notice?.text).toBe('걸었습니다.'));
     expect(ids[1]).toBe(ids[0]);
+  });
+
+  it('AC-INT-32-3 다시 연 화면에서 두 번 못 찾아도 번호를 남기고, 같은 내용은 그 번호로 보낸다', async () => {
+    request.mockRejectedValue(failure('NOT_FOUND'));
+    const ids: string[] = [];
+    const first = setup();
+    await waitFor(() => expect(first.result.current.busy).toBeNull());
+    act(
+      () => void first.result.current.send('bet:3:100', (id) => (ids.push(id), new Promise(() => {})), '걸었습니다.'),
+    );
+    await waitFor(() => expect(ids).toHaveLength(1));
+    first.unmount();
+
+    const second = setup();
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    await advance(3_000);
+    await waitFor(() => expect(second.result.current.busy).toBeNull());
+    expect(second.result.current.notice?.text).toContain('확인하지 못했습니다');
+    expect(saved()[0]![1]['bet:3:100'].requestId).toBe(ids[0]);
+    act(() => void second.result.current.send('bet:3:100', async (id) => (ids.push(id), APPLIED), '걸었습니다.'));
+    await waitFor(() => expect(second.result.current.notice?.text).toBe('걸었습니다.'));
+    expect(ids[1]).toBe(ids[0]);
+    expect(saved()).toEqual([]);
+  });
+
+  it('AC-INT-32-3 결과를 모르는 번호는 하루가 지나면 지우고 새 번호로 보낸다', async () => {
+    const scope = 'opensamguk.openRequests.v1:u1:w:betting:7';
+    const old = { requestId: 'old', done: '걸었습니다.' };
+    const day = 24 * 60 * 60_000;
+    sessionStorage.setItem(scope, JSON.stringify({ a: { ...old, at: Date.now() - day - 1 } }));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.busy).toBeNull());
+    expect(request).not.toHaveBeenCalled();
+    const submit = vi.fn(async () => APPLIED);
+    await act(async () => void (await result.current.send('a', submit, '걸었습니다.')));
+    expect(submit).not.toHaveBeenCalledWith('old');
+    expect(saved()).toEqual([]);
+  });
+
+  it('AC-INT-32-3 다시 보낸 요청이 거절돼도 앞서 들어간 요청의 결과를 찾아 알린다', async () => {
+    request.mockRejectedValue(failure('NOT_FOUND'));
+    const { result } = setup();
+    await waitFor(() => expect(result.current.busy).toBeNull());
+    const refuse = async (): Promise<ContestRequestState> => {
+      throw failure('CONFLICT');
+    };
+    act(() => void result.current.send('k', async () => Promise.reject(failure()), '됐습니다.'));
+    await advance(3_000);
+    await waitFor(() => expect(result.current.busy).toBeNull());
+    // 앞 요청을 아직 못 찾으면 거절을 알리되 번호는 남긴다.
+    act(() => void result.current.send('k', refuse, '됐습니다.'));
+    await advance(2_000);
+    await waitFor(() => expect(result.current.notice?.text).toBe('CONFLICT'));
+    expect(saved()).toHaveLength(1);
+    request.mockReset().mockResolvedValue(APPLIED);
+    await waitFor(() => expect(result.current.busy).toBeNull());
+    act(() => void result.current.send('k', refuse, '됐습니다.'));
+    await advance(2_000);
+    await waitFor(() => expect(result.current.notice?.text).toBe('됐습니다.'));
+    expect(saved()).toEqual([]);
   });
 
   it('서버가 거절하면 번호를 버리고, 다음에는 새 번호로 보낸다', async () => {

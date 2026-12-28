@@ -297,15 +297,20 @@ export function RecordsPage({ tab, city }: { tab: RecordTab; city?: number }) {
         </>
       ) : (
         <Panel title={RECORD_LABELS[tab]}>
-          <RecordList
-            key={tab}
-            kind={tab}
-            worldId={worldId}
-            clock={summary.data}
-            nations={nations}
-            cities={cities}
-            hasNation={home.data ? home.data.nation !== null : true}
-          />
+          {/* 국가 기록은 소속 나라를 안 뒤에 부른다. 모르는 채 부르면 앞 나라의 줄이 남을 수 있다. */}
+          {tab === 'nation' && home.isPending ? (
+            <LoadingState />
+          ) : (
+            <RecordList
+              key={tab}
+              kind={tab}
+              worldId={worldId}
+              clock={summary.data}
+              nations={nations}
+              cities={cities}
+              nationId={home.data ? (home.data.nation?.id ?? null) : undefined}
+            />
+          )}
           {tab === 'general' && home.data?.general ? (
             <details>
               <summary>내 장수 열전</summary>

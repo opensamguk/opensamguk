@@ -164,8 +164,9 @@ function CampaignBoard({
   // 같은 계정이어도 보내지 않는다. 제안은 대상·비용도 다시 확인한다.
   async function prepare(action: Action) {
     if (preparation.current || pending || sending.current) return;
-    const actorId = board.data?.actorId;
-    if (actorId === undefined) return;
+    const seen = board.data;
+    if (!seen) return;
+    const { actorId } = seen;
     onAction();
     preparation.current = true;
     setPreparing(true);
@@ -175,6 +176,14 @@ function CampaignBoard({
       if (!alive.current) return;
       if (!fresh || fresh.actorId !== actorId || client.getQueryData(trpc.auth.me.queryKey())?.user?.id !== userId) {
         setNotice('장수나 로그인한 계정이 바뀌었습니다. 화면을 다시 봐 주세요.');
+        return;
+      }
+      if (
+        action.kind === 'campaign.relationship' &&
+        action.payload.type === 'staffOffice' &&
+        !staffOfficeKept(seen, fresh, action.payload)
+      ) {
+        setNotice('그사이 속관이 바뀌었습니다. 지금 맡은 사람을 보고 다시 골라 주세요.');
         return;
       }
       if (action.kind !== 'campaign.relationship' || action.payload.type !== 'offer') {
@@ -259,6 +268,17 @@ function CampaignBoard({
       )}
     </section>
   );
+}
+
+// 속관 자리와 장수가 화면에서 본 그대로인지. 해임은 장수 번호만 보내므로, 그사이 다른 직함을 받았으면 그 직함이 사라진다.
+function staffOfficeKept(seen: Board, fresh: Board, payload: { personId: number; office: string | null }) {
+  const seats = (board: Board) => {
+    const offices = board.staffOffices?.offices ?? [];
+    const held = offices.find((office) => office.holderId === payload.personId)?.key ?? null;
+    const target = payload.office ?? held;
+    return [held, offices.find((office) => office.key === target)?.holderId ?? null];
+  };
+  return JSON.stringify(seats(seen)) === JSON.stringify(seats(fresh));
 }
 
 type Action =

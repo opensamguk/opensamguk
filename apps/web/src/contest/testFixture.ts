@@ -178,6 +178,7 @@ export const bettingBoard = (): Enabled<TournamentBettingBoard> => ({
     mine: index === 2 ? 100 : 0,
     odds: Math.round((4000 / (400 - index * 20)) * 100) / 100,
     expected: index === 2 ? 1111 : 0,
+    bettable: true,
   })),
   total: 4000,
   mine: 100,

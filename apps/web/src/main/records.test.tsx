@@ -1,10 +1,42 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WorldSummary } from '../game/types';
-import { GeneralLogList, WorldHistoryList } from './Records';
+import { GeneralLogList, RecordList, WorldHistoryList } from './Records';
+
+const reads = vi.hoisted(() => ({ nation: vi.fn(), nationEvents: vi.fn() }));
+vi.mock('../trpc', async (original) => {
+  const actual = await original<typeof import('../trpc')>();
+  const none = { query: vi.fn() };
+  const records = {
+    general: none,
+    world: none,
+    nation: { query: reads.nation },
+    nationEvents: { query: reads.nationEvents },
+  };
+  return { ...actual, useTRPC: () => actual.trpc, trpcClient: { records } };
+});
 
 afterEach(cleanup);
+
+it('AC-INT-32-6 나라를 옮기면 앞 나라의 국가 사건을 남기지 않고 새 나라 것을 읽는다', async () => {
+  const event = (text: string) => ({ items: [{ id: text, year: 191, month: 2, text }], nextCursor: null });
+  reads.nation.mockResolvedValue({ items: [], nextCursor: null });
+  reads.nationEvents.mockResolvedValueOnce(event('위의 밀담')).mockReturnValue(new Promise(() => {}));
+  const queries = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+  const page = (nationId: number | null) => (
+    <QueryClientProvider client={queries}>
+      <RecordList kind="nation" worldId="w" clock={undefined} nations={[]} nationId={nationId} />
+    </QueryClientProvider>
+  );
+  const { rerender } = render(page(1));
+  expect(await screen.findByText('위의 밀담')).toBeTruthy();
+  rerender(page(2));
+  await waitFor(() => expect(reads.nationEvents).toHaveBeenCalledTimes(2));
+  expect(reads.nation).toHaveBeenCalledTimes(2);
+  expect(screen.queryByText('위의 밀담')).toBeNull();
+});
 
 // 개인 기록 연월이 종료 직전, 종료 직후, 재조회 뒤에 같은지 본다 (T1-27 후속, AC-M1-21).
 // AppRouter 출력 모양의 synthetic summary다. 시작 연도 300, 한 달 10,000 tick(turnTermMinutes 1, msPerTick 6),

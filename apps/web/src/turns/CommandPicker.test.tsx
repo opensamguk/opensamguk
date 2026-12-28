@@ -959,11 +959,23 @@ it('AC-INT-32-6 천도 도시를 고르면 걸리는 턴과 국고 조건을 알
   expect(await screen.findByText(note)).toBeTruthy();
 });
 
-it('수량 칸이 없는 사기 진작도 넣기 전에 드는 금과 그 가운데 개인 금을 적는다', async () => {
+it('AC-INT-32-6 수량 칸이 없는 사기 진작도 넣기 전에 드는 금과 그 가운데 개인 금을 적는다', async () => {
   const schema = { type: 'object', properties: { cityKey: { type: 'integer' } }, required: ['cityKey'] };
+  // 서버 commands.list의 사기 진작 인자: 도시 수비병 갈래와 부곡 갈래.
+  const morale = {
+    anyOf: [
+      {
+        type: 'object',
+        properties: { target: { type: 'string', const: 'city' }, crewType: { type: 'integer', minimum: 1 } },
+        required: ['target', 'crewType'],
+      },
+      { type: 'object', properties: { unitId: { type: 'integer', minimum: 1 } } },
+    ],
+  };
   const input = props({
+    defaultCrewType: 1100,
     commands: [
-      { key: 'morale', name: '사기 진작', category: 'military', argsSchema: { type: 'object', properties: {} } },
+      { key: 'morale', name: '사기 진작', category: 'military', argsSchema: morale },
       { key: 'move', name: '이동', category: 'personal', argsSchema: schema },
     ],
     precheck: (turn) => ({
@@ -978,13 +990,24 @@ it('수량 칸이 없는 사기 진작도 넣기 전에 드는 금과 그 가운
       <CommandPicker {...input} />
     </QueryClientProvider>,
   );
+  const step = async () =>
+    (await screen.findByTestId('cost-preview')).closest('[data-arg-step]')?.getAttribute('data-arg-step');
   fireEvent.click(commandButton('사기 진작'));
-  expect((await screen.findByTestId('cost-preview')).textContent).toBe('예상 금 1,200, 이 가운데 개인 금 300');
+  fireEvent.change(screen.getByRole('combobox', { name: '훈련과 사기 대상' }), { target: { value: 'city' } });
+  expect(await step()).toBe('confirm');
+  expect(screen.getByTestId('cost-preview').textContent).toBe('예상 금 1,200, 이 가운데 개인 금 300');
+  expect(input.onPut).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '1번 칸에 넣기' }));
+  expect(input.onPut).toHaveBeenCalledWith({
+    commandKey: 'morale',
+    args: { crewType: 1100, target: 'city' },
+    explicit: true,
+  });
   // 고를 것이 있는 명령은 확인 단계에 적는다.
   fireEvent.click(commandButton('이동'));
   fireEvent.click(within(screen.getByRole('radiogroup', { name: '대상 도시' })).getAllByRole('radio')[0]!);
-  const cost = await screen.findByTestId('cost-preview');
-  expect(cost.closest('[data-arg-step]')?.getAttribute('data-arg-step')).toBe('confirm');
+  expect(await step()).toBe('confirm');
+  expect(input.onPut).toHaveBeenCalledTimes(1);
 });
 
 it('숙련 전환은 바꿀 병종과 받을 병종을 따로 고르고 병종 계열 이름으로 확인한다', () => {

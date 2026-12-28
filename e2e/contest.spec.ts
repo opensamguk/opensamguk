@@ -89,6 +89,12 @@ test('INT-32 토너먼트 다섯 화면이 열리고 자동 신청이 새로고�
   for (const name of ['우승 베팅', '국가 베팅', '토너먼트 랭킹', '지난 대회', '대회']) {
     await tabs.getByRole('link', { name, exact: true }).click();
     await expect(tabs.getByRole('link', { name, exact: true })).toHaveAttribute('aria-current', 'page');
+    // 머리와 탭 말고 탭의 내용까지 그려진 뒤에 본다. 불러오는 중이거나 실패한 화면은 넘기지 않는다.
+    const content = page
+      .locator('section:has(> nav[aria-label="토너먼트 화면"]) > *:not(nav):not(:first-child)')
+      .first();
+    await expect(content).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText(/불러오는 중/)).toHaveCount(0, { timeout: 20_000 });
     await expect(page.getByText(/불러오지 못했습니다/)).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   }

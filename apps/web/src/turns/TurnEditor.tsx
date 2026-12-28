@@ -629,6 +629,25 @@ function Editor<S extends DisplaySlot>({
     onPickHeld?.();
   };
 
+  // 판 밖에서(빠른 명령, 감춘 채 누른 띠) 보낸 저장이 실패하거나 다른 곳의 저장과 부딪히면 판을 열고, 판이 보인 뒤 그 안내로 초점을 옮긴다.
+  const sentOutside = useRef(false);
+  const failureRef = useRef<HTMLDivElement>(null);
+  const [showFailure, setShowFailure] = useState(false);
+  const failed = pending !== null || state.authLost || notice?.kind === 'error';
+  useEffect(() => {
+    if (!sentOutside.current || state.saving) return;
+    if (notice?.kind === 'saved') sentOutside.current = false;
+    if (!failed) return;
+    sentOutside.current = false;
+    setShowFailure(true);
+    onPickHeld?.();
+  }, [failed, notice, state.saving]);
+  useEffect(() => {
+    if (!showFailure || collapsed) return;
+    setShowFailure(false);
+    failureRef.current?.focus();
+  }, [showFailure, collapsed]);
+
   const onPut = (turn: Turn, save = false) => {
     if (putBlocked) return;
     setQuickNote(null);
@@ -645,8 +664,10 @@ function Editor<S extends DisplaySlot>({
       }
     }
     const edit = { put: { indices: [...selected].sort((a, b) => a - b), turn } };
-    if (save) state.editAndSave(edit);
-    else state.edit(edit);
+    if (save) {
+      sentOutside.current = collapsed || Boolean(quickPut);
+      state.editAndSave(edit);
+    } else state.edit(edit);
     rememberRecent(turn);
     rowRefs.current[focus]?.focus();
   };
@@ -766,24 +787,28 @@ function Editor<S extends DisplaySlot>({
           {quickNote}
         </p>
       ) : null}
-      {notice?.kind === 'error' ? (
-        <p className={styles.errorText} role="alert">
-          {notice.message}
-        </p>
-      ) : null}
-      {state.authLost ? <AuthLost /> : null}
-      {pending ? (
-        <div className={styles.alert} role="alert" data-testid="stale-alert">
-          <p>다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.</p>
-          <p>내 편집 {pending.ops.length}건은 버리지 않고 남겨 두었습니다. 바뀐 예턴에 다시 적용할까요?</p>
-          <div className={styles.buttons}>
-            <button type="button" className={styles.primary} onClick={state.reapply}>
-              내 편집 다시 적용
-            </button>
-            <button type="button" className={styles.secondary} onClick={state.discard}>
-              내 편집 버리기
-            </button>
-          </div>
+      {failed ? (
+        <div ref={failureRef} tabIndex={-1} data-testid="save-failure">
+          {notice?.kind === 'error' ? (
+            <p className={styles.errorText} role="alert">
+              {notice.message}
+            </p>
+          ) : null}
+          {state.authLost ? <AuthLost /> : null}
+          {pending ? (
+            <div className={styles.alert} role="alert" data-testid="stale-alert">
+              <p>다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.</p>
+              <p>내 편집 {pending.ops.length}건은 버리지 않고 남겨 두었습니다. 바뀐 예턴에 다시 적용할까요?</p>
+              <div className={styles.buttons}>
+                <button type="button" className={styles.primary} onClick={state.reapply}>
+                  내 편집 다시 적용
+                </button>
+                <button type="button" className={styles.secondary} onClick={state.discard}>
+                  내 편집 버리기
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
