@@ -137,13 +137,16 @@
 }
 
 @media (max-width: 767px) {
+  .list {
+    max-height: 70vh;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
   .search input {
     min-height: 44px;
   }
+
   .card {
     min-height: 44px;
-  }
-  .list {
-    max-height: 70vh;
   }
 }

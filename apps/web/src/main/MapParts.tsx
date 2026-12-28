@@ -1,4 +1,4 @@
-// SVG 지도와 3D 지도가 함께 쓰는 지도 부품 (INT-27 1단계). 풍선과 지도 거점 고르기 상자다.
+// 지도 부품 (INT-27 1단계). 풍선과 지도 거점 고르기 상자다.
 import type { CSSProperties } from 'react';
 import { pigmentHex } from '../ui/color';
 import { MapGenerals } from './MapGenerals';

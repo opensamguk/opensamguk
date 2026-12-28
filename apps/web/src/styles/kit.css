@@ -1,6 +1,6 @@
 /*
  * 화면 부품 클래스(INT-29, D-122). 그림 주소는 ui/kit.ts가 :root에 올린 --kit-* 변수다.
- * 틀은 하나다: 짙은 가죽 바탕, 놋쇠 겹줄 테, 먹빛 안 칸. 주홍 단추는 그 창의 결정 하나에만 쓰고,
+ * 틀은 하나다: 새긴 돌판, 구리 뇌문 테, 먹빛으로 파인 안 칸. 돌판 색만 일의 종류에 따라 다르다(D-131). 주홍 단추는 그 창의 결정 하나에만 쓰고,
  * 금색으로 채운 것은 지금 고른 탭뿐이다. 변수가 없으면(시험 환경) 대체 색만 남는다.
  */
 
@@ -8,7 +8,6 @@
 .kit-on-desk,
 .kit-on-paper,
 .kit-window,
-.kit-drawer,
 .kit-paper,
 .kit-card,
 .kit-notice,
@@ -46,69 +45,56 @@
   color: var(--color-text);
 }
 
-/* 창: 굵고 가는 금줄 두 가닥에 네 귀퉁이 구름 장식. 화면에 하나만 둔다. */
+/* 창: 새긴 돌판에 구리 뇌문 테. 돌판 색은 하는 일을 말한다.
+   청록은 살펴보기, 붉은색은 세력의 일, 보라는 내 장수의 일, 황토는 장터와 대회, 먹색은 그 밖의 알림. */
 .kit-window {
+  --slab: #2b2925;
   position: relative;
   padding: 10px;
   border: 14px solid transparent;
-  border-image: var(--kit-frame) 30 / 15px stretch;
+  border-image: var(--kit-fret) 41 / 15px round;
   box-sizing: border-box;
-  background: #21160d var(--kit-leather) center / cover padding-box;
-  box-shadow: 0 10px 30px rgb(0 0 0 / 55%);
+  background: var(--slab) var(--kit-relief) 0 0 / 420px 420px padding-box;
+  background-blend-mode: overlay;
+  box-shadow:
+    0 0 0 1px #120b06,
+    0 10px 30px rgb(0 0 0 / 55%);
   color: #f2e8cf;
 }
-.kit-window::before,
-.kit-window::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  inset: -20px -20px auto;
-  height: 84px;
-  background:
-    var(--kit-corner-l) left top / 84px 84px no-repeat,
-    var(--kit-corner-r) right top / 84px 84px no-repeat;
-  pointer-events: none;
+.kit-window[data-tone='info'] {
+  --slab: #17363a;
 }
-.kit-window::after {
-  inset: auto -20px -20px;
-  transform: scaleY(-1);
+.kit-window[data-tone='realm'] {
+  --slab: #4a1a15;
 }
-@media (width < 768px) {
+.kit-window[data-tone='self'] {
+  --slab: #352a3e;
+}
+.kit-window[data-tone='fair'] {
+  --slab: #4f3011;
+}
+@media (width < 768px), (height < 560px) {
   .kit-window {
     padding: 4px;
-    border-width: 8px;
-    border-image: var(--kit-frame) 30 / 9px stretch;
-  }
-  .kit-window::before,
-  .kit-window::after {
-    inset: -12px -12px auto;
-    height: 48px;
-    background-size:
-      48px 48px,
-      48px 48px;
-  }
-  .kit-window::after {
-    inset: auto -12px -12px;
+    border-width: 9px;
+    border-image-width: 10px;
   }
 }
-.kit-drawer {
-  border: 0;
-  box-sizing: border-box;
-  padding: 16px 16px 16px 20px;
-  background: #21160d var(--kit-leather) center / cover;
-  box-shadow: 8px 0 20px rgb(0 0 0 / 45%);
-}
-/* 안 칸: 모서리를 접은 가는 금줄 하나. 창 안의 묶음과 창 밖의 작은 판에 쓴다. */
+/* 안 칸: 돌판에 파인 홈. 창 밖에 홀로 놓이면 먹빛 판이다. */
 .kit-paper,
 .kit-card,
 .kit-notice,
 .kit-speech {
-  border: 6px solid transparent;
-  border-image: var(--kit-panel) 26 / 13px stretch;
+  border: 1px solid #8a5a2c;
   box-sizing: border-box;
-  background: #19100a var(--kit-panel-bg) center / cover padding-box;
+  background: #1a130d;
   color: #f2e8cf;
   box-shadow: 0 4px 12px rgb(0 0 0 / 45%);
+}
+.kit-window :is(.kit-paper, .kit-card, .kit-notice) {
+  background: rgb(8 5 3 / 42%);
+  border-color: rgb(196 146 66 / 34%);
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 45%);
 }
 .kit-paper {
   padding: 14px 18px;
@@ -140,7 +126,8 @@
 }
 .kit-tooltip {
   padding: 10px 12px;
-  background: #2a221c var(--kit-leather) center / cover;
+  background: #1a130d;
+  outline: 1px solid #8a5a2c;
   box-shadow: 0 3px 10px rgb(0 0 0 / 55%);
 }
 
@@ -183,7 +170,7 @@
   box-sizing: border-box;
   filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
-@media (width < 768px) {
+@media (width < 768px), (pointer: coarse) {
   .kit-button {
     min-width: 44px;
     min-height: 44px;
@@ -306,7 +293,7 @@
   font: inherit;
   box-sizing: border-box;
 }
-@media (width < 768px) {
+@media (width < 768px), (pointer: coarse) {
   .kit-input {
     min-height: 44px;
   }
@@ -348,12 +335,12 @@ progress {
   width: 100%;
   height: 5px;
   overflow: hidden;
-  background: #050302;
+  background: rgb(0 0 0 / 38%);
   border: 0;
   border-radius: 0;
 }
 progress::-webkit-progress-bar {
-  background: #050302;
+  background: rgb(0 0 0 / 38%);
 }
 progress::-webkit-progress-value {
   background: #d2a94e;

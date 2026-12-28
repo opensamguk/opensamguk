@@ -104,7 +104,7 @@ test('AC-M2-06 1개월 불가침은 원 기한 E가 지나도 다음 월 정산 
   let worldId: string | undefined;
   try {
     const initial = commandInitial();
-    initial.seed = `t207-nonaggression-expiry-${randomUUID()}`;
+    initial.seed = 't207-nonaggression-expiry';
     initial.nations = initial.nations.map((nation) => ({ ...nation, isNpc: false }));
     initial.diplomacies = [];
     initial.generals = initial.generals.map((general) => ({

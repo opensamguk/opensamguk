@@ -1,5 +1,4 @@
-// 지도 모형 (INT-27 1단계, D-089). SVG 지도와 3D 지도가 같은 거점 설명·읽기 이름·풍선 내용을 쓰도록 한곳에 둔다.
-// 그리기(SVG 표식, 3D 모형)는 각 지도가 하고, 무엇을 보이고 읽힐지는 여기서 정한다.
+// 지도 모형 (INT-27 1단계, D-089). 거점 설명, 읽기 이름, 풍선 내용을 한곳에서 정한다. 그리기는 지도가 한다.
 import type { PublicGeography } from '@opensamguk/shared';
 import type { MapCity } from '../game/types';
 import { generalsByCity, type MapGeneral } from './mapGeneralList';
@@ -8,7 +7,7 @@ import { CAPITAL_MARK, isCapital, levelName, type DrawnNation } from './siteMark
 export type MapSite = PublicGeography['sites'][number];
 export type ModelCity = Pick<MapCity, 'key' | 'name' | 'kind' | 'x' | 'y' | 'nationId' | 'ruin' | 'events'> & {
   regionName?: string | null | undefined;
-  /** 지역 번호(삼10 지도 1~16). 3D 모형의 지역 색에 쓴다. */
+  /** 지역 번호(삼10 지도 1~16). 성 그림의 지역 양식을 고른다. */
   region?: number | undefined;
   supplied?: boolean;
   recorded?: boolean;

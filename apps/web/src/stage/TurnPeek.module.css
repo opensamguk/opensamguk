@@ -12,10 +12,6 @@
 .inline [data-empty] {
   color: #bfa98a;
 }
-.note {
-  color: #bfa98a;
-  font-size: var(--text-sm);
-}
 .list {
   display: grid;
   gap: var(--space-2);

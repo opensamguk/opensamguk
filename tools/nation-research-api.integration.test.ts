@@ -107,7 +107,7 @@ const snapshot = (worldId: string) =>
   db.$transaction((tx) => loadReplayState(tx, worldId), { isolationLevel: 'RepeatableRead' });
 async function fixture(research: ResearchName = 'greatsword') {
   const initial = commandInitial();
-  initial.seed = `nation-research-${randomUUID()}`;
+  initial.seed = 'nation-research';
   initial.statRules = { ...FIVE_STAT_RULES };
   initial.unitSet.crewTypes[1]!.requirements = [{ kind: 'research', name: research }];
   for (const general of initial.generals)

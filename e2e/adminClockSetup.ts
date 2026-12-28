@@ -15,7 +15,7 @@ export async function clockWorld(stack: LegalStack, releases: Array<() => Promis
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: 'clock-ui-' + randomUUID(),
+    seed: 'clock-ui',
   });
   expect(initial.nations).toHaveLength(21);
   expect(initial.generals).toHaveLength(491);

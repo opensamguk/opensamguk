@@ -10,6 +10,7 @@ import { errorCode, serverMessage } from '../turns/apiError';
 import { CommandPicker } from '../turns/CommandPicker';
 import type { Turn } from '../turns/draft';
 import { describeArgs } from '../turns/args';
+import { HashTarget } from '../ui/HashTarget';
 import { ErrorState, LoadingState } from '../ui/States';
 import styles from './RetinueOrdersPanel.module.css';
 
@@ -210,7 +211,9 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
     });
   return (
     <section className={styles.panel} aria-labelledby="retinue-orders-title">
-      <h2 id="retinue-orders-title">장수 지시</h2>
+      <HashTarget id="retinue-orders">
+        <h2 id="retinue-orders-title">장수 지시</h2>
+      </HashTarget>
       <p>직속 상급자는 한 명입니다. 부곡은 장수 개인의 사병이며 여러 부곡을 편성할 수 있습니다.</p>
       <p>
         사람 장수가 지시를 수락하면 다음 예약 한 칸을 그 지시로 실행합니다. 그 뒤 예턴을 고치거나 지시 권한이 바뀌면

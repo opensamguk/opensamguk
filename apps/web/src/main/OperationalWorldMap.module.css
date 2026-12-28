@@ -46,7 +46,7 @@
   min-width: 160px;
   max-width: 100%;
 }
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .controls button {
     min-width: 44px;
   }

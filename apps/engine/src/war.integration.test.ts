@@ -55,9 +55,12 @@ async function snapshot(worldId: string) {
     replay: await db.$transaction((tx) => loadReplayState(tx, worldId)),
     world: await db.world.findUniqueOrThrow({ where: { id: worldId } }),
     turns: await db.generalTurn.findMany({ where: { worldId }, orderBy: [{ generalId: 'asc' }, { slot: 'asc' }] }),
-    logs: await db.generalLog.findMany({ where: { worldId } }),
-    battle: await db.battleLog.findMany({ where: { worldId } }),
-    history: await db.nationHistory.findMany({ where: { worldId } }),
+    logs: await db.generalLog.findMany({ where: { worldId }, orderBy: { id: 'asc' } }),
+    battle: await db.battleLog.findMany({
+      where: { worldId },
+      orderBy: [{ tick: 'asc' }, { attackerId: 'asc' }, { generalId: 'asc' }],
+    }),
+    history: await db.nationHistory.findMany({ where: { worldId }, orderBy: [{ tick: 'asc' }, { nationId: 'asc' }] }),
   };
 }
 

@@ -504,10 +504,56 @@ button.match[aria-pressed='true'] {
   .guide {
     padding: var(--space-3);
   }
+
   .groupTabs,
   .roundTabs {
     display: flex;
   }
+
+  .groups,
+  .bracket {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .group[data-shown='false'],
+  .round[data-shown='false'] {
+    display: none;
+  }
+
+  .round li {
+    min-height: 0;
+    padding-bottom: var(--space-2);
+  }
+
+  .round li::before,
+  .round li::after {
+    content: none;
+  }
+
+  .betGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .nationGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* 두 줄로 나눠 이름이 잘리지 않게 한다. */
+  .betCard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bettingList button {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: var(--space-2);
+  }
+
+  .admin {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
   .groupTabs button,
   .roundTabs button,
   .tabs a,
@@ -515,42 +561,9 @@ button.match[aria-pressed='true'] {
   .preset {
     min-height: 44px;
   }
-  .groups,
-  .bracket {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .group[data-shown='false'],
-  .round[data-shown='false'] {
-    display: none;
-  }
-  .round li {
-    min-height: 0;
-    padding-bottom: var(--space-2);
-  }
-  .round li::before,
-  .round li::after {
-    content: none;
-  }
+
   .seat {
     min-height: 44px;
-  }
-  .betGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .nationGrid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  /* 두 줄로 나눠 이름이 잘리지 않게 한다. */
-  .betCard {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .bettingList button {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding: var(--space-2);
-  }
-  .admin {
-    padding-left: 0;
-    border-left: 0;
   }
 }
 .confirm {

@@ -12,9 +12,12 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
+  /* 창의 닫기 단추 자리를 비운다. */
+  padding-right: 52px;
 }
 .head h1 {
   margin: 0;
+  padding-right: 0;
 }
 .find {
   flex: 1 1 220px;

@@ -82,16 +82,18 @@ a {
 :where(summary) {
   cursor: pointer;
 }
-@media (width < 768px) {
+@media (width < 768px), (pointer: coarse) {
   :where(button:not([class]), select:not([class]), summary:not([class]), textarea:not([class])),
   :where(input:not([class], [type='checkbox'], [type='radio'])) {
     min-width: 44px;
     min-height: 44px;
   }
+
   :where(summary) {
     min-height: 44px;
     align-content: center;
   }
+
   :where(label:has(> input:is([type='checkbox'], [type='radio']))) {
     display: inline-flex;
     align-items: center;

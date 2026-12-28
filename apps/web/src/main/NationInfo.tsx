@@ -20,6 +20,7 @@ import type { InspectionRow } from '../operations/contract';
 import type { ArgNames } from '../turns/args';
 import { formatTime, slotTimes } from '../turns/schedule';
 import { useTRPC } from '../trpc';
+import { HashTarget } from '../ui/HashTarget';
 import { pigmentHex } from '../ui/color';
 import { DataTable, type Column } from '../ui/DataTable';
 import { NationBadge } from '../ui/NationBadge';
@@ -696,7 +697,7 @@ export function NationExtras({ worldId, nation }: { worldId: string; nation: Nat
   );
 }
 
-// 메인의 국가 정보 칸. 요약만 보이고, 소속 장수·소유 도시 표와 통치는 전용 화면 링크로 잇는다 (INT-25).
+// 성 화면의 국가 판. 요약만 보이고, 소속 장수·소유 도시 표와 통치는 전용 화면 링크로 잇는다 (INT-25).
 export function NationInfo({
   worldId,
   nation,
@@ -1077,7 +1078,7 @@ export function NationTables({
           다른 국가의 국고와 장수 정보 가운데 볼 수 없는 것은 —로 나옵니다.
         </p>
       )}
-      <div id="cities">
+      <HashTarget id="cities">
         {showPopulation ? (
           <label className={styles.note}>
             <input type="checkbox" checked={showCapacity} onChange={(event) => setShowCapacity(event.target.checked)} />{' '}
@@ -1110,7 +1111,7 @@ export function NationTables({
             onClose={() => setOpenCity(null)}
           />
         ) : null}
-      </div>
+      </HashTarget>
       {member ? <NationTotalsGrid generals={data.generals} /> : null}
       <DataTable
         caption={`소속 장수 ${data.generals.length}명`}

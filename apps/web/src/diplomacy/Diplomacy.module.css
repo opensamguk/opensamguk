@@ -198,18 +198,6 @@
   font-weight: 600;
 }
 
-.confirm {
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  border-top: 2px solid var(--color-danger);
-  border-radius: var(--radius);
-  background: var(--color-surface-raised);
-}
-
-.confirm p {
-  margin: 0 0 var(--space-2);
-}
-
 .requests {
   padding: var(--space-2) var(--space-3);
   border: var(--frame);

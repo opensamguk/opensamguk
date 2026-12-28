@@ -79,7 +79,7 @@ export function accountHttp() {
     /** 장수 여섯이 있는 작은 월드다. 장수의 주인은 시험이 정한다. */
     async world(owners: Record<number, TestUser> = {}): Promise<string> {
       const initial = contestInitial(6);
-      initial.seed = `account-pg-${randomUUID()}`;
+      initial.seed = 'account-pg';
       for (const general of initial.generals) general.nextTurnTick = 1_000_000_000;
       const { worldId } = await saveInitialWorld(db, initial, {
         name: '계정 기능 검증',

@@ -224,7 +224,7 @@ describe('성 건설 정보 (D-107)', () => {
 
   it('초안의 첫 빈 칸에 직접 넣은 칸으로 넣고 저장은 하지 않는다', () => {
     const rest = { commandKey: 'rest', args: {}, explicit: false };
-    const edit = vi.fn();
+    const edit = vi.fn(() => true);
     const editAndSave = vi.fn();
     const draft = {
       turns: [{ commandKey: 'train', args: {}, explicit: true }, rest, rest],

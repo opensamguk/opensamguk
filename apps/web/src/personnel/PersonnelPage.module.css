@@ -52,7 +52,7 @@
 }
 
 /* 좁은 화면은 누를 칸을 44px로 키운다. */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .tap {
     min-height: 44px;
   }

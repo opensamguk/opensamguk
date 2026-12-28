@@ -17,6 +17,7 @@ import {
   type T210User,
   type T210World,
 } from './t210-fixture';
+import { openOverview, openPanel, openTurns } from './game';
 
 // T2-10 · AC-M2-04, AC-M2-07: 자기 DB·API·Vite 묶음(t210-fixture.ts)과 역할별 브라우저로 메시지·공지·실시간 갱신을 본다.
 // AC-M2-07의 2초는 1번(메시지)과 2번(턴 결과)으로 판정한다. 시작점은 메시지면 [보내기]를 누르기 직전, 턴이면 엔진 트랜잭션의
@@ -53,7 +54,7 @@ async function expectOpen(page: Page) {
 async function openMessages(user: T210User, world: T210World) {
   const unread = user.page.waitForResponse(isCall('message.unread'));
   await user.page.goto(`/w/${world.id}/messages`);
-  await expect(user.page.getByRole('heading', { level: 1, name: '메시지' })).toBeVisible();
+  await expect(user.page.getByTestId('stage-page').getByRole('heading', { level: 1, name: '메시지' })).toBeVisible();
   await unread;
   await expectOpen(user.page);
 }
@@ -312,7 +313,7 @@ test.describe('메시지와 실시간 갱신', () => {
     await expect(a.page.getByText(body, { exact: true })).toHaveCount(1);
   });
 
-  test('2 내 턴 결과가 2초 안에 메인 개인 기록에 보이고 저장하지 않은 30칸 편집은 남아 STALE로 이어진다', async ({
+  test('2 내 턴 결과가 2초 안에 기록 판에 보이고 저장하지 않은 30칸 편집은 남아 STALE로 이어진다', async ({
     world,
   }) => {
     // 기존 턴 결과 시험(0bac458)의 한도 그대로다.
@@ -320,7 +321,7 @@ test.describe('메시지와 실시간 갱신', () => {
     const b = await world.user('member');
     await openMain(b, world);
     const page = b.page;
-    const editor = page.getByTestId('turn-editor');
+    const editor = await openTurns(page);
     await page.getByRole('grid', { name: '예턴 30칸' }).locator('tr[data-slot="1"]').click();
     await editor.getByRole('button', { name: '고른 칸 비우기', exact: true }).click();
     await expect(page.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
@@ -329,6 +330,7 @@ test.describe('메시지와 실시간 갱신', () => {
     const stored = await storedDraft();
     expect(stored).not.toBeNull();
 
+    await openPanel(page, '기록');
     const logs = page.locator('[data-record-kind="general"] li[data-log-kind]');
     await expect(page.locator('[data-record-kind="general"]')).toBeVisible();
     // 고정물이 사람 소유자를 general.possess 입력으로 붙여 '이 장수를 맡았습니다.' 한 줄이 먼저 있다.
@@ -345,6 +347,7 @@ test.describe('메시지와 실시간 갱신', () => {
     ).toBeVisible({ timeout: 2_000 });
     expect(Date.now() - committedAt).toBeLessThan(2_000);
 
+    await openTurns(page);
     // 턴 실행으로 서버 예턴의 revision이 바뀐다. 초안은 덮지 않고 안내만 한다 (TurnEditor.tsx).
     await expect(
       editor.getByText(
@@ -381,7 +384,7 @@ test.describe('메시지와 실시간 갱신', () => {
     }
   });
 
-  test('4 연결을 끊었다 이으면 전체를 다시 읽고 지도 선택·30칸 초안·작성 칸·공지 초안·목록이 그대로다', async ({
+  test('4 연결을 끊었다 이으면 전체를 다시 읽고 지도 선택·30칸 초안·작성 칸, 공지 초안, 목록이 그대로다', async ({
     world,
   }) => {
     // 기존 재연결 시험(0bac458)처럼 한도를 따로 정하지 않고 프로젝트 기본을 따른다.
@@ -391,29 +394,36 @@ test.describe('메시지와 실시간 갱신', () => {
     const page = a.page;
 
     // 지도에서 내 도시가 아닌 도시를 고른다. 선택은 주소의 ?city에 있다.
-    const map = page.getByTestId('world-map');
+    const map = await openOverview(page);
     const city = map.locator('[data-city-key]:not([data-mine])').first();
     const cityKey = await city.getAttribute('data-city-key');
     await city.click();
     const selected = new RegExp(`[?&]city=${cityKey}(&|$)`);
     await expect(page).toHaveURL(selected);
+    await page.getByTestId('stage-view').click();
 
-    const editor = page.getByTestId('turn-editor');
+    const editor = await openTurns(page);
     await page.getByRole('grid', { name: '예턴 30칸' }).locator('tr[data-slot="2"]').click();
     await editor.getByRole('button', { name: '고른 칸 비우기', exact: true }).click();
-    await expect(page.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
+    const turnStatus = page.getByTestId('main-turn-status');
+    await expect(turnStatus).toHaveText('저장하지 않은 편집 1건');
 
+    await openPanel(page, '국가');
     const noticeBox = page.getByTestId('nation-notice');
     await noticeBox.getByRole('button', { name: '고치기', exact: true }).click();
     await noticeBox.getByRole('textbox').fill('고치던 공지');
 
-    await page.getByTestId('message-button').click();
-    const drawer = page.locator('#message-drawer');
-    await drawer.getByRole('tab', { name: /^개인/ }).click();
-    const compose = drawer.getByRole('textbox', { name: '메시지 내용' });
+    // 서신은 성 위의 창으로 열린다. 국가 판은 닫히지만 고치던 공지는 남는다.
+    await page
+      .getByTestId('stage-dock')
+      .getByRole('button', { name: /^메시지/ })
+      .click();
+    const letters = page.getByTestId('stage-page');
+    await letters.getByRole('tab', { name: /^개인/ }).click();
+    const compose = letters.getByRole('textbox', { name: '메시지 내용' });
     await compose.fill('끊긴 동안 쓰던 글');
-    await expect(drawer.locator('[data-message-id]')).toHaveCount(3);
-    const rowsBefore = await messageIds(page, drawer);
+    await expect(letters.locator('[data-message-id]')).toHaveCount(3);
+    const rowsBefore = await messageIds(page, letters);
 
     const calls = recordTrpc(page);
     const since = await reconnect(page);
@@ -434,12 +444,9 @@ test.describe('메시지와 실시간 갱신', () => {
       })
       .toEqual([]);
 
-    await expect(page).toHaveURL(selected);
-    await expect(map.locator(`[data-city-key="${cityKey}"]`)).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
+    await expect(turnStatus).toHaveText('저장하지 않은 편집 1건');
     await expect(compose).toHaveValue('끊긴 동안 쓰던 글');
-    await expect(noticeBox.getByRole('textbox')).toHaveValue('고치던 공지');
-    const rowsAfter = await messageIds(page, drawer);
+    const rowsAfter = await messageIds(page, letters);
     expect(new Set(rowsAfter).size).toBe(rowsAfter.length);
     expect(rowsAfter).toEqual(rowsBefore);
 
@@ -450,10 +457,15 @@ test.describe('메시지와 실시간 갱신', () => {
     await dropListener(world);
     await afterReady;
     await expect(realtime(page)).toHaveAttribute('data-realtime', 'open');
-    await expect(page).toHaveURL(selected);
-    await expect(page.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
+    await expect(turnStatus).toHaveText('저장하지 않은 편집 1건');
     await expect(compose).toHaveValue('끊긴 동안 쓰던 글');
+    // 창을 닫으면 고른 도시로 돌아오고 고치던 공지도 그대로다.
+    await letters.getByRole('button', { name: '창 닫기', exact: true }).click();
+    await expect(page).toHaveURL(selected);
+    await openPanel(page, '국가');
     await expect(noticeBox.getByRole('textbox')).toHaveValue('고치던 공지');
+    await openOverview(page);
+    await expect(map.locator(`[data-city-key="${cityKey}"]`)).toHaveAttribute('aria-pressed', 'true');
   });
 
   test('5 공지를 고치면 소속 장수가 다음 접속 때 팝업을 보고, 띄운 채 다시 고치면 띄운 판을 보낸 뒤 새 판을 한 번 더 본다', async ({
@@ -568,8 +580,9 @@ test.describe('메시지와 실시간 갱신', () => {
     world,
   }) => {
     const r = await world.user('adviser');
-    // 같은 계정의 두 탭. 메인 탭에서 국가 공지 칸을, 메시지 탭에서 외교 작성 칸을 본다.
+    // 같은 계정의 두 탭. 한 탭에서 국가 판의 공지 칸을, 다른 탭에서 외교 작성 칸을 본다.
     await openMain(r, world);
+    await openPanel(r.page, '국가');
     const noticeBox = r.page.getByTestId('nation-notice');
     await expect(noticeBox.getByRole('button', { name: '고치기', exact: true })).toBeVisible();
     const page = await r.context.newPage();
@@ -641,20 +654,23 @@ test.describe('메시지와 실시간 갱신', () => {
     const b = await world.user('member');
     await openMain(b, world);
     const page = b.page;
-    const button = page.getByTestId('message-button');
-    const drawer = page.locator('#message-drawer');
+    const button = page.getByTestId('stage-dock').getByRole('button', { name: /^메시지/ });
+    const letters = page.getByTestId('stage-page');
     await button.focus();
     await page.keyboard.press('Enter');
-    await expect(drawer).toBeFocused();
-    await drawer.getByRole('tab', { name: /^개인/ }).click();
-    await drawer.getByRole('combobox', { name: '받는 장수' }).selectOption(String(ROLES.ruler.generalId));
-    const box = drawer.getByRole('textbox', { name: '메시지 내용' });
+    await expect(letters).toBeFocused();
+    await letters.getByRole('tab', { name: /^개인/ }).click();
+    await letters.getByRole('combobox', { name: '받는 장수' }).selectOption(String(ROLES.ruler.generalId));
+    const box = letters.getByRole('textbox', { name: '메시지 내용' });
     await box.fill('끊겨도 남을 글');
+    // 글을 쓰다 누른 Esc는 칸에서만 나온다. 한 번 더 눌러야 창이 닫힌다.
     await box.press('Escape');
-    await expect(drawer).toHaveCount(0);
+    await expect(letters).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(letters).toHaveCount(0);
     await expect(button).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(drawer).toBeFocused();
+    await expect(letters).toBeFocused();
     await expect(box).toHaveValue('끊겨도 남을 글');
 
     // 보내기 요청만 네트워크에서 끊는다. 서버 응답이 없으므로 연결을 확인하라는 문장이 입력칸 설명으로 붙는다.
@@ -663,9 +679,9 @@ test.describe('메시지와 실시간 갱신', () => {
         ? route.abort('internetdisconnected')
         : route.continue(),
     );
-    await drawer.getByRole('button', { name: '보내기', exact: true }).click();
+    await letters.getByRole('button', { name: '보내기', exact: true }).click();
     const failure = '보내지 못했습니다. 인터넷 연결을 살펴 주세요.';
-    await expect(drawer.getByRole('alert')).toHaveText(failure);
+    await expect(letters.getByRole('alert')).toHaveText(failure);
     await expect(box).toHaveValue('끊겨도 남을 글');
     await expect(box).toHaveAccessibleDescription(failure);
     await page.unroute('**/trpc/**');

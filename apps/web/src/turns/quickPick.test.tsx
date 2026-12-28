@@ -74,7 +74,9 @@ afterEach(() => {
   save.mockClear();
   answer = null;
 });
-async function open(slots: (typeof rest)[], collapsed = false) {
+async function open(slots: (typeof rest)[], collapsed = false, outside = false) {
+  // 명령 띠가 편집기 밖에 있는 성 화면.
+  const band = outside ? document.body.appendChild(document.createElement('div')) : undefined;
   const held = vi.fn();
   const factory = source(slots);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -93,6 +95,7 @@ async function open(slots: (typeof rest)[], collapsed = false) {
           setOpened(true);
         }}
         collapsed={hidden && !opened}
+        pickerTarget={band}
       />
     );
   };
@@ -107,6 +110,7 @@ async function open(slots: (typeof rest)[], collapsed = false) {
     held,
     pick: (key: string, seq: number, hidden = false) => act(async () => view.rerender(page({ key, seq }, hidden))),
     hide: () => act(async () => view.rerender(page(null, true))),
+    show: () => act(async () => view.rerender(page(null))),
   };
 }
 /** 저장 요청에 실린 칸의 명령. */
@@ -132,7 +136,7 @@ it('비어 있는 칸이 없으면 넣지 않고 판을 열어 칸을 고르게 
   expect(save).not.toHaveBeenCalled();
 });
 
-it('저장하지 않은 편집이 있으면 함께 저장하지 않고 넣은 칸을 알린다', async () => {
+it.each(['저장', '편집 취소'])('저장하지 않은 편집이 있으면 넣은 칸을 알리고 %s 뒤에는 안내를 지운다', async (then) => {
   const { held, pick } = await open([farm, rest, rest]);
   fireEvent.click(document.querySelector('tr[data-slot="1"]')!);
   fireEvent.click(screen.getByRole('button', { name: '밀기' }));
@@ -142,6 +146,8 @@ it('저장하지 않은 편집이 있으면 함께 저장하지 않고 넣은 �
   expect(row(1)).toContain('상업 투자');
   expect(held).toHaveBeenCalledTimes(1);
   expect(save).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: then }));
+  await waitFor(() => expect(screen.queryByTestId('quick-note')).toBeNull());
 });
 
 /** 명령 띠에서 묶음을 펴고 상업 투자를 누른다. */
@@ -151,6 +157,26 @@ const press = async () => {
   await act(async () => fireEvent.click(screen.getByRole('button', { name: '상업 투자' })));
 };
 
+it('예턴 창이 열려 있어도 저장하지 않은 편집이 있으면 띠에서 누른 명령을 편집에만 더한다', async () => {
+  await open([farm, rest, rest]);
+  fireEvent.click(document.querySelector('tr[data-slot="1"]')!);
+  fireEvent.click(screen.getByRole('button', { name: '고른 칸 비우기' }));
+  await screen.findByRole('button', { name: '편집 취소' });
+  fireEvent.click(screen.getByRole('button', { name: '선택 해제' }));
+  fireEvent.click(document.querySelector('tr[data-slot="3"]')!);
+  await press();
+  expect(row(3)).toContain('상업 투자');
+  expect(save).not.toHaveBeenCalled();
+  // 저장 단추를 눌러야 비운 칸과 함께 저장된다.
+  fireEvent.click(screen.getByRole('button', { name: '저장' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(save.mock.calls[0]![0].slots.map((slot: { commandKey: string } | null) => slot?.commandKey)).toEqual([
+    undefined,
+    undefined,
+    'market',
+  ]);
+});
+
 it('칸 목록을 감추면 띠에서 누른 명령도 비어 있는 첫 칸 하나에만 넣는다', async () => {
   const { held, hide } = await open([farm, rest, rest, rest]);
   fireEvent.click(document.querySelector('tr[data-slot="1"]')!);
@@ -159,7 +185,9 @@ it('칸 목록을 감추면 띠에서 누른 명령도 비어 있는 첫 칸 하
   await press();
   await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
   expect(sent().match(/market/g)).toHaveLength(1);
-  expect(screen.getByTestId('selection').textContent).toBe('선택: 2번 칸');
+  // 직접 고른 칸은 그대로 두고 비어 있는 2번 칸에 넣는다.
+  expect(save.mock.calls[0]![0].slots[1].commandKey).toBe('market');
+  expect(screen.getByTestId('selection').textContent).toBe('선택: 1, 4번 칸');
   expect(held).not.toHaveBeenCalled();
 });
 
@@ -189,4 +217,62 @@ it('AC-INT-32-6 감춘 채 누른 명령이 다른 곳의 저장과 부딪히면
   const failure = screen.getByTestId('save-failure');
   await waitFor(() => expect(document.activeElement).toBe(failure));
   expect(within(failure).getByRole('button', { name: '내 편집 다시 적용' })).toBeTruthy();
+});
+
+it('칸 목록을 감췄다 다시 펴도 직접 고른 칸이 남고 다른 칸이 끼지 않는다', async () => {
+  const { hide, show } = await open([farm, rest, rest, rest]);
+  fireEvent.click(document.querySelector('tr[data-slot="4"]')!);
+  await hide();
+  expect(screen.getByTestId('selection').textContent).toBe('선택: 4번 칸');
+  await show();
+  expect(screen.getByTestId('selection').textContent).toBe('선택: 4번 칸');
+});
+
+it('AC-INT-32-6 선택을 풀면 명령 띠는 빈 첫 칸을 쓰지만 표에는 고른 칸이 없고 비우기와 반복이 막힌다', async () => {
+  await open([rest, farm, rest], false, true);
+  fireEvent.click(document.querySelector('tr[data-slot="2"]')!);
+  fireEvent.click(screen.getByRole('button', { name: '선택 해제' }));
+  expect(screen.getByTestId('selection').textContent).toBe('선택: 없음');
+  expect(document.querySelectorAll('tr[aria-selected="true"]')).toHaveLength(0);
+  expect(screen.getByText('명령은 1번 칸에 들어갑니다.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '고른 구간 반복' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '고른 칸 비우기' })).toBeNull();
+});
+
+it('AC-INT-32-6 표에서 누른 Esc는 고른 칸을 풀 때만 쓰고 고른 칸이 없으면 바깥에 넘긴다', async () => {
+  await open([rest, farm, rest]);
+  const grid = screen.getByRole('grid');
+  fireEvent.click(document.querySelector('tr[data-slot="2"]')!);
+  expect(fireEvent.keyDown(grid, { key: 'Escape' })).toBe(false);
+  expect(screen.getByTestId('selection').textContent).toBe('선택: 없음');
+  expect(fireEvent.keyDown(grid, { key: 'Escape' })).toBe(true);
+});
+
+it('AC-INT-32-6 한 편집기가 저장하는 동안 다른 편집기도 저장 중으로 막히고 끝난 결과를 함께 보인다', async () => {
+  let finish: (value: unknown) => void = () => {};
+  answer = () => new Promise((resolve) => (finish = resolve));
+  const factory = source([farm, rest, rest]);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const editor = (key: string) => (
+    <div data-testid={key}>
+      <TurnEditor worldId="w1" selectedCityKey={null} source={factory} />
+    </div>
+  );
+  render(
+    <QueryClientProvider client={client}>
+      {editor('stage')}
+      {editor('page')}
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(document.querySelectorAll('tr[data-slot="1"]')).toHaveLength(2));
+  const page = within(screen.getByTestId('page'));
+  const stage = within(screen.getByTestId('stage'));
+  fireEvent.click(page.getByRole('button', { name: '밀기' }));
+  fireEvent.click(await page.findByRole('button', { name: '저장' }));
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+  expect(stage.queryByRole('button', { name: '밀기' })).toBeNull();
+  expect(stage.getByText('저장하는 중…')).toBeTruthy();
+  await act(async () => finish({ ok: true, revision: 2, slots: [rest, farm, rest] }));
+  await waitFor(() => expect(stage.getByText('저장했습니다.')).toBeTruthy());
+  expect(stage.getByRole('button', { name: '밀기' })).toBeTruthy();
 });

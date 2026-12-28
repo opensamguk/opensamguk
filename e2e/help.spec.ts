@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createAccount } from './account';
-import { createGeneralByApi, e2eWorld, stubPortraits } from './game';
+import { createGeneralByApi, e2eWorld, stubPortraits, openFromMenu } from './game';
 
 // T2-17 · AC-M2-11 도움말 도달 경로: 가이드 9개와 생성 명령 목록을 웹 화면 안에서 연다.
 // 도움말 화면은 서버 API를 쓰지 않으므로 운영 빌드(vite preview)만 띄워도 돌 수 있다. 그때는 HELP_PREVIEW=1로
@@ -64,6 +64,6 @@ test('게임 메뉴의 도움말이 시작하기를 연다', async ({ page }) =>
   const world = await e2eWorld(page);
   await createGeneralByApi(page, world);
   await page.goto(`/w/${world}`);
-  await page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '도움말' }).click();
+  await openFromMenu(page, '도움말');
   await expect(page.getByRole('heading', { level: 1, name: '시작하기' })).toBeVisible();
 });

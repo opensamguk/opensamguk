@@ -42,7 +42,7 @@
 .loreName {
   color: inherit;
 }
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .loreName {
     display: inline-flex;
     align-items: center;
@@ -54,7 +54,7 @@
   border-color: var(--color-border-strong);
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .neighbor,
   .title a,
   .links a {
@@ -68,7 +68,7 @@
 }
 
 /* 좁은 화면에서는 링크 줄도 손가락으로 누를 크기(44px)로 둔다 (AC-M3-08). */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .links a {
     display: inline-flex;
     align-items: center;

@@ -1,0 +1,53 @@
+/* 오른쪽 위 둥근 메뉴 아래. 창 자리(왼쪽)와 겹치지 않고, 빈 자리는 지도와 성 그림을 누를 수 있게 비워 둔다. */
+.notices {
+  position: absolute;
+  top: calc(var(--hud) + 18px);
+  right: var(--gap);
+  z-index: 5;
+  display: grid;
+  gap: 6px;
+  justify-items: end;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--hud) - 330px);
+  overflow: auto;
+  pointer-events: none;
+  scrollbar-width: thin;
+}
+/* 큰 창이 떠 있으면 연결 상태만 창 위쪽 가운데에 얹는다. */
+.notices[data-brief] {
+  top: 4px;
+  right: 50%;
+  z-index: 8;
+  justify-items: center;
+  translate: 50% 0;
+}
+@media (max-height: 560px) {
+  .notices {
+    max-height: calc(100dvh - var(--hud) - 90px);
+  }
+}
+.notices:empty {
+  display: none;
+}
+.notices > * {
+  max-width: 100%;
+  box-sizing: border-box;
+  pointer-events: auto;
+  user-select: text;
+}
+.line {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 600;
+  color: #f7e6bd;
+  background: rgb(18 11 6 / 92%);
+  border: 1px solid #a8752f;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 45%);
+}
+.card {
+  width: 100%;
+}

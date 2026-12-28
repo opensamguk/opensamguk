@@ -8,14 +8,22 @@ import { TICKS_PER_MONTH } from '../packages/rules/src/index';
 import { isDetailedGeneral } from '../apps/web/src/game/types';
 import { displayName, officerName } from '../apps/web/src/game/names';
 import { createAccount, withE2eDb } from './account';
-import { holdLease, releaseHold, query } from './game';
+import { holdLease, releaseHold, query, openTurns } from './game';
 import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
 import { joinableNation, saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
+import { pickerRegion } from './commandPicker';
 
 // T3-10 · AC-M3-08 표의 값·정렬·모바일 조작을 정식 시나리오로 검사한다.
 // 이 시험이 통과해도 전체 반응형 AC를 완료하지 않는다.
+// 휴대폰은 가로로 들고 쓴다 (D-131). 767px 이하는 작은 휴대폰의 접은 표다.
+const SIZES = [
+  [667, 375],
+  [740, 360],
+  [844, 390],
+  [1440, 900],
+] as const;
 const executions = new Set<Promise<unknown>>();
 test.use({ isMobile: true, hasTouch: true });
 let ownWorld: string | undefined;
@@ -162,7 +170,7 @@ async function statValue(row: Locator, label: string, value: string, mobile: boo
   else await expect(row.locator('td').nth(index)).toHaveText(value);
 }
 
-test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값·정렬·375px와 초안 보존', async ({ page }, info) => {
+test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값, 정렬, 휴대폰 폭과 초안 보존', async ({ page }, info) => {
   // 정식 시나리오에서 여러 화면의 4개 너비·정렬·스크린샷을 한 브라우저로 검증한다.
   test.setTimeout(240000);
   let nationId = 0;
@@ -186,6 +194,7 @@ test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값·정렬
     await controlClock(hold.db, ownWorld, 'start');
     ownEmail = `tables-${randomUUID()}@example.test`;
     await createAccount(page, ownEmail);
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/w/${ownWorld}/create`);
     await page.getByLabel('이름', { exact: true }).fill('표검사장수');
     // 성별은 늘 필수다(가문 규칙 상시, D-104).
@@ -213,12 +222,11 @@ test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값·정렬
     expect(actor.nationId).toBe(nationId);
     const main = `/w/${ownWorld}?city=${actor.cityKey}`;
     await page.goto(main);
-    const editor = page.getByTestId('turn-editor');
-    await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
+    const editor = await openTurns(page);
     await editor.locator('tr[data-slot="30"]').click();
-    await editor.getByLabel('명령 찾기').fill('농지 개간');
-    await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-    await editor.getByRole('button', { name: '30번 칸에 넣기', exact: true }).click();
+    await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+    await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+    await pickerRegion(editor).getByRole('button', { name: '30번 칸에 넣기', exact: true }).click();
     const turns = await hold.db.generalTurn.findMany({
       where: { worldId: ownWorld, generalId: actor.id },
       orderBy: { slot: 'asc' },
@@ -231,9 +239,9 @@ test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값·정렬
     const garrison = page.getByRole('table', { name: /^주둔 장수/ });
     const generals = page.getByRole('table', { name: /^소속 장수/ });
     const cities = page.getByRole('table', { name: /^소유 도시/ });
-    for (const width of [375, 390, 768, 1440]) {
+    for (const [width, height] of SIZES) {
       const mobile = width < 768;
-      await page.setViewportSize({ width, height: 900 });
+      await page.setViewportSize({ width, height });
       // 주둔 장수 표는 도시 화면, 소속 장수·소유 도시 표는 국가 화면에 있다 (INT-25).
       await page.goto(`/w/${ownWorld}/city/${actor.cityKey}`);
       await expect(garrison).toBeVisible();
@@ -291,9 +299,9 @@ test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값·정렬
             .locator('tbody tr > td:first-child')
             .evaluateAll((els) => els.map((el) => el.querySelector('[data-general-name]')!.textContent)),
         ).toEqual(expected);
-        await page.setViewportSize({ width: 768, height: 900 });
+        await page.setViewportSize({ width: 1024, height: 768 });
         await expect(generals.getByRole('columnheader', { name: /^지력/ })).toHaveAttribute('aria-sort', 'descending');
-        await page.setViewportSize({ width, height: 900 });
+        await page.setViewportSize({ width, height });
         await expect(select).toHaveValue('intel');
         await select.selectOption('');
       }
@@ -308,7 +316,9 @@ test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값·정렬
       }
     }
     // 화면을 오가도 저장하지 않은 예턴 편집은 sessionStorage에 남아 있다.
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/w/${ownWorld}`);
+    await openTurns(page);
     await expect(editor.locator('tr[data-slot="30"]')).toContainText('농지 개간');
     expect(
       await hold.db.generalTurn.findMany({
@@ -316,8 +326,8 @@ test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값·정렬
         orderBy: { slot: 'asc' },
       }),
     ).toEqual(turns);
-    for (const width of [375, 390]) {
-      await page.setViewportSize({ width, height: 900 });
+    for (const [width, height] of SIZES.slice(0, 2)) {
+      await page.setViewportSize({ width, height });
       await page.goto(`/w/${ownWorld}/nation/2`);
       const other = await query<Out['nation']['get']>(page, 'nation.get', { worldId: ownWorld, nationId: 2 });
       expect(other.generals.length).toBeGreaterThan(0);
@@ -337,8 +347,8 @@ test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값·정렬
       await page.goto(`/w/${ownWorld}/ranking?tab=${tab}&by=${by}`);
       const table = page.getByRole('table', { name: tab === 'generals' ? '장수 순위' : '국가 순위' });
       await expect(table).toBeVisible();
-      for (const width of [375, 390, 768, 1440]) {
-        await page.setViewportSize({ width, height: 900 });
+      for (const [width, height] of SIZES) {
+        await page.setViewportSize({ width, height });
         await tableGeometry(table, width < 768);
         await noOverflow(page);
         if (width < 768) {
@@ -397,6 +407,7 @@ test('T3-10 정식191년 도시·국가·월간 순위 표의 모든 값·정렬
       }
     }
     await page.goto(main);
+    await openTurns(page);
     await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
     await expect(editor.locator('tr[data-slot="30"]')).toContainText('농지 개간');
     // 인재탐색으로 새 장수가 나올 수 있어 줄지 않았는지만 본다.

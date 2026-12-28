@@ -81,6 +81,17 @@ export function unreadBadges(unread: UnreadResponse | undefined): UnreadBadges {
   };
 }
 
+/** 안 읽은 서신을 소리로 읽는 글. 외교 서신은 따로 센다. 예: 안 읽음 개인 2건, 외교 3건 */
+export function unreadNote(unread: UnreadResponse | undefined): string {
+  const counts = unreadBadges(unread);
+  const parts = [
+    ['개인', counts.private],
+    ['외교', counts.diplomacy],
+    ['기타', counts.other],
+  ].filter(([, count]) => Number(count) > 0);
+  return parts.length > 0 ? `안 읽음 ${parts.map(([label, count]) => `${label} ${count}건`).join(', ')}` : '';
+}
+
 export function unreadTotal(unread: UnreadResponse | undefined): number {
   if (!unread) return 0;
   return MESSAGE_SCOPES.reduce((sum, scope) => sum + (unread[scope] ?? 0), 0);

@@ -1,4 +1,4 @@
-/* 메인 맨 위 결과 칸. 다른 메인 칸과 같은 바탕·테두리를 쓰고, 끝난 판임을 알리려 왼쪽에 강조 테두리 하나만 더한다. */
+/* 기수 결과 칸. 다른 칸과 같은 바탕·테두리를 쓰고, 끝난 판임을 알리려 왼쪽에 강조 테두리 하나만 더한다. */
 .result {
   display: grid;
   gap: var(--space-2);
@@ -90,7 +90,7 @@
   text-align: right;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .byButton {
     min-width: 44px;
     min-height: 44px;

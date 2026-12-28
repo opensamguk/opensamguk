@@ -7,8 +7,9 @@ import { controlClock } from '../apps/engine/src/world/clock';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { renewLease } from '../apps/engine/src/lease';
 import { createAccount, withE2eDb } from './account';
-import { holdLease, query, releaseHold } from './game';
+import { holdLease, query, releaseHold, openTurns } from './game';
 import { apiMutate, apiQuery, expect, test } from './t210-fixture';
+import { pickerRegion } from './commandPicker';
 
 type Output = inferRouterOutputs<AppRouter>;
 const isTurnEdit = (url: URL) =>
@@ -55,7 +56,7 @@ test('AC-M3-13 공지 지시를 우선 표시하고 조언을 누르면 첫 예�
   expect(expected.items).toHaveLength(3);
   expect(expected.items[0]).toMatchObject({ source: 'notice', reason, commandKey: 'farm' });
   const { page } = member;
-  await page.setViewportSize({ width: 375, height: 812 });
+  await page.setViewportSize({ width: 844, height: 390 });
   await page.goto(`/w/${worldId}#main-commands`);
   await page.getByRole('dialog').getByRole('button', { name: '확인', exact: true }).click();
   const advice = page.getByTestId('military-advice');
@@ -68,7 +69,7 @@ test('AC-M3-13 공지 지시를 우선 표시하고 조언을 누르면 첫 예�
   await page.reload();
   await expect(rows).toHaveCount(3);
   for (const [index, text] of expectedReasons.entries()) await expect(rows.nth(index)).toContainText(text);
-  const editor = page.getByTestId('turn-editor');
+  const editor = page.getByTestId('turn-editor').filter({ visible: true });
   const slot = editor.locator('tr[data-slot="1"]');
   const noticeRow = advice.locator('[data-testid="advice-item"][data-advice-source="notice"]');
   const put = noticeRow.getByRole('button', { name: '1칸에 넣기', exact: true });
@@ -113,9 +114,12 @@ test('AC-M3-13 공지 지시를 우선 표시하고 조언을 누르면 첫 예�
   await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
   await editor.locator('tr[data-slot="2"]').click();
   // 저장하지 않은 편집 하나를 만든다. 훈련은 부곡을 고르는 인자가 있어(결정 19) 인자 없는 농지 개간을 넣는다.
-  await editor.getByLabel('명령 찾기').fill('농지 개간');
-  await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-  await editor.getByRole('button', { name: '2번 칸에 넣기', exact: true }).click();
+  // 휴대폰 가로에서는 띠에 찾기 칸이 없어 넓은 창에서 고른다.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+  await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+  await pickerRegion(editor).getByRole('button', { name: '2번 칸에 넣기', exact: true }).click();
+  await page.setViewportSize({ width: 844, height: 390 });
   await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
   await noticeRow.getByRole('button', { name: '1칸에 넣기 (사용 불가)', exact: true }).click();
   await expect(noticeRow.getByRole('note')).toContainText('편집 중인 예턴을 먼저 저장하거나 취소하세요');
@@ -157,8 +161,8 @@ test('AC-M3-13 공지 지시를 우선 표시하고 조언을 누르면 첫 예�
   await advice.getByRole('button', { name: '펼치기', exact: true }).click();
   await expect(rows.nth(0)).toHaveAttribute('data-advice-source', 'operation');
   await expect(rows.nth(1)).toHaveAttribute('data-advice-source', 'notice');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
-  await advice.screenshot({ path: info.outputPath('military-advice-375.png') });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(844);
+  await advice.screenshot({ path: info.outputPath('military-advice-phone.png') });
 
   const ronin = await world.user('ronin');
   const recommendations = await apiQuery<Output['advice']['get']>(ronin, 'advice.get', { worldId });
@@ -184,6 +188,7 @@ test('AC-M3-13 같은 예턴 판 번호에서도 계정이나 장수가 바뀌�
   expect(memberBefore.revision).toBe(rivalBefore.revision);
 
   await page.goto(`/w/${worldId}`);
+  await openTurns(page);
   const advice = page.getByTestId('military-advice');
   await advice.getByRole('button', { name: '펼치기', exact: true }).click();
   const put = advice.getByRole('button', { name: '1칸에 넣기', exact: true }).first();
@@ -203,6 +208,7 @@ test('AC-M3-13 같은 예턴 판 번호에서도 계정이나 장수가 바뀌�
   expect(await apiQuery<Output['turns']['get']>(rival, 'turns.get', { worldId })).toEqual(rivalBefore);
 
   await page.reload();
+  await openTurns(page);
   await expect(put).toBeVisible();
   const replacement = await world.user('rivalMember');
   const replacementBefore = await apiQuery<Output['turns']['get']>(replacement, 'turns.get', { worldId });

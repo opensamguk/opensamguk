@@ -3,6 +3,7 @@ import type { Page, Request, Response } from '@playwright/test';
 import type { Prisma } from '../packages/db/src/index';
 import { createAccount, TEST_PASSWORD, withE2eDb } from './account';
 import { aFrame, CITY_KEYS, dateOf, expect, insertFrame, removeFrame, test, type PreparedWorld } from './timelapseSeed';
+import { openFromMenu } from './game';
 
 // T4-36 · AC-P2-17 (나): 기록 화면의 영토 재생 탭. 실제 웹·API·PostgreSQL로 돈다 (docs/plans/T4-36.md 4.2).
 // timelapseSeed의 worker fixture가 이 파일만의 새 _test DB와 그 DB를 쓰는 API·Vite 서버를 띄우고 월드 다섯 개를 준비한다.
@@ -98,13 +99,13 @@ test('E1 위쪽 메뉴 기록에서 영토 재생 탭으로 가고 새로고침 
   const { p } = timelapseStack.worlds;
   await login(page);
   await page.goto(`/w/${p.id}/map`);
-  await page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '기록', exact: true }).click();
+  await openFromMenu(page, '기록');
   await expect(page).toHaveURL(new RegExp(`/w/${p.id}/records`));
   await recordTab(page, '영토 재생').click();
 
   const opened = async () => {
     await expect(page).toHaveURL(tabUrl(p));
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록: 영토 재생');
+    await expect(page.getByTestId('stage-page').getByRole('heading', { level: 1 })).toHaveText('기록: 영토 재생');
     await expect(recordTab(page, '영토 재생')).toHaveAttribute('aria-current', 'page');
     await expect(dateLine(page)).toContainText(`(1/${p.ticks.length})`);
   };
@@ -120,7 +121,7 @@ test('E1 위쪽 메뉴 기록에서 영토 재생 탭으로 가고 새로고침 
     ['월드 정세', '중원 정세'],
   ] as const) {
     await recordTab(page, label).click();
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`기록: ${label}`);
+    await expect(page.getByTestId('stage-page').getByRole('heading', { level: 1 })).toHaveText(`기록: ${label}`);
     await expect(recordTab(page, label)).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('region', { name: title, exact: true })).toBeVisible();
     await expect(dateLine(page)).toHaveCount(0);
@@ -574,7 +575,7 @@ test('E13 다 받은 뒤 다른 기록 탭으로 옮긴 사이 새 달이 쌓이
   expect(seen).toHaveLength(2);
 
   await recordTab(page, '내 장수').click();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('기록: 내 장수');
+  await expect(page.getByTestId('stage-page').getByRole('heading', { level: 1 })).toHaveText('기록: 내 장수');
   const tick = await withE2eDb((db) => insertFrame(db, a, aFrame(35)));
   try {
     await recordTab(page, '영토 재생').click();

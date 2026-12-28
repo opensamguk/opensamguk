@@ -132,7 +132,7 @@ async function fixture(
   } = {},
 ) {
   const initial = commandInitial(),
-    seed = `cards-pg-${randomUUID()}`;
+    seed = 'cards-pg-fixed';
   initial.seed = seed;
   initial.statRules = { ...FIVE_STAT_RULES };
   // 실제 세수로 도시 모집비를 마련한다.
@@ -547,7 +547,7 @@ it('AC-P2-23 게시491명의 실제 관리자 초기화는 설정과 새 카드 
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: `cards-reset-${randomUUID()}`,
+    seed: 'cards-reset',
   });
   const config = { ...TEST_STRATAGEM_CARDS_CONFIG, startHand: 1, deck: [{ kind: 'trap' as const, weight: 1 }] };
   const saved = await saveInitialWorld(db, initial, {

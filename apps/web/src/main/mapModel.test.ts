@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PublicGeography } from '@opensamguk/shared';
 import { buildMapModel, describeSite, mapLabel } from './mapModel';
 
-// INT-27 1단계: SVG 지도와 3D 지도가 같이 쓰는 거점 설명.
+// INT-27 1단계: 지도의 거점 설명.
 const map = {
   sites: [
     { id: 'luoyang', name: '낙양', kind: 'CITY', position: { x: 100, y: 100 }, anchorKey: 1 },

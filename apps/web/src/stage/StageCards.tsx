@@ -1,4 +1,4 @@
-// 왼쪽 아래에 늘 보이는 최근 기록(INT-29). 누르면 기록 창을 연다. 보이는 값은 메인과 같은 home.get이다(devsam 동등성).
+// 왼쪽 아래에 늘 보이는 최근 기록(INT-29). 누르면 기록 창을 연다. 보이는 값은 성 화면과 같은 home.get이다(devsam 동등성).
 import type { Home } from '../game/types';
 import { LogKindIcon } from '../text/RichText';
 import styles from './StageCards.module.css';

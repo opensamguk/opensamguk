@@ -98,7 +98,7 @@ async function checkReplay(id: string) {
 }
 async function build(edit: (initial: ReturnType<typeof contestInitial>) => void = () => {}, classic = false) {
   const initial = contestInitial(6);
-  initial.seed = `affair-pg-${randomUUID()}`;
+  initial.seed = 'affair-pg';
   for (const general of initial.generals) general.nextTurnTick = 1_000_000_000;
   initial.diplomacies = initial.diplomacies.map((row) => ({ ...row, state: 'NON_AGGRESSION', untilTick: 1_000_000 }));
   edit(initial);

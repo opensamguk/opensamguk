@@ -199,9 +199,9 @@ async function gameSnapshot(worldId: string) {
     cities: await db.city.findMany({ where: { worldId }, orderBy: { cityKey: 'asc' } }),
     nations: await db.nation.findMany({ where: { worldId }, orderBy: { id: 'asc' } }),
     turns: await db.generalTurn.findMany({ where: { worldId }, orderBy: [{ generalId: 'asc' }, { slot: 'asc' }] }),
-    nationTurns: await db.nationTurn.findMany({ where: { worldId } }),
-    inputs: await db.inputEvent.findMany({ where: { worldId } }),
-    months: await db.yearbookSnapshot.findMany({ where: { worldId } }),
+    nationTurns: await db.nationTurn.findMany({ where: { worldId }, orderBy: [{ nationId: 'asc' }, { slot: 'asc' }] }),
+    inputs: await db.inputEvent.findMany({ where: { worldId }, orderBy: { id: 'asc' } }),
+    months: await db.yearbookSnapshot.findMany({ where: { worldId }, orderBy: { tick: 'asc' } }),
     hash: hashState(await db.$transaction((tx) => readView(tx, worldId))),
   };
 }

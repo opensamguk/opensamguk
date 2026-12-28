@@ -16,6 +16,7 @@ import { buildMapModel, describeSite, mapLabel, SITE_KIND_LABELS } from './mapMo
 import { MapSiteChooser, MapTooltip, tooltipPlacement } from './MapParts';
 import { NationLands, PaintedBase, PaintedNames, PaintedRoads, PaintedSite } from './PaintedMapLayers';
 import { isPaintedMap, placeSites } from './paintedMapModel';
+import { PinchTracker, type PinchPoint, type PinchStep } from '../ui/pinch';
 import styles from './OperationalWorldMap.module.css';
 
 type MapData = PublicGeography;
@@ -55,6 +56,33 @@ export function zoomAround(
   const scale = width / view.width;
   return { x: cx - (cx - view.x) * scale, y: cy - (cy - view.y) * scale, width, height: width * ratio };
 }
+
+/** 두 손가락이 짚은 땅이 손가락을 따라오게 보기를 옮기고 확대한다. 손가락 자리는 지도 상자 왼쪽 위에서 잰 px이다. */
+export function pinchView(
+  view: View,
+  box: { width: number; height: number },
+  { from, to }: PinchStep,
+  maxWidth: number,
+  ratio: number,
+  minWidth = MIN_VIEW_WIDTH,
+): View {
+  const at = (of: View, point: PinchPoint) => {
+    const perUnit = Math.min(box.width / of.width, box.height / of.height);
+    return {
+      x: of.x + of.width / 2 + (point.x - box.width / 2) / perUnit,
+      y: of.y + of.height / 2 + (point.y - box.height / 2) / perUnit,
+    };
+  };
+  const held = at(view, from);
+  const next = zoomAround(view, to.distance / from.distance, held.x, held.y, maxWidth, ratio, minWidth);
+  const now = at(next, to);
+  return { ...next, x: next.x + held.x - now.x, y: next.y + held.y - now.y };
+}
+
+// 휴대폰과 태블릿은 가로로 들면 폭이 767px을 넘는다. 폭이 좁거나 손가락으로 누르는 기기면 누르는 자리를 넓힌다.
+const touchLayout = () => window.innerWidth <= 767 || window.matchMedia?.('(pointer: coarse)').matches === true;
+// 한 번에 이보다 많은 거점이 겹치면 목록 대신 그 자리를 확대한다.
+const MAX_CHOICES = 6;
 
 // 휠 한 번(100px)에 약 1.35배. 터치패드의 작은 이동도 같은 비율로 부드럽게 따라간다.
 export function wheelFactor(deltaY: number, deltaMode: number): number {
@@ -167,6 +195,7 @@ export function OperationalWorldMap({
     moved: boolean;
     anchor: boolean;
   } | null>(null);
+  const pinch = useRef(new PinchTracker());
   const suppressClick = useRef(false);
   const completedTap = useRef<number | null>(null);
   const svg = useRef<SVGSVGElement>(null);
@@ -229,7 +258,7 @@ export function OperationalWorldMap({
     if (!validGeography || !element) return;
     const read = () => {
       const box = element.getBoundingClientRect();
-      const next = { mobile: window.innerWidth <= 767, width: box.width, height: box.height };
+      const next = { mobile: touchLayout(), width: box.width, height: box.height };
       setLayout((old) =>
         old.mobile === next.mobile && old.width === next.width && old.height === next.height ? old : next,
       );
@@ -274,6 +303,7 @@ export function OperationalWorldMap({
   useEffect(() => {
     const active = drag.current;
     drag.current = null;
+    pinch.current.clear();
     completedTap.current = null;
     if (active && svg.current?.hasPointerCapture?.(active.pointerId))
       svg.current.releasePointerCapture(active.pointerId);
@@ -365,8 +395,6 @@ export function OperationalWorldMap({
   );
   if (!validGeography || !basemap) return <p role="alert">지도 판이 서로 다릅니다. 화면을 새로 불러와 주세요.</p>;
   const { cityByKey, siteById, drawnSites, anchors } = model;
-  const tapTargets = layout.mobile && onSelect ? mapTapTargets(cities, view, layout) : [];
-  const targetByKey = new Map(tapTargets.map((target) => [target.key, target]));
   // 화면 px / 지도 단위. 크기를 아직 못 읽었으면 0이고 표식은 네모로 줄인다.
   const pixelsPerUnit =
     layout.width > 0 && layout.height > 0 ? Math.min(layout.width / view.width, layout.height / view.height) : 0;
@@ -379,6 +407,9 @@ export function OperationalWorldMap({
         height: layout.height / pixelsPerUnit,
       }
     : view;
+  // 가득 채운 지도는 보기 양옆도 보이므로 실제로 보이는 범위로 누르는 자리를 만든다.
+  const tapTargets = layout.mobile && onSelect ? mapTapTargets(cities, shown, layout) : [];
+  const targetByKey = new Map(tapTargets.map((target) => [target.key, target]));
   // 화면 밖 거점은 Tab으로 건너뛴다. 방향키와 확대 단추로 지도를 옮기면 그때 보이는 거점이 순서에 든다.
   const onScreen = ({ x, y }: { x: number; y: number }) =>
     x >= shown.x && x <= shown.x + shown.width && y >= shown.y && y <= shown.y + shown.height;
@@ -414,12 +445,42 @@ export function OperationalWorldMap({
     if (keys.length === 1) {
       choose(keys[0]!);
       closeChoices(false);
+    } else if (keys.length > MAX_CHOICES && view.width > minWidth) {
+      closeChoices(false);
+      setView((old) => clampView(zoomAround(old, 2, point.x, point.y, whole.width, ratio, minWidth)));
     } else if (keys.length > 1) {
       choiceOrigin.current = element.querySelector<SVGElement>(`[data-anchor-key="${keys[0]}"]`);
       setChoices(keys);
     }
   };
+  const pinchMove = (event: PointerEvent<SVGSVGElement>) => {
+    const step = pinch.current.move(event.pointerId, event.clientX, event.clientY);
+    if (!step) return pinch.current.active;
+    const box = event.currentTarget.getBoundingClientRect();
+    if (!box.width || !box.height) return true;
+    const local = (point: PinchPoint) => ({ ...point, x: point.x - box.left, y: point.y - box.top });
+    const shift = { from: local(step.from), to: local(step.to) };
+    setView((old) => clampView(pinchView(old, box, shift, whole.width, ratio, minWidth)));
+    return true;
+  };
+  // 한 손가락을 떼면 남은 손가락으로 끌기를 이어 간다. 이미 움직인 것으로 보아 떼도 거점을 고르지 않는다.
+  const pinchEnd = (event: PointerEvent<SVGSVGElement>) => {
+    const rest = pinch.current.up(event.pointerId);
+    if (!rest) return false;
+    suppressClick.current = true;
+    drag.current = {
+      pointerId: rest.id,
+      x: rest.x,
+      y: rest.y,
+      view,
+      mobile: layout.mobile,
+      moved: true,
+      anchor: false,
+    };
+    return true;
+  };
   const move = (event: PointerEvent<SVGSVGElement>) => {
+    if (pinchMove(event)) return;
     const active = drag.current;
     if (!active || active.pointerId !== event.pointerId) return;
     if (
@@ -528,6 +589,13 @@ export function OperationalWorldMap({
           }
         }}
         onPointerDown={(event) => {
+          if (event.pointerType === 'touch' && pinch.current.down(event.pointerId, event.clientX, event.clientY)) {
+            // 둘째 손가락이 닿으면 끌기와 누르기를 멈추고 벌리기로 바꾼다.
+            drag.current = null;
+            setHover(null);
+            event.currentTarget.setPointerCapture(event.pointerId);
+            return;
+          }
           if (event.button !== 0 || event.isPrimary === false || drag.current) return;
           // 크게 확대하면 표식이 화면을 덮는다. 표식 위에서도 끌 수 있게 하되 움직이기 전까지는 클릭으로 둔다.
           const anchor =
@@ -546,6 +614,7 @@ export function OperationalWorldMap({
         }}
         onPointerMove={move}
         onPointerUp={(event) => {
+          if (pinchEnd(event)) return;
           const active = drag.current;
           if (!active || active.pointerId !== event.pointerId) return;
           drag.current = null;
@@ -564,12 +633,16 @@ export function OperationalWorldMap({
           if (active?.pointerId === event.pointerId && active.anchor && !active.moved) drag.current = null;
         }}
         onPointerCancel={(event) => {
+          // 취소된 손가락만 뺀다. 세지 않던 셋째 손가락이면 벌리던 두 손가락은 그대로 이어진다.
+          if (pinchEnd(event)) return;
           if (drag.current?.pointerId !== event.pointerId) return;
           drag.current = null;
           if (event.currentTarget.hasPointerCapture(event.pointerId))
             event.currentTarget.releasePointerCapture(event.pointerId);
         }}
         onLostPointerCapture={(event) => {
+          // 손가락은 처음 닿은 표식이 저절로 잡는다. 지도가 넘겨받을 때 그 표식이 보내는 알림은 끝난 것이 아니다.
+          if (event.target !== event.currentTarget) return;
           if (drag.current?.pointerId !== event.pointerId) return;
           drag.current = null;
         }}
@@ -875,8 +948,10 @@ export function OperationalWorldMap({
         </div>
       ) : null}
       <p className={styles.help}>
-        끌거나 방향키로 움직입니다. 확대하면 도시와 관문을 고를 수 있습니다. 항구는 도시 시설이고 전장은 지명만
-        나옵니다.
+        {layout.mobile
+          ? '한 손가락으로 끌고 두 손가락으로 벌려 확대합니다.'
+          : '끌거나 방향키로 움직이고 휠로 확대합니다.'}{' '}
+        확대하면 도시와 관문을 고를 수 있습니다. 항구는 도시 시설이고 전장은 지명만 나옵니다.
       </p>
     </div>
   );

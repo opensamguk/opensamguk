@@ -2,7 +2,7 @@
 // 겹치지 않게 고른다. 화면 확대 정도(px/지도 단위)만 받아 계산하므로 지도를 끄는 동안에는 다시 계산하지 않는다.
 import { publicImageUrl } from '@opensamguk/shared/public-images';
 import type { PublicGeography } from '@opensamguk/shared';
-import { modelCandidates } from '../map3d/siteModels';
+import { modelCandidates } from './siteModels';
 import sprites from './painted-sites.json';
 
 type Route = PublicGeography['routes'][number];

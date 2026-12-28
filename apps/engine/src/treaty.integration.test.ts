@@ -119,7 +119,7 @@ async function snapshot(worldId: string) {
   return {
     world: await db.world.findUniqueOrThrow({ where: { id: worldId } }),
     nations: await db.nation.findMany({ where: { worldId }, orderBy: { id: 'asc' } }),
-    relations: await db.diplomacy.findMany({ where: { worldId } }),
+    relations: await db.diplomacy.findMany({ where: { worldId }, orderBy: [{ nationA: 'asc' }, { nationB: 'asc' }] }),
     treaties: await db.treaty.findMany({ where: { worldId }, orderBy: { id: 'asc' } }),
     events: await db.inputEvent.findMany({ where: { worldId }, orderBy: { id: 'asc' } }),
   };

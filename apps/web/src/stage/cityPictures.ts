@@ -1,7 +1,7 @@
 // 성 전경(D-123): 거점마다 어떤 전경 그림을 깔고, 다섯 구역의 나무패와 말풍선, 깃발, 연기를 어디에 둘지 정한다.
 // 구역 나눔은 삼국지 7의 성 화면처럼 "큰 구역 몇 개가 정해진 자리에 앉는다"는 원리만 따랐다(그림과 이름은 우리 것).
 import type { CastleStyle } from '@opensamguk/shared';
-import type { SiteKind } from '../map3d/siteModels';
+import type { SiteKind } from '../main/siteModels';
 import type { CityLand } from './cityLand';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
@@ -331,3 +331,21 @@ export const PICTURE_SPOTS: Record<PictureName, PictureSpots> = {
     ],
   },
 };
+
+/** 낮은 화면에서는 패가 위 띠 바로 밑으로 몰린다. 가까이 걸린 패는 위 패보다 한 줄(46px) 넘게 내려 서로 덮지 않게 한다.
+    왼쪽 패는 장수 목록에 밀려 한자리에 모이므로 밀린 자리로 견준다. 값은 CSS top이고 --tag-floor는 위 띠 아래 끝이다. */
+export function tagTops(tags: PictureSpots['tags']): Record<DistrictKey, string> {
+  const EDGE = 31;
+  const NEAR = 16;
+  const tops = {} as Record<DistrictKey, string>;
+  const placed: Array<{ x: number; top: string }> = [];
+  const sorted = (Object.entries(tags) as Array<[DistrictKey, Spot]>).sort((a, b) => a[1][1] - b[1][1]);
+  for (const [key, spot] of sorted) {
+    const x = Math.max(EDGE, spot[0]);
+    const above = placed.filter((other) => Math.abs(other.x - x) < NEAR).map((other) => `${other.top} + 46px`);
+    const top = `max(${[`${spot[1]}%`, 'var(--tag-floor)', ...above].join(', ')})`;
+    tops[key] = top;
+    placed.push({ x, top });
+  }
+  return tops;
+}

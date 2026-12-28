@@ -168,10 +168,6 @@
   height: 12px;
   outline: 1px solid #120c08;
 }
-.info {
-  margin: 0;
-  font-size: var(--text-sm);
-}
 .zoom {
   justify-self: start;
   min-height: 36px;
@@ -226,7 +222,7 @@
 /* 작은 판에서는 지도 바로 아래 쪽지에 적는다. */
 .wrap[data-compact] .homeRow {
   padding: 4px 8px 2px;
-  background: #19100a var(--kit-panel-bg) center / cover;
+  background: #1a130d;
 }
 .wrap[data-compact] .homeRow span {
   font-size: var(--text-sm);

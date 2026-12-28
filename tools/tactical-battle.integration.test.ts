@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { beforeAll, afterAll, it, expect } from 'vitest';
 import { createDb } from '../packages/db/src/index';
 import { testDatabaseUrl } from './test-database';
@@ -24,7 +23,7 @@ afterAll(async () => {
 });
 it('AC-INT-28·AC-M1-10 실제 DB 전투 저장·재적재·예약 유일성·rollback과 해제', async () => {
   const initial = commandInitial();
-  initial.seed = `tactical-test-${randomUUID()}`;
+  initial.seed = 'tactical-test';
   initial.unitSet = testUnits;
   ({ worldId } = await saveInitialWorld(db, initial, { name: '전술 통합 시험', turnTermMinutes: 60, endYear: null }));
   const { world, battle } = tacticalFixture(),

@@ -99,7 +99,7 @@ async function rpc(path: Path, input: unknown, actor: number | null) {
 
 async function fixture(path: Path) {
   const initial = commandInitial();
-  initial.seed = randomUUID();
+  initial.seed = 'int27-api-authz-seed';
   initial.generals[2]!.nationId = 1;
   initial.generals[2]!.cityKey = 1;
   initial.generals[3]!.nationId = 2;
@@ -237,11 +237,20 @@ async function snapshot() {
   return {
     proposals: await db.commandProposal.findMany({ where: { worldId: worldId! }, orderBy: { id: 'asc' } }),
     inputs: await db.inputEvent.findMany({ where: { worldId: worldId! }, orderBy: { id: 'asc' } }),
-    presence: await db.battlePresence.findMany({ where: { worldId: worldId! } }),
-    battles: await db.battle.findMany({ where: { worldId: worldId! } }),
+    presence: await db.battlePresence.findMany({
+      where: { worldId: worldId! },
+      orderBy: [{ battleId: 'asc' }, { generalId: 'asc' }],
+    }),
+    battles: await db.battle.findMany({ where: { worldId: worldId! }, orderBy: { id: 'asc' } }),
     generals: await db.general.findMany({ where: { worldId: worldId! }, orderBy: { id: 'asc' } }),
-    offices: await db.nationOffice.findMany({ where: { worldId: worldId! } }),
-    turns: await db.nationOfficeTurn.findMany({ where: { worldId: worldId! } }),
+    offices: await db.nationOffice.findMany({
+      where: { worldId: worldId! },
+      orderBy: [{ nationId: 'asc' }, { officerLevel: 'asc' }],
+    }),
+    turns: await db.nationOfficeTurn.findMany({
+      where: { worldId: worldId! },
+      orderBy: [{ nationId: 'asc' }, { officerLevel: 'asc' }, { slot: 'asc' }],
+    }),
   };
 }
 

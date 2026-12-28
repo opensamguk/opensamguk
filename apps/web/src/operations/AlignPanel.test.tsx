@@ -78,7 +78,7 @@ function draftState(ops: number, patch: Partial<AlignDraft> = {}): AlignDraft {
     notice: null,
     saving: false,
     server: { data: serverList },
-    edit: vi.fn(),
+    edit: vi.fn(() => true),
     ...patch,
   };
 }
@@ -215,6 +215,19 @@ describe('작전에 맞추기 패널', () => {
     fireEvent.click(screen.getByRole('button', { name: /초안에 넣기/ }));
     expect(screen.getByRole('note').textContent).toBe('편집기에 뜬 충돌 안내에서 다시 적용할지 먼저 고르세요.');
     expect(draft.edit).not.toHaveBeenCalled();
+  });
+
+  it('판을 열기 전에 난 저장 결과로는 미리보기를 열거나 제안을 받지 않는다', async () => {
+    const { calls } = renderPanel({
+      ...draftState(2),
+      draft: null,
+      pending: { ops: [{ shift: 1 }] },
+      notice: { kind: 'stale' },
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(calls['operation.suggest'] ?? 0).toBe(0);
+    expect(screen.queryByTestId('align-preview')).toBeNull();
+    expect(screen.queryByText(/다시 비교했습니다/)).toBeNull();
   });
 
   // 편집기의 STALE 흐름과 [내 편집 다시 적용] 뒤 상태. 초안은 pending으로 갔다가 다시 draft로 돌아온다.

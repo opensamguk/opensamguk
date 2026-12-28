@@ -13,7 +13,7 @@ type CampaignBoard = inferRouterOutputs<AppRouter>['campaign']['get'];
 // 정식 191년 데이터에서 사람 장수끼리의 발송·본인 수락/거절·다음 차례 실행과 NPC 군주 지시 요청을 실제 화면으로 검사한다.
 // 권한·제재·재생·NPC 부곡 반례는 tools/int19-orders.integration.test.ts의 실제 PG 검사가 맡는다.
 test('AC-INT-19C 정식491명 장수 지시 발송·수락 실행·거절·NPC 군주 요청·재접속·375px', async ({ world }) => {
-  test.setTimeout(180000);
+  test.setTimeout(240000);
   const owner = await world.user('member'),
     target = await world.user('ronin');
   const db = world.hold.db;

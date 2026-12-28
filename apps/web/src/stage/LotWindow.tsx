@@ -23,9 +23,8 @@ export function reserveInDraft(draft: TurnDraftState | null, turn: LandTurn): Re
   if (draft.saving) return { ok: false, message: '저장하는 중입니다.' };
   const index = draft.turns.findIndex((entry) => !entry.explicit);
   if (index < 0) return { ok: false, message: '예턴에 빈 칸이 없습니다.' };
-  draft.edit({
-    put: { indices: [index], turn: { commandKey: turn.commandKey, args: { ...turn.args }, explicit: true } },
-  });
+  const put = { indices: [index], turn: { commandKey: turn.commandKey, args: { ...turn.args }, explicit: true } };
+  if (!draft.edit({ put })) return { ok: false, message: '지금은 예턴을 고칠 수 없습니다.' };
   return { ok: true, slot: index };
 }
 

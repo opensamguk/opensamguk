@@ -9,6 +9,7 @@ import { DisabledReason } from '../ui/DisabledReason';
 import { ErrorState, LoadingState } from '../ui/States';
 import { api, notificationKey, type NotificationEvent, type NotificationResponse } from './contract';
 import { BrowserPush } from './BrowserPush';
+import { OuterPage, OuterWindow } from '../layout/OuterPage';
 import styles from './NotificationSettingsPage.module.css';
 
 const SAVE_FAILED = '알림 설정을 저장하지 못했습니다. 인터넷 연결을 살펴 주세요.';
@@ -31,20 +32,21 @@ function useNotification() {
 // /settings/notifications: 계정 단위 알림 설정 (T2-21). 월드와 무관하다.
 export function NotificationSettingsPage() {
   return (
-    <main className={styles.page}>
-      {/* 먹 띠 제목 (INT-20) */}
-      <header className={styles.header}>
-        <span className={styles.brand}>오픈삼국</span>
-        <h1>알림 설정</h1>
-        <Link to="/" className={styles.back}>
+    <OuterPage
+      title="알림 설정"
+      actions={
+        <Link to="/" className="kit-button">
           로비로
         </Link>
-      </header>
-      <NotificationSettings />
-      <div className={styles.single}>
-        <BrowserPush />
-      </div>
-    </main>
+      }
+    >
+      <OuterWindow>
+        <NotificationSettings />
+        <div className={styles.single}>
+          <BrowserPush />
+        </div>
+      </OuterWindow>
+    </OuterPage>
   );
 }
 

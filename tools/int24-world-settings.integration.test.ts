@@ -121,7 +121,7 @@ async function world(withPreset = true, published = false, truce?: Truce) {
         map: 'integration',
         statRules: 'five-stats',
         portraitMap: '191-map',
-        seed: randomUUID(),
+        seed: 'int24-world-settings-seed',
       })
     : commandInitial();
   // 소형 fixture도 실제 로비에서 제목을 읽을 수 있는 시나리오 키를 쓴다.

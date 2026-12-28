@@ -51,7 +51,8 @@
   .tabs {
     flex-wrap: wrap;
   }
-
+}
+@media (max-width: 767px), (pointer: coarse) {
   .back,
   .tab {
     display: inline-flex;

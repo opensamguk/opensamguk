@@ -1,7 +1,7 @@
 // 성 건설 정보(D-107)의 모양과 이름, 그림 찾기. 성 전경과 도면, 자리 창이 함께 쓴다.
 import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import type { CityGrade } from '@opensamguk/shared';
-import type { SiteKind } from '../map3d/siteModels';
+import type { SiteKind } from '../main/siteModels';
 
 export { CITY_LAND, cityGrade, type CityGrade } from '@opensamguk/shared';
 

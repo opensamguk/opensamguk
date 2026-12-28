@@ -430,7 +430,7 @@
 - `packages/rules/src/season.ts`: 통일 판정
 - `packages/rules/src/commands/domestic/investment.ts`, `packages/rules/src/monthly/index.ts`: 내정과 정산
 - `packages/shared/src/tactical.ts`: 전투 명령과 계획 형식
-- `apps/web/src/battle/`: 지금 공성 장면
+- `apps/web/src/clash/`: 여섯 국면 전투 화면
 - `packages/rules/src/clash/`: 여섯 국면 전투
 - `tools/sim/clashScore.ts`: 재미 점수. `pnpm clash:score`가 싸움 21가지를 재고 합 70점이나 축 10점에 못 미치면 실패한다. 지금 가장 낮은 것은 운제 없는 공성의 고를 맛 10.2점이라 공성 표를 바꾸면 꼭 다시 잰다.
 

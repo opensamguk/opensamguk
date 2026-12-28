@@ -16,6 +16,7 @@ import {
   chooserTag,
   matchesOperationalGeography,
   operationalOverview,
+  pinchView,
   wheelFactor,
   zoomAround,
 } from './OperationalWorldMap';
@@ -321,6 +322,28 @@ it('휠 확대는 커서 아래 지도 점을 그 자리에 두고 가장 큰 �
   expect(zoomAround(view, 1000, 300, 120, 1000, 0.7).width).toBe(MIN_VIEW_WIDTH);
   expect(zoomAround(view, 0.001, 300, 120, 1000, 0.7).width).toBe(1000);
   expect(MIN_VIEW_WIDTH).toBeLessThanOrEqual(13);
+});
+
+it('AC-INT-29 두 손가락이 짚은 땅은 벌리고 옮겨도 손가락 아래에 남는다', () => {
+  // 화면이 보기보다 옆으로 길어 양옆이 더 보이는 휴대폰 가로 상자다.
+  const box = { width: 844, height: 390 };
+  const view = { x: 300, y: 200, width: 400, height: 280 };
+  const from = { x: 500, y: 150, distance: 100 };
+  const to = { x: 460, y: 210, distance: 200 };
+  const next = pinchView(view, box, { from, to }, 1000, 0.7);
+  const land = (of: typeof view, point: { x: number; y: number }) => {
+    const perUnit = Math.min(box.width / of.width, box.height / of.height);
+    return [
+      of.x + of.width / 2 + (point.x - box.width / 2) / perUnit,
+      of.y + of.height / 2 + (point.y - box.height / 2) / perUnit,
+    ];
+  };
+  expect(next.width).toBe(200);
+  expect(land(next, to)[0]).toBeCloseTo(land(view, from)[0]!, 6);
+  expect(land(next, to)[1]).toBeCloseTo(land(view, from)[1]!, 6);
+  // 끝까지 벌리거나 오므려도 배율 한계를 넘지 않는다.
+  expect(pinchView(view, box, { from, to: { ...to, distance: 1e6 } }, 1000, 0.7, 110).width).toBe(110);
+  expect(pinchView(view, box, { from, to: { ...to, distance: 12 } }, 1000, 0.7).width).toBe(1000);
 });
 
 it('휠 방향과 줄·쪽 단위를 같은 비율로 바꾸고 한 번에 2배를 넘지 않는다', () => {

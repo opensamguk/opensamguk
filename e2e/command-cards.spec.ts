@@ -8,7 +8,7 @@ import { commandInitial } from '../packages/rules/test/commandFixture';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { displayName } from '../apps/web/src/game/names';
 import { holdLease, releaseHold } from './game';
-import { argsScreen, bandCommand, findCommand, putFromArgsScreen, toLastStep } from './commandPicker';
+import { argsScreen, bandCommand, findCommand, pickerRegion, putFromArgsScreen, toLastStep } from './commandPicker';
 import { test, expect, apiQuery } from './t210-fixture';
 
 type Outputs = inferRouterOutputs<AppRouter>;
@@ -39,8 +39,8 @@ test('T4-92 명령 카드의 개인 30칸·국가 12칸 저장과 모바일·키
     await attachFixtureOwners(hold.db, worldId, [{ id: initial.generals[1]!.id, userId: member.userId }]);
     await controlClock(hold.db, worldId, 'start');
     await page.goto(`/w/${worldId}/turns`);
-    const editor = page.getByTestId('turn-editor');
-    const picker = editor.getByRole('region', { name: '명령 고르기' });
+    const editor = page.getByTestId('turn-editor').filter({ visible: true });
+    const picker = pickerRegion(editor);
     await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
     const listed = await apiQuery<Outputs['commands']['list']>(actor, 'commands.list', { worldId });
     // INT-29 명령 띠: 받은 명령마다 그 묶음 패의 세부 명령 단추로 닿는다. 직위 밖 묶음의 지금 쓸 수 없는 명령은 띠에 남지 않으므로
@@ -126,11 +126,11 @@ test('T4-92 명령 카드의 개인 30칸·국가 12칸 저장과 모바일·키
     const other = await actor.context.newPage();
     try {
       await other.goto(`/w/${worldId}/turns`);
-      const late = other.getByTestId('turn-editor');
+      const late = other.getByTestId('turn-editor').filter({ visible: true });
       await late.getByRole('button', { name: '선택 해제', exact: true }).click();
       await late.locator('tr[data-slot="1"]').click();
-      await findCommand(late.getByRole('region', { name: '명령 고르기' }), '상업 투자');
-      await late.getByRole('button', { name: '1번 칸에 넣기', exact: true }).click();
+      await findCommand(pickerRegion(late), '상업 투자');
+      await pickerRegion(late).getByRole('button', { name: '1번 칸에 넣기', exact: true }).click();
       await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
       await editor.locator('tr[data-slot="2"]').click();
       await findCommand(picker, '농지 개간');
@@ -165,6 +165,9 @@ test('T4-92 명령 카드의 개인 30칸·국가 12칸 저장과 모바일·키
       ).toBeVisible();
       await picker.getByLabel('명령 찾기').fill('');
     }
+    // 마지막에 연 세부 명령 목록이 예턴 줄을 덮으므로 접는다.
+    const opened = picker.getByRole('group', { name: '명령 분류' }).locator('[aria-expanded="true"]');
+    if (await opened.count()) await opened.first().click();
     await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
     await editor.locator('tr[data-slot="12"]').click();
     await findCommand(picker, '천도');
@@ -248,8 +251,8 @@ test('AC-M2-03 프리셋 월드에서 늘 켜진 화계와 대상 도시 칸을 
   });
   await controlClock(db, worldId, 'start');
   await actor.page.goto(`/w/${worldId}/turns`);
-  const editor = actor.page.getByTestId('turn-editor');
-  const picker = editor.getByRole('region', { name: '명령 고르기' });
+  const editor = actor.page.getByTestId('turn-editor').filter({ visible: true });
+  const picker = pickerRegion(editor);
   // 늘 켜진 화계는 띠의 계략 묶음에 있다(INT-29). 칸을 고른 뒤 띠에서 누르면 인자 화면이 열리고, 대상 도시를 골라 넣는다.
   await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
   expect(await bandCommand(picker, '농지 개간')).not.toBeNull();
@@ -310,7 +313,7 @@ test('D-100 일반 장수가 국가 명령을 제안하고 군주가 제안함�
     // 일반 장수: 예턴 화면의 국가 명령 제안을 펼쳐 천도를 고르고 인자 화면 끝에서 사유와 함께 올린다.
     const page = member.page;
     await page.goto(`/w/${worldId}/turns`);
-    const box = page.getByTestId('nation-proposal');
+    const box = page.getByTestId('stage-page').getByTestId('nation-proposal');
     await expect(box).toContainText(`국가 명령 제안 ${proposable.length}`, { timeout: 15_000 });
     await box.locator('summary').click();
     const picker = box.getByRole('region', { name: '명령 고르기' });

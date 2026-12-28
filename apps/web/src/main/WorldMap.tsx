@@ -1,8 +1,6 @@
 import type { PublicGeography } from '@opensamguk/shared';
-import type { MapMode, MapModeRequest } from '../map3d/mapMode';
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { OperationalWorldMap } from './OperationalWorldMap';
-import { isPaintedMap } from './paintedMapModel';
 import { CAPITAL_MARK, isCapital, levelName, type DrawnNation } from './siteMarkers';
 import { pigmentHex, readableTextColor } from '../ui/color';
 import type { MapCity } from '../game/types';
@@ -10,26 +8,6 @@ import { MapGenerals } from './MapGenerals';
 import { generalsByCity, generalsText, type MapGeneral } from './mapGeneralList';
 import tooltipStyles from './OperationalWorldMap.module.css';
 import styles from './WorldMap.module.css';
-
-// 3D 군략도 시제품 (INT-27 0단계, D-089). 지연 로드라 첫 화면 번들에 들어가지 않는다.
-const Map3D = lazy(() => import('../map3d/Map3D'));
-
-// 주소에 ?map=3d가 있고 WebGL2가 될 때만 3D로 그린다. 아니면 지금 SVG 지도다.
-export function wants3dMap(): boolean {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-  if (new URLSearchParams(window.location.search).get('map') !== '3d') return false;
-  return hasWebgl2();
-}
-
-/** WebGL2가 되는 기기인지. 지도 바탕 화면(INT-29)은 주소와 상관없이 되면 3D로 그린다. */
-export function hasWebgl2(): boolean {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-  try {
-    return document.createElement('canvas').getContext('webgl2') !== null;
-  } catch {
-    return false;
-  }
-}
 
 // 지도 좌표계. che 지도의 도시 좌표(25~680, 20~480)를 그대로 쓴다.
 export const MAP_WIDTH = 700;
@@ -80,7 +58,7 @@ export function cityLabel(city: DrawnCity, nation: DrawnNation | undefined, mine
     .join(', ');
 }
 
-// 94도시 지도. 도시를 누르면 onSelect로 알려 준다. 화면 이동은 부모가 정한다 (메인은 같은 화면 안에서 도시 정보만 바꾼다).
+// 94도시 지도. 도시를 누르면 onSelect로 알려 준다. 화면 이동은 부모가 정한다 (성 화면은 같은 화면 안에서 도시 정보만 바꾼다).
 // onSelect가 없으면 읽기 전용이다 (공개 지도, T2-25). 도시를 눌러도 아무 일이 없고 초점도 받지 않는다.
 export function WorldMap({
   cities,
@@ -93,11 +71,7 @@ export function WorldMap({
   fill = false,
   focusKey = null,
   focusSeq = 0,
-  marchFrom = null,
   generals,
-  stage = false,
-  onModeChange,
-  modeRequest,
 }: {
   cities: readonly DrawnCity[];
   nations: readonly DrawnNation[];
@@ -114,40 +88,10 @@ export function WorldMap({
   focusKey?: number | null;
   /** 바뀔 때마다 focusKey 거점으로 날아간다. 같은 거점을 다시 눌러도 된다. */
   focusSeq?: number | undefined;
-  /** 여기서 고른 거점까지 가는 행군을 미리 보인다(인자 입력 화면). 3D 지도만 쓴다. */
-  marchFrom?: number | null | undefined;
-  /** 지도 바탕 화면(INT-29). WebGL2가 되면 주소와 상관없이 3D로, 화면을 꽉 채워 그린다. */
-  stage?: boolean;
-  /** 전체/세부 모드(3D 지도만, INT-29). */
-  onModeChange?: (mode: MapMode) => void;
-  modeRequest?: MapModeRequest | null;
 }) {
   // 장수를 받은 고전 지도는 마우스를 올린 도시의 풍선을 띄운다 (운영 지도 풍선과 같은 모양, INT-26).
   const [hover, setHover] = useState<{ key: number; x: number; y: number } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const use3d = useMemo(() => (stage ? hasWebgl2() : wants3dMap()), [stage]);
-  // 그림 지도(D-124)는 3D 없이 같은 그림을 크게 펼친다.
-  if (operationalMap && use3d && !isPaintedMap(operationalMap))
-    return (
-      <Suspense fallback={<p role="status">3D 지도를 불러오는 중입니다</p>}>
-        <Map3D
-          cities={cities}
-          nations={nations}
-          map={operationalMap}
-          myCityKey={myCityKey}
-          myNationId={myNationId}
-          selectedKey={selectedKey}
-          onSelect={onSelect}
-          generals={generals}
-          fill={fill}
-          focusKey={focusKey}
-          marchFrom={marchFrom}
-          stage={stage}
-          onModeChange={onModeChange}
-          modeRequest={modeRequest}
-        />
-      </Suspense>
-    );
   if (operationalMap)
     return (
       <OperationalWorldMap

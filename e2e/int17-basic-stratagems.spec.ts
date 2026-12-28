@@ -80,7 +80,7 @@ test('INT-17 네 계략이 실제 명령 목록·30칸·출사한 장수의 엔�
       ],
     });
     await user.page.goto(`/w/${worldId}/turns`);
-    const editor = user.page.getByTestId('turn-editor');
+    const editor = user.page.getByTestId('turn-editor').filter({ visible: true });
     await expect(editor.locator('tbody tr')).toHaveCount(30);
     for (const [index, name] of ['화계', '파괴', '선동', '탈취'].entries())
       await expect(editor.locator(`tr[data-slot="${index + 1}"]`)).toContainText(name);

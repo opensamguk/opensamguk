@@ -1,5 +1,7 @@
 # INT-27 2.5D~3D 군략도
 
+> **3D 갈래는 폐기했다(2026-12-28, [D-131](../product/decisions.md)).** 3D 지도와 `apps/web/src/map3d`는 지웠다. 아래 3D 글은 기록으로만 남긴다. 규칙 갈래(AC-INT-27, AC-INT-28)는 그대로 유효하다.
+>
 > AC-INT-27A · 화면 Claude · 자료 도구·규칙 확장 Codex · 사용자 직접 요청 2026-11-14 · 결정 [D-089](../product/decisions.md)
 > 기준: main `10e19376`(2026-11-14). 짝 계획 [INT-25 원작 배치 화면 개편](./INT-25.md)·[INT-26 원작 정보 동등성](./INT-26.md). 시안 요청은 `D:/codex-artifacts/int25-mockup-ref-20261114/REQUEST.md`에 있다.
 

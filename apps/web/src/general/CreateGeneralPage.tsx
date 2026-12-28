@@ -100,7 +100,7 @@ function CreateGeneral({ worldId }: { worldId: string }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  // 이 화면에서 보낸 요청이나 대기하던 요청이 만들어지면 메인으로 간다. 처음부터 장수가 있으면 안내만 한다.
+  // 이 화면에서 보낸 요청이나 대기하던 요청이 만들어지면 성 화면으로 간다. 처음부터 장수가 있으면 안내만 한다.
   const [creationStarted, setCreationStarted] = useState(false);
   const [npcPending, setNpcPending] = useState(false);
   const mineKey = trpc.general.mine.queryKey({ worldId });
@@ -143,7 +143,7 @@ function CreateGeneral({ worldId }: { worldId: string }) {
     lastRejected.current = rejectedCode;
   }, [creationStarted, rejectedCode]);
 
-  // 만들어지면 메인으로 간다. 메인과 위쪽 띠가 새 장수를 보도록 조회를 새로 받는다.
+  // 만들어지면 성 화면으로 간다. 성 화면이 새 장수를 보도록 조회를 새로 받는다.
   useEffect(() => {
     if (!general || !creationStarted) return;
     void queryClient.invalidateQueries({ queryKey: trpc.home.get.queryKey({ worldId }) });
@@ -191,7 +191,7 @@ function CreateGeneral({ worldId }: { worldId: string }) {
             이 월드의 내 장수는 <strong>{general.name}</strong>입니다. 한 월드에는 장수를 하나만 만들 수 있습니다.
           </p>
           <Link to="/w/$worldId" params={{ worldId }}>
-            메인으로
+            내 성으로
           </Link>
         </div>
       </div>
@@ -263,7 +263,7 @@ function CreateGeneral({ worldId }: { worldId: string }) {
 
   return (
     // 화면 개편 시안(INT-29): 큰 키트 창 하나에 장식 제목, 안내, 양식을 담는다.
-    <section className={`kit-window ${styles.page} ${styles.window}`}>
+    <section className={`${styles.page} ${styles.window}`}>
       <div className={styles.intro}>
         <h1 className="kit-title">장수 생성</h1>
         <p className={styles.lead}>한 월드에 장수는 하나입니다.</p>

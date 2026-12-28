@@ -26,6 +26,8 @@ import {
   worldClock,
   type OwnShape,
 } from './policyInactiveFixture';
+import { pickerRegion } from './commandPicker';
+import { openTurns, openPanel } from './game';
 
 // T2-13 · AC-M2-17 화면: 오래 들어오지 않은 사람 장수의 예턴을 실제 화면·서버·DB·TurnLoop로 본다.
 // 승인 U63-1대로 빈 칸만 기본 방침 명령으로 실행하고 직접 넣은 휴식과 예약 명령은 그대로 실행한다.
@@ -166,7 +168,7 @@ const CASES: Case[] = [
   },
 ];
 
-const editor = (page: Page) => page.getByTestId('turn-editor');
+const editor = (page: Page) => page.getByTestId('turn-editor').filter({ visible: true });
 const row = (page: Page, slot: number) => editor(page).locator(`tr[data-slot="${slot}"]`);
 const commandCell = (page: Page, slot: number) => row(page, slot).getByRole('gridcell').nth(2);
 const policySelect = (page: Page) => page.getByTestId('policy-bar').getByLabel('기본 방침');
@@ -212,6 +214,7 @@ async function openMain(page: Page, world: PolicyWorld) {
   await page.getByRole('button', { name: '로그인', exact: true }).click();
   await expect(page).toHaveURL('/lobby');
   await page.goto(`/w/${world.id}`);
+  await openTurns(page);
   await expect(row(page, 30)).toBeVisible();
   await expect(policySelect(page)).toBeEnabled();
 }
@@ -235,9 +238,9 @@ async function choosePolicy(page: Page, world: PolicyWorld, key: PolicyKey) {
 // 고른 칸에 인자 없는 명령 하나를 넣고 칸 선택을 푼다.
 async function putCommand(page: Page, slot: number, name: string) {
   await row(page, slot).click();
-  await editor(page).getByLabel('명령 찾기').fill(name);
-  await editor(page).getByRole('radio', { name, exact: true }).check();
-  await editor(page)
+  await pickerRegion(editor(page)).getByLabel('명령 찾기').fill(name);
+  await pickerRegion(editor(page)).getByRole('radio', { name, exact: true }).check();
+  await pickerRegion(editor(page))
     .getByRole('button', { name: `${slot}번 칸에 넣기` })
     .click();
   await row(page, slot).click();
@@ -409,12 +412,15 @@ for (const c of CASES) {
 
     // 7. 같은 세션으로 다시 읽는다. 로그인·저장·방침 바꾸기를 하지 않는다.
     await page.reload();
+    await openTurns(page);
     await expect(row(page, 30)).toBeVisible();
     await expect(policySelect(page)).toHaveValue(c.policy);
     // 최근 기록은 최신순이고 명령 줄마다 한 행이다. 맨 아래는 고정물의 소유자 부착(general.possess) 기록이다.
+    await openPanel(page, '기록');
     await expect(records(page)).toHaveCount(policyLineCount + 1);
     await expectPolicyRecord(page, 0, c);
     await expect(records(page).nth(policyLineCount)).toContainText('이 장수를 맡았습니다.');
+    await openTurns(page);
     await expect(row(page, 1)).not.toHaveAttribute('data-empty', 'true');
     await expect(commandCell(page, 1)).toHaveText('휴식');
     await expect(commandCell(page, 2)).toHaveText('농지 개간');
@@ -458,8 +464,10 @@ for (const c of CASES) {
 
     // 9. 다시 읽은 화면. 기록은 최신순이고 남은 칸은 지킴 칸 하나와 빈 칸이다.
     await page.reload();
+    await openTurns(page);
     await expect(row(page, 30)).toBeVisible();
     await expect(policySelect(page)).toHaveValue(c.policy);
+    await openPanel(page, '기록');
     await expect(records(page)).toHaveCount(policyLineCount + 3);
     await expect(records(page).nth(0)).toContainText('농지 개간');
     await expect(records(page).nth(0)).not.toContainText('기본 방침');
@@ -467,6 +475,7 @@ for (const c of CASES) {
     await expect(records(page).nth(1)).not.toContainText('기본 방침');
     await expectPolicyRecord(page, 2, c);
     await expect(records(page).nth(policyLineCount + 2)).toContainText('이 장수를 맡았습니다.');
+    await openTurns(page);
     await expect(row(page, 1)).not.toHaveAttribute('data-empty', 'true');
     await expect(commandCell(page, 1)).toHaveText('상업 투자');
     for (const slot of [2, 30]) {

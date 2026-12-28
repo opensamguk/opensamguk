@@ -29,7 +29,7 @@ async function actor(stack: LegalStack, browser: Browser) {
 }
 async function world(stack: LegalStack, options: { winner?: string; five?: boolean } = {}) {
   const initial = commandInitial();
-  initial.seed = `heritage-browser-${randomUUID()}`;
+  initial.seed = 'heritage-browser';
   for (const general of initial.generals) general.nextTurnTick = 1_000_000;
   if (options.winner) {
     initial.nations = initial.nations.filter((nation) => nation.id === 1);

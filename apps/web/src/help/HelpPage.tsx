@@ -16,6 +16,7 @@ import { lastWorld, resetGuide } from '../onboarding/guideStorage';
 import { EmptyState } from '../ui/States';
 import { CATALOG_DOC, GUIDE_ORDER, GUIDES } from './guides';
 import { guideTarget, parseMarkdown, type Block, type Inline } from './markdown';
+import { OuterPage, OuterWindow } from '../layout/OuterPage';
 import styles from './HelpPage.module.css';
 
 // 차례의 도트 아이콘 (INT-20). 꾸밈이라 대체 글은 비운다. 모르는 문서는 도움말 아이콘을 쓴다.
@@ -54,72 +55,75 @@ export function HelpPage({ doc }: { doc: string }) {
   }, [doc, hash, blocks]);
 
   return (
-    <div className={styles.page}>
-      <header className={styles.top}>
-        <Link to="/help/$doc" params={{ doc: 'index' }} className={styles.brand}>
-          <img className={styles.icon} src={helpIcon} alt="" width={32} height={32} />
-          <span className={styles.brandName}>오픈삼국</span> 도움말
-        </Link>
-        {world ? (
-          <Link
-            to="/w/$worldId"
-            params={{ worldId: world }}
-            className={`${styles.back} ${styles.again}`}
-            onClick={() => resetGuide(world)}
-          >
-            첫 턴 안내 다시 보기
-          </Link>
-        ) : null}
-        <Link to="/" className={styles.back}>
-          게임으로 돌아가기
-        </Link>
-      </header>
-      <div className={styles.layout}>
-        <nav className={styles.nav} aria-label="가이드 목록">
-          <ol>
-            {GUIDE_ORDER.map((guide) => (
-              <li key={guide.doc}>
+    <OuterPage
+      title="도움말"
+      actions={
+        <>
+          {world ? (
+            <Link to="/w/$worldId" params={{ worldId: world }} className="kit-button" onClick={() => resetGuide(world)}>
+              첫 턴 안내 다시 보기
+            </Link>
+          ) : null}
+          {world ? (
+            <Link to="/w/$worldId" params={{ worldId: world }} className="kit-button">
+              게임으로 돌아가기
+            </Link>
+          ) : (
+            <Link to="/" className="kit-button">
+              로비로
+            </Link>
+          )}
+        </>
+      }
+    >
+      <OuterWindow>
+        <div className={styles.layout}>
+          <nav className={styles.nav} aria-label="가이드 목록">
+            <ol>
+              {GUIDE_ORDER.map((guide) => (
+                <li key={guide.doc}>
+                  <Link
+                    to="/help/$doc"
+                    params={{ doc: guide.doc }}
+                    activeOptions={{ includeHash: false }}
+                    activeProps={{ 'aria-current': 'page', className: styles.current }}
+                  >
+                    <GuideIcon doc={guide.doc} />
+                    {guide.title}
+                  </Link>
+                </li>
+              ))}
+              <li>
                 <Link
                   to="/help/$doc"
-                  params={{ doc: guide.doc }}
+                  params={{ doc: CATALOG_DOC }}
                   activeOptions={{ includeHash: false }}
                   activeProps={{ 'aria-current': 'page', className: styles.current }}
                 >
-                  <GuideIcon doc={guide.doc} />
-                  {guide.title}
+                  <GuideIcon doc={CATALOG_DOC} />
+                  명령 목록
                 </Link>
               </li>
-            ))}
-            <li>
-              <Link
-                to="/help/$doc"
-                params={{ doc: CATALOG_DOC }}
-                activeOptions={{ includeHash: false }}
-                activeProps={{ 'aria-current': 'page', className: styles.current }}
-              >
-                <GuideIcon doc={CATALOG_DOC} />
-                명령 목록
-              </Link>
-            </li>
-          </ol>
-        </nav>
-        <article className={styles.article} data-testid="help-article" data-doc={doc}>
-          {blocks ? (
-            <BlockList blocks={blocks} />
-          ) : doc === CATALOG_DOC ? (
-            <EmptyState title="명령 목록은 준비 중입니다">
-              그동안은 예턴 편집기의 명령 띠와 사전 검사 열에서 조건을 보세요.
-            </EmptyState>
-          ) : (
-            <EmptyState title="없는 도움말입니다">
-              <Link to="/help/$doc" params={{ doc: 'index' }}>
-                시작하기로 가기
-              </Link>
-            </EmptyState>
-          )}
-        </article>
-      </div>
-    </div>
+            </ol>
+          </nav>
+          <article className={styles.article} data-testid="help-article" data-doc={doc}>
+            {blocks ? (
+              <BlockList blocks={blocks} />
+            ) : doc === CATALOG_DOC ? (
+              <EmptyState title="명령 목록은 준비 중입니다">
+                그동안은 예턴 편집기의 명령 띠와 사전 검사 열에서 조건을 보세요.
+              </EmptyState>
+            ) : (
+              <EmptyState title="없는 도움말입니다">
+                <Link to="/help/$doc" params={{ doc: 'index' }}>
+                  시작하기로 가기
+                </Link>
+              </EmptyState>
+            )}
+          </article>
+        </div>
+      </OuterWindow>
+    </OuterPage>
   );
 }
 

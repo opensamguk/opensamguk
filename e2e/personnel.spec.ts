@@ -24,7 +24,9 @@ import {
   stubPortraits,
   type OwnGeneral,
   type LeaseHold,
+  openTurns,
 } from './game';
+import { pickerRegion } from './commandPicker';
 
 // T2-06 · AC-M2-05, AC-M2-16 화면: 인사부, 국가 예턴 12칸, 메인 발령 제안 상자.
 // 인사·방침을 원생성한 월드의 실행권을 시험이 쥔다. 수락 뒤에도 엔진을 멈춘 채 처리 중을 볼 수 있다.
@@ -48,7 +50,7 @@ async function personnelWorld(): Promise<string> {
     const initial = await loadInitialWorldFromDb(db, {
       scenario: '1030',
       map: 'che',
-      seed: `e2e-personnel-${Date.now()}`,
+      seed: 'e2e-personnel',
     });
     return saveFixtureWorld(db, initial, {
       name: 'E2E 인사 대기 월드',
@@ -218,7 +220,7 @@ test('임명: 군주가 수뇌를 임명하면 수뇌가 국가 예턴 12칸을 
   await withEngine(() => expect(notice(page)).toContainText('직책을', { timeout: 30_000 }));
 
   await member.page.goto(`/w/${world}/nation/turns`);
-  const editor = member.page.getByTestId('turn-editor');
+  const editor = member.page.getByTestId('turn-editor').filter({ visible: true });
   await expect(editor.locator('tr[data-slot]')).toHaveCount(12);
   await expect(editor).not.toHaveAttribute('data-readonly', 'true');
   await expect(editor.locator('[data-readonly]')).toHaveCount(0);
@@ -256,9 +258,9 @@ test('임명: 군주가 수뇌를 임명하면 수뇌가 국가 예턴 12칸을 
 test('국가 칸 저장: 고친 뒤 해임·재임명되면 저장이 거부되고 빈 12칸을 다시 받는다', async () => {
   const { page } = member;
   await page.goto(`/w/${world}/nation/turns`);
-  const editor = page.getByTestId('turn-editor');
+  const editor = page.getByTestId('turn-editor').filter({ visible: true });
   await editor.getByRole('button', { name: '밀기' }).click();
-  await expect(page.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
+  await expect(page.getByTestId('stage-page').getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
 
   const tab = (
     await query<{
@@ -338,10 +340,14 @@ test('국가 칸 저장: 고친 뒤 해임·재임명되면 저장이 거부되�
     await expect(page.getByTestId('office-changed')).toBeVisible();
     // 거부 뒤 국가 예턴을 다시 받아 편집기를 새로 그린다. 해임과 재임명 사이에 편집기의 10초 재조회가 걸리면 잠깐
     // 권한 오류 화면이 되고, 무효화한 재조회가 돌아와야 편집기가 돌아온다. CI에서 응답이 4초를 넘겨 15초를 기다린다.
-    await expect(page.getByTestId('draft-state')).toHaveText('저장된 목록', { timeout: 15_000 });
+    await expect(page.getByTestId('stage-page').getByTestId('draft-state')).toHaveText('저장된 목록', {
+      timeout: 15_000,
+    });
     await page.reload();
     // 새로 연 국가 예턴 화면도 탭, 직책, 감찰 자료를 다시 받아야 편집기를 그린다. 위와 같은 까닭으로 15초를 기다린다.
-    await expect(page.getByTestId('draft-state')).toHaveText('저장된 목록', { timeout: 15_000 });
+    await expect(page.getByTestId('stage-page').getByTestId('draft-state')).toHaveText('저장된 목록', {
+      timeout: 15_000,
+    });
     await expect(editor.locator('tr[data-slot]')).toHaveCount(12);
     const fresh = await query<{
       tabs: Array<{
@@ -371,12 +377,14 @@ test('대기와 화면 상태 보존: 엔진을 멈춘 채 수락하면 처리 �
   const { cityName, cityKey } = await insertOffer();
   await page.goto(`/w/${world}?city=${cityKey}`);
   // 개인 예턴 초안을 하나 만들어 둔다.
-  const editor = page.getByTestId('turn-editor');
+  const editor = await openTurns(page);
   await editor.locator('tr[data-slot="1"]').click();
-  await editor.getByLabel('명령 찾기').fill('휴식');
-  await editor.getByRole('radio', { name: '휴식' }).check();
-  await editor.getByRole('button', { name: /에 넣기$/ }).click();
-  await expect(page.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
+  await pickerRegion(editor).getByLabel('명령 찾기').fill('휴식');
+  await pickerRegion(editor).getByRole('radio', { name: '휴식' }).check();
+  await pickerRegion(editor)
+    .getByRole('button', { name: /에 넣기$/ })
+    .click();
+  await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
 
   const sent: string[] = [];
   page.on('request', (r) => {
@@ -391,7 +399,7 @@ test('대기와 화면 상태 보존: 엔진을 멈춘 채 수락하면 처리 �
 
   await withEngine(() => expect(notice(page)).toContainText(`발령을 수락해 ${cityName}`, { timeout: 30_000 }));
   await expect(offerBox(page)).toHaveCount(0);
-  await expect(page.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
+  await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
   expect(new URL(page.url()).searchParams.get('city')).toBe(String(cityKey));
   expect((await cityOf(member.general.id)).cityKey).toBe(cityKey);
 });
@@ -674,5 +682,6 @@ test('탭을 닫은 사이 끝난 접수: 다시 들어오면 결과 안내가 �
 test('개인 칸 회귀: 메인의 개인 30칸 편집은 그대로다', async () => {
   const { page } = member;
   await page.goto(`/w/${world}`);
+  await openTurns(page);
   await expect(page.getByRole('grid', { name: '예턴 30칸' }).locator('tr[data-slot]')).toHaveCount(30);
 });

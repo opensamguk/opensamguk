@@ -118,7 +118,8 @@ interface Props {
   // 명령 고르기의 첫 초점 자리(띠의 첫 패). 예턴 칸에서 Enter를 누르면 여기로 온다.
   focusRef?: RefObject<HTMLButtonElement | null> | undefined;
   onPut: (turn: Turn) => void;
-  onSave?: (turn: Turn) => void;
+  // 없으면 저장 단추를 보이지 않고 넣기만 한다.
+  onSave?: ((turn: Turn) => void) | undefined;
   // 없거나 null을 돌려주면 지도의 모든 도시가 후보다.
   cityChoicesFor?: ((commandKey: string) => CityChoices | null) | undefined;
   // 있으면 고른 명령을 넣기 전에 서버 사전 검사를 받아 경고를 미리 보인다. 30칸 표와 같은 조회 키라 캐시를 같이 쓴다.
@@ -133,6 +134,9 @@ interface Props {
   role?: BandRole | undefined;
   // 띠 밖에서 고른 명령. seq가 바뀌면 띠에서 누른 것과 같이 처리한다.
   pickRequest?: { key: string; seq: number } | null | undefined;
+  // 지금 보이는 화면. 뒤로 가기로 화면이 바뀌면 열려 있던 입력 화면과 목록을 닫는다. 모달은 부모가 숨거나 inert여도 남아
+  // 다른 칸에 저장하거나 새 화면을 못 누르게 막기 때문이다.
+  scene?: string | undefined;
   // 직위상 직접 넣을 수 없는 명령이면 넣기 대신 권한자에게 제안한다 (D-100). to는 받는 사람 설명이다.
   propose?: { to: string; onPropose: (turn: Turn, note: string) => void } | undefined;
 }
@@ -184,6 +188,7 @@ export function CommandPicker({
   recent,
   role = 'ruler',
   pickRequest,
+  scene,
   propose,
 }: Props) {
   const [category, setCategory] = useState<string>('all');
@@ -282,7 +287,7 @@ export function CommandPicker({
     if (framed) Object.assign(vars, { '--frame-top': top, '--frame-slot': slot, '--frame-bottom': bottom });
     return { vars, framed, item: Boolean(item) };
   }, [activeGroup?.side, role]);
-  // 세부 명령 목록을 고른 패 바로 위에 붙이려고 패의 가로 위치를 잰다.
+  // 세부 명령 목록을 고른 패 바로 위에 붙이려고 패의 자리를 띠에 대한 비율로 잰다. 휴대폰에서는 띠를 통째로 줄여 그려 픽셀이 맞지 않는다.
   const bandWrapRef = useRef<HTMLDivElement>(null);
   const plaqueRefs = useRef(new Map<string, HTMLButtonElement>());
   const [subAnchor, setSubAnchor] = useState({ left: 0, bottom: 0 });
@@ -292,7 +297,11 @@ export function CommandPicker({
     if (!plaque || !wrap) return;
     const at = plaque.getBoundingClientRect();
     const box = wrap.getBoundingClientRect();
-    setSubAnchor({ left: at.left - box.left, bottom: box.bottom - at.top });
+    if (!box.width || !box.height) return;
+    setSubAnchor({
+      left: ((at.left - box.left) / box.width) * 100,
+      bottom: ((box.bottom - at.top) / box.height) * 100,
+    });
   }, [activeGroup, role]);
 
   const command = commands.find((c) => c.key === chosen) ?? null;
@@ -382,6 +391,8 @@ export function CommandPicker({
     if (direct) {
       if (blockedReason) onBlocked?.();
       else (onSave ?? onPut)({ commandKey: item.key, args: {}, explicit: true });
+      // 휴대폰 가로에서는 목록이 예턴 창을 덮는다. 넣고 나면 접어 방금 넣은 칸이 보이게 한다.
+      if (window.matchMedia?.('(orientation: landscape) and (max-height: 560px)').matches) setCategory('all');
     } else {
       // 인자 칸이 그려진 뒤 옮긴다.
       requestAnimationFrame(() => firstArgRef.current?.focus());
@@ -432,6 +443,13 @@ export function CommandPicker({
     setValues({});
     setPreparationTarget('unit');
   };
+  const shownScene = useRef(scene);
+  useEffect(() => {
+    if (shownScene.current === scene) return;
+    shownScene.current = scene;
+    close();
+    setCategory('all');
+  }, [scene]);
   const reselect = () => {
     close();
     requestAnimationFrame(() => focusRef?.current?.focus());
@@ -823,8 +841,8 @@ export function CommandPicker({
               data-item-art={subArt.item ? 'true' : undefined}
               style={
                 {
-                  '--anchor': `${subAnchor.left}px`,
-                  '--anchor-bottom': `${subAnchor.bottom}px`,
+                  '--anchor': `${subAnchor.left}%`,
+                  '--anchor-bottom': `${subAnchor.bottom}%`,
                   '--n': activeGroup.items.length,
                   ...subArt.vars,
                 } as CSSProperties

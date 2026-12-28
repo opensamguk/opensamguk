@@ -2,14 +2,21 @@
 .window {
   position: absolute;
   z-index: 8;
-  top: calc(var(--hud) + 10px);
-  left: 50%;
+  top: 82px;
+  left: calc(var(--gap) + var(--rail) + 22px);
   display: flex;
   flex-direction: column;
-  width: min(1000px, calc(100vw - 24px));
-  max-height: calc(100dvh - var(--hud) - var(--tabbar) - 24px);
+  width: min(1000px, calc(100vw - var(--rail) - 60px));
+  max-height: calc(100dvh - 82px - var(--tabbar) - 12px);
   padding: 14px 18px 16px;
-  transform: translateX(-50%);
+}
+/* 휴대폰 가로: 다른 창과 같은 높이에서 시작하고 아래 틀까지 화면에 들어온다. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .window {
+    top: 58px;
+    max-height: calc(100dvh - 58px - 8px);
+    padding: 8px 14px 10px;
+  }
 }
 .head {
   display: flex;
@@ -188,24 +195,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-}
-.upgradeList {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 2px 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-sm);
-}
-.upgradeList li span {
-  font-weight: 700;
-}
-.upgradeList li[data-met='true'] span {
-  color: #a5d796;
-}
-.upgradeList li[data-met='false'] span {
-  color: #ff9c7c;
 }
 @media (max-width: 760px) {
   .window {

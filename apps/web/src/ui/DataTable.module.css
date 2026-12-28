@@ -48,6 +48,19 @@
   min-width: 1em;
 }
 
+/* 손가락으로 쓰는 기기는 표가 넓게 펴져도 누르는 자리를 44px로 둔다. */
+@media (pointer: coarse) {
+  .sort,
+  .table td a,
+  .table td button {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .mobileSort {
   display: flex;
   flex-wrap: wrap;

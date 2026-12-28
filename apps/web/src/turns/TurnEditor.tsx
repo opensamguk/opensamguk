@@ -58,13 +58,13 @@ export function homePollMs(ended: boolean) {
 
 export interface TurnEditorProps<S extends DisplaySlot = DisplaySlot> {
   worldId: string;
-  // 메인 지도에서 고른 도시(city.key). 대상 도시 칸의 기본값으로만 쓴다. 권한 근거가 아니며 편집을 바꾸거나 저장하지 않는다.
+  // 지도에서 고른 도시(city.key). 대상 도시 칸의 기본값으로만 쓴다. 권한 근거가 아니며 편집을 바꾸거나 저장하지 않는다.
   selectedCityKey: number | null;
   // 칸 수와 조회·저장 연결. 없으면 개인 30칸(turns.*)이다. 국가 직책 12칸은 nationTurns.*를 넘긴다 (T2-06).
   source?: TurnSourceFactory<S>;
   // 편집기 위에 같은 초안 훅 상태를 쓰는 부품을 둔다(작전 맞추기, T2-12). 훅을 하나만 두어야 초안이 갈라지지 않는다.
   renderTop?: ((draft: TurnDraftState) => ReactNode) | undefined;
-  // 바깥 띠(메인 바로가기)에 저장 상태를 알린다 (T4-97 U2). 상태 값이 바뀔 때만 부르고, 편집기가 사라지면 null을 넘긴다.
+  // 바깥 띠(예턴 창 단추)에 저장 상태를 알린다 (T4-97 U2). 상태 값이 바뀔 때만 부르고, 편집기가 사라지면 null을 넘긴다.
   // 정본은 이 편집기의 초안·revision이며 바깥은 표시만 한다. 같은 함수를 넘겨야 불필요한 재통지가 없다.
   onStatus?: ((status: TurnEditorStatus | null) => void) | undefined;
   // 명령 띠를 편집기 밖(게임 화면 맨 아래)에 그린다(D-106 성 화면). undefined면 편집기 안에 그린다.
@@ -75,7 +75,9 @@ export interface TurnEditorProps<S extends DisplaySlot = DisplaySlot> {
   pickRequest?: { key: string; seq: number } | null | undefined;
   // 띠 밖에서 고른 명령을 바로 저장하지 않았을 때 부른다(빈 칸이 없음, 저장하지 않은 편집이 남음). 편집기를 보여 준다.
   onPickHeld?: (() => void) | undefined;
-  // 칸 목록이 감춰져 있다. 띠에서 고른 명령도 보이지 않는 이전 선택 대신 비어 있는 첫 칸에 넣는다.
+  /** 지금 보이는 화면. 바뀌면 열려 있던 명령 입력 화면을 닫는다. */
+  scene?: string | undefined;
+  // 칸 목록이 감춰져 있다. 띠에서 고른 명령은 보이지 않는 이전 선택 대신 비어 있는 첫 칸에 넣는다. 이전 선택은 남긴다.
   collapsed?: boolean | undefined;
 }
 
@@ -103,7 +105,7 @@ function useStatusReport(onStatus: TurnEditorProps['onStatus'], status: TurnEdit
   }, [onStatus, key]);
 }
 
-// 예턴 편집기. 메인 명령 칸(T1-16)과 /w/:worldId/turns가 개인 30칸으로, 국가 예턴(T2-06)이 직책 12칸으로 같은 부품을 쓴다.
+// 예턴 편집기. 예턴 창(T1-16)과 /w/:worldId/turns가 개인 30칸으로, 국가 예턴(T2-06)이 직책 12칸으로 같은 부품을 쓴다.
 // 편집 초안·revision·선택·충돌 처리는 이 안에서 한다. 바깥에서 지도 선택이 바뀌거나 조회가 다시 돌아도 초안은 그대로다.
 // 개인 칸과 넘겨받은 칸은 칸 모양이 달라 갈래를 나눠 넘긴다. 두 갈래 모두 같은 SourceEditor다.
 export function TurnEditor<S extends DisplaySlot>({ source, ...props }: TurnEditorProps<S>) {
@@ -119,6 +121,7 @@ function SourceEditor<S extends DisplaySlot>({
   pickerTarget,
   pickRequest,
   onPickHeld,
+  scene,
   collapsed,
 }: Omit<TurnEditorProps<S>, 'source'> & { source: TurnSourceFactory<S> }) {
   const trpc = useTRPC();
@@ -156,6 +159,7 @@ function SourceEditor<S extends DisplaySlot>({
       pickerTarget={pickerTarget}
       pickRequest={pickRequest}
       onPickHeld={onPickHeld}
+      scene={scene}
       collapsed={collapsed}
     />
   );
@@ -191,6 +195,7 @@ function Editor<S extends DisplaySlot>({
   pickerTarget,
   pickRequest,
   onPickHeld,
+  scene,
   collapsed = false,
 }: {
   worldId: string;
@@ -204,6 +209,8 @@ function Editor<S extends DisplaySlot>({
   pickerTarget?: HTMLElement | null | undefined;
   pickRequest?: { key: string; seq: number } | null | undefined;
   onPickHeld?: (() => void) | undefined;
+  /** 지금 보이는 화면. 바뀌면 열려 있던 명령 입력 화면을 닫는다. */
+  scene?: string | undefined;
   collapsed?: boolean | undefined;
 }) {
   const trpc = useTRPC();
@@ -238,7 +245,15 @@ function Editor<S extends DisplaySlot>({
   const emptyLabel = emptySlotLabel(policy.data);
   const autoplay = source.timed && source.walletKind !== 'nation' ? home.data?.general.autoplay : undefined;
 
-  const [selected, setSelected] = useStoredSelection(source.storageKey);
+  const [picked, setSelected] = useStoredSelection(source.storageKey);
+  // 명령 띠가 넣을 칸(selected)과 직접 고른 칸(picked)은 다르다. 명령 띠가 밖에 있는 게임 화면에서는 고른 칸이 없거나
+  // 판이 닫혀 있으면 비어 있는 첫 칸에 넣는다. 표의 선택 표시, 비우기, 반복은 직접 고른 칸만 쓴다.
+  const emptySlot = turns?.findIndex((turn) => !turn.explicit) ?? -1;
+  const automatic = collapsed || (pickerTarget !== undefined && picked.size === 0);
+  const selected = useMemo<ReadonlySet<number>>(
+    () => (automatic ? new Set(emptySlot < 0 ? [] : [emptySlot]) : picked),
+    [automatic, emptySlot, picked],
+  );
   const [anchor, setAnchor] = useState<number | null>(null);
   const [focus, setFocus] = useState(0);
   const [shiftBy, setShiftBy] = useState('1');
@@ -295,7 +310,7 @@ function Editor<S extends DisplaySlot>({
     [],
   );
   const myNationId = home.data?.general.nationId ?? null;
-  // 같은 국가 장수 상세(능력치·병력·물자·얼굴). 메인 국가 정보 칸과 같은 조회다.
+  // 같은 국가 장수 상세(능력치·병력·물자·얼굴). 국가 판과 같은 조회다.
   const nationView = useQuery({
     ...trpc.nation.get.queryOptions({ worldId, nationId: myNationId ?? 0 }),
     enabled: needs.generals && myNationId !== null,
@@ -569,9 +584,11 @@ function Editor<S extends DisplaySlot>({
       setAnchor(focus);
     } else if (key === 'Enter') {
       event.preventDefault();
-      if (selected.size === 0) setSelected(new Set([focus]));
+      if (picked.size === 0) setSelected(new Set([focus]));
       focusRef.current?.focus();
-    } else if (key === 'Escape') {
+    } else if (key === 'Escape' && picked.size > 0) {
+      // 고른 칸을 푸는 데 쓴 Esc다. 창까지 닫지 않는다.
+      event.preventDefault();
       setSelected(new Set());
     }
   };
@@ -586,9 +603,10 @@ function Editor<S extends DisplaySlot>({
           ? '예턴을 불러온 뒤에 고칠 수 있습니다.'
           : null;
   const putBlocked = busyReason ?? (selected.size === 0 ? '칸을 먼저 고르세요.' : null);
+  const clearBlocked = busyReason ?? (picked.size === 0 ? '칸을 먼저 고르세요.' : null);
   const shiftN = Number(shiftBy);
   const shiftOk = Number.isInteger(shiftN) && shiftN >= 1 && shiftN <= slotCount - 1;
-  const repeat = repeatRange(selected, slotCount);
+  const repeat = repeatRange(picked, slotCount);
   const timesN = Number(times);
   const timesOk = Number.isInteger(timesN) && timesN >= 1 && timesN <= slotCount - 1;
   const repeatReason =
@@ -601,7 +619,12 @@ function Editor<S extends DisplaySlot>({
 
   // 띠 밖에서 고른 명령. 감춰진 이전 선택을 덮어쓰지 않도록 비어 있는 첫 칸 하나만 다시 고른 뒤 띠에 넘긴다.
   const [quick, setQuick] = useState<{ request: { key: string; seq: number }; slot: number } | null>(null);
-  const [quickNote, setQuickNote] = useState<string | null>(null);
+  // 띠에서 넣은 결과나 넣지 못한 까닭. unsaved는 저장하라는 안내라 저장하거나 취소해 편집이 사라지면 함께 지운다.
+  const [quickNote, setQuickNote] = useState<{ text: string; unsaved?: true } | null>(null);
+  const hasDraft = draft !== null;
+  useEffect(() => {
+    if (!hasDraft) setQuickNote((now) => (now?.unsaved ? null : now));
+  }, [hasDraft]);
   const quickSeen = useRef(pickRequest?.seq);
   useEffect(() => {
     if (!pickRequest || quickSeen.current === pickRequest.seq) return;
@@ -609,23 +632,19 @@ function Editor<S extends DisplaySlot>({
     quickSeen.current = pickRequest.seq;
     const slot = turns?.findIndex((turn) => !turn.explicit) ?? -1;
     const reason = busyReason ?? (slot < 0 ? NO_EMPTY_SLOT : null);
-    setQuickNote(reason);
+    setQuickNote(reason === null ? null : { text: reason });
     if (reason !== null) {
       setSelected(new Set());
       onPickHeld?.();
       return;
     }
-    setSelected(new Set([slot]));
+    if (!collapsed) setSelected(new Set([slot]));
     setFocus(slot);
     setQuick({ request: pickRequest, slot });
   }, [pickRequest, turns, busyReason]);
-  const emptySlot = turns?.findIndex((turn) => !turn.explicit) ?? -1;
-  useEffect(() => {
-    if (collapsed) setSelected(new Set(emptySlot < 0 ? [] : [emptySlot]));
-  }, [collapsed, emptySlot]);
   const onBlocked = () => {
     if (!collapsed) return;
-    setQuickNote(busyReason ?? NO_EMPTY_SLOT);
+    setQuickNote({ text: busyReason ?? NO_EMPTY_SLOT });
     onPickHeld?.();
   };
 
@@ -648,30 +667,31 @@ function Editor<S extends DisplaySlot>({
     failureRef.current?.focus();
   }, [showFailure, collapsed]);
 
+  // 저장하지 않은 편집이 있으면 명령도 편집에만 더한다(save는 편집이 없을 때만 온다). 묻지 않고 함께 저장하지 않는다.
   const onPut = (turn: Turn, save = false) => {
     if (putBlocked) return;
     setQuickNote(null);
     const quickPut = quick && selected.size === 1 && selected.has(quick.slot);
-    if (quickPut || collapsed) {
-      if (quickPut) setQuick((now) => now && { ...now, slot: -1 });
-      // 저장하지 않은 다른 편집이 있으면 함께 저장하지 않는다. 이 명령도 편집에 더하고 판을 열어 확인받는다.
-      if (save && draft) {
-        save = false;
-        setQuickNote(
-          `${Math.min(...selected) + 1}번 칸에 넣었습니다. 저장하지 않은 편집이 있으니 확인한 뒤 저장해 주세요.`,
-        );
-        onPickHeld?.();
-      }
+    if (quickPut) setQuick((now) => now && { ...now, slot: -1 });
+    // 판이 닫혀 있어 편집이 안 보이면 판을 열어 확인받는다.
+    if (draft && (quickPut || collapsed)) {
+      setQuickNote({
+        text: `${Math.min(...selected) + 1}번 칸에 넣었습니다. 저장하지 않은 편집이 있으니 확인한 뒤 저장해 주세요.`,
+        unsaved: true,
+      });
+      onPickHeld?.();
     }
     const edit = { put: { indices: [...selected].sort((a, b) => a - b), turn } };
-    if (save) {
-      sentOutside.current = collapsed || Boolean(quickPut);
-      state.editAndSave(edit);
-    } else state.edit(edit);
+    if (save) sentOutside.current = collapsed || Boolean(quickPut);
+    if (!(save ? state.editAndSave(edit) : state.edit(edit))) return;
     rememberRecent(turn);
     rowRefs.current[focus]?.focus();
   };
-  const onClear = () => onPut(EMPTY);
+  const onClear = () => {
+    if (clearBlocked || !state.edit({ put: { indices: [...picked].sort((a, b) => a - b), turn: EMPTY } })) return;
+    setQuickNote(null);
+    rowRefs.current[focus]?.focus();
+  };
 
   const edits = draft?.ops.length ?? 0;
   const status: TurnEditorStatus = !turns
@@ -691,8 +711,8 @@ function Editor<S extends DisplaySlot>({
             : state.saving
               ? { kind: 'saving', edits }
               : edits > 0
-                ? { kind: 'unsaved', edits, behind: state.behind, selection: selected.size }
-                : { kind: 'saved', behind: state.behind, selection: selected.size };
+                ? { kind: 'unsaved', edits, behind: state.behind, selection: picked.size }
+                : { kind: 'saved', behind: state.behind, selection: picked.size };
   // 값이 같으면 다시 올리지 않는다. 사라지면 비워서 바깥이 오래된 상태를 쓰지 않게 한다.
   const statusKey = JSON.stringify(status);
   useEffect(() => {
@@ -720,7 +740,7 @@ function Editor<S extends DisplaySlot>({
   }
 
   const editCount = edits;
-  const selectionText = selected.size === 0 ? '없음' : `${describeSelection(selected)}번 칸`;
+  const selectionText = picked.size === 0 ? '없음' : `${describeSelection(picked)}번 칸`;
   const targetLabel = selected.size === 0 ? '고른 칸' : `${describeSelection(selected)}번 칸`;
 
   if (readOnly !== null)
@@ -784,7 +804,7 @@ function Editor<S extends DisplaySlot>({
       </div>
       {quickNote ? (
         <p className={styles.errorText} role="alert" data-testid="quick-note">
-          {quickNote}
+          {quickNote.text}
         </p>
       ) : null}
       {failed ? (
@@ -814,6 +834,9 @@ function Editor<S extends DisplaySlot>({
 
       <div className={styles.selectBar} role="group" aria-label="칸 고르기">
         <span data-testid="selection">선택: {selectionText}</span>
+        {picked.size === 0 && selected.size > 0 ? (
+          <span className={styles.muted}>명령은 {describeSelection(selected)}번 칸에 들어갑니다.</span>
+        ) : null}
         {(['all', 'odd', 'even'] as QuickSelect[]).map((kind) => (
           <button
             key={kind}
@@ -860,7 +883,7 @@ function Editor<S extends DisplaySlot>({
           </thead>
           <tbody className={styles.slips}>
             {turns.map((turn, i) => {
-              const isSelected = selected.has(i);
+              const isSelected = picked.has(i);
               const changed = !!draft && !pending && !!serverTurns && turnKey(serverTurns[i]!) !== turnKey(turn);
               const check = turn.commandKey === 'rest' ? undefined : precheckByKey.get(turnKey(turn));
               const isEmpty = !turn.explicit;
@@ -973,7 +996,8 @@ function Editor<S extends DisplaySlot>({
             targetLabel={targetLabel}
             focusRef={focusRef}
             onPut={onPut}
-            onSave={(turn) => onPut(turn, true)}
+            onSave={draft ? undefined : (turn) => onPut(turn, true)}
+            scene={scene}
             cityChoicesFor={cityChoicesFor}
             precheck={source.precheck}
             argContext={argContext}
@@ -1015,14 +1039,15 @@ function Editor<S extends DisplaySlot>({
               argContext={{ ...argContext, campaignUnits: proposalUnits }}
               onNeed={onNeed}
               propose={propose}
+              scene={scene}
             />
           )}
         />
       ) : null}
 
       <div className={styles.editBar} role="group" aria-label="칸 옮기기와 반복">
-        {putBlocked ? (
-          <DisabledReason reason={putBlocked}>고른 칸 비우기</DisabledReason>
+        {clearBlocked ? (
+          <DisabledReason reason={clearBlocked}>고른 칸 비우기</DisabledReason>
         ) : (
           <button
             type="button"

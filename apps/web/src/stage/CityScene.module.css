@@ -13,6 +13,7 @@
   left: 50%;
   --pic-w: max(100cqw, 150cqh);
   --pic-h: max(66.667cqw, 100cqh);
+  --tag-floor: calc(var(--pic-h) - 100cqh + var(--hud, 0px) + 58px);
   width: var(--pic-w);
   aspect-ratio: 3 / 2;
   transform: translateX(-50%);
@@ -38,7 +39,6 @@
 /* 이름패는 그림 속 제자리에 걸되, 위 띠와 왼쪽 장수 목록에 가리면 안쪽으로 비켜 건다. */
 .tag {
   position: absolute;
-  top: max(var(--y), calc(var(--pic-h) - 100cqh + var(--hud, 0px) + 58px + var(--row, 0) * 46px));
   left: clamp(
     calc((var(--pic-w) - 100cqw) / 2 + 48px + var(--notes-left, 0px)),
     var(--x),

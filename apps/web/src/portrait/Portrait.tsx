@@ -13,7 +13,7 @@ interface PortraitProps {
   revision?: number | undefined;
   name: string;
   variant?: PortraitVariant;
-  // icon만 원형으로 쓸 수 있다 (D-085). 메인은 portrait, 목록·요약은 원형 icon, 표는 thumb.
+  // icon만 원형으로 쓸 수 있다 (D-085). 장수 창은 portrait, 목록·요약은 원형 icon, 표는 thumb.
   shape?: 'square' | 'round';
   // 줄여 그릴 폭(px). 높이는 변형 비율로 정한다. 예: icon 32 → 32×32, thumb 20 → 20×28 (28px 표 행).
   size?: number | undefined;

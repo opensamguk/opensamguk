@@ -27,7 +27,7 @@ const TONE: Record<AdviceItem['source'], TagTone> = { operation: 'accent', notic
 
 type Notice = { kind: 'ok' | 'stale' | 'error'; text: string } | null;
 
-// 메인 명령 목록 칸의 군사 조언 (T3-08). 편집기와 같은 칸이라 지도에서 도시를 골라도 다시 만들지 않는다.
+// 예턴 창의 군사 조언 (T3-08). 편집기와 같은 칸이라 지도에서 도시를 골라도 다시 만들지 않는다.
 // 넣기는 turns.edit의 put으로 1번 칸에 바로 저장한다. 저장하지 않은 초안은 덮거나 대신 저장하지 않는다.
 export function AdvicePanel({ worldId, draft }: { worldId: string; draft: TurnDraftState }) {
   const trpc = useTRPC();

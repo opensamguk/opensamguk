@@ -129,7 +129,7 @@ async function checkReplay(id: string) {
 }
 function initialWorld() {
   const initial = contestInitial(40);
-  initial.seed = `contest-pg-${randomUUID()}`;
+  initial.seed = 'contest-pg';
   for (const general of initial.generals) general.nextTurnTick = 1_000_000_000;
   initial.diplomacies = initial.diplomacies.map((row) => ({ ...row, state: 'NON_AGGRESSION', untilTick: 1_000_000 }));
   return initial;

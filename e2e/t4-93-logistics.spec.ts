@@ -21,7 +21,7 @@ async function fixture(stack: LegalStack, browser: Browser) {
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: randomUUID(),
+    seed: 'e2e-logistics',
   });
   const cavalry = initial.unitSet.crewTypes.find((unit) => unit.armType === 3)!;
   cavalry.name = '긴 이름의 기병 부대 비용 확인';
@@ -203,7 +203,8 @@ test('AC-P2-30 실제 수송·취소·도착·교역·증축과 새로고침 복
   await game.apply(3);
   await game.advance(20_000);
   await page.reload();
-  await page.getByRole('button', { name: game.destination.name, exact: true }).first().click();
+  // 도시 창이 지도를 덮으므로 도착 도시의 창을 주소로 연다.
+  await page.goto(`/w/${worldId}/city/${game.destination.cityKey}`);
   await expect(panel(page).getByRole('heading', { name: '도시 물류' })).toBeVisible();
   const state = await stack.db.world.findUniqueOrThrow({ where: { id: worldId } });
   const stock = state.logisticsState as { cities: Record<string, { iron: number }> };

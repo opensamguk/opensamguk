@@ -69,7 +69,7 @@ test('INT-15 예약 화면의 비용·능력치 점수·상승량이 실제 실�
       slots: [...commands, ...Array.from({ length: 28 }, () => null)],
     });
     await page.goto(`/w/${worldId}/turns`);
-    const editor = page.getByTestId('turn-editor');
+    const editor = page.getByTestId('turn-editor').filter({ visible: true });
     const row = (slot: number) => editor.locator(`tr[data-slot="${slot}"]`);
     await expect(row(1)).toContainText('능력치 점수 90');
     await expect(row(1)).toContainText('금 20');

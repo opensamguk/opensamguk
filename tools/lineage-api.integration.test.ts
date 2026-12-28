@@ -109,7 +109,7 @@ async function user(): Promise<User> {
 }
 async function world(lineage = true, peaceUntilTick = 300000, npcGenerations = false) {
   const initial = commandInitial();
-  initial.seed = `lineage-pg-${randomUUID()}`;
+  initial.seed = 'lineage-pg';
   initial.diplomacies = initial.diplomacies.map((row) => ({
     ...row,
     state: 'NON_AGGRESSION',

@@ -1,20 +1,20 @@
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { createAccount } from './account';
-import { argsScreen, putFromArgsScreen, toFieldStep } from './commandPicker';
-import { createGeneralByApi, e2eWorld, query, setTurns, waitTurnWindow } from './game';
+import { argsScreen, pickerRegion, putFromArgsScreen, toFieldStep } from './commandPicker';
+import { createGeneralByApi, e2eWorld, query, setTurns, waitTurnWindow, openTurns } from './game';
 
-// GitHub #112 · T1-15 · AC-M1-19: 메인 오른쪽 좁은 명령 칸에서 바뀜 태그가 바/뀜 두 줄로 갈라지던 결함.
+// GitHub #112 · T1-15 · AC-M1-19: 좁은 예턴 칸에서 바뀜 태그가 바/뀜 두 줄로 갈라지던 결함.
 // main.spec.ts의 초안 시험은 이동 한 칸을 본다. 여기서는 긴 실제 인자(모병 수량·병종)와 이름이 가장 긴 대상 도시로
 // 태그를 실제 줄 상자로 재고, 명령·인자와 겹치거나 칸 밖으로 잘리지 않는지, 표 안 세로 스크롤과 메인 가로 넘침을 본다.
 // 실제 서버·PostgreSQL·엔진(pnpm dev)과 Chromium을 쓴다. 저장은 하지 않는다 (저장은 main.spec.ts가 본다).
 
-const editor = (page: Page) => page.getByRole('region', { name: '명령 목록', exact: true }).getByTestId('turn-editor');
+const editor = (page: Page) => page.getByTestId('turn-editor').filter({ visible: true });
 const row = (page: Page, slot: number) => editor(page).locator(`tr[data-slot="${slot}"]`);
 
 async function pick(page: Page, command: string) {
-  await editor(page).getByLabel('명령 찾기').fill(command);
-  await editor(page).getByRole('radio', { name: command }).check();
+  await pickerRegion(editor(page)).getByLabel('명령 찾기').fill(command);
+  await pickerRegion(editor(page)).getByRole('radio', { name: command }).check();
 }
 
 // 태그의 줄 상자 수와 같은 칸 안의 위치를 잰다. 겹침·잘림은 0.5px 넘게 어긋날 때만 센다.
@@ -50,7 +50,7 @@ async function tagLayout(page: Page, slot: number) {
     });
 }
 
-test('좁은 메인 명령 칸에서 긴 인자와 긴 대상 도시 이름에도 바뀜 태그가 한 줄이고 겹치거나 넘치지 않는다', async ({
+test('좁은 예턴 칸에서 긴 인자와 긴 대상 도시 이름에도 바뀜 태그가 한 줄이고 겹치거나 넘치지 않는다', async ({
   page,
 }) => {
   test.setTimeout(200_000);
@@ -64,6 +64,7 @@ test('좁은 메인 명령 칸에서 긴 인자와 긴 대상 도시 이름에�
   await setTurns(page, world, []);
   await page.goto(`/w/${world}`);
   await expect(page.getByRole('heading', { level: 1, name: '군략도' })).toBeVisible();
+  await openTurns(page);
   await expect(row(page, 30)).toBeVisible();
 
   await row(page, 1).click();
@@ -89,15 +90,14 @@ test('좁은 메인 명령 칸에서 긴 인자와 긴 대상 도시 이름에�
   await expect(row(page, 2)).toContainText(longest.name);
   await expect(editor(page).getByTestId('draft-state')).toHaveText('저장하지 않은 편집 2건');
 
-  // 글꼴이 정착한 뒤 좁은 명령 칸과 메인 배치 전환 양쪽을 잰다. 실패해도 같은 순간의 그림과 폭을 남긴다.
-  for (const width of [375, 1100, 1101, 1280, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    // 768px 미만 메인은 하단 막대로 패널을 바꾼다 (INT-25). 명령 칸은 `예턴` 패널에 있다.
-    if (width < 768)
-      await page
-        .getByRole('tablist', { name: '메인 화면', exact: true })
-        .getByRole('tab', { name: '예턴', exact: true })
-        .click();
+  // 글꼴이 정착한 뒤 휴대폰 가로와 PC 폭의 예턴 창을 잰다. 실패해도 같은 순간의 그림과 폭을 남긴다.
+  for (const [width, height] of [
+    [844, 390],
+    [1100, 900],
+    [1280, 900],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
     await page.evaluate(() => document.fonts.ready);
     const layouts = [await tagLayout(page, 1), await tagLayout(page, 2)];
     const dimensions = await editor(page)
@@ -117,7 +117,8 @@ test('좁은 메인 명령 칸에서 긴 인자와 긴 대상 도시 이름에�
       JSON.stringify({ width, city: longest.name, dimensions, layouts }),
     );
     await page
-      .getByRole('region', { name: '명령 목록', exact: true })
+      .getByTestId('turn-editor')
+      .filter({ visible: true })
       .screenshot({ path: test.info().outputPath(`issue112-command-region-${width}.png`) });
     for (const layout of layouts)
       expect(layout, `viewport ${width}`).toEqual({

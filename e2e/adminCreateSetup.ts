@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, type LegalStack } from './legalFixture';
 import { sanctionAccount } from './adminSanctionSetup';
@@ -119,7 +118,7 @@ export async function creationSource(stack: LegalStack) {
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: 'create-ui-preserved-' + randomUUID(),
+    seed: 'create-ui-preserved',
   });
   const saved = await saveFixtureWorld(stack.db, initial, {
     name: '보존할 기존 월드',

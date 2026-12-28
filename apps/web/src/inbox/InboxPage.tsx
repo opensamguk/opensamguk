@@ -23,7 +23,7 @@ import { incomingTreaties, retinueOffers } from './count';
 import styles from './Inbox.module.css';
 
 // 받은 제안함 (INT-20, 시안 X-Inbox). 발령, 명령 제안(상신, D-100), 휘하, 외교 제안을 한곳에 모은다.
-// 발령은 메인의 제안 상자를 그대로 쓰고 휘하·외교는 수와 요약을 보인 뒤 답하는 화면으로 잇는다.
+// 발령은 성 화면의 제안 상자를 그대로 쓰고 휘하·외교는 수와 요약을 보인 뒤 답하는 화면으로 잇는다.
 export function InboxPage() {
   const worldId = useWorldId();
   const home = useHome(worldId);
@@ -51,7 +51,7 @@ export function InboxPage() {
 export function Inbox({ worldId, hasNation, campaign }: { worldId: string; hasNation: boolean; campaign: boolean }) {
   const trpc = useTRPC();
   const api = usePersonnelApi();
-  // 메인의 발령 상자와 같은 키다. 주기 조회는 상자가 한다.
+  // 성 화면의 발령 상자와 같은 키다. 주기 조회는 상자가 한다.
   const offers = useQuery({
     queryKey: personnelKeys.offers(worldId),
     queryFn: () => api.offers({ worldId }),
