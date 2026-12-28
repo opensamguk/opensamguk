@@ -93,20 +93,8 @@ const group = (page: Page, name: '공격' | '수비') => page.getByRole('group',
 const box = (page: Page, side: '공격' | '수비', name: string) =>
   group(page, side).getByRole('textbox', { name, exact: true });
 const result = (page: Page) => page.getByTestId('battle-result');
-// 게임 화면(MapStage)이 어느 창을 띄우든 부르는 조회다. 시뮬레이터 창을 열기 전에 불렀던 것과 합쳐 견준다.
-// 권한 값이 정해지거나 SSE ready로 전체를 다시 받을 때 다시 묻는다. 예턴 편집기는 창 뒤에서도 10초마다 목록을 묻는다(turns.get).
-// 모두 읽기 조회다. 시뮬레이터가 더하는 요청과 게임 상태를 바꾸는 요청은 없어야 한다.
-const TOPBAR_QUERIES = [
-  'auth.me',
-  'home.get',
-  'world.summary',
-  'message.unread',
-  'notice.nation.get',
-  'sanction.mine',
-  'turns.get',
-];
 // T4-86: 시뮬레이터가 더하는 요청은 월드 병종표와 내 부곡 조회(INT-26) 둘이다. 계산 중에는 늘지 않는다.
-const SIMULATOR_QUERIES = [...TOPBAR_QUERIES, 'resources.worldRules', 'campaign.get'];
+const SIMULATOR_QUERIES = ['resources.worldRules', 'campaign.get'];
 
 async function openSimulatorFromMenu(page: Page) {
   await page.goto(`/w/${ctx.worldId}`);
@@ -240,15 +228,24 @@ test('AC-INT-11 통합판 지휘관 입력·경계 오류·장수/성벽의 실�
 test('메뉴로 들어가 진짜 Worker가 계산한 결과가 Node의 simulateBattle과 같고 다시 실행해도 같다', async ({ page }) => {
   const workers: Worker[] = [];
   page.on('worker', (w) => workers.push(w));
-  await openSimulatorFromMenu(page);
-  await expect(page.getByText(`이 월드의 병종표(${ctx.unitSetKey})로 한 번 맞붙은 결과를 계산합니다.`)).toBeVisible();
-  // 시뮬레이터는 월드 병종표 조회 말고 tRPC를 부르지 않는다. 위쪽 띠가 원래 부르는 조회(1분 턴이 바뀌면
-  // 다시 받는다)와 병종표 조회(메인의 명령 칸과 같은 캐시, 30초 뒤 다시 받을 수 있다)만 허용한다.
-  const trpc: string[] = [];
+  const requests: Array<{ method: string; procedures: string[] }> = [];
   page.on('request', (r) => {
     const path = new URL(r.url()).pathname;
-    if (path.includes('/trpc/')) trpc.push(path.replace(/^.*\/trpc\//, ''));
+    if (path.includes('/trpc/'))
+      requests.push({ method: r.method(), procedures: path.replace(/^.*\/trpc\//, '').split(',') });
   });
+  const asked = () => requests.flatMap(({ procedures }) => procedures);
+  // 성 화면은 창 뒤에서도 살아 있어 주기마다, 월 정산 알림과 재연결 때 제 조회를 다시 받는다. 시뮬레이터를 열기 전에
+  // 성 화면이 부른 조회를 적어 둔다. 권한을 안 뒤에 부르는 것까지 기다린다.
+  await page.goto(`/w/${ctx.worldId}`);
+  await expect
+    .poll(asked)
+    .toEqual(expect.arrayContaining(['advice.get', 'equipment.mine', 'message.unread', 'turns.get', 'world.map']));
+  const stageQueries = new Set(asked());
+  await openSimulatorFromMenu(page);
+  await expect(page.getByText(`이 월드의 병종표(${ctx.unitSetKey})로 한 번 맞붙은 결과를 계산합니다.`)).toBeVisible();
+  // 여기부터는 성 화면이 원래 부르던 조회와 병종표, 내 부곡 조회만 나가고 상태를 바꾸는 요청은 없어야 한다.
+  requests.length = 0;
 
   await fillCase(page, GENERAL_CASE);
   await page.getByRole('button', { name: '실행', exact: true }).click();
@@ -277,8 +274,8 @@ test('메뉴로 들어가 진짜 Worker가 계산한 결과가 Node의 simulateB
   await expect(result(page).getByTestId('result-defender')).toContainText('수비 1,800');
   await shot(page, 't4-34-wall-result.png');
 
-  const procedures = trpc.flatMap((p) => p.split(','));
-  expect(procedures.filter((p) => !SIMULATOR_QUERIES.includes(p))).toEqual([]);
+  expect(asked().filter((p) => !stageQueries.has(p) && !SIMULATOR_QUERIES.includes(p))).toEqual([]);
+  expect(requests.filter(({ method }) => method !== 'GET')).toEqual([]);
 });
 
 test('T4-86 병종표 조회가 실패하면 폼 대신 오류와 다시 시도가 보이고 풀면 같은 결과가 나온다', async ({ page }) => {

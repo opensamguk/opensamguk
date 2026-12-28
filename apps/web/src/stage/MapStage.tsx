@@ -215,9 +215,13 @@ export function MapStage({ children }: { children?: ReactNode }) {
       setMenuOpen(false);
       setDistrict(null);
       setQuick(false);
-    } else if (hash === 'main-commands') setTurnsOpen(true);
-    else if (hash === 'main-records') setPanel('records');
-    else if (hash === 'overview') {
+      // 예턴은 성 화면에서만 고친다(D-106). 전체 지도에서 예턴 창을 열면 성으로 돌아간다.
+      if (/(^|\/)turns$/.test(page)) setView('city');
+    } else if (hash === 'main-commands' || hash === 'main-records' || hash === 'overview') {
+      setTurnsOpen(hash === 'main-commands');
+      setPanel(hash === 'main-records' ? 'records' : null);
+      setDistrict(null);
+      if (hash !== 'overview') return;
       // 도시 창의 '지도에서 보기'. 전체 지도를 열고 그 도시로 간다.
       setView('overview');
       const key = lastCity.current;
@@ -966,6 +970,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
               pickerTarget={view === 'city' ? bandSlot : null}
               pickRequest={pick}
               onPickHeld={showTurns}
+              suspended={page !== null}
               collapsed={!turnsOpen}
             />
           </div>

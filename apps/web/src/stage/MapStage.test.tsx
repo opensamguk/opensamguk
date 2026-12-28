@@ -53,10 +53,12 @@ vi.mock('../turns/TurnEditor', () => {
   const draft = { turns: [slot(true), slot(false)], pending: null, saving: false, edit: mocks.edit };
   return {
     TurnEditor: ({
+      suspended,
       pickRequest,
       onPickHeld,
       renderTop,
     }: {
+      suspended: boolean;
       pickRequest: { key: string } | null;
       onPickHeld: () => void;
       renderTop: (draft: object) => ReactNode;
@@ -66,6 +68,7 @@ vi.mock('../turns/TurnEditor', () => {
         <button type="button" onClick={onPickHeld}>
           편집기 {pickRequest?.key ?? '없음'}
         </button>
+        <p>{suspended ? '띠 멈춤' : '띠 열림'}</p>
         <table>
           <tbody>
             <tr data-slot="2" tabIndex={-1} />
@@ -177,12 +180,16 @@ afterEach(() => {
   mocks.hash = '';
   vi.unstubAllGlobals();
 });
-const show = (children: ReactNode = <h1>경매장</h1>) =>
-  render(
-    <QueryClientProvider client={new QueryClient()}>
-      <MapStage>{mocks.pathname === '/w/w' ? null : children}</MapStage>
-    </QueryClientProvider>,
-  );
+let client: QueryClient;
+const stage = (children: ReactNode = <h1>경매장</h1>) => (
+  <QueryClientProvider client={client}>
+    <MapStage>{mocks.pathname === '/w/w' ? null : children}</MapStage>
+  </QueryClientProvider>
+);
+const show = (children?: ReactNode) => {
+  client = new QueryClient();
+  return render(stage(children));
+};
 
 describe('성 화면의 단추와 장수 목록', () => {
   it('내 병력과 휘하 병력은 서버가 센 지휘 병력이고, 모르는 병력을 0명으로 적지 않는다', async () => {
@@ -238,10 +245,13 @@ describe('성 화면의 단추와 장수 목록', () => {
   it('전용 화면이 떠 있는 동안 뒤의 명령 띠는 누를 수 없다', () => {
     show();
     expect(screen.getByTestId('stage-band').hasAttribute('inert')).toBe(false);
+    expect(screen.getByText('띠 열림')).toBeTruthy();
     cleanup();
     mocks.pathname = '/w/w/auction';
     show();
     expect(screen.getByTestId('stage-band').hasAttribute('inert')).toBe(true);
+    // 열려 있던 명령 입력 화면은 inert가 막지 못하니 편집기에 닫으라고 알린다.
+    expect(screen.getByText('띠 멈춤')).toBeTruthy();
   });
   it('창 주소로 바로 들어와도 닫을 때 주소가 실어 온 도시로 돌아간다', () => {
     mocks.pathname = '/w/w/records';
@@ -254,6 +264,30 @@ describe('성 화면의 단추와 장수 목록', () => {
     mocks.hash = 'overview';
     show();
     expect(screen.getByTestId('map-stage').dataset.view).toBe('overview');
+  });
+  it('전체 지도에서 예턴 창을 열면 성 화면으로 돌아간다', () => {
+    mocks.hash = 'overview';
+    const again = show().rerender;
+    mocks.hash = '';
+    mocks.pathname = '/w/w/turns';
+    again(stage(<h1>예턴 편집</h1>));
+    expect(screen.getByTestId('map-stage').dataset.view).toBe('city');
+  });
+  it('주소 끝표가 바뀌어도 창은 하나만 열린다', () => {
+    mocks.hash = 'main-records';
+    const again = show().rerender;
+    const editor = screen.getByText(/^편집기/).closest('aside')!;
+    expect(screen.getByRole('button', { name: /기록 판 닫기$/ })).toBeTruthy();
+    mocks.hash = 'main-commands';
+    again(stage());
+    expect(editor.hidden).toBe(false);
+    expect(screen.queryByRole('button', { name: /기록 판 닫기$/ })).toBeNull();
+    mocks.hash = 'main-records';
+    again(stage());
+    expect(editor.hidden).toBe(true);
+    mocks.hash = 'overview';
+    again(stage());
+    expect(screen.queryByRole('button', { name: /기록 판 닫기$/ })).toBeNull();
   });
   it('전용 화면의 글 쓰는 칸과 확인 상자에서 Esc를 눌러도 창이 바로 닫히지 않는다', () => {
     mocks.pathname = '/w/w/auction';

@@ -133,6 +133,8 @@ interface Props {
   role?: BandRole | undefined;
   // 띠 밖에서 고른 명령. seq가 바뀌면 띠에서 누른 것과 같이 처리한다.
   pickRequest?: { key: string; seq: number } | null | undefined;
+  // 띠 위에 다른 창이 떴다. 열려 있던 입력 화면과 목록을 닫는다(모달은 부모의 inert를 따르지 않는다).
+  suspended?: boolean | undefined;
   // 직위상 직접 넣을 수 없는 명령이면 넣기 대신 권한자에게 제안한다 (D-100). to는 받는 사람 설명이다.
   propose?: { to: string; onPropose: (turn: Turn, note: string) => void } | undefined;
 }
@@ -184,6 +186,7 @@ export function CommandPicker({
   recent,
   role = 'ruler',
   pickRequest,
+  suspended,
   propose,
 }: Props) {
   const [category, setCategory] = useState<string>('all');
@@ -438,6 +441,11 @@ export function CommandPicker({
     setValues({});
     setPreparationTarget('unit');
   };
+  useEffect(() => {
+    if (!suspended) return;
+    close();
+    setCategory('all');
+  }, [suspended]);
   const reselect = () => {
     close();
     requestAnimationFrame(() => focusRef?.current?.focus());

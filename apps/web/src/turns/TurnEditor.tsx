@@ -75,6 +75,8 @@ export interface TurnEditorProps<S extends DisplaySlot = DisplaySlot> {
   pickRequest?: { key: string; seq: number } | null | undefined;
   // 띠 밖에서 고른 명령을 바로 저장하지 않았을 때 부른다(빈 칸이 없음, 저장하지 않은 편집이 남음). 편집기를 보여 준다.
   onPickHeld?: (() => void) | undefined;
+  /** 전용 창이 위에 떠 있다. 명령 띠의 입력 화면을 닫는다. */
+  suspended?: boolean | undefined;
   // 칸 목록이 감춰져 있다. 띠에서 고른 명령은 보이지 않는 이전 선택 대신 비어 있는 첫 칸에 넣는다. 이전 선택은 남긴다.
   collapsed?: boolean | undefined;
 }
@@ -119,6 +121,7 @@ function SourceEditor<S extends DisplaySlot>({
   pickerTarget,
   pickRequest,
   onPickHeld,
+  suspended,
   collapsed,
 }: Omit<TurnEditorProps<S>, 'source'> & { source: TurnSourceFactory<S> }) {
   const trpc = useTRPC();
@@ -156,6 +159,7 @@ function SourceEditor<S extends DisplaySlot>({
       pickerTarget={pickerTarget}
       pickRequest={pickRequest}
       onPickHeld={onPickHeld}
+      suspended={suspended}
       collapsed={collapsed}
     />
   );
@@ -191,6 +195,7 @@ function Editor<S extends DisplaySlot>({
   pickerTarget,
   pickRequest,
   onPickHeld,
+  suspended,
   collapsed = false,
 }: {
   worldId: string;
@@ -204,6 +209,8 @@ function Editor<S extends DisplaySlot>({
   pickerTarget?: HTMLElement | null | undefined;
   pickRequest?: { key: string; seq: number } | null | undefined;
   onPickHeld?: (() => void) | undefined;
+  /** 전용 창이 위에 떠 있다. 명령 띠의 입력 화면을 닫는다. */
+  suspended?: boolean | undefined;
   collapsed?: boolean | undefined;
 }) {
   const trpc = useTRPC();
@@ -986,6 +993,7 @@ function Editor<S extends DisplaySlot>({
             focusRef={focusRef}
             onPut={onPut}
             onSave={(turn) => onPut(turn, true)}
+            suspended={suspended}
             cityChoicesFor={cityChoicesFor}
             precheck={source.precheck}
             argContext={argContext}

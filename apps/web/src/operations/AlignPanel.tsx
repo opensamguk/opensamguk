@@ -61,15 +61,23 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
   // 저장 충돌(STALE)이면 최신 30칸 기준으로 제안을 다시 받아 비교를 보인다. 고치던 초안은 편집기가 보관한다.
   // 다시 받기 전 제안이 캐시에 남으므로 그때의 응답 횟수를 적어 두고, 새 응답이 올 때까지 넣기를 막는다.
   // 횟수는 제안마다 따로 세므로 어느 작전의 것인지 함께 적고 같은 작전일 때만 비교한다.
-  const stale = draft.notice?.kind === 'stale';
+  // 편집기의 저장 결과는 이 판을 열기 전 것도 남아 있다. 연 뒤에 새로 난 결과만 한 번 처리한다.
+  const { notice } = draft;
+  const stale = notice?.kind === 'stale';
+  const handled = useRef(notice);
   const [refreshFrom, setRefreshFrom] = useState<{ worldId: string; operationId: string; count: number } | null>(null);
   useEffect(() => {
+    if (notice === handled.current) return;
+    handled.current = notice;
+    // 저장하면 판정이 바뀐다. 작전 상세를 다시 받는다.
+    if (notice?.kind === 'saved')
+      void queryClient.invalidateQueries({ queryKey: trpc.operation.get.queryKey({ worldId, id: operationId }) });
     if (!stale) return;
     const queryKey = trpc.operation.suggest.queryKey({ worldId, id: operationId });
     setOpen(true);
     setRefreshFrom({ worldId, operationId, count: queryClient.getQueryState(queryKey)?.dataUpdateCount ?? 0 });
     void queryClient.invalidateQueries({ queryKey });
-  }, [stale, queryClient, trpc, worldId, operationId]);
+  }, [notice, stale, queryClient, trpc, worldId, operationId]);
   const dataUpdates =
     queryClient.getQueryState(trpc.operation.suggest.queryKey({ worldId, id: operationId }))?.dataUpdateCount ?? 0;
   const waitingRefresh =
@@ -78,13 +86,6 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
     refreshFrom.operationId === operationId &&
     dataUpdates <= refreshFrom.count;
   const refreshing = suggest.isFetching || (waitingRefresh && !suggest.isError);
-
-  // 저장하면 판정이 바뀐다. 작전 상세를 다시 받는다.
-  const saved = draft.notice?.kind === 'saved';
-  useEffect(() => {
-    if (saved)
-      void queryClient.invalidateQueries({ queryKey: trpc.operation.get.queryKey({ worldId, id: operationId }) });
-  }, [saved, queryClient, trpc, worldId, operationId]);
 
   const data = suggest.data;
   const rows = data ? suggestionDiff(data) : [];

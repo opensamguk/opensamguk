@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createAccount } from './account';
-import { createGeneralByApi, e2eWorld, mine, mutate, newGeneralName, stubPortraits } from './game';
+import { argsScreen, bandCommand, pickerRegion } from './commandPicker';
+import { createGeneralByApi, e2eWorld, mine, mutate, newGeneralName, openFromMenu, stubPortraits } from './game';
 
 // INT-29 D-106: 게임 화면의 첫 화면은 내 성 화면이다. 성 화면에만 맨 아래 명령 띠가 있고,
 // 전체 지도로 가면 띠가 사라지고 예턴은 보기만 한다. 다시 성으로 돌아오면 띠가 돌아온다.
@@ -68,4 +69,23 @@ test('성 화면이 첫 화면이고 전체 지도와 오가며 명령 띠는 �
   await page.getByRole('button', { name: /^내 성으로/ }).click();
   await expect(stage).toHaveAttribute('data-view', 'city');
   await expect(page.getByTestId('stage-band').getByRole('group', { name: '명령 분류' })).toBeVisible();
+
+  // 명령 입력 화면을 연 채 전용 창으로 돌아가면 입력 화면을 닫는다. 창 뒤에서 명령을 저장하지 못한다.
+  await openFromMenu(page, '기록');
+  await page.getByRole('button', { name: '창 닫기' }).click();
+  await expect(page.getByTestId('stage-page')).toHaveCount(0);
+  const move = await bandCommand(pickerRegion(page), '이동');
+  await move!.click();
+  await expect(argsScreen(page)).toBeVisible();
+  await page.goBack();
+  await expect(page.getByTestId('stage-page')).toBeVisible();
+  await expect(argsScreen(page)).toHaveCount(0);
+  await page.getByRole('button', { name: '창 닫기' }).click();
+
+  // 전체 지도에서 내 예턴을 열면 성 화면으로 돌아와 고친다(D-106).
+  await page.getByTestId('stage-view').click();
+  await expect(stage).toHaveAttribute('data-view', 'overview');
+  await openFromMenu(page, '내 예턴');
+  await expect(page.getByTestId('stage-page')).toBeVisible();
+  await expect(stage).toHaveAttribute('data-view', 'city');
 });
