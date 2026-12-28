@@ -619,18 +619,12 @@ function Editor<S extends DisplaySlot>({
 
   // 띠 밖에서 고른 명령. 감춰진 이전 선택을 덮어쓰지 않도록 비어 있는 첫 칸 하나만 다시 고른 뒤 띠에 넘긴다.
   const [quick, setQuick] = useState<{ request: { key: string; seq: number }; slot: number } | null>(null);
-  const [quickNote, setQuickNote] = useState<string | null>(null);
-  // 저장하지 않은 편집에 명령을 더한 칸. 저장하거나 취소해 편집이 사라지면 저장하라는 안내도 지운다.
-  const [addedSlot, setAddedSlot] = useState<number | null>(null);
+  // 띠에서 넣은 결과나 넣지 못한 까닭. unsaved는 저장하라는 안내라 저장하거나 취소해 편집이 사라지면 함께 지운다.
+  const [quickNote, setQuickNote] = useState<{ text: string; unsaved?: true } | null>(null);
   const hasDraft = draft !== null;
   useEffect(() => {
-    if (!hasDraft) setAddedSlot(null);
+    if (!hasDraft) setQuickNote((now) => (now?.unsaved ? null : now));
   }, [hasDraft]);
-  const note =
-    quickNote ??
-    (addedSlot === null
-      ? null
-      : `${addedSlot + 1}번 칸에 넣었습니다. 저장하지 않은 편집이 있으니 확인한 뒤 저장해 주세요.`);
   const quickSeen = useRef(pickRequest?.seq);
   useEffect(() => {
     if (!pickRequest || quickSeen.current === pickRequest.seq) return;
@@ -638,7 +632,7 @@ function Editor<S extends DisplaySlot>({
     quickSeen.current = pickRequest.seq;
     const slot = turns?.findIndex((turn) => !turn.explicit) ?? -1;
     const reason = busyReason ?? (slot < 0 ? NO_EMPTY_SLOT : null);
-    setQuickNote(reason);
+    setQuickNote(reason === null ? null : { text: reason });
     if (reason !== null) {
       setSelected(new Set());
       onPickHeld?.();
@@ -650,7 +644,7 @@ function Editor<S extends DisplaySlot>({
   }, [pickRequest, turns, busyReason]);
   const onBlocked = () => {
     if (!collapsed) return;
-    setQuickNote(busyReason ?? NO_EMPTY_SLOT);
+    setQuickNote({ text: busyReason ?? NO_EMPTY_SLOT });
     onPickHeld?.();
   };
 
@@ -677,12 +671,14 @@ function Editor<S extends DisplaySlot>({
   const onPut = (turn: Turn, save = false) => {
     if (putBlocked) return;
     setQuickNote(null);
-    setAddedSlot(null);
     const quickPut = quick && selected.size === 1 && selected.has(quick.slot);
     if (quickPut) setQuick((now) => now && { ...now, slot: -1 });
     // 판이 닫혀 있어 편집이 안 보이면 판을 열어 확인받는다.
     if (draft && (quickPut || collapsed)) {
-      setAddedSlot(Math.min(...selected));
+      setQuickNote({
+        text: `${Math.min(...selected) + 1}번 칸에 넣었습니다. 저장하지 않은 편집이 있으니 확인한 뒤 저장해 주세요.`,
+        unsaved: true,
+      });
       onPickHeld?.();
     }
     const edit = { put: { indices: [...selected].sort((a, b) => a - b), turn } };
@@ -694,7 +690,6 @@ function Editor<S extends DisplaySlot>({
   const onClear = () => {
     if (clearBlocked || !state.edit({ put: { indices: [...picked].sort((a, b) => a - b), turn: EMPTY } })) return;
     setQuickNote(null);
-    setAddedSlot(null);
     rowRefs.current[focus]?.focus();
   };
 
@@ -807,9 +802,9 @@ function Editor<S extends DisplaySlot>({
           ? '다른 탭에서 저장했거나 턴이 실행되어 예턴이 바뀌었습니다. 저장을 누르면 내 편집을 다시 적용할지 묻습니다.'
           : null}
       </div>
-      {note ? (
+      {quickNote ? (
         <p className={styles.errorText} role="alert" data-testid="quick-note">
-          {note}
+          {quickNote.text}
         </p>
       ) : null}
       {failed ? (
