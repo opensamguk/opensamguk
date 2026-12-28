@@ -51,7 +51,16 @@ async function overlap(svg: Locator) {
   });
 }
 async function sized(svg: Locator) {
-  const result = await svg.evaluate((element) => {
+  // 화면 크기나 배율을 바꾼 바로 뒤에는 지도가 새 크기로 다시 그려지기 전일 수 있다. 다시 그려진 뒤의 크기를 잰다.
+  await expect.poll(async () => small(await measured(svg))).toEqual([]);
+  const result = await measured(svg);
+  expect(result.length).toBeGreaterThan(0);
+  return result;
+}
+type Target = { key: string | null; width: number; height: number; inside: boolean };
+const small = (targets: Target[]) => targets.filter((r) => r.width < 44 || r.height < 44 || !r.inside);
+function measured(svg: Locator): Promise<Target[]> {
+  return svg.evaluate((element) => {
     const frame = element.getBoundingClientRect();
     return [...element.querySelectorAll('[data-tap-key]')].map((target) => {
       const r = target.getBoundingClientRect();
@@ -67,9 +76,6 @@ async function sized(svg: Locator) {
       };
     });
   });
-  expect(result.length).toBeGreaterThan(0);
-  expect(result.filter((r) => r.width < 44 || r.height < 44 || !r.inside)).toEqual([]);
-  return result;
 }
 const viewWidth = async (svg: Locator) => Number((await svg.getAttribute('viewBox'))!.split(' ')[2]);
 // 가운데를 두고 두 손가락 사이를 from에서 to(px)로 바꾼다.
@@ -152,10 +158,21 @@ test('T3-10 정식 GIS61거점을 손가락으로 누르고 끌고 벌려 확대
     expect(hold.lost).toBeUndefined();
     await new TurnLoop(hold.db, hold.lease).advanceTo(0);
     await expect(page.getByTestId('map-stage')).toBeAttached();
+    // 1번 칸에 명령을 저장해 두고 그 칸을 비운다. 초안이 사라지면 저장된 명령이 다시 보인다.
+    const mine = await hold.db.general.findFirstOrThrow({ where: { worldId: ownWorld, name: '지도장수' } });
+    const { slot } = await hold.db.generalTurn.findFirstOrThrow({
+      where: { worldId: ownWorld, generalId: mine.id },
+      orderBy: { slot: 'asc' },
+    });
+    await hold.db.generalTurn.update({
+      where: { worldId_generalId_slot: { worldId: ownWorld, generalId: mine.id, slot } },
+      data: { commandKey: 'farm', args: {}, explicit: true },
+    });
     await page.setViewportSize({ width: 844, height: 390 });
     await page.goto(`/w/${ownWorld}?city=40`);
     const editor = await openTurns(page);
     await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
+    await expect(editor.locator('tr[data-slot="1"]')).toContainText('농지 개간');
     // 예턴 한 칸을 고치고 전체 지도로 가도 초안은 그대로다.
     await editor.locator('tr[data-slot="1"]').click();
     await editor.getByRole('button', { name: '고른 칸 비우기', exact: true }).click();

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTRPC } from '../trpc';
 import { errorCode, retryUnlessClientError, serverMessage } from '../turns/apiError';
 import type { ArgNames } from '../turns/args';
@@ -113,10 +113,25 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
           ? '바꿀 칸이 없습니다.'
           : null);
 
+  // 확인 상자가 뜨면 초점을 그리로 옮기고, 취소하면 연 단추로 돌려준다.
+  const confirmRef = useRef<HTMLDivElement>(null);
+  const putRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  const cancelConfirm = () => {
+    returnFocus.current = true;
+    setConfirming(false);
+  };
+  useEffect(() => {
+    if (confirming) confirmRef.current?.focus();
+    else if (returnFocus.current) putRef.current?.focus();
+    returnFocus.current = false;
+  }, [confirming]);
+
   const put = () => {
     if (!data || putBlocked !== null) return;
     const ops = suggestionOps(data);
-    for (const op of ops) draft.edit(op);
+    // 다른 편집기가 저장을 보낸 사이라 넣지 못했으면 넣었다고 적지 않는다. 까닭은 단추 옆에 보인다.
+    if (!ops.every((op) => draft.edit(op))) return;
     setApplied(ops.length);
     setConfirming(false);
     setOpen(false);
@@ -224,7 +239,18 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
           </p>
 
           {confirming ? (
-            <div className={styles.confirm} role="alertdialog" aria-label="초안 덮기 확인">
+            <div
+              ref={confirmRef}
+              tabIndex={-1}
+              className={styles.confirm}
+              role="alertdialog"
+              aria-label="초안 덮기 확인"
+              onKeyDown={(event) => {
+                if (event.key !== 'Escape') return;
+                event.preventDefault();
+                cancelConfirm();
+              }}
+            >
               <p>
                 저장하지 않은 편집 {unsaved}건이 있습니다. 제안 칸 {rows.length}개가 그 자리를 덮습니다. 나머지 편집은
                 그대로 남습니다.
@@ -237,7 +263,7 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
                     덮고 넣기
                   </button>
                 )}
-                <button type="button" className={styles.secondary} onClick={() => setConfirming(false)}>
+                <button type="button" className={styles.secondary} onClick={cancelConfirm}>
                   취소
                 </button>
               </div>
@@ -248,6 +274,7 @@ export function AlignPanel({ worldId, operationId, draft, names }: Props) {
                 <DisabledReason reason={putBlocked}>초안에 넣기</DisabledReason>
               ) : (
                 <button
+                  ref={putRef}
                   type="button"
                   className={styles.primary}
                   onClick={() => (unsaved > 0 ? setConfirming(true) : put())}

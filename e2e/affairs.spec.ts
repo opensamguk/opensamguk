@@ -14,7 +14,7 @@ test('AC-INT-32-6 신상에서 휴가를 내면 엔진이 처리한 상태를 �
   await page.goto(`/w/${world}/affairs`);
   await expect(page.getByRole('heading', { name: me.name, level: 2 })).toBeVisible();
   await page.getByRole('button', { name: '휴가 내기' }).click();
-  await expect(page.getByText('휴가를 냈습니다.')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId('stage-page').getByText('휴가를 냈습니다.')).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText('휴가 중입니다. 다시 활동하면 휴가가 끝납니다.')).toBeVisible();
   // 유산이 모자란 일은 까닭을 보이고 누를 수 없다.
   await expect(page.getByRole('button', { name: '무작위 유니크 사기' })).toHaveAttribute('data-unavailable', 'true');

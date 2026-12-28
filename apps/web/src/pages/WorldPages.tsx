@@ -40,7 +40,7 @@ import styles from './WorldPages.module.css';
 
 /** 도시 화면에서 그 도시를 고른 채 큰 지도로 나간다. 다른 화면은 창 닫기로 돌아간다(D-131). */
 const onMap = (worldId: string, city: number) => (
-  <Link to="/w/$worldId" params={{ worldId }} search={{ city }} className={styles.back}>
+  <Link to="/w/$worldId" params={{ worldId }} search={{ city }} hash="overview" className={styles.back}>
     지도에서 보기
   </Link>
 );

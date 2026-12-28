@@ -429,7 +429,15 @@ test.describe('메시지와 실시간 갱신', () => {
     const since = await reconnect(page);
     // ready 하나가 전체 무효화를 정확히 한 번 부르는 것은 realtime.test.ts가 본다. 여기서는 실제 재연결 뒤 각 키를 다시 받는지 본다.
     // world.map(30초)과 message.recipients(60초)는 아직 신선하면 브라우저 재연결 재조회로는 다시 받지 않는다.
-    const required = ['home.get', 'turns.get', 'world.map', 'message.unread', 'message.list', 'message.recipients'];
+    const required = [
+      'home.get',
+      'turns.get',
+      'world.map',
+      'message.unread',
+      'message.list',
+      'message.recipients',
+      'notice.nation.get',
+    ];
     await expect
       .poll(() => required.filter((path) => !calls.some((call) => call.path === path && call.at >= since)), {
         timeout: 10_000,

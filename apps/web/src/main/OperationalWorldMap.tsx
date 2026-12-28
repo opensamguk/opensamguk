@@ -633,7 +633,8 @@ export function OperationalWorldMap({
           if (active?.pointerId === event.pointerId && active.anchor && !active.moved) drag.current = null;
         }}
         onPointerCancel={(event) => {
-          pinch.current.clear();
+          // 취소된 손가락만 뺀다. 세지 않던 셋째 손가락이면 벌리던 두 손가락은 그대로 이어진다.
+          if (pinchEnd(event)) return;
           if (drag.current?.pointerId !== event.pointerId) return;
           drag.current = null;
           if (event.currentTarget.hasPointerCapture(event.pointerId))

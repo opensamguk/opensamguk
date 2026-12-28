@@ -420,6 +420,9 @@
   z-index: 4;
   pointer-events: none;
 }
+.band[inert] {
+  filter: brightness(0.6);
+}
 .stage[data-turns] .band {
   /* 명령을 고르는 동안 위로 펼친 하위 명령이 예턴 창에 가리지 않게. */
   z-index: 7;

@@ -118,7 +118,9 @@ export function MapStage({ children }: { children?: ReactNode }) {
   const page = pagePath(pathname, worldId);
   const search: { city?: number } = useSearch({ strict: false });
   const lastCity = useRef<number | undefined>(undefined);
+  // 창 주소로 바로 들어왔으면(새로고침) 그 주소가 실어 온 도시부터 기억한다.
   if (page === null) lastCity.current = search.city;
+  else lastCity.current ??= search.city;
   const selected = lastCity.current;
   const navigate = useNavigate({ from: '/w/$worldId/' });
   // 게임 화면으로 돌아간다. 고른 도시가 있으면 주소에 남긴다.
@@ -169,6 +171,8 @@ export function MapStage({ children }: { children?: ReactNode }) {
   const realtime = useRealtimeStatus();
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheetFull, setSheetFull] = useState(false);
+  // 성 도면(D-123): 구역 나무패를 누르면 연다. 건설과 철거는 예턴 편집기와 같은 초안에 넣는다(D-107).
+  const [district, setDistrict] = useState<DistrictKey | null>(null);
   // 성 화면(첫 화면)과 전체 지도(D-106). 전체 지도로 가면 천하 형세 판을 연다.
   const [view, setView] = useState<'city' | 'overview'>('city');
   const switchView = useCallback(
@@ -176,6 +180,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
       sound.play('tap');
       setView(next);
       // 전체 지도는 지도를 보는 화면이라 판을 모두 닫고 연다(사용자 2026-11-15 "전체지도가 안보인다?"). 판은 왼쪽 단추로 다시 연다.
+      setDistrict(null);
       if (next === 'overview') {
         setPanel(null);
         setTurnsOpen(false);
@@ -184,8 +189,6 @@ export function MapStage({ children }: { children?: ReactNode }) {
     },
     [leavePage, sound],
   );
-  // 성 도면(D-123): 구역 나무패를 누르면 연다. 건설과 철거는 예턴 편집기와 같은 초안에 넣는다(D-107).
-  const [district, setDistrict] = useState<DistrictKey | null>(null);
   const draftRef = useRef<TurnDraftState | null>(null);
   // 명령 띠 자리(성 화면 맨 아래). 자리가 생긴 뒤 예턴 편집기가 띠를 이리로 옮겨 그린다.
   const [bandSlot, setBandSlot] = useState<HTMLDivElement | null>(null);
@@ -214,6 +217,12 @@ export function MapStage({ children }: { children?: ReactNode }) {
       setQuick(false);
     } else if (hash === 'main-commands') setTurnsOpen(true);
     else if (hash === 'main-records') setPanel('records');
+    else if (hash === 'overview') {
+      // 도시 창의 '지도에서 보기'. 전체 지도를 열고 그 도시로 간다.
+      setView('overview');
+      const key = lastCity.current;
+      if (key !== undefined) setFly((old) => ({ key, seq: (old?.seq ?? 0) + 1 }));
+    }
   }, [hash, page, pathname]);
 
   // 창 자리는 하나다. 정보 창과 예턴 창이 같은 자리를 쓰고 한 번에 하나만 열린다. 나머지 판은 움직이지 않는다.
@@ -223,7 +232,10 @@ export function MapStage({ children }: { children?: ReactNode }) {
       sound.play(next ? 'open' : 'close');
       setPanel(next);
       setInfoCity(cityKey ?? null);
-      if (next !== null) setTurnsOpen(false);
+      if (next !== null) {
+        setTurnsOpen(false);
+        setDistrict(null);
+      }
       setSheetFull(false);
       leavePage();
     },
@@ -234,11 +246,13 @@ export function MapStage({ children }: { children?: ReactNode }) {
     setView('city');
     setTurnsOpen(true);
     setPanel(null);
+    setDistrict(null);
   }, []);
   const toggleTurns = useCallback(() => {
     sound.play(turnsOpen ? 'close' : 'open');
     setTurnsOpen(!turnsOpen);
     setPanel(null);
+    setDistrict(null);
     setSheetFull(false);
     leavePage();
   }, [leavePage, sound, turnsOpen]);
@@ -255,18 +269,23 @@ export function MapStage({ children }: { children?: ReactNode }) {
     },
     [home.data?.land?.cityKey, personnelApi, queryClient, worldId],
   );
+  // 성 도면에서 넣은 칸. 도면을 닫고 예턴 창을 열어 그 칸에 초점을 둔다. 저장은 창의 [저장]으로 한다.
+  const turnsRef = useRef<HTMLElement>(null);
+  const [landed, setLanded] = useState<{ slot: number } | null>(null);
   const reserveLand = useCallback(
     (turn: LandTurn) => {
       const result = reserveInDraft(draftRef.current, turn);
-      // 넣은 칸이 보이도록 예턴 판을 연다. 저장은 판의 [저장]으로 한다.
-      if (result.ok && !turnsOpen) {
-        setTurnsOpen(true);
-        setPanel(null);
+      if (result.ok) {
+        showTurns();
+        setLanded({ slot: result.slot });
       }
       return result;
     },
-    [turnsOpen],
+    [showTurns],
   );
+  useEffect(() => {
+    if (landed) turnsRef.current?.querySelector<HTMLElement>(`tr[data-slot="${landed.slot + 1}"]`)?.focus();
+  }, [landed]);
   const closeSheet = useCallback(() => {
     sound.play('close');
     if (narrow) {
@@ -295,7 +314,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
       const at = event.target instanceof Element ? event.target : null;
-      if (at?.closest('dialog, [role="dialog"]')) return;
+      if (at?.closest('dialog, [role="dialog"], [role="alertdialog"]')) return;
       if (menuOpen) setMenuOpen(false);
       else if (quick) setQuick(false);
       else if (page !== null && at?.matches(TYPING)) pageRef.current?.focus({ preventScroll: true });
@@ -427,6 +446,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
     if (key === myCityKey && view === 'overview') return switchView('city');
     if (key === myCityKey) {
       sound.play('tap');
+      leavePage();
       return setQuick((open) => !open);
     }
     if (view === 'city') switchView('overview');
@@ -441,6 +461,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
   const pickGeneral = (id: number) => {
     if (id !== general?.id) return openPanel('retinue');
     sound.play('tap');
+    leavePage();
     if (view === 'overview') setView('city');
     setQuick((open) => view === 'overview' || !open);
   };
@@ -546,7 +567,8 @@ export function MapStage({ children }: { children?: ReactNode }) {
           {turnStatusText(shownTurns)}
         </span>
       ) : null}
-      <div className={styles.map}>
+      {/* 창이 덮는 동안 뒤의 지도와 명령 띠는 누를 수 없다. 글쇠로 옮겨 가 보이지 않는 명령을 넣는 일을 막는다. */}
+      <div className={styles.map} inert={page !== null}>
         {view === 'city' && data ? (
           data.city ? (
             <CityScene
@@ -562,6 +584,8 @@ export function MapStage({ children }: { children?: ReactNode }) {
               factionColor={nations.find((nation) => nation.id === general?.nationId)?.color ?? undefined}
               onOpen={(next) => {
                 sound.play('open');
+                setPanel(null);
+                setTurnsOpen(false);
                 setDistrict(next);
               }}
             />
@@ -844,7 +868,9 @@ export function MapStage({ children }: { children?: ReactNode }) {
         />
       ) : null}
       {/* 명령 띠 자리: 성 화면(진영 화면) 맨 아래. 예턴 편집기가 띠를 이리로 그린다(D-106). */}
-      {view === 'city' ? <div ref={setBandSlot} className={styles.band} data-testid="stage-band" /> : null}
+      {view === 'city' ? (
+        <div ref={setBandSlot} className={styles.band} inert={page !== null} data-testid="stage-band" />
+      ) : null}
 
       {/* 주소로 여는 창(외교, 인사부, 기록 …). 성과 가장자리 판은 그대로 두고 장수 목록 오른쪽을 넓게 쓴다. */}
       {page !== null ? (
@@ -898,6 +924,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
 
       {/* 예턴 창. 편집기는 닫아도 내리지 않고 감춘다. 저장하지 않은 편집이 남는다. */}
       <aside
+        ref={turnsRef}
         className={`kit-window ${styles.panel} ${styles.window}`}
         data-tone="realm"
         aria-labelledby="stage-right-title"

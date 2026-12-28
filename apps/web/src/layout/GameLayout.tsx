@@ -45,6 +45,18 @@ export function GameLayout() {
   // 실시간이 끊겨도 내 턴이 실행된 것을 home.get으로 안 뒤에 부곡 목록을 다시 받는다.
   useUnitsAfterTurn(worldId, nextTurnAt);
 
+  // 장수 만들기 화면 뒤에도 성 화면이 떠 있어(D-131) 장수가 없을 때 받은 방침, 명령 목록, 예턴이 남는다.
+  // 만들었든 이어받았든 물려받았든 내 장수가 바뀐 것을 알면 모두 다시 받는다.
+  const generalId = home.isError && errorCode(home.error) === 'NOT_FOUND' ? null : (home.data?.general.id ?? undefined);
+  const known = useRef<{ worldId: string; id: number | null } | null>(null);
+  useEffect(() => {
+    if (generalId === undefined) return;
+    const before = known.current;
+    known.current = { worldId, id: generalId };
+    if (generalId !== null && before?.worldId === worldId && before.id !== generalId)
+      void queryClient.invalidateQueries();
+  }, [generalId, queryClient, worldId]);
+
   // world.summary를 새로 받을 때마다 상태·모드 전환과 가속 중 갱신을 판단한다 (worldWatch.ts).
   // 끝난 판은 위 주기 조회가 멈추므로 여기서도 더 묻지 않는다.
   const watched = useRef<(Pick<WorldSummary, 'status' | 'clockMode'> & { worldId: string }) | undefined>(undefined);

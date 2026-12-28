@@ -16,6 +16,7 @@ import {
 import { crewText, missingReason, RECORD_NOTE, recordedAtText, trustText } from '../intel/view';
 import { Portrait } from '../portrait/Portrait';
 import { useTRPC } from '../trpc';
+import { HashTarget } from '../ui/HashTarget';
 import { DataTable, type Column } from '../ui/DataTable';
 import { NationBadge } from '../ui/NationBadge';
 import { OFFICER_MIN_LEVEL, type InspectionRow } from '../operations/contract';
@@ -204,9 +205,9 @@ export function CityInfo({
           </Link>
         </p>
       ) : (
-        <div id="logistics">
+        <HashTarget id="logistics">
           <LogisticsPanel worldId={worldId} cityKey={cityKey} />
-        </div>
+        </HashTarget>
       )}
       {data.links.length > 0 ? (
         <p className={styles.links}>

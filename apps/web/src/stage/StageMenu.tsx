@@ -78,6 +78,9 @@ export function StageMenu({
             <Name icon="icon-domestic">현재 도시</Name>
           </Link>
         ) : null}
+        <Link to="/w/$worldId/turns" {...world}>
+          <Name icon="icon-turns">내 예턴</Name>
+        </Link>
         <Link to="/w/$worldId/campaign" {...world}>
           <Name icon="icon-retinue">휘하와 부곡</Name>
         </Link>

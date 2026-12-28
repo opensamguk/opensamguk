@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo } from 'react';
 import { useTRPC } from '../trpc';
 import { useWorldEnded } from '../game/queries';
 import { errorCode, retryUnlessClientError, serverMessage } from './apiError';
@@ -181,7 +181,17 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
     () => readStored(sessionStore(), storageKey, source.slotCount),
     (value) => writeStored(sessionStore(), storageKey, value),
   );
-  const [notice, setNotice] = useState<SaveNotice>(null);
+  // 같은 칸을 고치는 편집기가 둘 떠 있어도 저장 중인지와 그 결과를 함께 안다. 보낸 창을 닫아도 남은 편집기가 이어서 보인다.
+  const [notice, setNotice] = useSharedState<SaveNotice>(
+    `${storageKey}:notice`,
+    () => null,
+    () => undefined,
+  );
+  const [saving, setSaving] = useSharedState<boolean>(
+    `${storageKey}:saving`,
+    () => sendingKeys.has(storageKey),
+    (value) => void (value ? sendingKeys.add(storageKey) : sendingKeys.delete(storageKey)),
+  );
   const { draft, pending } = stored;
 
   // 계승으로 같은 계정의 칸 주인 장수가 바뀌면 예전 장수의 초안·충돌 편집을 새 장수 칸에 남기지 않는다 (T4-95).
@@ -197,10 +207,11 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
   const serverTurns = useMemo(() => server.data?.slots.map((slot) => toTurn(slot)) ?? null, [server.data]);
   const turns = pending ? serverTurns : (draft?.turns ?? serverTurns);
 
+  /** 편집을 초안에 넣는다. 지금 고칠 수 없어 넣지 못했으면 false다. */
   const edit = useCallback(
-    (op: EditOp) => {
+    (op: EditOp): boolean => {
       const data = server.data;
-      if (!data || !serverTurns || source.readOnly !== null || sendingKeys.has(storageKey)) return;
+      if (!data || !serverTurns || pending || source.readOnly !== null || sendingKeys.has(storageKey)) return false;
       setNotice(null);
       setStored((prev) => {
         if (prev.pending) return prev;
@@ -211,8 +222,9 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
           actorId: prev.draft ? prev.actorId : data.actorId,
         };
       });
+      return true;
     },
-    [server.data, serverTurns, source.readOnly],
+    [server.data, serverTurns, pending, source.readOnly, storageKey],
   );
 
   const discard = useCallback(() => {
@@ -267,14 +279,12 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
         });
       }
     },
-    onSettled: () => {
-      sendingKeys.delete(storageKey);
-    },
+    onSettled: () => setSaving(false),
   });
 
   function send(next: Draft) {
     if (sendingKeys.has(storageKey)) return;
-    sendingKeys.add(storageKey);
+    setSaving(true);
     setNotice(null);
     save.mutate({
       revision: next.baseRevision,
@@ -288,7 +298,8 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
     if (draft && !actorChanged && !ended && source.readOnly === null) send(draft);
   }
 
-  function editAndSave(op: EditOp) {
+  /** 편집을 넣고 바로 저장을 보낸다. 넣지 못했으면 false다. */
+  function editAndSave(op: EditOp): boolean {
     const data = server.data;
     if (
       !data ||
@@ -299,11 +310,12 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
       source.readOnly !== null ||
       sendingKeys.has(storageKey)
     )
-      return;
+      return false;
     const base = draft ?? newDraft(data.revision, serverTurns);
     const next = { ...base, ops: [...base.ops, op], turns: applyOp(base.turns, op) };
     setStored({ draft: next, pending: null, actorId: draft ? draftActor : data.actorId });
     send(next);
+    return true;
   }
 
   const authLost = notice?.kind === 'auth' || (server.isError && errorCode(server.error) === 'UNAUTHORIZED');
@@ -316,7 +328,7 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
     pending,
     notice,
     authLost,
-    saving: save.isPending,
+    saving,
     // 다른 곳(다른 탭, 엔진의 턴 실행)에서 목록이 바뀌었는데 아직 저장하지 않은 편집이 있다.
     behind: !!draft && !!server.data && server.data.revision !== draft.baseRevision,
     edit,

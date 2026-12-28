@@ -293,13 +293,14 @@ test('T3-10 정식191년 휴대폰 가로에서 명령, 방침, 판의 크기와
         .getByRole('link', { name: title, exact: true })
         .click();
       expect(new URL(page.url()).searchParams.get('tab')).toBe(tab);
+      expect(new URL(page.url()).searchParams.get('city')).toBe('40');
       await page.reload();
       await tapTargets(page.getByRole('navigation', { name: '기록 종류', exact: true }).locator('a'));
       const close = page.getByRole('button', { name: '창 닫기', exact: true });
       await tapTargets(close);
       await noOverflow(page);
       await close.click();
-      await expect(page).toHaveURL(new RegExp(`/w/${ownWorld}(\\?city=\\d+)?$`));
+      await expect(page).toHaveURL(new RegExp(`/w/${ownWorld}\\?city=40$`));
       await openTurns(page);
       await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
     }

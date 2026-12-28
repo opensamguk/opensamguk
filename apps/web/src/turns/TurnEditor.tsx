@@ -239,8 +239,8 @@ function Editor<S extends DisplaySlot>({
   const autoplay = source.timed && source.walletKind !== 'nation' ? home.data?.general.autoplay : undefined;
 
   const [picked, setSelected] = useStoredSelection(source.storageKey);
-  // 명령 띠가 밖에 있는 게임 화면에서는 고른 칸이 없거나 판이 닫혀 있으면 비어 있는 첫 칸에 넣는다. 직접 고른 칸은
-  // 판을 닫거나 다른 화면에 다녀와도 그대로 남는다.
+  // 명령 띠가 넣을 칸(selected)과 직접 고른 칸(picked)은 다르다. 명령 띠가 밖에 있는 게임 화면에서는 고른 칸이 없거나
+  // 판이 닫혀 있으면 비어 있는 첫 칸에 넣는다. 표의 선택 표시, 비우기, 반복은 직접 고른 칸만 쓴다.
   const emptySlot = turns?.findIndex((turn) => !turn.explicit) ?? -1;
   const automatic = collapsed || (pickerTarget !== undefined && picked.size === 0);
   const selected = useMemo<ReadonlySet<number>>(
@@ -579,7 +579,9 @@ function Editor<S extends DisplaySlot>({
       event.preventDefault();
       if (picked.size === 0) setSelected(new Set([focus]));
       focusRef.current?.focus();
-    } else if (key === 'Escape') {
+    } else if (key === 'Escape' && picked.size > 0) {
+      // 고른 칸을 푸는 데 쓴 Esc다. 창까지 닫지 않는다.
+      event.preventDefault();
       setSelected(new Set());
     }
   };
@@ -594,9 +596,10 @@ function Editor<S extends DisplaySlot>({
           ? '예턴을 불러온 뒤에 고칠 수 있습니다.'
           : null;
   const putBlocked = busyReason ?? (selected.size === 0 ? '칸을 먼저 고르세요.' : null);
+  const clearBlocked = busyReason ?? (picked.size === 0 ? '칸을 먼저 고르세요.' : null);
   const shiftN = Number(shiftBy);
   const shiftOk = Number.isInteger(shiftN) && shiftN >= 1 && shiftN <= slotCount - 1;
-  const repeat = repeatRange(selected, slotCount);
+  const repeat = repeatRange(picked, slotCount);
   const timesN = Number(times);
   const timesOk = Number.isInteger(timesN) && timesN >= 1 && timesN <= slotCount - 1;
   const repeatReason =
@@ -668,14 +671,16 @@ function Editor<S extends DisplaySlot>({
       }
     }
     const edit = { put: { indices: [...selected].sort((a, b) => a - b), turn } };
-    if (save) {
-      sentOutside.current = collapsed || Boolean(quickPut);
-      state.editAndSave(edit);
-    } else state.edit(edit);
+    if (save) sentOutside.current = collapsed || Boolean(quickPut);
+    if (!(save ? state.editAndSave(edit) : state.edit(edit))) return;
     rememberRecent(turn);
     rowRefs.current[focus]?.focus();
   };
-  const onClear = () => onPut(EMPTY);
+  const onClear = () => {
+    if (clearBlocked || !state.edit({ put: { indices: [...picked].sort((a, b) => a - b), turn: EMPTY } })) return;
+    setQuickNote(null);
+    rowRefs.current[focus]?.focus();
+  };
 
   const edits = draft?.ops.length ?? 0;
   const status: TurnEditorStatus = !turns
@@ -695,8 +700,8 @@ function Editor<S extends DisplaySlot>({
             : state.saving
               ? { kind: 'saving', edits }
               : edits > 0
-                ? { kind: 'unsaved', edits, behind: state.behind, selection: selected.size }
-                : { kind: 'saved', behind: state.behind, selection: selected.size };
+                ? { kind: 'unsaved', edits, behind: state.behind, selection: picked.size }
+                : { kind: 'saved', behind: state.behind, selection: picked.size };
   // 값이 같으면 다시 올리지 않는다. 사라지면 비워서 바깥이 오래된 상태를 쓰지 않게 한다.
   const statusKey = JSON.stringify(status);
   useEffect(() => {
@@ -724,7 +729,7 @@ function Editor<S extends DisplaySlot>({
   }
 
   const editCount = edits;
-  const selectionText = selected.size === 0 ? '없음' : `${describeSelection(selected)}번 칸`;
+  const selectionText = picked.size === 0 ? '없음' : `${describeSelection(picked)}번 칸`;
   const targetLabel = selected.size === 0 ? '고른 칸' : `${describeSelection(selected)}번 칸`;
 
   if (readOnly !== null)
@@ -818,6 +823,9 @@ function Editor<S extends DisplaySlot>({
 
       <div className={styles.selectBar} role="group" aria-label="칸 고르기">
         <span data-testid="selection">선택: {selectionText}</span>
+        {picked.size === 0 && selected.size > 0 ? (
+          <span className={styles.muted}>명령은 {describeSelection(selected)}번 칸에 들어갑니다.</span>
+        ) : null}
         {(['all', 'odd', 'even'] as QuickSelect[]).map((kind) => (
           <button
             key={kind}
@@ -864,7 +872,7 @@ function Editor<S extends DisplaySlot>({
           </thead>
           <tbody className={styles.slips}>
             {turns.map((turn, i) => {
-              const isSelected = selected.has(i);
+              const isSelected = picked.has(i);
               const changed = !!draft && !pending && !!serverTurns && turnKey(serverTurns[i]!) !== turnKey(turn);
               const check = turn.commandKey === 'rest' ? undefined : precheckByKey.get(turnKey(turn));
               const isEmpty = !turn.explicit;
@@ -1025,8 +1033,8 @@ function Editor<S extends DisplaySlot>({
       ) : null}
 
       <div className={styles.editBar} role="group" aria-label="칸 옮기기와 반복">
-        {putBlocked ? (
-          <DisabledReason reason={putBlocked}>고른 칸 비우기</DisabledReason>
+        {clearBlocked ? (
+          <DisabledReason reason={clearBlocked}>고른 칸 비우기</DisabledReason>
         ) : (
           <button
             type="button"

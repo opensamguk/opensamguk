@@ -94,8 +94,17 @@ const box = (page: Page, side: '공격' | '수비', name: string) =>
   group(page, side).getByRole('textbox', { name, exact: true });
 const result = (page: Page) => page.getByTestId('battle-result');
 // 게임 화면(MapStage)이 어느 창을 띄우든 부르는 조회다. 시뮬레이터 창을 열기 전에 불렀던 것과 합쳐 견준다.
-// 둘 다 권한 값이 정해지거나 SSE ready로 전체를 다시 받을 때 다시 묻는다. 시뮬레이터가 더하는 요청은 없어야 한다.
-const TOPBAR_QUERIES = ['auth.me', 'home.get', 'world.summary', 'message.unread', 'notice.nation.get', 'sanction.mine'];
+// 권한 값이 정해지거나 SSE ready로 전체를 다시 받을 때 다시 묻는다. 예턴 편집기는 창 뒤에서도 10초마다 목록을 묻는다(turns.get).
+// 모두 읽기 조회다. 시뮬레이터가 더하는 요청과 게임 상태를 바꾸는 요청은 없어야 한다.
+const TOPBAR_QUERIES = [
+  'auth.me',
+  'home.get',
+  'world.summary',
+  'message.unread',
+  'notice.nation.get',
+  'sanction.mine',
+  'turns.get',
+];
 // T4-86: 시뮬레이터가 더하는 요청은 월드 병종표와 내 부곡 조회(INT-26) 둘이다. 계산 중에는 늘지 않는다.
 const SIMULATOR_QUERIES = [...TOPBAR_QUERIES, 'resources.worldRules', 'campaign.get'];
 

@@ -78,7 +78,7 @@ function draftState(ops: number, patch: Partial<AlignDraft> = {}): AlignDraft {
     notice: null,
     saving: false,
     server: { data: serverList },
-    edit: vi.fn(),
+    edit: vi.fn(() => true),
     ...patch,
   };
 }

@@ -12,6 +12,7 @@ import { Panel } from '../main/Panel';
 import { CampaignPanel } from '../personnel/CampaignPanel';
 import { RetinueOrdersPanel } from '../personnel/RetinueOrdersPanel';
 import { useTRPC } from '../trpc';
+import { HashTarget } from '../ui/HashTarget';
 import { LoadingState } from '../ui/States';
 import styles from './WorldPages.module.css';
 
@@ -94,9 +95,9 @@ export function MePage() {
               <DefenseStance worldId={worldId} defense={data.general.defense} />
             ) : null}
           </Panel>
-          <div id="lineage">
+          <HashTarget id="lineage">
             <LineagePanel worldId={worldId} />
-          </div>
+          </HashTarget>
         </>
       )}
     </SubPage>

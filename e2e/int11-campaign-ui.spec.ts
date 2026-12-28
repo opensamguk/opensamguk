@@ -354,7 +354,9 @@ test('AC-INT-11 정식491명 생성·사람 동의·NPC 영입·부곡 지휘·�
       expect(await panel(owner).evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       const sizes = await controls.evaluateAll((elements) =>
         elements.flatMap((element) => {
-          const { width, height } = element.getBoundingClientRect();
+          // 화면 셈의 소수 오차(43.99997px)는 크기가 모자란 것이 아니다.
+          const box = element.getBoundingClientRect();
+          const [width, height] = [box.width, box.height].map((px) => Math.round(px * 100) / 100) as [number, number];
           if (!width || !height) return [];
           return [
             {
