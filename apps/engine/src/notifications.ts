@@ -144,16 +144,18 @@ const troopsOf = (state: WorldState, id: number) =>
   (state.generals[id]?.crew ?? 0) +
   (state.campaign?.units.reduce((sum, unit) => sum + (unit.ownerId === id ? unit.troops : 0), 0) ?? 0);
 
-/** 싸움에서 병력을 모두 잃은 사용자 장수에게 알린다. 스스로 군대를 해산한 때는 알리지 않는다. */
+/**
+ * 싸움에서 병력을 모두 잃은 사용자 장수에게 알린다. 스스로 군대를 해산한 때는 알리지 않는다.
+ * lossOwnerIds는 싸움에서 병력을 잃은 부대의 주인들이다. 같은 장수가 여러 번 들어 있어도 한 번만 알린다.
+ */
 export function troopLossNotifications(
   world: World,
   before: WorldState,
   next: WorldState,
-  engagements: readonly { attackerId: number; defenderId: number }[],
+  lossOwnerIds: readonly number[],
   tick: number,
 ): NotificationEntry[] {
-  const fought = new Set(engagements.flatMap(({ attackerId, defenderId }) => [attackerId, defenderId]));
-  return [...fought].flatMap((id) => {
+  return [...new Set(lossOwnerIds)].flatMap((id) => {
     const general = before.generals[id];
     if (!general?.userId || troopsOf(before, id) <= 0 || troopsOf(next, id) > 0) return [];
     const key = `troops-lost:${world.id}:${id}:${tick}`;

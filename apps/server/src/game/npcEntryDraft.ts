@@ -2,6 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { Prisma } from '@opensamguk/db';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
+import { entityKey } from '../queries';
 
 const maxCards = 5;
 const maxKeeps = 3;
@@ -16,7 +17,7 @@ const cardsSchema = z
 export const npcDraftRefresh = z.strictObject({
   nonce: z.uuid(),
   keepIds: z
-    .array(z.number().int().positive())
+    .array(entityKey)
     .max(maxCards)
     .refine((ids) => new Set(ids).size === ids.length),
 });

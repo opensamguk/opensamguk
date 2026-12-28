@@ -56,10 +56,10 @@ async function lockPolicy(tx: Tx) {
   await tx.$queryRaw`SELECT id FROM "WorldProposalPolicy" WHERE id = 'default' FOR UPDATE`;
   const policy = await tx.worldProposalPolicy.findUniqueOrThrow({ where: { id: 'default' } });
   const now = await databaseTime(tx);
-  await tx.worldProposal.updateMany({
-    where: { status: 'PENDING', expiresAt: { lte: now } },
-    data: { status: 'EXPIRED', decidedAt: now },
-  });
+  // 처리된 때는 만료 시각이다. 목록은 아직 여기를 거치지 않은 신청도 같은 시각으로 보인다.
+  await tx.$executeRaw`
+    UPDATE "WorldProposal" SET status = 'EXPIRED', "decidedAt" = "expiresAt"
+    WHERE status = 'PENDING' AND "expiresAt" <= ${now}`;
   return { policy, now };
 }
 
@@ -128,10 +128,11 @@ export const listProposals = (ctx: Ctx, { before }: z.infer<typeof proposalListI
         include,
       });
       const at = before && new Date(before.at);
-      const settled = await tx.worldProposal.findMany({
+      // 받아들인 것과 내 신청의 결과는 보름 동안 보인다.
+      const since = new Date(now.getTime() - 15 * DAY);
+      const decided = await tx.worldProposal.findMany({
         where: {
-          // 받아들인 것과 내 신청의 결과는 보름 동안 보인다.
-          decidedAt: { gt: new Date(now.getTime() - 15 * DAY) },
+          decidedAt: { gt: since },
           AND: [
             { OR: [{ status: 'RESERVED' }, { status: { in: ['REJECTED', 'EXPIRED'] }, requestedBy: ctx.user.id }] },
             at ? { OR: [{ decidedAt: { lt: at } }, { decidedAt: at, id: { gt: before.id } }] } : {},
@@ -141,6 +142,20 @@ export const listProposals = (ctx: Ctx, { before }: z.infer<typeof proposalListI
         take: RESULTS + 1,
         include,
       });
+      // 기한이 지난 신청은 다음 신청이나 추천이 와야 EXPIRED로 바뀐다. 그 전에도 만료로 보인다.
+      const overdue = await tx.worldProposal.findMany({
+        where: {
+          status: 'PENDING',
+          requestedBy: ctx.user.id,
+          expiresAt: { gt: since, lte: now },
+          ...(at ? { OR: [{ expiresAt: { lt: at } }, { expiresAt: at, id: { gt: before.id } }] } : {}),
+        },
+        include,
+      });
+      const settled = [
+        ...decided,
+        ...overdue.map((row) => ({ ...row, status: 'EXPIRED' as const, decidedAt: row.expiresAt })),
+      ].sort((a, b) => b.decidedAt!.getTime() - a.decidedAt!.getTime() || (a.id < b.id ? -1 : 1));
       const view = (row: (typeof pending)[number]) => {
         const { name, presetKey, turnTermMinutes, endYear } = storedInput.parse(row.input);
         return {

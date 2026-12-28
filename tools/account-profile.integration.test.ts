@@ -140,6 +140,19 @@ it('AC-INT-32-6 별명은 겹치지 않고, 막힌 계정은 초상을 다시 �
   for (const bad of ['가', '공 백', '운영자님', '<b>별명</b>'])
     expect((await rpc('account.setNickname', { ...same, nickname: bad }, second)).status).toBe(400);
 
+  // 대소문자만 다른 별명을 여럿이 같은 때에 정해도 한 사람만 갖는다.
+  const crowd = await Promise.all(Array.from({ length: 6 }, () => user()));
+  const wanted = `cd${first.id.slice(0, 6)}`;
+  const replies = await Promise.all(
+    crowd.map((person, index) => {
+      const spelled = index % 2 ? wanted.toUpperCase() : wanted;
+      return rpc('account.setNickname', { expectedUserId: person.id, nickname: spelled }, person);
+    }),
+  );
+  expect(replies.map((reply) => reply.status).sort()).toEqual([200, 409, 409, 409, 409, 409]);
+  expect(replies.find((reply) => reply.status === 409)!.error!.message).toBe('이미 쓰는 별명입니다.');
+  expect(await db.user.count({ where: { nickname: { equals: wanted, mode: 'insensitive' } } })).toBe(1);
+
   // 그림이 아닌 파일과 뒤에 다른 자료를 붙인 파일은 받지 않는다.
   const upload = (value: string) => rpc('account.setPortrait', { expectedUserId: first.id, png: value }, first);
   expect((await upload(Buffer.from('<svg onload=alert(1)>'.repeat(4)).toString('base64'))).status).toBe(400);

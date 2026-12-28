@@ -16,6 +16,7 @@ import {
   type WorldState,
   unitSetSchema,
   readLineageResources,
+  seasonOutcome,
 } from '@opensamguk/rules';
 import { rngFor } from '@opensamguk/shared';
 import { hashState } from '@opensamguk/shared/node';
@@ -97,12 +98,14 @@ export async function loadReplayState(
   return replay;
 }
 
+/** beforeEnd는 이 달로 월드가 끝날 때 환불과 기수 지급보다 먼저 부른다. 월 정산은 유산 계정을 직접 다루지 않는다. */
 export async function persistMonthly(
   tx: Prisma.TransactionClient,
   worldId: string,
   seed: string,
   tick: number,
   sequence: number,
+  beforeEnd?: () => Promise<void>,
 ): Promise<WorldState> {
   const beforeReplay = await loadReplayState(tx, worldId);
   const before = beforeReplay.state;
@@ -198,6 +201,7 @@ export async function persistMonthly(
   await persistCampaignState(tx, worldId, before, next);
   await persistCityResourcesState(tx, worldId, before, next, readCampaignArmyTypes(world));
   if (treatyEnabled) await persistTreatyClosures(tx, worldId, before, next, { tick, sequence });
+  if (seasonOutcome(next, { endYear: world.endYear, settled: date })) await beforeEnd?.();
   for (const key of ruleRegistry.monthlyOrder ?? []) {
     const feature = engineFeatures.find((feature) => feature.key === key);
     if (feature)

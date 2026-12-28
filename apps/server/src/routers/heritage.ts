@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import {
+  campaignStateSchema,
   HERITAGE_BENEFIT_KIND,
   HERITAGE_SPECIALTY_KIND,
   HERITAGE_TURN_TIME_KIND,
@@ -20,6 +21,8 @@ import {
   heritageSpecialtyInput,
   heritageSpecialtyPurchase,
   heritageSpecialtyResetCost,
+  specialtyResetBusy,
+  SPECIALTY_RESET_BUSY,
   storedHeritageSpecialty,
   heritageBenefitCosts,
   heritageBenefitInput,
@@ -171,6 +174,9 @@ export const heritageRouter = router({
             code: 'CONFLICT',
             message: '전투 특기나 구매 가격이 맞지 않습니다. 다시 골라 주세요.',
           });
+        const view = world.campaignState === null ? {} : { campaign: campaignStateSchema.parse(world.campaignState) };
+        if (specialtyResetBusy(view, general.id, input.action))
+          throw new TRPCError({ code: 'CONFLICT', message: SPECIALTY_RESET_BUSY });
         const pending = await tx.inputEvent.findFirst({
           where: { worldId: world.id, generalId: general.id, kind: HERITAGE_SPECIALTY_KIND, status: 'PENDING' },
           select: { id: true },

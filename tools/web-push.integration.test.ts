@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest';
 import { enqueueNationFalls, enqueueReachedDates, troopLossNotifications } from '../apps/engine/src/notifications';
 import { loadWorld } from '../apps/engine/src/worldLoader';
@@ -194,8 +195,7 @@ it('AC-INT-32-6 병력 전멸, 나라 멸망, 정한 연월, 개인 서신이 �
     before.generals[1]!.crew = 500;
     const next = structuredClone(before);
     next.generals[1]!.crew = 0;
-    const fight = [{ attackerId: 2, defenderId: 1 }];
-    await enqueueNotifications(tx, troopLossNotifications(record, before, next, fight, 100));
+    await enqueueNotifications(tx, troopLossNotifications(record, before, next, [2, 1], 100));
     // 싸우지 않고 병력이 없어진 것은 알리지 않는다.
     expect(troopLossNotifications(record, before, next, [], 100)).toEqual([]);
     const nationId = before.generals[1]!.nationId!;
@@ -239,6 +239,46 @@ it('AC-INT-32-6 열쇠가 없는 서버는 준비 중이라고 알리고, 꾸민
   expect(reply.data).toMatchObject({ publicKey: pair.publicKey, events: [...notificationEvents] });
   expect(JSON.stringify(reply.data)).not.toContain(browser.endpoint);
   expect(await db.webPushSubscription.count({ where: { userId: user.id } })).toBe(0);
+}, 60_000);
+
+it('AC-INT-32-6 길이만 맞고 쓸 수 없는 열쇠로는 정상 구독을 바꾸지 못한다', async () => {
+  const user = await http.user();
+  const browser = await subscribe(user);
+  const saved = () => db.webPushSubscription.findMany({ where: { userId: user.id } });
+  const before = await saved();
+  // 곡선 위에 없는 점이다. 앞 글자와 길이는 진짜 열쇠와 같다.
+  const p256dh = Buffer.concat([Buffer.from([4]), Buffer.alloc(64, 1)]).toString('base64url');
+  expect(p256dh).toHaveLength(browser.p256dh.length);
+  expectStatus(await mutate('notification.push.subscribe', { ...key(browser), p256dh }, user), 400, '쓸 수 없는 열쇠');
+  expect(await saved()).toEqual(before);
+}, 60_000);
+
+it('AC-INT-32-6 연월 알림 등록과 엔진의 알림 저장이 겹쳐도 엇갈려 멈추지 않는다', async () => {
+  const user = await http.user();
+  const worldId = await http.world({ 1: user });
+  await subscribe(user);
+  const { startYear } = await world(worldId);
+  let sent: ReturnType<typeof mutate> | undefined;
+  // 엔진은 월드를 잠근 채 계정을 읽는다. 등록이 계정을 먼저 잡고 월드를 기다리면 여기서 교착이 난다.
+  await db.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "World" WHERE id = ${worldId} FOR UPDATE`;
+      sent = mutate('notification.push.setDate', { worldId, date: { year: startYear, month: 3 } }, user);
+      for (let tries = 0; ; tries++) {
+        const [row] = await db.$queryRaw<{ waiting: number }[]>`
+          SELECT count(*)::int AS waiting FROM pg_stat_activity
+          WHERE datname = current_database() AND wait_event_type = 'Lock'`;
+        if (row!.waiting > 0) break;
+        if (tries > 100) throw Error('등록이 월드 잠금에 닿지 않았습니다.');
+        await delay(50);
+      }
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR SHARE`;
+      expect(await enqueueNotifications(tx, [event(worldId, user.id)])).toBe(1);
+    },
+    { timeout: 30_000 },
+  );
+  expectStatus(await sent!, 200, '연월');
+  expect(await db.notificationDate.count({ where: { userId: user.id } })).toBe(1);
 }, 60_000);
 
 const ROUTES = ['get', 'subscribe', 'unsubscribe', 'setEvents', 'setDate'] as const;

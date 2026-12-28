@@ -84,9 +84,11 @@ const fromParty = z.union([
     .strictObject({ kind: z.literal('admin'), name: z.literal('운영') })
     .transform((value) => ({ ...value, generalId: null, nation: null })),
 ]);
+/** 장수가 보낸 서신이면 sent다. 지우기는 그 서신을 쓴 계정만 할 수 있어 넘겨받은 장수의 옛 서신에는 기한을 주지 않는다. */
 export function messageItem(
   row: Prisma.MessageGetPayload<{ include: { reads: true } }>,
   generalId: number,
+  userId: string,
   portraits?: ReadonlyMap<number, number | null>,
 ) {
   const sent = row.senderId === generalId;
@@ -104,7 +106,7 @@ export function messageItem(
     to: to === null ? null : withPortrait(to),
     body: row.deletedAt ? '' : row.body,
     ...(row.deletedAt ? { deletedAt: row.deletedAt.toISOString() } : {}),
-    ...(sent && !row.deletedAt
+    ...(sent && row.senderUserId === userId && !row.deletedAt
       ? { retractUntil: new Date(row.sentAt.getTime() + MESSAGE_RETRACTION_MS).toISOString() }
       : {}),
     sentAt: row.sentAt.toISOString(),

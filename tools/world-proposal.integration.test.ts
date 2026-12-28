@@ -193,12 +193,20 @@ for (const route of ROUTES)
     const injects = category === 'otherUser' && !forAdmin && route !== 'worldProposal.act';
     const input = category === 'invalidInput' || injects ? { ...inputs[route], userId: proposer.id } : inputs[route];
     const caller = await http.caller(category, owner);
+    const rows = () => db.worldProposal.findMany({ orderBy: { id: 'asc' } });
+    const before = await rows();
     const read = route.endsWith('.list') || route.endsWith('.options');
     const reply = await (read ? query : mutate)(route, input, caller);
     const other = injects ? 400 : 403;
     const expected = { success: 200, unauthenticated: 401, sanctioned: 401, otherUser: other, invalidInput: 400 };
     expectStatus(reply, expected[category], `${route} ${category}`);
-    if (category === 'success' || read) return;
-    if (id) expect((await saved(id)).status).toBe('PENDING');
+    if (category === 'success' && route === 'worldProposal.create') {
+      const made = (await rows()).filter((row) => !before.some(({ id }) => id === row.id));
+      expect(made).toMatchObject([{ id: reply.data!.id, requestedBy: owner.id, status: 'PENDING' }]);
+    }
+    if (category === 'success') return;
+    // 거절된 요청은 신청 줄을 새로 만들지도, 있던 줄을 바꾸지도 않는다.
+    expect(await rows()).toEqual(before);
+    if (read) return;
     expect((await db.worldProposalPolicy.findUniqueOrThrow({ where: { id: 'default' } })).enabled).toBe(true);
   });

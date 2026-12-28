@@ -564,6 +564,8 @@ it('AC-INT-32-2, -3 신청부터 결승까지 정한 간격으로 진행하고 �
   const pool = await betting(second);
   expect(pool).toMatchObject({ open: true, current: { stage: 6 }, mine: 0, rules: { min: 10, max: 300 } });
   expect(pool.rows).toHaveLength(16);
+  // 무명장수에게는 걸 수 없다.
+  expect(pool.rows.map((row) => row.bettable)).toEqual(pool.rows.map((row) => row.person.id > 0));
   expect(pool.current!.bracket).toHaveLength(15);
   expect(pool.total).toBeGreaterThan(0);
   const targets = pool.rows.map((row) => row.person.id).filter((id) => id > 0);
@@ -816,6 +818,16 @@ it('AC-INT-32-4 유니크 경매는 유산 포인트로 입찰하고, 가명만 
     [6000, false],
     [5000, true],
   ]);
+  // 장수를 넘겨받은 계정에는 앞 주인의 입찰이 내 입찰로 보이지 않는다.
+  const heir = await user();
+  const place = { where: { worldId_id: { worldId: f.id, id: second.generalId } } };
+  await db.general.update({ ...place, data: { userId: heir.id } });
+  const taken = { ...heir, generalId: second.generalId };
+  expect((await board(taken)).open[0]!.highest).toMatchObject({ amount: 7000, mine: false });
+  expect(
+    (await rpc('auction.uniqueDetail', { worldId: f.id, auctionId: 1 }, heir)).data!.bids.some((row) => row.mine),
+  ).toBe(false);
+  await db.general.update({ ...place, data: { userId: second.id } });
   // 최고 입찰자는 앞서 낸 값을 돌려받으므로 가진 포인트보다 그만큼 더 부를 수 있다.
   expect(detail.maxBid).toBe(detail.points);
   expect((await rpc('auction.uniqueDetail', { worldId: f.id, auctionId: 1 }, second)).data).toMatchObject({

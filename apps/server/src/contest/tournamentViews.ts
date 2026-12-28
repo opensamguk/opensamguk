@@ -15,6 +15,7 @@ import {
   TOURNAMENT_SIZE,
   TOURNAMENT_STEPS_PER_TURN,
   tournamentBetRemaining,
+  tournamentBetTargets,
   tournamentFightLines,
   tournamentNextTick,
   tournamentRecordSchema,
@@ -246,6 +247,7 @@ export async function tournamentBetting(snapshot: ContestSnapshot): Promise<Tour
   const own = bets.filter((row) => row.userId === userId);
   const accepting = open !== null && open.stage === 6 && world.clockTick < open.baseTick;
   const current = open ? currentView(world, open, me, person) : null;
+  const targets = open ? tournamentBetTargets(open) : [];
   return {
     ...base,
     current: current && {
@@ -270,6 +272,7 @@ export async function tournamentBetting(snapshot: ContestSnapshot): Promise<Tour
             mine,
             odds: staked ? twoPlaces(total / staked) : null,
             expected: staked ? Math.floor((mine * total) / staked) : 0,
+            bettable: targets.includes(id),
           };
         })
       : [],

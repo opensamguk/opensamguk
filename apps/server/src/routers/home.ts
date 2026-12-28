@@ -32,6 +32,7 @@ import {
   storedHeritageTurnTime,
   turnTickForSlot,
 } from '@opensamguk/rules';
+import { worldResolver } from '../game/resolver';
 import { displaySlots, readSlots } from '../game/slots';
 import { readCityScaleProjection } from '../game/cityScale';
 import { effectiveFinanceRates, nationPopulation, projectNationFinance } from '../game/nationFinance';
@@ -86,7 +87,8 @@ export const homeRouter = router({
         nation && world.status !== 'ENDED'
           ? projectNationFinance(world, ctx.now, nation.cities, nation.generals, state, nation)
           : undefined;
-      const turns = displaySlots(await readSlots(tx, input.worldId, general.id));
+      const stored = await tx.world.findUniqueOrThrow({ where: { id: input.worldId } });
+      const turns = displaySlots(await readSlots(tx, input.worldId, general.id), worldResolver(stored).resolver);
       const tick = nowTick(worldClock(world), ctx.now);
       const autoplay =
         general.lastActiveTick !== null && world.status !== 'ENDED'
@@ -94,14 +96,7 @@ export const homeRouter = router({
           : null;
 
       const proficiency = storedGeneralProficiency(general.proficiency).proficiency;
-      const unitSet = unitSetSchema.parse(
-        (
-          await tx.world.findUniqueOrThrow({
-            where: { id: input.worldId },
-            select: { unitSet: true },
-          })
-        ).unitSet,
-      );
+      const unitSet = unitSetSchema.parse(stored.unitSet);
 
       const limits = defenseRequirements(general.defenseThreshold);
       const pendingDefense = await tx.inputEvent.findFirst({

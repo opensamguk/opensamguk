@@ -108,6 +108,7 @@ export async function processAdminEnd(
     }
   }
   const status = code ? ('REJECTED' as const) : ('APPLIED' as const);
+  if (!code) await new PgHeritageRepository(tx).lockWorldAccounts(world.id);
   if (!code && world.campaignState) await cancelTacticalBattles(tx, world, now, '관리자 월드 종료');
   // 종료 기록과 환불이 같은 번호를 쓰도록 번호를 먼저 받는다.
   const sequence = await nextActionSequence(tx, world.id);

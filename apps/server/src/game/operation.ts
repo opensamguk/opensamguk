@@ -22,20 +22,14 @@ import type { Context } from '../context';
 import { nextTurnAt, readWorld, requireGeneral, worldClock, type ClockWorld } from '../queries';
 import { logInfo, logSelect, publicNationDisplaySelect } from '../visibility';
 import { readView } from './queries';
+import { worldResolver } from './resolver';
 import { displaySlots, readSlots } from './slots';
 
 type Tx = Prisma.TransactionClient;
 type Actor = Awaited<ReturnType<typeof requireGeneral>>;
 type OperationContext = Pick<Context, 'db' | 'now'> & { user: NonNullable<Context['user']> };
 type ReadWorld = Parameters<Parameters<typeof readWorld>[2]>[1];
-type OperationWorld = ReadWorld & {
-  policyFromSequence: number | null;
-  actionSequence: number;
-  replayFormat: number;
-
-  unitSet: Prisma.JsonValue;
-  tick: number;
-};
+type OperationWorld = ReadWorld & Prisma.WorldGetPayload<Record<string, never>> & { tick: number };
 type GameDate = ReturnType<typeof toGameDate>;
 const include = {
   target: { select: { cityKey: true, name: true, nation: { select: publicNationDisplaySelect } } },
@@ -125,12 +119,9 @@ async function readOperation<T>(
   read: (tx: Tx, world: OperationWorld, actor: Actor) => Promise<T>,
 ) {
   return readWorld(ctx.db, worldId, async (tx, world) => {
-    const extra = await tx.world.findUniqueOrThrow({
-      where: { id: worldId },
-      select: { policyFromSequence: true, actionSequence: true, unitSet: true, replayFormat: true },
-    });
+    const stored = await tx.world.findUniqueOrThrow({ where: { id: worldId } });
     const actor = await requireGeneral(tx, worldId, ctx.user.id);
-    return read(tx, { ...world, ...extra, tick: clock(world, ctx.now) }, actor);
+    return read(tx, { ...world, ...stored, tick: clock(world, ctx.now) }, actor);
   });
 }
 async function readRecord(tx: Tx, worldId: string, id: string, actor: Actor) {
@@ -222,6 +213,7 @@ export async function adviceOperationTurns(
   return candidates;
 }
 async function timelines(tx: Tx, world: OperationWorld, operation: Operation, actor: Actor, view: WorldView) {
+  const { resolver } = worldResolver(world);
   const members = currentMembers(operation).sort(
     (a, b) => a.general.nextTurnTick - b.general.nextTurnTick || a.generalId - b.generalId,
   );
@@ -229,7 +221,7 @@ async function timelines(tx: Tx, world: OperationWorld, operation: Operation, ac
     members.map(async ({ general }) => {
       const slots = await readSlots(tx, world.id, general.id);
       const forecast = calculateOperationForecast(forecastInput(world, general, operation, slots, view));
-      const display = displaySlots(slots);
+      const display = displaySlots(slots, resolver);
       const cells = forecast.cells.map(({ slot, tick, date }) => ({
         slot,
         tick,
@@ -332,7 +324,13 @@ export function suggestOperation(ctx: OperationContext, input: { worldId: string
       crewType: actor.crewType,
       actor: { generalId: actor.id, tick: world.tick, unitSet: unitSetSchema.parse(world.unitSet) },
     });
-    return { ...result, revision: actor.turnRevision, current: displaySlots(turns), slots: displaySlots(result.slots) };
+    const { resolver } = worldResolver(world);
+    return {
+      ...result,
+      revision: actor.turnRevision,
+      current: displaySlots(turns, resolver),
+      slots: displaySlots(result.slots, resolver),
+    };
   });
 }
 
@@ -475,6 +473,7 @@ export function inspectMembers(ctx: OperationContext, worldId: string) {
       orderBy: [{ officerLevel: 'desc' }, { id: 'asc' }],
     });
     const view = await readView(tx, worldId);
+    const { resolver } = worldResolver(world);
     const battles = await tx.generalBattleStats.findMany({
       where: { worldId, generalId: { in: rows.map(({ id }) => id) } },
       select: { generalId: true, lastTick: true, engagements: true },
@@ -493,7 +492,7 @@ export function inspectMembers(ctx: OperationContext, worldId: string) {
           ...operationReadiness(view, general.id),
           stratagemSuccesses: general.stratagemSuccesses,
           battle: byGeneral.get(general.id) ?? null,
-          turns: displaySlots(await readSlots(tx, worldId, general.id)).slice(0, 5),
+          turns: displaySlots(await readSlots(tx, worldId, general.id), resolver).slice(0, 5),
           nextTurnAt: nextTurnAt(world, general.nextTurnTick),
           lastActiveAt: general.lastActiveAt?.toISOString() ?? null,
           idle: operationIdle(general, world.tick, world.turnTermMinutes),

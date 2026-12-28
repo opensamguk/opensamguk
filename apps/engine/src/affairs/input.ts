@@ -1,11 +1,11 @@
-import type { Prisma } from '@opensamguk/db';
+import { lastAppliedInput, type Prisma } from '@opensamguk/db';
 import {
   AFFAIR_KINDS,
   affairPayloads,
   decideAffair,
   isAffairKind,
-  LEAVE_WAIT_TURNS,
-  POSSESSION_KIND,
+  LEAVE_ORIGIN_KINDS,
+  leaveOriginDenied,
   unitSetSchema,
 } from '@opensamguk/rules';
 import type { QueuedInputHandler } from '../features';
@@ -64,7 +64,8 @@ const handleAffair: QueuedInputHandler = async (tx, world, event, { tick, sequen
   if (!outcome.ok) return reject(outcome.code, outcome.message);
 
   if (kind === AFFAIR_KINDS.leave) {
-    const denied = await leaveDenied(tx, world, event.generalId, now);
+    const made = await lastAppliedInput(tx, world.id, event.generalId, LEAVE_ORIGIN_KINDS);
+    const denied = leaveOriginDenied(made, tick);
     if (denied) return reject('BAD_STATE', denied);
   }
   if (kind === AFFAIR_KINDS.portrait) {
@@ -91,9 +92,11 @@ const handleAffair: QueuedInputHandler = async (tx, world, event, { tick, sequen
       select: { id: true, nickname: true },
     });
     result.ownerName = ownerLabel(owner);
+    // 값을 낸 계정만 결과를 본다. 장수의 기록은 장수를 넘겨받은 사람도 읽으므로 이름을 적지 않는다.
+    for (const move of outcome.effects.heritage) if (move.kind === 'OWNER_CHECK') move.text += `: ${ownerLabel(owner)}`;
     outcome.effects.logs.push({
       generalId: event.generalId,
-      text: `${before.state.generals[generalId]!.name}의 주인은 ${ownerLabel(owner)}입니다.`,
+      text: `${before.state.generals[generalId]!.name}의 주인을 확인했습니다. 결과는 유산 내역에 있습니다.`,
     });
   }
   const next = outcome.replay.state;
@@ -111,23 +114,6 @@ const handleAffair: QueuedInputHandler = async (tx, world, event, { tick, sequen
   await persistAffairEffects(tx, world.id, outcome.effects, { tick, sequence }, kind);
   return { status: 'APPLIED', result: result as Prisma.InputJsonObject };
 };
-
-/** 원작처럼 만든 뒤 두 턴의 실제 시간이 지나야 한다. NPC에서 맡은 장수는 지우지 못한다. */
-async function leaveDenied(
-  tx: Prisma.TransactionClient,
-  world: { id: string; turnTermMinutes: number },
-  generalId: number,
-  now: Date,
-): Promise<string | null> {
-  const made = await tx.inputEvent.findFirst({
-    where: { worldId: world.id, generalId, status: 'APPLIED', kind: { in: ['general.create', POSSESSION_KIND] } },
-    orderBy: { id: 'desc' },
-    select: { kind: true, createdAt: true },
-  });
-  if (made?.kind !== 'general.create') return '직접 만든 장수만 지울 수 있습니다.';
-  const from = made.createdAt.getTime() + world.turnTermMinutes * 60_000 * LEAVE_WAIT_TURNS;
-  return now.getTime() < from ? `만든 뒤 ${LEAVE_WAIT_TURNS}턴이 지나야 지울 수 있습니다.` : null;
-}
 
 /** 표를 저장한다. 장수마다 한 표는 표의 유일 제약으로도 지킨다. */
 async function castVote(

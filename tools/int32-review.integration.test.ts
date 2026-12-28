@@ -5,7 +5,9 @@ import { controlClock } from '../apps/engine/src/world/clock';
 import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { loadWorld } from '../apps/engine/src/worldLoader';
+import { PgHeritageRepository } from '../apps/engine/src/heritage/repository';
 import { enqueueNotifications } from '../packages/db/src/index';
+import { ADMIN_END_KIND, creationHeritageRecord } from '../packages/rules/src/index';
 import { notificationEvents } from '../packages/shared/src/notifications';
 import { accountHttp, expectStatus, type TestUser } from './fixtures/accountHttp';
 
@@ -182,6 +184,149 @@ it('AC-INT-32-3 두 월드의 입찰이 서로의 잔액을 돌려주어도 엔�
   expect((await engines).map((result) => result.status)).toEqual(['fulfilled', 'fulfilled']);
   expect([await balance(low), await balance(high)]).toEqual([14_000, 14_000]);
 }, 120_000);
+
+it('AC-INT-32-6 두 월드가 같은 때에 끝나며 서로의 계정에 돌려주어도 엇갈려 멈추지 않는다', async () => {
+  const users = [await http.user(), await http.user()].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const [low, high] = users as [TestUser, TestUser];
+  const admin = await http.user('ADMIN');
+  for (const user of users) await setBalance(user, 20_000);
+  // 월드마다 경매 환불을 먼저 받는 사람과 생성 환불을 받는 사람이 서로 반대다.
+  const paused = async (bidder: TestUser, maker: TestUser) => {
+    const worldId = await http.world({ 1: bidder, 2: maker });
+    await start(worldId);
+    await advance(worldId, 30_001);
+    const auction = { ...envelope(worldId, 1), itemKey: 'horse_15', amount: 5000 };
+    expectStatus(await mutate('auction.openUnique', auction, bidder), 200, '경매');
+    await advance(worldId);
+    const allocation = creationHeritageRecord({ leadership: 3 })!;
+    const spend = { userId: maker.id, worldId, sequence: 1, allocation };
+    expect(await db.$transaction((tx) => new PgHeritageRepository(tx).spend(spend))).toBe(true);
+    await controlClock(db, worldId, 'pause');
+    const world = await db.world.findUniqueOrThrow({ where: { id: worldId } });
+    await db.inputEvent.create({
+      data: {
+        worldId,
+        userId: admin.id,
+        kind: ADMIN_END_KIND,
+        idempotencyKey: `${ADMIN_END_KIND}:${randomUUID()}`,
+        payload: {
+          version: 1,
+          confirmName: world.name,
+          expectedRevision: world.clockRevision,
+          reason: '함께 끝내기',
+        },
+      },
+    });
+    return worldId;
+  };
+  const worlds = [await paused(low, high), await paused(high, low)];
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let locked = () => {};
+  const ready = new Promise<void>((resolve) => (locked = resolve));
+  const holder = db.$transaction(
+    async (tx) => {
+      await tx.$queryRaw`SELECT "userId" FROM "HeritageAccount" WHERE "userId" = ${low.id} FOR UPDATE`;
+      locked();
+      await held;
+    },
+    { timeout: 60_000 },
+  );
+  await ready;
+  const waiting = async (count: number) => {
+    for (let tries = 0; ; tries++) {
+      const [row] = await db.$queryRaw<{ waiting: number }[]>`
+        SELECT count(*)::int AS waiting FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%HeritageAccount%'`;
+      if (row!.waiting === count) return;
+      if (tries > 100) throw Error(`잔액 잠금을 기다리는 엔진이 ${count}개가 아닙니다.`);
+      await delay(100);
+    }
+  };
+  // 하나씩 잠그면 앞 월드는 low를 얻은 뒤 high를, 뒤 월드는 high를 쥔 채 low를 기다린다.
+  const engines: Promise<void>[] = [];
+  try {
+    for (const [index, worldId] of worlds.entries()) {
+      engines.push(advance(worldId));
+      await waiting(index + 1);
+    }
+  } finally {
+    release();
+    await holder;
+  }
+  expect((await Promise.allSettled(engines)).map((result) => result.status)).toEqual(['fulfilled', 'fulfilled']);
+  for (const id of worlds) expect((await db.world.findUniqueOrThrow({ where: { id } })).status).toBe('ENDED');
+  expect([await balance(low), await balance(high)]).toEqual([20_000, 20_000]);
+}, 120_000);
+
+it('AC-INT-32-6 장수를 넘겨받은 계정은 앞 계정이 쓴 서신을 지우지 못한다', async () => {
+  const [writer, heir, reader] = [await http.user(), await http.user(), await http.user()];
+  const worldId = await http.world({ 1: writer, 2: reader });
+  const letter = { worldId, scope: 'PRIVATE', toGeneralId: 2, body: '맡겨 둔 말' };
+  expectStatus(await mutate('message.send', letter, writer), 200, '서신');
+  const { id } = await db.message.findFirstOrThrow({ where: { worldId, senderId: 1 } });
+  const mine = async (user: TestUser) =>
+    (
+      (await query('message.list', { worldId, scope: 'PRIVATE' }, user)).data as unknown as {
+        items: { id: string; retractUntil?: string }[];
+      }
+    ).items.find((row) => row.id === id)!;
+  expect((await mine(writer)).retractUntil).toEqual(expect.any(String));
+  const move = (user: TestUser) =>
+    db.general.update({ where: { worldId_id: { worldId, id: 1 } }, data: { userId: user.id } });
+  await move(heir);
+  expect((await mine(heir)).retractUntil).toBeUndefined();
+  expectStatus(await mutate('message.retract', { worldId, id }, heir), 404, '남의 서신');
+  expect(await db.message.findFirstOrThrow({ where: { worldId, id } })).toMatchObject({
+    body: '맡겨 둔 말',
+    deletedAt: null,
+  });
+  await move(writer);
+  expectStatus(await mutate('message.retract', { worldId, id }, writer), 200, '내 서신');
+}, 60_000);
+
+it('AC-INT-32-6 메인 화면의 예턴은 월드에서 켠 명령의 이름으로 보인다', async () => {
+  const user = await http.user();
+  const worldId = await http.world({ 1: user });
+  await start(worldId);
+  const slot = { worldId_generalId_slot: { worldId, generalId: 1, slot: 0 } };
+  await db.generalTurn.update({ where: slot, data: { commandKey: 'spy', args: { cityKey: 2 }, explicit: true } });
+  const home = await query('home.get', { worldId }, user);
+  expectStatus(home, 200, '메인');
+  expect(JSON.stringify(home.data)).toContain('"name":"첩보"');
+}, 60_000);
+
+it('AC-INT-32-6 기한이 지난 월드 신청은 다음 신청이 오기 전에도 만료로 보인다', async () => {
+  const [owner, other] = [await http.user(), await http.user()];
+  const input = {
+    name: '기한 지난 신청',
+    presetKey: 'standard',
+    turnTermMinutes: 60,
+    endYear: null,
+    scenarioKey: '1030',
+    mapKey: 'che',
+    unitSetKey: 'basic',
+    statRulesKey: 'five-stats',
+    portraitMapKey: 'map',
+  };
+  const { id } = await db.worldProposal.create({
+    data: {
+      requestedBy: owner.id,
+      profileId: 'test',
+      scenarioTitle: '시험 시나리오',
+      input,
+      expiresAt: new Date(Date.now() - 60_000),
+    },
+  });
+  const list = async (user: TestUser) => {
+    const reply = await query('worldProposal.list', { before: null }, user);
+    expectStatus(reply, 200, '목록');
+    const { rows, results } = reply.data as unknown as Record<'rows' | 'results', { id: string; status: string }[]>;
+    return [rows, results].map((group) => group.filter((row) => row.id === id).map((row) => row.status));
+  };
+  expect(await list(owner)).toEqual([[], ['EXPIRED']]);
+  expect(await list(other)).toEqual([[], []]);
+}, 60_000);
 
 it('AC-INT-32-6 디스코드로 받는 사람에게도 모든 알림 종류가 저장된다', async () => {
   const user = await http.user();

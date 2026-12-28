@@ -26,6 +26,7 @@ import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
 import { authzCase } from '../apps/server/src/authz/case';
 import { readView } from '../apps/server/src/game/queries';
+import { worldResolver } from '../apps/server/src/game/resolver';
 import { displaySlots, readSlots } from '../apps/server/src/game/slots';
 import { ciGreenDatabaseName, testDatabaseUrl } from './test-database';
 
@@ -240,9 +241,14 @@ it.each([false, true])('현행 생성·적재·표시는 intel 조각을 보존�
   );
   const turns = await rpc('turns.get', { worldId: f.worldId }, f.alice.cookie);
   expect(JSON.stringify(turns.data?.slots)).toBe(
-    JSON.stringify(displaySlots(await db.$transaction((tx) => readSlots(tx, f.worldId, 1)))),
+    JSON.stringify(
+      displaySlots(await db.$transaction((tx) => readSlots(tx, f.worldId, 1)), await resolverOf(f.worldId)),
+    ),
   );
 });
+
+const resolverOf = async (worldId: string) =>
+  worldResolver(await db.world.findUniqueOrThrow({ where: { id: worldId } })).resolver;
 
 it('무상태 계략도 생성 트랜잭션 전에 거부하며 월드가 늘지 않는다', async () => {
   const before = await db.world.count();
@@ -455,6 +461,8 @@ it('save의 오류 순서·STALE·explicit·활동 tick과 응답 이름을 보�
     (await db.generalTurn.findMany({ where: { worldId: f.worldId, generalId: 1 } })).every((turn) => turn.explicit),
   ).toBe(true);
   expect(JSON.stringify(saved.data?.slots)).toBe(
-    JSON.stringify(displaySlots(await db.$transaction((tx) => readSlots(tx, f.worldId, 1)))),
+    JSON.stringify(
+      displaySlots(await db.$transaction((tx) => readSlots(tx, f.worldId, 1)), await resolverOf(f.worldId)),
+    ),
   );
 });

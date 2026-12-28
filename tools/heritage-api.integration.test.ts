@@ -13,6 +13,7 @@ import { lineageTestConfig } from '../packages/rules/src/lineage/testFixture';
 import { closeReplayContests, TICKS_PER_MONTH, type LineageInput } from '../packages/rules/src/index';
 import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
 import { quietContest } from '../apps/engine/test/quietContest';
+import { openBattle } from '../apps/engine/test/openBattle';
 import { initializeIntegrationResources } from './integration-resources';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
@@ -246,7 +247,7 @@ async function admit(worldId: string, player: User, input: unknown = payload(wor
 }
 async function invariant(player: User) {
   const account = await db.heritageAccount.findUnique({ where: { userId: player.id } }),
-    entries = await db.heritageEntry.findMany({ where: { userId: player.id } });
+    entries = await db.heritageEntry.findMany({ where: { userId: player.id }, orderBy: { id: 'asc' } });
   expect(account?.balance ?? 0).toBe(entries.reduce((sum, entry) => sum + entry.delta, 0));
   expect(account?.balance ?? 0).toBeGreaterThanOrEqual(0);
   return { balance: account?.balance ?? 0, entries };
@@ -1200,6 +1201,45 @@ it('AC-P2-33 실제 491명 시나리오 초기화는 원본 사용만 반환하�
   expect(await invariant(player)).toEqual(ledger);
 }, 120000);
 
+it('AC-M3-04 전투 중에 멈춘 월드를 초기화해도 초기화 기록이 원본의 마지막 번호다', async () => {
+  const administrator = await user();
+  await db.user.update({ where: { id: administrator.id }, data: { role: 'ADMIN' } });
+  const initial = await loadInitialWorldFromDb(db, {
+    scenario: 'integration191',
+    map: 'integration',
+    statRules: 'five-stats',
+    portraitMap: '191-map',
+    seed: randomUUID(),
+  });
+  const { worldId } = await saveInitialWorld(db, initial, {
+    name: '전투 중 초기화',
+    turnTermMinutes: 60,
+    endYear: 200,
+    replayFormat: 3,
+    featureData: { 'heritage-v1': { version: 1 } },
+  });
+  await controlClock(db, worldId, 'start');
+  const ruler = initial.generals.find((row) => row.officerLevel === 12)!;
+  const battleId = await openBattle(db, worldId, ruler.id);
+  await controlClock(db, worldId, 'pause');
+  const current = await db.world.findUniqueOrThrow({ where: { id: worldId } });
+  const binding = { worldId, expectedUserId: administrator.id, idempotencyKey: randomUUID() };
+  const intent = {
+    confirmName: current.name,
+    expectedRevision: current.clockRevision,
+    reason: '전투 중 초기화 검증',
+  };
+  expect((await rpc('admin.world.requestReset', { ...binding, ...intent }, administrator)).status).toBe(200);
+  await advance(worldId);
+  expect((await rpc('admin.world.resetRequest', binding, administrator)).data?.status).toBe('APPLIED');
+  const ended = await db.world.findUniqueOrThrow({ where: { id: worldId } });
+  const reset = await db.inputEvent.findFirstOrThrow({ where: { worldId, kind: 'admin.world.reset' } });
+  const step = await db.inputEvent.findFirstOrThrow({ where: { worldId, kind: 'battle.step' } });
+  expect(step.idempotencyKey).toContain(battleId);
+  expect(step.sequence).toBe(reset.sequence! - 1);
+  expect(ended).toMatchObject({ status: 'ENDED', actionSequence: reset.sequence });
+}, 120000);
+
 it('AC-P2-33 중첩 배분의 키 순서가 다른 대기 재요청은 같은 입력을 한 번만 차감한다', async () => {
   const player = await user();
   await earnWins(player, 3);
@@ -1627,6 +1667,34 @@ it('전투 특기 유산의 확인 가격과 중복 요청과 초기화를 저�
   const archive = await exportReplay(db, worldId);
   expect(replayArchive(archive, 1)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
 });
+
+it('AC-INT-32-6 전투에 나간 장수는 접수에서도 처리에서도 특기를 초기화하지 못하고 포인트를 내지 않는다', async () => {
+  const player = await user();
+  const worldId = await world({ actor: player, specialty: true });
+  await db.heritageAccount.create({ data: { userId: player.id, balance: 3000 } });
+  const reset = {
+    worldId,
+    requestId: randomUUID(),
+    expectedGeneralId: 1,
+    expectedCost: 1000,
+    action: { action: 'reset' },
+  };
+  // 전투가 열리기 전에 접수한 요청도 전투가 열린 뒤에는 처리하지 않는다.
+  expect((await rpc('heritage.specialty', reset, player)).status).toBe(200);
+  await openBattle(db, worldId, 1);
+  const denied = await rpc('heritage.specialty', { ...reset, requestId: randomUUID() }, player);
+  expect(denied).toMatchObject({
+    status: 409,
+    error: { message: '전투가 끝난 뒤에 특기를 초기화할 수 있습니다.' },
+  });
+  await advance(worldId, 0);
+  expect(await db.inputEvent.findFirstOrThrow({ where: { worldId, kind: 'heritage.combatSpecialty' } })).toMatchObject({
+    status: 'REJECTED',
+    result: { code: 'BATTLE_BUSY' },
+  });
+  expect((await db.heritageAccount.findUniqueOrThrow({ where: { userId: player.id } })).balance).toBe(3000);
+  expect((await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } })).special).toBe('che_보병');
+}, 60_000);
 
 it.each([false, true])('유산 능력치 초기화는 기수당 한 번 배분한다 (직접 배분 %s)', async (manual) => {
   const player = await user();

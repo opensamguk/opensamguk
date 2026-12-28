@@ -131,6 +131,34 @@ it('AC-P2-24·AC-INT-28 마지막 도시 전술 점령은 국가 삭제 전에 �
   }
 }, 60_000);
 
+it('AC-INT-32-6 수비병에게 전멸한 사람도 알림을 한 번 받는다', async () => {
+  const fixture = await prepareBattleFixture(db, await battlefield(), [{ generalId: 1, troops: 20, crewType: 1100 }]);
+  const { worldId, loop, lease } = fixture;
+  worlds.push(worldId);
+  users.push(...fixture.users);
+  try {
+    const actor = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } });
+    const userId = actor.userId!;
+    await db.notificationTarget.create({
+      data: { userId, endpoint: 'encrypted', last4: '0000', events: ['troops.lost'], verifiedAt: new Date() },
+    });
+    const { cityResourcesState } = await db.world.findUniqueOrThrow({ where: { id: worldId } });
+    const resources = structuredClone(cityResourcesState) as { cities: Record<string, { garrison: unknown[] }> };
+    resources.cities['2']!.garrison = [{ crewType: 1100, troops: 20_000, train: 100, atmos: 100 }];
+    await db.world.update({ where: { id: worldId }, data: { cityResourcesState: resources as object } });
+    await recordTestTurns(db, worldId, 1, 'attack', { cityKey: 2 });
+    await loop.advanceTo(actor.nextTurnTick);
+    await settlePendingBattle(db, worldId);
+    const { campaign } = await loadWorld(db, worldId);
+    expect(campaign!.units.filter((unit) => unit.ownerId === 1 && unit.troops > 0)).toEqual([]);
+    expect(await db.notificationOutbox.findMany({ where: { worldId }, select: { userId: true, event: true } })).toEqual(
+      [{ userId, event: 'troops.lost' }],
+    );
+  } finally {
+    await releaseLease(db, lease);
+  }
+}, 60_000);
+
 it('AC-INT-32-6 전술 전투에서 맞붙은 장수의 전적이 쌓이고, 병력을 모두 잃은 사람은 알림을 받는다', async () => {
   const initial = await battlefield();
   const defender = initial.generals.find((row) => row.nationId === 2 && row.cityKey === 2)!;

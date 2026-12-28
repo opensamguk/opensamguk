@@ -23,12 +23,8 @@ import { worldClock, worldInput } from '../queries';
 import { lobbyEntry, lobbySettings } from '../game/lobbySummary';
 import { publicHeadlines } from '../game/publicHeadlines';
 
-export async function scenarioTitle(key: string, db: Pick<Prisma.TransactionClient, 'gameResource'>): Promise<string> {
-  return (await scenarioDetails(key, db)).title;
-}
-
-/** 시나리오 이름만 한 번에 읽는다. 지형과 장수까지 든 원문은 내려받지 않는다. */
-async function scenarioTitles(
+/** 시나리오 이름만 한 번에 읽는다. 지형과 장수까지 든 원문은 내려받지 않는다. 찾지 못한 시나리오는 답에 없다. */
+export async function findScenarioTitles(
   keys: readonly string[],
   db: Pick<Prisma.TransactionClient, '$queryRaw'>,
 ): Promise<Map<string, string>> {
@@ -41,15 +37,20 @@ async function scenarioTitles(
       ON wanted.name = r.name AND wanted.version = r.version
     WHERE r.kind = 'SCENARIO' AND r.status = 'PUBLISHED'`;
   return new Map(
-    refs.map(({ key, name, version }) => {
+    refs.flatMap(({ key, name, version }) => {
       const title = rows.find((row) => row.name === name && row.version === version)?.title;
-      if (!title) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'INTERNAL_SERVER_ERROR' });
-      return [key, title];
+      return title ? [[key, title] as const] : [];
     }),
   );
 }
+async function scenarioTitles(...args: Parameters<typeof findScenarioTitles>): Promise<Map<string, string>> {
+  const titles = await findScenarioTitles(...args);
+  if (args[0].some((key) => !titles.has(key)))
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'INTERNAL_SERVER_ERROR' });
+  return titles;
+}
 
-async function scenarioDetails(key: string, db: Pick<Prisma.TransactionClient, 'gameResource'>) {
+export async function scenarioDetails(key: string, db: Pick<Prisma.TransactionClient, 'gameResource'>) {
   try {
     const ref = parseResourceKey(key);
     const [resource] = await readPublishedResources(db, [{ kind: 'SCENARIO', ...ref }]);

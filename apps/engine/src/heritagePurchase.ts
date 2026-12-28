@@ -13,6 +13,8 @@ import {
   storedHeritageTurnTime,
   heritageSpecialtyInput,
   heritageSpecialtyPurchase,
+  specialtyResetBusy,
+  SPECIALTY_RESET_BUSY,
   storedHeritageSpecialty,
   heritageBenefitInput,
   heritagePurchase,
@@ -22,11 +24,11 @@ import {
 import type { QueuedInputHandler } from './features';
 import { databaseNow } from './lease';
 
-function commandedTroops(campaign: unknown, generalId: number) {
-  if (campaign === null) return 0;
-  return campaignStateSchema
-    .parse(campaign)
-    .units.filter((unit) => unit.commanderId === generalId)
+const campaignView = (world: { campaignState: unknown }) =>
+  world.campaignState === null ? {} : { campaign: campaignStateSchema.parse(world.campaignState) };
+function commandedTroops(world: { campaignState: unknown }, generalId: number) {
+  return (campaignView(world).campaign?.units ?? [])
+    .filter((unit) => unit.commanderId === generalId)
     .reduce((sum, unit) => sum + unit.troops, 0);
 }
 
@@ -132,6 +134,8 @@ export const processHeritagePurchase: QueuedInputHandler = async (tx, world, eve
             ? '고른 특기는 지금 살 수 없습니다.'
             : '이미 같은 단계 이상의 혜택이 있습니다.',
     );
+  if (specialtyAction?.success && specialtyResetBusy(campaignView(world), general.id, specialtyAction.data))
+    return reject('BATTLE_BUSY', SPECIALTY_RESET_BUSY);
   // 통솔이 줄거나 징병 특기를 잃어 지휘 상한이 내려가면, 넘친 부곡 때문에 월드 상태가 깨진다.
   const combatSpecial = general.heritageSpecialty === null ? general.special : general.combatSpecial;
   const capacity =
@@ -141,7 +145,7 @@ export const processHeritagePurchase: QueuedInputHandler = async (tx, world, eve
       combatSpecial: specialty ? specialty.combatSpecial : combatSpecial,
       leadership: reset?.stats.leadership ?? general.leadership,
     });
-  if ((reset || specialty) && commandedTroops(world.campaignState, general.id) > capacity)
+  if ((reset || specialty) && commandedTroops(world, general.id) > capacity)
     return reject('COMMAND_CAPACITY', '지금 지휘하는 병력이 새 통솔 상한을 넘습니다. 병력을 먼저 줄이세요.');
   if (purchase.cost > 0) {
     const debit = await tx.heritageAccount.updateMany({

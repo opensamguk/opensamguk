@@ -279,7 +279,7 @@ for (const route of ROUTES)
             'survey.vote': { surveyId, revision: 1, requestId, expectedGeneralId: player.generalId, choices: [0] },
             'survey.comment': { surveyId, text: '의견입니다' },
             'survey.create': survey(worldId, { closePrevious: false }),
-            'survey.update': { ...edit, surveyId },
+            'survey.update': { ...edit, surveyId, revision: 1 },
             'survey.close': { surveyId },
           };
           const input = { worldId, ...payload[route], ...(category === 'invalidInput' ? { unknown: true } : {}) };
@@ -389,8 +389,16 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
 
   await setBalance(first, 1500);
   const owner = await act(worldId, first, { type: 'checkOwner', generalId: second.generalId });
-  expect(owner).toMatchObject({ status: 'applied', text: `그 장수의 주인은 별명${second.id.slice(0, 6)}입니다.` });
+  const nickname = `별명${second.id.slice(0, 6)}`;
+  expect(owner).toMatchObject({ status: 'applied', text: `그 장수의 주인은 ${nickname}입니다.` });
   expect(await balance(first)).toBe(500);
+  // 장수의 기록은 장수를 넘겨받은 사람도 읽는다. 확인한 이름은 값을 낸 계정의 유산 내역에만 남긴다.
+  const records = await db.generalLog.findMany({ where: { worldId, generalId: first.generalId } });
+  expect(records.some((row) => row.text.includes('주인을 확인했습니다'))).toBe(true);
+  expect(records.filter((row) => row.text.includes(nickname))).toEqual([]);
+  const paid = await db.heritageEntry.findMany({ where: { worldId, kind: 'OWNER_CHECK' } });
+  expect(paid).toMatchObject([{ userId: first.id, delta: -1000 }]);
+  expect(JSON.stringify(paid[0]!.detail)).toContain(nickname);
   // 메인 화면의 삭제 예정일도 엔진이 휴가를 치는 만큼(세 배) 미뤄진다.
   const removalMonth = async () => {
     const response = await fetch(`${base}/trpc/home.get?input=${encodeURIComponent(JSON.stringify({ worldId }))}`, {
@@ -410,7 +418,6 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
   const wait = inactiveRemovalTick(0, turnTermMinutes) / M;
   expect((await removalMonth()) - usual).toBeGreaterThanOrEqual(wait * 2);
   expect((await board(worldId, first)).vacationing).toBe(false);
-  expect(await act(worldId, first, { type: 'leave' })).toMatchObject({ status: 'rejected' });
   expect(await act(worldId, first, { type: 'uprise' })).toMatchObject({ status: 'rejected' });
 
   // 설문: 만들기, 고치기, 투표 보상, 두 번 투표 거절, 공개 시점
@@ -419,8 +426,30 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
   const surveyId = (await rpc('survey.create', survey(worldId, { reveal: 'after_end' }), admin)).data!.id;
   const { closePrevious: _close, ...edit } = survey(worldId, { multiple: 2, reveal: 'after_end' });
   void _close;
-  expect((await rpc('survey.update', { ...edit, surveyId }, admin)).status).toBe(200);
-  expect((await rpc('survey.update', { ...edit, surveyId: old }, admin)).status).toBe(409);
+  expect((await rpc('survey.update', { ...edit, surveyId, revision: 1 }, admin)).status).toBe(200);
+  // 다른 관리자가 먼저 고친 설문은 다시 읽고 고친다.
+  expect(await rpc('survey.update', { ...edit, title: '늦은 수정', surveyId, revision: 1 }, admin)).toMatchObject({
+    status: 409,
+    error: { message: '그사이 설문 내용이 바뀌었습니다. 다시 읽고 고쳐 주세요.' },
+  });
+  expect((await db.survey.findUniqueOrThrow({ where: { id: surveyId } })).title).toBe(edit.title);
+  expect((await rpc('survey.update', { ...edit, surveyId: old, revision: 1 }, admin)).status).toBe(409);
+  // 표가 없어도 마감이 지난 설문은 고쳐서 다시 열지 못한다.
+  const past = new Date(now - 3_600_000);
+  const { id: ended } = await db.survey.create({
+    data: {
+      worldId,
+      title: '지난 설문',
+      body: '',
+      options: ['가', '나'],
+      multiple: 1,
+      reveal: 'after_vote',
+      endsAt: past,
+    },
+  });
+  expect((await rpc('survey.update', { ...edit, surveyId: ended, revision: 1 }, admin)).status).toBe(409);
+  expect((await db.survey.findUniqueOrThrow({ where: { id: ended } })).endsAt).toEqual(past);
+  await db.survey.delete({ where: { id: ended } });
   const gold = (await snapshot(worldId)).state.generals[first.generalId]!.gold;
   const vote = { worldId, surveyId, revision: 2, requestId: randomUUID(), expectedGeneralId: first.generalId };
   // 고치기 전 내용을 보고 누른 표는 받지 않는다.
@@ -446,7 +475,7 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
     status: 'rejected',
     reason: '이미 투표했습니다.',
   });
-  expect((await rpc('survey.update', { ...edit, surveyId }, admin)).status).toBe(409);
+  expect((await rpc('survey.update', { ...edit, surveyId, revision: 2 }, admin)).status).toBe(409);
   expect((await rpc('survey.comment', { worldId, surveyId, text: ' 좋습니다 ' }, first)).status).toBe(200);
   expect((await rpc('survey.comments', { worldId, surveyId }, second)).data!.rows).toMatchObject([
     { name: '첫째', nation: null, text: '좋습니다' },
@@ -469,7 +498,8 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
     choices: [0],
   };
   expect((await rpc('survey.vote', stale, first)).data).toMatchObject({ status: 'pending' });
-  expect((await rpc('survey.update', { ...edit, reveal: 'after_vote', surveyId: late }, admin)).status).toBe(200);
+  const change = { ...edit, reveal: 'after_vote' as const, surveyId: late, revision: 1 };
+  expect((await rpc('survey.update', change, admin)).status).toBe(200);
   await advance(worldId, await clock(worldId));
   expect((await rpc('affair.request', { worldId, requestId: stale.requestId }, first)).data).toMatchObject({
     status: 'rejected',
@@ -491,7 +521,7 @@ it('AC-INT-32-6 무작위 유니크, 장비 버리기, 주인 확인, 휴가, �
   await checkReplay(worldId);
 }, 300_000);
 
-it('AC-INT-32-6 후보로 장수를 만들고 다시 고르며, 첫 달에는 바로 거병하거나 장수를 지운다', async () => {
+it('AC-INT-32-6 후보로 장수를 만들고 다시 고르며, 첫 달에는 바로 거병하고 두 턴이 지나면 장수를 지운다', async () => {
   const worldId = await build();
   await controlClock(db, worldId, 'start');
   const chooser = await user();
@@ -508,15 +538,11 @@ it('AC-INT-32-6 후보로 장수를 만들고 다시 고르며, 첫 달에는 �
   const early = await board(worldId, chooser);
   expect(early).toMatchObject({ early: true, repick: { allowed: { ok: false, code: 'TOO_EARLY' } } });
 
-  // 만든 지 두 턴이 지나지 않으면 지우지 못한다. 시간이 지난 장수만 지운다.
+  // 만든 지 두 턴이 지나지 않으면 지우지 못한다.
   const leaver = await join(worldId, '떠날이');
-  expect(await act(worldId, leaver, { type: 'leave' })).toMatchObject({ status: 'rejected' });
-  await db.inputEvent.updateMany({
-    where: { worldId, generalId: leaver.generalId, kind: 'general.create' },
-    data: { createdAt: new Date(Date.now() - 3 * 3_600_000) },
-  });
-  expect(await act(worldId, leaver, { type: 'leave' })).toMatchObject({ status: 'applied' });
-  expect(await db.general.findFirst({ where: { worldId, userId: leaver.id } })).toBeNull();
+  const waiting = { ok: false, reason: '만든 뒤 2턴이 지나야 지울 수 있습니다.' };
+  expect((await board(worldId, leaver)).allowed.leave).toMatchObject(waiting);
+  expect(await act(worldId, leaver, { type: 'leave' })).toMatchObject({ status: 'rejected', reason: waiting.reason });
 
   // 내 계정의 초상만 쓸 수 있다.
   const { id: portraitId } = await db.accountPortrait.create({
@@ -532,7 +558,19 @@ it('AC-INT-32-6 후보로 장수를 만들고 다시 고르며, 첫 달에는 �
   expect((await snapshot(worldId)).state.generals[rebel.generalId]).toMatchObject({ officerLevel: 12 });
   expect(await act(worldId, rebel, { type: 'leave' })).toMatchObject({ status: 'rejected' });
 
+  // 월드의 시계로 두 턴이 지나면 첫 달이 지났어도 지운다. 화면이 묻는 답과 엔진의 판정이 같다.
+  const { tick: madeAt } = await db.inputEvent.findFirstOrThrow({
+    where: { worldId, generalId: leaver.generalId, kind: 'general.create' },
+  });
+  await advance(worldId, madeAt! + 2 * M);
+  expect(await board(worldId, leaver)).toMatchObject({ early: false, allowed: { leave: { ok: true } } });
+  expect(await act(worldId, leaver, { type: 'leave' })).toMatchObject({ status: 'applied' });
+  expect(await db.general.findFirst({ where: { worldId, userId: leaver.id } })).toBeNull();
+
   await advance(worldId, 12 * M + 5);
+  const closed = { ok: false, reason: '월드를 시작한 뒤 12달 안에만 장수를 지울 수 있습니다.' };
+  expect((await board(worldId, stranger)).allowed.leave).toMatchObject(closed);
+  expect(await act(worldId, stranger, { type: 'leave' })).toMatchObject({ status: 'rejected', reason: closed.reason });
   const next = (await rpc('affair.candidates', { worldId }, chooser)).data!;
   if (!next.enabled) throw Error('후보가 없습니다.');
   const other = next.rows.find((row) => !row.taken)!;
@@ -622,7 +660,14 @@ it('AC-INT-32-6 통일한 뒤 이민족을 부르면 월드가 이어지고 확�
   };
   expect((await rpc('survey.vote', { ...vote, revision: 2 }, ruler)).status).toBe(409);
   expect((await rpc('survey.vote', vote, ruler)).data).toMatchObject({ status: 'applied', text: null });
-  expect((await rpc('survey.vote', vote, ruler)).status).toBe(409);
+  // 응답을 잃고 다시 보내거나 물어도 저장한 결과를 알려 준다. 새 표는 받지 않는다.
+  expect((await rpc('survey.vote', vote, ruler)).data).toMatchObject({ status: 'applied', text: null });
+  expect((await rpc('affair.request', { worldId, requestId: vote.requestId }, ruler)).data).toMatchObject({
+    status: 'applied',
+  });
+  expect((await rpc('survey.vote', { ...vote, choices: [0] }, ruler)).status).toBe(409);
+  expect((await rpc('survey.vote', { ...vote, requestId: randomUUID() }, ruler)).status).toBe(409);
+  expect(await db.surveyBallot.count({ where: { surveyId } })).toBe(1);
 
   expect(await act(worldId, other, { type: 'invade', level: 'easy' })).toMatchObject({ status: 'rejected' });
   expect(await act(worldId, ruler, { type: 'invade', level: 'easy' })).toMatchObject({ status: 'applied' });

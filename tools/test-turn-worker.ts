@@ -2,7 +2,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { expect } from 'vitest';
 import { createDb, type PrismaClient } from '../packages/db/src/index';
-import { hasEventsStep } from '../apps/engine/test/eventsStep';
+import { hasEventsStep, replayedHash } from '../apps/engine/test/eventsStep';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { loadReplayState } from '../apps/engine/src/monthly';
 import { exportReplay } from '../apps/engine/src/replay';
@@ -72,9 +72,9 @@ export async function expectSeparateProcessReplay(db: PrismaClient, url: string,
   expect(archive.months).toHaveLength(months);
   expect(JSON.parse(output)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
   const live = await db.$transaction((tx) => loadReplayState(tx, worldId), { isolationLevel: 'RepeatableRead' });
-  // 월 해시는 월드 사건이 이어지기 전 상태다. 마지막 달에 사건 기록이 있으면 지금 상태와 다르다.
+  // 월 해시는 월드 사건이 이어지기 전 상태다. 마지막 달에 사건 기록이 있으면 사건까지 다시 돌려 견준다.
   const { tick, stateHash } = archive.months.at(-1)!;
-  if (!(await hasEventsStep(db, worldId, tick))) expect(stateHash).toBe(hashState(live));
+  expect(hashState(live)).toBe((await hasEventsStep(db, worldId, tick)) ? await replayedHash(db, worldId) : stateHash);
   const reopened = createDb(url);
   try {
     expect(hashState(await loadReplayState(reopened, worldId))).toBe(hashState(live));

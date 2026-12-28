@@ -18,7 +18,7 @@ import {
 } from '../packages/rules/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { commandInitial } from '../packages/rules/test/commandFixture';
-import { hasEventsStep } from '../apps/engine/test/eventsStep';
+import { hasEventsStep, replayedHash } from '../apps/engine/test/eventsStep';
 import { monthlyFixture } from '../apps/engine/test/monthlyFixture';
 import { recordTestTurns } from '../apps/engine/test/seasonFixture';
 import { settlePendingBattle } from '../apps/engine/test/tacticalSettlement';
@@ -799,7 +799,9 @@ it('P15 월간 EXPIRED·ENDED 저장은 월간 해시보다 앞서며 commit 뒤
     const month = await db.yearbookSnapshot.findUniqueOrThrow({
       where: { worldId_tick: { worldId: f.worldId, tick } },
     });
-    if (!(await hasEventsStep(db, f.worldId, tick))) expect(month.stateHash).toBe(await stateHash(f.worldId));
+    expect(await stateHash(f.worldId)).toBe(
+      (await hasEventsStep(db, f.worldId, tick)) ? await replayedHash(db, f.worldId) : month.stateHash,
+    );
     const settled = await exportReplay(db, f.worldId);
     expect(replayArchive(settled, settled.months.length).at(-1)).toEqual({ tick, stateHash: month.stateHash });
     expect((await db.$transaction((tx) => loadWorld(tx, f.worldId))).treaties).toBeUndefined();

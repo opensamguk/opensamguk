@@ -135,7 +135,7 @@ export class TurnLoop {
   private busy = false;
   private quiet: QuietWorld | null = null;
   private replayChecked = false;
-  /** 사건이 없다고 확인한 월 정산 시각. 같은 달에 전체 상태를 다시 읽지 않는다. */
+  /** 사건을 이미 살핀 월 정산 시각. 같은 달에 다시 묻지 않는다. 판정은 저장된 번호로 하므로 엔진을 다시 켜도 같다. */
   private eventsCheckedTick = -1;
   private readonly elapsedNow: () => number;
   private nextCheckpointAt: number;
@@ -243,6 +243,36 @@ export class TurnLoop {
       if (world.replayFormat === 3 && !this.replayChecked) checkWorldReplay(world);
       const capabilities = await assertWorldCapabilities(tx, world);
       if (!this.extVerified) await verifyWorldExt(tx, world);
+      // 방금 지난 월 정산에 딸린 사건을 관리자 입력까지 포함한 다른 모든 일보다 먼저 처리한다.
+      // 정산 직후 멈춘 월드도 같다. 멈춘 동안의 입력이 번호를 쓰면 그 달을 이미 살핀 것으로 보기 때문이다.
+      if (
+        (world.status === 'RUNNING' || world.status === 'PAUSED') &&
+        world.eventState &&
+        this.eventsCheckedTick !== world.monthlyTick
+      ) {
+        const events = await processWorldEventsStep(tx, world);
+        if (events) {
+          if (events.ended) {
+            const closed = await tx.world.updateMany({
+              where: { id: worldId, status: world.status, clockRevision: world.clockRevision },
+              data: { status: 'ENDED', endedAt: await databaseNow(tx), clockRevision: { increment: 1 } },
+            });
+            if (closed.count !== 1) throw new Error('월드 시계가 바뀌어 저장을 취소했습니다.');
+          }
+          await this.hooks.beforeCommit?.(tx);
+          signal?.throwIfAborted();
+          await keepLease(tx, this.lease, hold);
+          return {
+            tick: world.clockTick,
+            state: events.state,
+            execution: null,
+            checkpointed: false,
+            progressed: true,
+            status: events.ended ? ('ENDED' as const) : world.status,
+          };
+        }
+        eventsCheckedTick = world.monthlyTick;
+      }
       const adminClock =
         world.replayFormat === 3
           ? await processAdminInputs(tx, world, this.highWaterTick, resetPreparation, signal, (signal) =>
@@ -321,31 +351,6 @@ export class TurnLoop {
       if (tick < world.clockTick) throw new Error('이미 저장된 시계보다 뒤로 진행할 수 없습니다.');
       if (tick > 2_147_483_647 - TICKS_PER_MONTH) throw new Error('게임 tick 저장 범위를 넘었습니다.');
       const catchUp = world.replayFormat === 3 && boundary <= tick;
-      // 방금 지난 월 정산에 딸린 사건을 그 달의 다른 일보다 먼저 처리한다.
-      if (world.eventState && this.eventsCheckedTick !== world.monthlyTick) {
-        const events = await processWorldEventsStep(tx, world);
-        if (events) {
-          if (events.ended) {
-            const closed = await tx.world.updateMany({
-              where: { id: worldId, status: 'RUNNING', clockRevision: world.clockRevision },
-              data: { status: 'ENDED', endedAt: await databaseNow(tx), clockRevision: { increment: 1 } },
-            });
-            if (closed.count !== 1) throw new Error('월드 시계가 바뀌어 저장을 취소했습니다.');
-          }
-          await this.hooks.beforeCommit?.(tx);
-          signal?.throwIfAborted();
-          await keepLease(tx, this.lease, hold);
-          return {
-            tick: world.clockTick,
-            state: events.state,
-            execution: null,
-            checkpointed: false,
-            progressed: true,
-            status: events.ended ? ('ENDED' as const) : world.status,
-          };
-        }
-        eventsCheckedTick = world.monthlyTick;
-      }
       // 때가 된 경기와 마감을 입력, 장수 턴, 월 정산보다 먼저 처리한다.
       if (world.contestState) {
         const contest = await processContestStep(tx, world, tick);
@@ -442,7 +447,10 @@ export class TurnLoop {
       let sequence = 0;
       if (monthly) {
         sequence = await nextActionSequence(tx, worldId);
-        next = await persistMonthly(tx, worldId, world.seed, boundary, sequence);
+        // 이 달로 월드가 끝나면 환불부터 기수 지급까지 한 번에 잠근 계정만 쓴다.
+        next = await persistMonthly(tx, worldId, world.seed, boundary, sequence, () =>
+          new PgHeritageRepository(tx).lockWorldAccounts(worldId),
+        );
         await enqueueReachedDates(tx, world, boundary);
       } else if (due) {
         sequence = await nextActionSequence(tx, worldId);
@@ -624,6 +632,9 @@ export class TurnLoop {
             result,
           }),
         );
+        // 이 턴으로 통일되면 아래의 유산 이동부터 기수 지급까지 한 번에 잠근 계정만 쓴다.
+        if (seasonOutcome(next, { endYear: world.endYear }))
+          await new PgHeritageRepository(tx).lockWorldAccounts(worldId);
         if (turn.affairs)
           await persistAffairEffects(tx, worldId, turn.affairs, { sequence, tick: due.nextTurnTick }, commandKey);
         await appendLogisticsMovements(tx, worldId, consumption, { sequence, tick: due.nextTurnTick });
@@ -648,12 +659,18 @@ export class TurnLoop {
           data: { nextTurnTick: next.generals[due.id]!.nextTurnTick, turnRevision: { increment: 1 } },
         });
         if (updated.count !== 1) throw new Error('예턴이 변경되어 턴 저장을 취소했습니다.');
-        const engagements = [result, turn.nation?.result].flatMap((outcome) =>
-          outcome && !('code' in outcome) ? (outcome.generalEngagements ?? []) : [],
+        // 부곡이 없는 월드의 출병은 맞붙은 장수만 적으므로 둘을 합쳐 본다.
+        const lossOwnerIds = [result, turn.nation?.result].flatMap((outcome) =>
+          outcome && !('code' in outcome)
+            ? [
+                ...(outcome.battleLossOwnerIds ?? []),
+                ...(outcome.generalEngagements ?? []).flatMap((row) => [row.attackerId, row.defenderId]),
+              ]
+            : [],
         );
         await enqueueNotifications(tx, [
           ...notifications,
-          ...troopLossNotifications(world, state, next, engagements, due.nextTurnTick),
+          ...troopLossNotifications(world, state, next, lossOwnerIds, due.nextTurnTick),
         ]);
         execution = { generalId: due.id, tick: due.nextTurnTick, commandKey };
       }

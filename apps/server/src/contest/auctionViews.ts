@@ -9,6 +9,7 @@ import {
   checkAuctionBid,
   checkAuctionOpen,
   checkUniqueOpen,
+  isPayee,
   leadingBid,
   nextAuctionBid,
   UNIQUE_MIN_POINTS,
@@ -21,6 +22,7 @@ import {
   type DeepReadonly,
   type UniqueAuction,
   type UniqueAuctionRecord,
+  type UniqueBid,
 } from '@opensamguk/rules';
 import type {
   AuctionBoard,
@@ -71,29 +73,33 @@ export async function auctionHistory(
 
 /** 진행 중인 경매와 끝난 경매를 같은 모양으로 적는다. 장수 이름과 번호는 내보내지 않는다. */
 function uniqueViews(snapshot: ContestSnapshot, points: number) {
-  const { world, state, contest, me, allow } = snapshot;
+  const { world, state, contest, userId, me, allow } = snapshot;
   const pool = auctionAliasPool(contest.seed);
   const alias = (generalId: number) => auctionAlias(generalId, pool);
+  // 낙찰 규칙과 같다. 계승했으면 후계자의 입찰이고, 포인트는 계정에서 나가므로 장수를 넘겨받은 계정의 입찰은 아니다.
+  const mine = (bid: DeepReadonly<UniqueBid>) =>
+    me !== null && isPayee(state, bid.generalId, me) && bid.userId === userId;
   const row = (
     auction: DeepReadonly<UniqueAuction>,
     item: UniqueAuctionRow['item'],
     phase: UniqueAuctionRow['phase'],
     canBid: ContestAllowed,
   ): UniqueAuctionRow => {
-    const { generalId, amount } = leadingBid(auction);
+    const top = leadingBid(auction);
+    const { generalId, amount } = top;
     return {
       id: auction.id,
       title: uniqueTitle(item.name),
       item,
       hostAlias: auction.hostId === null ? MERCHANT : alias(auction.hostId),
-      hostedByMe: me !== null && auction.hostId === me,
+      hostedByMe: me !== null && isPayee(state, auction.hostId, me),
       phase,
       opened: timeOf(world, auction.openedTick),
       closes: timeOf(world, auction.closesTick),
       latestCloses: timeOf(world, auction.latestClosesTick),
       extendable: phase === 'open' && auction.extensions > 0,
       startBid: auction.startBid,
-      highest: { alias: alias(generalId), amount, mine: generalId === me },
+      highest: { alias: alias(generalId), amount, mine: mine(top) },
       nextBid: uniqueNextBid(amount),
       canBid,
     };
@@ -113,7 +119,7 @@ function uniqueViews(snapshot: ContestSnapshot, points: number) {
     [...auction.bids].reverse().map((bid) => ({
       alias: alias(bid.generalId),
       amount: bid.amount,
-      mine: bid.generalId === me,
+      mine: mine(bid),
       at: timeOf(world, bid.tick),
     }));
   return { alias, open, finished, bids };
@@ -193,14 +199,14 @@ export async function auctionBoard(snapshot: ContestSnapshot): Promise<AuctionBo
         highest: highest && {
           person: person({ id: highest.generalId, name: highest.name }),
           amount: highest.amount,
-          mine: highest.generalId === me,
+          mine: me !== null && isPayee(state, highest.generalId, me),
           at: timeOf(world, highest.tick),
         },
         unitPrice: highest && twoPlaces(highest.amount / row.amount),
         opened: timeOf(world, row.openedTick),
         closes: timeOf(world, row.closesTick),
         nextBid: nextAuctionBid(row),
-        hostedByMe: me !== null && row.host?.id === me,
+        hostedByMe: me !== null && isPayee(state, row.host?.id, me),
         canBid: allow((id, tick) => checkAuctionBid(state, id, { auctionId: row.id }, tick)),
       };
     });

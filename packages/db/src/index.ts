@@ -9,7 +9,7 @@ export {
   type GameResourceRef,
   type PublishedResource,
 } from './gameResources';
-export { nextActionSequence } from './inputEvents';
+export { lastAppliedInput, nextActionSequence } from './inputEvents';
 export { enqueueNotifications, notificationSubscribers, type NotificationEntry } from './notificationOutbox';
 export { readWorldExtRows, writeWorldExtChanges } from './worldExt';
 export { isDatabaseUnavailable } from './unavailable';

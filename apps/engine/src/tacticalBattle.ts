@@ -321,8 +321,8 @@ export async function processTacticalStep(
   await persistQueuedPersonnelStep(tx, world, beforeReplay, input, next, transfer);
   for (const { attackerId, reports } of settled)
     await persistCommandReports(tx, world.id, world.clockTick, attackerId, reports);
-  const engagements = settled.flatMap(({ reports }) => reports.generalEngagements ?? []);
-  await enqueueNotifications(tx, troopLossNotifications(world, before, next, engagements, world.clockTick));
+  const lossOwnerIds = settled.flatMap(({ reports }) => reports.battleLossOwnerIds ?? []);
+  await enqueueNotifications(tx, troopLossNotifications(world, before, next, lossOwnerIds, world.clockTick));
   await appendReputationEvents(tx, world.id, reputationInputEvents({ before, after: next, input }));
   let reconciled: WorldState | undefined;
   for (const feature of engineFeatures)

@@ -1,36 +1,16 @@
 import { appendFile } from 'node:fs/promises';
 import { cpus, totalmem } from 'node:os';
-import { parseArgs } from 'node:util';
 import { createDb } from '../../packages/db/src/index';
 import {
   composeInitialWorld,
   readInitialResources,
   type InitialResources,
 } from '../../apps/engine/src/world/resources';
-import { DEFAULT_SIMULATION_MAX_YEAR, simulateGame } from '../../apps/engine/src/simulation';
+import { simulateGame } from '../../apps/engine/src/simulation';
+import { simulationArguments } from './arguments';
 
 async function main() {
-  const { values } = parseArgs({
-    options: {
-      seeds: { type: 'string' },
-      seed: { type: 'string' },
-      scenario: { type: 'string', default: 'san10-191' },
-      map: { type: 'string', default: 'san10' },
-      'max-year': { type: 'string', default: String(DEFAULT_SIMULATION_MAX_YEAR) },
-      convergence: { type: 'string', default: 'on' },
-      output: { type: 'string' },
-      repeat: { type: 'boolean', default: false },
-    },
-  });
-  const count = Number(values.seeds ?? '10');
-  if (
-    !Number.isSafeInteger(count) ||
-    count < 1 ||
-    count > 10000 ||
-    (values.seed !== undefined && values.seeds !== undefined)
-  )
-    throw new Error('--seeds는 1~10000 정수이며 --seed와 함께 지정하지 않습니다.');
-  if (!['on', 'off'].includes(values.convergence)) throw new Error('--convergence는 on 또는 off입니다.');
+  const { seeds, options, ...values } = simulationArguments(process.argv.slice(2));
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL이 필요합니다.');
   const db = createDb(process.env.DATABASE_URL);
   let resources: InitialResources;
@@ -47,8 +27,8 @@ async function main() {
       memoryBytes: totalmem(),
       scenario: values.scenario,
       map: values.map,
-      maxYear: Number(values['max-year']),
-      convergence: values.convergence,
+      maxYear: options.maxYear,
+      convergence: options.convergence ? 'on' : 'off',
       resources: Object.values(resources).map(({ kind, name, version, contentHash }) => ({
         kind,
         name,
@@ -57,10 +37,8 @@ async function main() {
       })),
     }),
   );
-  const seeds = values.seed === undefined ? Array.from({ length: count }, (_, i) => String(i + 1)) : [values.seed];
   for (const seed of seeds) {
     const initial = composeInitialWorld(resources, seed);
-    const options = { maxYear: Number(values['max-year']), convergence: values.convergence === 'on' };
     const result = simulateGame(initial, options);
     const line = JSON.stringify(result);
     console.log(line);

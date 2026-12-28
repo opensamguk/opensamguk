@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Prisma } from '@opensamguk/db';
 import { AFFAIR_KINDS, developmentCost, SURVEY_OPTION_LIMIT, type WorldView } from '@opensamguk/rules';
 import type { AffairRequestState, SurveyBoard, SurveyComment, SurveyItem } from '@opensamguk/shared';
@@ -28,7 +29,14 @@ export const surveyFields = {
   endsAt: z.iso.datetime().nullable(),
 };
 export const surveyCreateInput = worldInput.extend({ ...surveyFields, closePrevious: z.boolean() }).strict();
-export const surveyUpdateInput = worldInput.extend({ ...surveyFields, surveyId: entityKey }).strict();
+export const surveyUpdateInput = worldInput
+  .extend({
+    ...surveyFields,
+    surveyId: entityKey,
+    /** 고치기 시작할 때 본 설문의 판이다. 그사이 다른 관리자가 고쳤으면 덮어쓰지 않는다. */
+    revision: entityKey,
+  })
+  .strict();
 export const surveyInput = worldInput.extend({ surveyId: entityKey }).strict();
 export const surveyVoteInput = surveyInput
   .extend({
@@ -151,16 +159,30 @@ export async function voteSurvey(ctx: Ctx, input: z.infer<typeof surveyVoteInput
   const { worldId, surveyId, revision, requestId, expectedGeneralId } = input;
   const choices = [...input.choices].sort((a, b) => a - b);
   const kind = AFFAIR_KINDS.vote;
-  const status = await ctx.db.$transaction(async (tx) => {
+  const saved = await ctx.db.$transaction(async (tx) => {
     const world = await requireWorld(tx, worldId);
     const survey = await requireSurvey(tx, worldId, surveyId, true);
+    const previous = await tx.surveyBallot.findUnique({
+      where: { userId_requestId: { userId: ctx.user.id, requestId } },
+    });
+    // 응답을 잃고 다시 온 요청이다. 그사이 설문이 끝났어도 저장한 결과를 그대로 답한다.
+    if (previous) {
+      await requireSession(tx, ctx);
+      if (
+        previous.surveyId !== surveyId ||
+        previous.generalId !== expectedGeneralId ||
+        !isDeepStrictEqual(previous.choices, choices)
+      )
+        throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 내용으로 보낸 요청입니다.' });
+      return true;
+    }
     if (survey.revision !== revision)
       throw new TRPCError({ code: 'CONFLICT', message: '그사이 설문 내용이 바뀌었습니다. 다시 읽고 골라 주세요.' });
     if (survey.multiple > 0 && choices.length > survey.multiple)
       throw new TRPCError({ code: 'BAD_REQUEST', message: `${survey.multiple}개까지 고를 수 있습니다.` });
     if (choices.some((choice) => choice >= (survey.options as string[]).length))
       throw new TRPCError({ code: 'BAD_REQUEST', message: '없는 항목입니다.' });
-    if (world.status !== 'ENDED') return world.status;
+    if (world.status !== 'ENDED') return false;
     await requireSession(tx, ctx);
     if (await isSanctioned(tx, ctx, worldId))
       throw new TRPCError({ code: 'FORBIDDEN', message: '이 월드의 이용이 제한됐습니다.' });
@@ -169,14 +191,14 @@ export async function voteSurvey(ctx: Ctx, input: z.infer<typeof surveyVoteInput
       throw new TRPCError({ code: 'CONFLICT', message: '맡은 장수가 바뀌었습니다. 화면을 새로 고쳐 주세요.' });
     if (!isOpen(survey, await databaseTime(tx)))
       throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '설문이 끝났습니다.' });
-    const saved = await tx.surveyBallot.createMany({
-      data: [{ surveyId, generalId: general.id, userId: ctx.user.id, choices, rewarded: false }],
+    const made = await tx.surveyBallot.createMany({
+      data: [{ surveyId, generalId: general.id, userId: ctx.user.id, choices, rewarded: false, requestId }],
       skipDuplicates: true,
     });
-    if (saved.count !== 1) throw new TRPCError({ code: 'CONFLICT', message: '이미 투표했습니다.' });
-    return world.status;
+    if (made.count !== 1) throw new TRPCError({ code: 'CONFLICT', message: '이미 투표했습니다.' });
+    return true;
   });
-  if (status === 'ENDED') return { status: 'applied', requestId, kind, text: null };
+  if (saved) return { status: 'applied', requestId, kind, text: null };
   return submitAffair(ctx, input, kind, { surveyId, revision, choices });
 }
 
@@ -234,8 +256,9 @@ export function createSurvey(ctx: Ctx, input: z.infer<typeof surveyCreateInput>)
   const end = checkEnd(endsAt, ctx.now);
   checkMultiple(input);
   return ctx.db.$transaction(async (tx) => {
-    const actor = await requireCurrentAdmin(tx, ctx, true);
+    // 엔진이 월드 다음에 계정을 잠그므로 여기서도 월드를 먼저 잠근다.
     await requireWorld(tx, worldId, true);
+    const actor = await requireCurrentAdmin(tx, ctx, true);
     if (closePrevious)
       await tx.survey.updateMany({ where: { worldId, closedAt: null }, data: { closedAt: await databaseTime(tx) } });
     const survey = await tx.survey.create({ data: { ...fields, worldId, endsAt: end } });
@@ -243,16 +266,18 @@ export function createSurvey(ctx: Ctx, input: z.infer<typeof surveyCreateInput>)
     return { id: survey.id };
   });
 }
-/** 표가 하나라도 있으면 내용을 바꾸지 않는다. */
+/** 표가 하나라도 있거나 마감이 지났으면 내용을 바꾸지 않는다. */
 export function updateSurvey(ctx: Ctx, input: z.infer<typeof surveyUpdateInput>): Promise<{ id: number }> {
-  const { worldId, surveyId, endsAt, ...fields } = input;
+  const { worldId, surveyId, revision, endsAt, ...fields } = input;
   const end = checkEnd(endsAt, ctx.now);
   checkMultiple(input);
   return ctx.db.$transaction(async (tx) => {
     const actor = await requireCurrentAdmin(tx, ctx, true);
     const survey = await requireSurvey(tx, worldId, surveyId, true);
-    if (survey.closedAt || (await tx.surveyBallot.count({ where: { surveyId } })) > 0)
+    if (!isOpen(survey, await databaseTime(tx)) || (await tx.surveyBallot.count({ where: { surveyId } })) > 0)
       throw new TRPCError({ code: 'CONFLICT', message: '투표가 시작됐거나 끝난 설문은 고칠 수 없습니다.' });
+    if (survey.revision !== revision)
+      throw new TRPCError({ code: 'CONFLICT', message: '그사이 설문 내용이 바뀌었습니다. 다시 읽고 고쳐 주세요.' });
     const saved = await tx.survey.update({
       where: { id: surveyId },
       data: { ...fields, endsAt: end, revision: { increment: 1 } },

@@ -151,10 +151,13 @@ model SurveyBallot {
   userId    String
   choices   Json
   rewarded  Boolean
+  /// 끝난 월드에서 서버가 바로 적은 표만 요청 번호가 있다. 응답을 잃은 화면이 이 번호로 결과를 찾는다.
+  requestId String?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   survey    Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
 
   @@id([surveyId, generalId])
+  @@unique([userId, requestId])
 }
 
 model SurveyComment {
@@ -943,7 +946,8 @@ model User {
   notificationTarget     NotificationTarget?
   id                     String               @id @default(uuid())
   email                  String               @unique
-  nickname               String?              @unique
+  /// 대소문자를 가리지 않고 하나뿐이다. 유일 색인 User_nickname_key는 lower("nickname")이라 migration에만 있다.
+  nickname               String?
   passwordHash           String
   status                 UserStatus           @default(ACTIVE)
   role                   UserRole             @default(USER)
@@ -1428,6 +1432,8 @@ model Message {
   worldId           String
   scope             MessageScope
   senderId          Int?
+  /// 서신을 보낸 계정이다. 장수를 넘겨받은 사람은 앞 주인이 보낸 서신을 지우지 못한다. 시스템이 보낸 글은 비운다.
+  senderUserId      String?
   senderNationId    Int?
   recipientId       Int?
   recipientNationId Int?

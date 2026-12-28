@@ -57,11 +57,11 @@ export function assertEnabledSlots(world: Parameters<typeof worldResolver>[0], t
   if (turns.some((turn) => !resolver.get(turn.commandKey)))
     throw new TRPCError({ code: 'BAD_REQUEST', message: '이 월드에서 꺼진 명령입니다.' });
 }
-export function displaySlots(turns: QueuedTurn[], resolver?: CommandResolver) {
+export function displaySlots(turns: QueuedTurn[], resolver: CommandResolver) {
   return turns.map((turn) => ({
     ...turn,
     explicit: turn.explicit ?? true,
-    name: (resolver ? resolver.get(turn.commandKey) : commandRegistry.get(turn.commandKey))?.name ?? turn.commandKey,
+    name: resolver.get(turn.commandKey)?.name ?? turn.commandKey,
   }));
 }
 export async function displaySlotTargets(

@@ -263,12 +263,16 @@ export async function processAdminReset(
     }
   }
   signal?.throwIfAborted();
+  if (!code) {
+    await new PgHeritageRepository(tx).lockWorldAccounts(world.id);
+    // 전투 취소는 제 번호를 따로 받는다. 종료 기록이 원본의 마지막 번호가 되도록 먼저 취소한다.
+    if (world.campaignState) await cancelTacticalBattles(tx, world, now, '관리자 월드 초기화');
+  }
   // 종료 기록과 환불이 같은 번호를 쓰도록 번호를 먼저 받는다.
   const sequence = await nextActionSequence(tx, world.id);
   let result: Prisma.InputJsonValue;
   if (code) result = { code, message: adminResetRejectMessages[code] };
   else {
-    if (world.campaignState) await cancelTacticalBattles(tx, world, now, '관리자 월드 초기화');
     if (world.contestState) await persistContestClose(tx, world.id, { tick: world.clockTick, sequence });
     const candidate = preparation!.candidate!,
       finalStateHash = hashState(await loadReplayState(tx, world.id));

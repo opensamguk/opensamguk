@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { TRPCError } from '@trpc/server';
-import type { Prisma } from '@opensamguk/db';
+import { lastAppliedInput, type Prisma } from '@opensamguk/db';
 import {
   AFFAIR_KINDS,
   CANDIDATE_RULES,
@@ -13,6 +13,9 @@ import {
   heldItem,
   INVASION_KIND,
   invasionDenied,
+  LEAVE_ORIGIN_KINDS,
+  leaveDenied,
+  leaveOriginDenied,
   OWNER_CHECK_POINTS,
   proficiencyByArmType,
   statRulesSchema,
@@ -98,8 +101,14 @@ export async function readAffairRequest(ctx: Ctx, worldId: string, requestId: st
   const event = await ctx.db.inputEvent.findFirst({
     where: { worldId, userId: ctx.user.id, idempotencyKey: { in: KINDS.map((kind) => `${kind}:${requestId}`) } },
   });
-  if (!event) throw new TRPCError({ code: 'NOT_FOUND', message: '보낸 요청이 없습니다.' });
-  return requestState(event);
+  if (event) return requestState(event);
+  // 끝난 월드의 투표는 엔진을 거치지 않아 표에만 남는다.
+  const ballot = await ctx.db.surveyBallot.findFirst({
+    where: { userId: ctx.user.id, requestId, survey: { worldId } },
+    select: { surveyId: true },
+  });
+  if (ballot) return { status: 'applied', requestId, kind: AFFAIR_KINDS.vote, text: null };
+  throw new TRPCError({ code: 'NOT_FOUND', message: '보낸 요청이 없습니다.' });
 }
 
 /** 요청을 기록만 한다. 규칙 판정과 상태 변경은 엔진이 한다. 같은 requestId를 다시 보내면 앞선 기록을 돌려준다. */
@@ -189,13 +198,14 @@ export function readAffairs(ctx: Ctx, worldId: string): Promise<AffairBoard | Co
           : no('WORLD_CLOSED', '실행 중인 월드가 아닙니다.');
       const points = await heritageBalance(tx, userId);
       const context = { tick: world.clockTick, unitSet: unitSetSchema.parse(world.unitSet) };
+      const made = me ? await lastAppliedInput(tx, worldId, me.id, LEAVE_ORIGIN_KINDS) : null;
       const allow = (name: SimpleAffair): ContestAllowed => {
         const kind = AFFAIR_KINDS[name];
         const stop = blocked ?? closed(kind);
         if (stop) return stop;
         if (name === 'leave') {
-          if (!early) return no('BAD_STATE', '게임이 시작된 뒤에는 장수를 지울 수 없습니다.');
-          return me!.nationId === null ? { ok: true } : no('BAD_STATE', '재야 장수만 지울 수 있습니다.');
+          const denied = leaveDenied(world.monthlyTick, me!.nationId) ?? leaveOriginDenied(made, world.clockTick);
+          return denied === null ? { ok: true } : no('BAD_STATE', denied);
         }
         if (name === 'buyUnique' && points < UNIQUE_LOTTERY.buyPoints)
           return no('NO_POINTS', '유산 포인트가 충분하지 않습니다.');

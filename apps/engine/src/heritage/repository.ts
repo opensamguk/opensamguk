@@ -28,6 +28,19 @@ export class PgHeritageRepository implements HeritageRepository {
     return new Map(rows.map((row) => [row.userId, row.balance]));
   }
 
+  /**
+   * 월드를 끝내기 전에 유산을 돌려받거나 새로 받을 수 있는 계정을 한 번에 잠근다.
+   * 끝낼 때는 대회와 경매 환불, 생성 환불, 기수 지급을 차례로 하므로 하나씩 잠그면 다른 월드와 서로 엇갈려 멈춘다.
+   */
+  async lockWorldAccounts(worldId: string): Promise<void> {
+    const rows = await this.tx.$queryRaw<{ userId: string }[]>`
+      SELECT "userId" FROM "HeritageEntry" WHERE "worldId" = ${worldId}
+      UNION SELECT "userId" FROM "General" WHERE "worldId" = ${worldId} AND "userId" IS NOT NULL
+      UNION SELECT "userId" FROM "InputEvent"
+        WHERE "worldId" = ${worldId} AND kind = ANY(${[...HERITAGE_DIRECT_INPUT_KINDS]}::text[])`;
+    await this.lockAccounts(rows.map((row) => row.userId));
+  }
+
   async activity(worldId: string, endedSequence: number) {
     return this.tx.inputEvent.findMany({
       where: {

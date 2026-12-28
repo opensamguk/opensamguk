@@ -56,7 +56,7 @@ export const messageRouter = router({
             ).map(({ id, portraitId }) => [id, portraitId]),
           );
           return {
-            items: page.map((row) => messageItem(row, general.id, portraits)),
+            items: page.map((row) => messageItem(row, general.id, ctx.user.id, portraits)),
             next: rows.length > 20 ? encodeMessageCursor(page.at(-1)!) : null,
           };
         },
@@ -102,7 +102,7 @@ export const messageRouter = router({
             (input.scope === 'DIPLOMACY' && previous.recipientNationId !== input.toNationId)
           )
             throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 서신에 쓴 요청 번호입니다.' });
-          return { item: messageItem(previous, g.id) };
+          return { item: messageItem(previous, g.id, ctx.user.id) };
         }
         visibleMessages(g, input.scope);
         const ownNation =
@@ -152,6 +152,7 @@ export const messageRouter = router({
             worldId: input.worldId,
             scope: input.scope,
             senderId: g.id,
+            senderUserId: ctx.user.id,
             senderNationId: g.nationId,
             recipientId: recipient?.id ?? null,
             recipientNationId: input.scope === 'NATION' || input.scope === 'DIPLOMACY' ? nation!.id : null,
@@ -200,14 +201,14 @@ export const messageRouter = router({
                   ? 'world'
                   : { nationIds: [g.nationId!, nation!.id], leadersOnly: true },
         });
-        return { item: messageItem(row, g.id) };
+        return { item: messageItem(row, g.id, ctx.user.id) };
       }),
     ),
   retract: worldVerifiedProcedure.input(worldInput.extend({ id: z.uuid() }).strict()).mutation(({ ctx, input }) =>
     writeMessaging(ctx, async (tx, notify) => {
       const actor = await messagingActor(tx, ctx, input.worldId, true);
       const row = await tx.message.findFirst({
-        where: { worldId: input.worldId, id: input.id, senderId: actor.id },
+        where: { worldId: input.worldId, id: input.id, senderId: actor.id, senderUserId: ctx.user.id },
       });
       if (!row) throw new TRPCError({ code: 'NOT_FOUND', message: '내가 보낸 메시지를 찾을 수 없습니다.' });
       visibleMessages(actor, row.scope);

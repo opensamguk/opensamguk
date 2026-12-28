@@ -16,7 +16,7 @@ import {
 } from '../packages/rules/src/index';
 import { validateWorldResources } from '../packages/rules/src/world/validate';
 import { hashState } from '../packages/shared/src/node/hashState';
-import { hasEventsStep } from '../apps/engine/test/eventsStep';
+import { hasEventsStep, replayedHash } from '../apps/engine/test/eventsStep';
 import { acquireLease, releaseLease, renewLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { controlClock } from '../apps/engine/src/world/clock';
@@ -970,9 +970,8 @@ async function expectReplayMatchesReloadedState(db: PrismaClient, url: URL, worl
   try {
     const { tick, stateHash } = archive.months.at(-1)!;
     const stored = hashState(await loadReplayState(reopened, worldId));
-    if (await hasEventsStep(db, worldId, tick))
-      expect(stored).toBe(hashState(await db.$transaction((tx) => loadReplayState(tx, worldId))));
-    else expect(stored).toBe(stateHash);
+    // 마지막 달에 월드 사건이 이어졌으면 월 해시는 그 앞의 상태다. 사건까지 다시 돌려 견준다.
+    expect(stored).toBe((await hasEventsStep(db, worldId, tick)) ? await replayedHash(db, worldId) : stateHash);
   } finally {
     await reopened.$disconnect();
   }

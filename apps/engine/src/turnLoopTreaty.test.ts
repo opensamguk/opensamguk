@@ -159,6 +159,7 @@ async function fixture(caps = true, modern = false) {
           { key: 'intel', value: {} },
           { key: 'troop', value: { troops: {} } },
         ];
+      if (sql.startsWith('SELECT "userId" FROM "HeritageEntry"')) return [];
       if (sql.includes('FOR SHARE')) return [];
       if (sql.includes('FOR UPDATE')) return [];
       throw new Error(`예상하지 않은 단위 조회: ${sql}`);

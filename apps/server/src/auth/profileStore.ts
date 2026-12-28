@@ -3,6 +3,7 @@ import type { Prisma } from '@opensamguk/db';
 import { z } from 'zod';
 import { requireCurrentAdmin } from '../admin/access';
 import type { Context } from '../context';
+import { entityKey } from '../queries';
 
 // 계정의 별명과 초상(INT-32). 별명은 장수의 주인을 확인할 때만 보인다. 메일 주소는 어디에도 보이지 않는다.
 type Ctx = Context & { user: { id: string } };
@@ -41,11 +42,7 @@ export async function setNickname(ctx: Ctx, input: z.infer<typeof nicknameInput>
   try {
     return await ctx.db.$transaction(async (tx) => {
       await lockActiveUser(tx, ctx.user.id);
-      const same = await tx.user.findFirst({
-        where: { nickname: { equals: nickname, mode: 'insensitive' }, id: { not: ctx.user.id } },
-        select: { id: true },
-      });
-      if (same) throw taken();
+      // 대소문자만 다른 별명까지 유일 색인이 막는다. 두 사람이 같은 때에 정해도 한 사람만 갖는다.
       await tx.user.update({ where: { id: ctx.user.id }, data: { nickname } });
       return { nickname };
     });
@@ -77,7 +74,8 @@ export async function removePortrait(ctx: Ctx, input: z.infer<typeof portraitRem
 
 const PAGE = 24;
 export const adminPortraitListInput = z.strictObject({
-  before: z.number().int().min(1).max(2_147_483_647).nullable(),
+  /** 올린 그림 목록의 앞쪽 응답에서 받은 next다. 게시판 그림만 올린 계정은 portraitId가 null이다. */
+  before: z.strictObject({ portraitId: entityKey.nullable(), userId: z.uuid() }).nullable(),
   blocked: z.boolean(),
   /** 막은 계정 목록의 앞쪽 응답에서 받은 nextBlocked다. */
   blockedBefore: z.strictObject({ at: z.iso.datetime(), userId: z.uuid() }).nullable(),
@@ -88,10 +86,7 @@ const portraitTarget = z.strictObject({
   reason: z.string().trim().min(1).max(200),
 });
 /** 관리자가 화면에서 본 초상이다. 같은 계정이 새로 올리면 revision이 오르고, 지웠다 올리면 id가 바뀐다. */
-const seenPortrait = z.strictObject({
-  id: z.number().int().positive().max(2_147_483_647),
-  revision: z.number().int().positive().max(2_147_483_647),
-});
+const seenPortrait = z.strictObject({ id: entityKey, revision: entityKey });
 /** reset은 지우기만, block은 지우고 다시 올리지 못하게, unblock은 다시 올릴 수 있게 한다. */
 export const adminPortraitInput = z.discriminatedUnion('action', [
   portraitTarget.extend({ action: z.literal('reset'), portrait: seenPortrait }),
@@ -133,17 +128,35 @@ export function listPortraits(ctx: Ctx, input: z.infer<typeof adminPortraitListI
           boardImages: row.user._count.boardImages,
           block: { reason: row.reason, at: row.createdAt.toISOString() } as { reason: string; at: string } | null,
         })),
-        next: null as number | null,
+        next: null as z.infer<typeof adminPortraitListInput>['before'],
         nextBlocked: rows.length > PAGE && last ? { at: last.createdAt.toISOString(), userId: last.userId } : null,
       };
     }
-    const rows = await tx.accountPortrait.findMany({
-      where: input.before === null ? {} : { id: { lt: input.before } },
-      orderBy: { id: 'desc' },
-      take: PAGE + 1,
-      select: { id: true, userId: true, user },
+    // 초상을 올린 계정을 최근 순서로 다 보인 뒤, 게시판 그림만 올린 계정을 잇는다. 막은 계정은 다른 목록에 있다.
+    const { before } = input;
+    const portraits =
+      before?.portraitId === null
+        ? []
+        : await tx.accountPortrait.findMany({
+            where: before === null ? {} : { id: { lt: before.portraitId } },
+            orderBy: { id: 'desc' },
+            take: PAGE + 1,
+            select: { userId: true, user },
+          });
+    const imagesOnly = await tx.user.findMany({
+      where: {
+        portrait: null,
+        portraitBlock: null,
+        boardImages: { some: {} },
+        ...(before?.portraitId === null ? { id: { gt: before.userId } } : {}),
+      },
+      orderBy: { id: 'asc' },
+      take: PAGE + 1 - portraits.length,
+      select: { id: true, ...user.select },
     });
+    const rows = [...portraits, ...imagesOnly.map(({ id, ...row }) => ({ userId: id, user: row }))];
     const page = rows.slice(0, PAGE);
+    const last = page.at(-1);
     return {
       rows: page.map((row) => ({
         userId: row.userId,
@@ -152,7 +165,7 @@ export function listPortraits(ctx: Ctx, input: z.infer<typeof adminPortraitListI
         boardImages: row.user._count.boardImages,
         block: null,
       })),
-      next: rows.length > PAGE ? page.at(-1)!.id : null,
+      next: rows.length > PAGE && last ? { portraitId: last.user.portrait?.id ?? null, userId: last.userId } : null,
       nextBlocked: null,
     };
   });
@@ -175,8 +188,10 @@ export function managePortrait(ctx: Ctx, input: z.infer<typeof adminPortraitInpu
         throw new TRPCError({ code: 'CONFLICT', message: '그사이 초상이 바뀌었습니다. 목록을 다시 읽고 처리하세요.' });
       changed = (await tx.accountPortrait.deleteMany({ where: { userId } })).count > 0;
       if (input.action === 'block') {
-        if (input.deleteBoardImages)
-          changed ||= (await tx.nationBoardImage.deleteMany({ where: { userId } })).count > 0;
+        if (input.deleteBoardImages) {
+          const images = await tx.nationBoardImage.deleteMany({ where: { userId } });
+          changed ||= images.count > 0;
+        }
         const made = await tx.portraitBlock.createMany({
           data: [{ userId, reason, createdBy: ctx.user.id }],
           skipDuplicates: true,

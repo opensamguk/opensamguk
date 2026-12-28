@@ -70,10 +70,14 @@ export async function vapidHeader(keys: WebPushKeys, endpoint: string, now: numb
   return `vapid t=${unsigned}.${Buffer.from(signature).toString('base64url')}, k=${keys.publicKey}`;
 }
 
-/** 브라우저가 준 구독 열쇠의 모양을 확인한다. */
-export function validSubscriptionKeys({ p256dh, auth }: { p256dh: string; auth: string }): boolean {
+/** 브라우저가 준 구독 열쇠로 실제로 암호화할 수 있는지 확인한다. 곡선 위에 없는 점은 importKey가 거절한다. */
+export async function validSubscriptionKeys({ p256dh, auth }: { p256dh: string; auth: string }): Promise<boolean> {
   const point = fromBase64url(p256dh);
-  return point.length === 65 && point[0] === 4 && fromBase64url(auth).length === 16;
+  if (point.length !== 65 || point[0] !== 4 || fromBase64url(auth).length !== 16) return false;
+  return subtle.importKey('raw', point, P256, false, []).then(
+    () => true,
+    () => false,
+  );
 }
 /** 화면이 지금 브라우저의 구독을 알아보게 하는 값이다. 주소 자체는 비밀이라 돌려주지 않는다. */
 export const endpointHash = (endpoint: string) => createHash('sha256').update(endpoint).digest('hex');

@@ -102,8 +102,10 @@ export type WebPushSettings = Awaited<ReturnType<typeof settings>>;
 export const getPushSettings = (ctx: Ctx) =>
   ctx.db.$transaction((tx) => settings(tx, ctx.webPush, ctx.user.id), { isolationLevel: 'RepeatableRead' });
 
-function change(ctx: Ctx, write: (tx: Prisma.TransactionClient, userId: string) => Promise<unknown>) {
+/** worldId는 그 월드에 딸린 줄을 쓸 때만 준다. 엔진이 월드 다음에 계정을 잠그므로 여기서도 같은 순서로 잠근다. */
+function change(ctx: Ctx, write: (tx: Prisma.TransactionClient, userId: string) => Promise<unknown>, worldId?: string) {
   return ctx.db.$transaction(async (tx) => {
+    if (worldId !== undefined) await tx.$queryRaw`SELECT id FROM "World" WHERE id = ${worldId} FOR KEY SHARE`;
     await lockActiveUser(tx, ctx.user.id);
     await write(tx, ctx.user.id);
     return settings(tx, ctx.webPush, ctx.user.id);
@@ -122,7 +124,7 @@ export async function subscribePush(ctx: Ctx, input: z.infer<typeof pushSubscrib
   }
   const { endpoint, p256dh, auth } = input;
   const invalid = () => new TRPCError({ code: 'BAD_REQUEST', message: '브라우저 알림 주소가 올바르지 않습니다.' });
-  if (!validSubscriptionKeys(input)) throw invalid();
+  if (!(await validSubscriptionKeys(input))) throw invalid();
   try {
     await resolvePublic(parsePushEndpoint(endpoint).hostname, service.resolve);
   } catch {
@@ -162,7 +164,7 @@ export function setPushEvents(ctx: Ctx, input: z.infer<typeof pushEventsInput>) 
 }
 
 export function setPushDate(ctx: Ctx, { worldId, date }: z.infer<typeof pushDateInput>) {
-  return change(ctx, async (tx, userId) => {
+  const write = async (tx: Prisma.TransactionClient, userId: string) => {
     const where = { userId_worldId: { userId, worldId } };
     if (date === null) return tx.notificationDate.deleteMany({ where: { userId, worldId } });
     const joined = await tx.general.findFirst({
@@ -171,7 +173,8 @@ export function setPushDate(ctx: Ctx, { worldId, date }: z.infer<typeof pushDate
     });
     if (!joined) throw new TRPCError({ code: 'NOT_FOUND', message: '내 장수가 있는 월드를 고르세요.' });
     return tx.notificationDate.upsert({ where, create: { userId, worldId, ...date }, update: date });
-  });
+  };
+  return change(ctx, write, worldId);
 }
 
 // ---------------------------------------------------------------- 보내기

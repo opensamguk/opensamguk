@@ -1,5 +1,12 @@
 import type { Prisma } from '@opensamguk/db';
-import { publicNationPower, readCampaignState, type WorldState } from '@opensamguk/rules';
+import {
+  combatSpecialty,
+  combatSpecialtyKey,
+  domesticSpecialty,
+  publicNationPower,
+  readCampaignState,
+  type WorldState,
+} from '@opensamguk/rules';
 
 export function activeSeasonGenerals(state: WorldState, year: number) {
   return Object.values(state.generals).filter(
@@ -60,7 +67,13 @@ export function seasonTraitDistribution(state: WorldState, year: number) {
   return {
     philosophies: counts(Object.values(state.nations).map(({ philosophy }) => philosophy)),
     personalities: counts(generals.map(({ personality }) => personality)),
-    specialties: counts(generals.map(({ special }) => special)),
+    // 내정 특기와 전투 특기는 다른 칸에 있다. 옛 자료처럼 한 칸만 있으면 그 칸을 한 번만 센다.
+    specialties: counts(
+      generals.flatMap((general) => [
+        domesticSpecialty(general.special)?.name ?? null,
+        combatSpecialty(combatSpecialtyKey(general))?.name ?? null,
+      ]),
+    ),
   };
 }
 

@@ -24,7 +24,7 @@ import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { prepareWorldReset, verifyResetPreparation } from '../apps/engine/src/admin/resetPreparation';
 import { savePreparedInitialWorld } from '../apps/engine/src/world/persistence';
-import { scenarioTitle } from '../apps/server/src/routers/lobby';
+import { scenarioDetails } from '../apps/server/src/routers/lobby';
 import { validateWorldResources } from '../packages/rules/src/world/validate/index';
 import baseline from './fixtures/t4-77-baseline.json';
 import { initializeResources } from './init-resources';
@@ -383,6 +383,8 @@ it('P15 실제 게시 2판을 정확히 읽고 정규형 키로 월드를 합성
     { initialize: true },
   );
 });
+
+const scenarioTitle = async (...args: Parameters<typeof scenarioDetails>) => (await scenarioDetails(...args)).title;
 
 it.each([false, true])('AC-P2-27 게시 2판 CLI 생성·출처·초기화·재생을 보존한다 (published=%s)', async (published) => {
   await withDatabase(
