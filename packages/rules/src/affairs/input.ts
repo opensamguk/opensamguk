@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { removeAdminGeneral } from '../admin/remove';
 import { releaseExcess } from '../basicCommands/general';
 import { heldUniques, uniqueItems } from '../auction/uniqueSale';
+import { followCampaignCommanders } from '../campaign/movement';
+import { TICKS_PER_MONTH } from '../clock/constants';
 import { returnBorder } from '../commands/ext/return_border/return_border';
 import { developmentCost } from '../commands/developmentCost';
 import { applyEffects } from '../commands/effects';
@@ -18,6 +20,7 @@ import type { WorldState, WorldView } from '../model/world';
 import { uprising } from '../nationLifecycle/founding';
 import { reconcileNationLifecycle } from '../nationLifecycle/operations';
 import { battleBusy } from '../tactical/world';
+import { POSSESSION_KIND } from '../entry/possess';
 import type { ReplayState } from '../replay';
 import type { UnitSetResource } from '../world/resources';
 import { candidateChoiceSchema } from './candidateChoice';
@@ -79,16 +82,37 @@ export const affairPayloads = {
 } as const satisfies Record<AffairKind, z.ZodType>;
 
 export const OWNER_CHECK_POINTS = 1000;
-/** 가오픈 중 장수는 만든 뒤 이만큼의 턴이 지나야 지울 수 있다. */
+/** 장수는 만든 뒤 이만큼의 턴이 지나야 지울 수 있다. */
 export const LEAVE_WAIT_TURNS = 2;
+/** 월드를 시작하고 이만큼의 달이 지나기 전까지만 장수를 지운다. */
+export const LEAVE_MONTHS = 12;
+/** 장수를 어떻게 얻었는지 알려 주는 입력이다. 가장 나중에 적용된 것을 본다. */
+export const LEAVE_ORIGIN_KINDS = ['general.create', POSSESSION_KIND] as const;
 
 export type AffairOutcome =
   | { ok: true; replay: ReplayState; result: Record<string, unknown>; effects: AffairEffects }
   | { ok: false; code: string; message: string };
 const deny = (message: string, code = 'BAD_STATE'): AffairOutcome => ({ ok: false, code, message });
 
-/** 아직 첫 달이 지나지 않은 월드다. 원작처럼 이때까지만 장수를 지우거나 바로 거병한다. */
+/** 아직 첫 달이 지나지 않은 월드다. 원작처럼 이때까지만 바로 거병한다. */
 export const beforeStart = (monthlyTick: number): boolean => monthlyTick === 0;
+
+/** 지금 이 장수를 지울 수 없는 까닭이다. 규칙 판정과 서버의 사전 확인이 함께 쓴다. */
+export function leaveDenied(monthlyTick: number, nationId: number | null): string | null {
+  if (monthlyTick >= LEAVE_MONTHS * TICKS_PER_MONTH)
+    return `월드를 시작한 뒤 ${LEAVE_MONTHS}달 안에만 장수를 지울 수 있습니다.`;
+  return nationId === null ? null : '재야 장수만 지울 수 있습니다.';
+}
+/**
+ * 만든 뒤 두 턴이 지나야 한다. NPC에서 맡은 장수는 지우지 못한다.
+ * made는 LEAVE_ORIGIN_KINDS 가운데 마지막으로 적용된 입력이다. 재생 자료에는 없어 엔진과 서버가 찾아 넘긴다.
+ */
+export function leaveOriginDenied(made: { kind: string; tick: number | null } | null, tick: number): string | null {
+  if (made?.kind !== 'general.create') return '직접 만든 장수만 지울 수 있습니다.';
+  return tick < (made.tick ?? 0) + LEAVE_WAIT_TURNS * TICKS_PER_MONTH
+    ? `만든 뒤 ${LEAVE_WAIT_TURNS}턴이 지나야 지울 수 있습니다.`
+    : null;
+}
 
 export interface AffairContext {
   tick: number;
@@ -148,7 +172,9 @@ export function decideAffair(
     if (failure) return deny(failure.message, failure.code);
     const outcome = command.execute(world, actor, {}, rngFor(world.events!.seed, scope, tick, general.id));
     for (const line of outcome.logs) log(line.text);
-    return applyEffects(world, outcome.effects);
+    const next = applyEffects(world, outcome.effects);
+    // 예턴으로 움직일 때와 같이 함께 있던 NPC 부장이 따라간다.
+    return next.campaign ? followCampaignCommanders(world, next) : next;
   };
 
   switch (kind) {
@@ -220,8 +246,8 @@ export function decideAffair(
       return done({ cityKey: next.generals[general.id]!.cityKey }, next);
     }
     case AFFAIR_KINDS.leave: {
-      if (!beforeStart(replay.monthlyTick)) return deny('게임이 시작된 뒤에는 장수를 지울 수 없습니다.');
-      if (general.nationId !== null) return deny('재야 장수만 지울 수 있습니다.');
+      const denied = leaveDenied(replay.monthlyTick, general.nationId);
+      if (denied) return deny(denied);
       const next = structuredClone({ ...replay, state });
       if (!removeAdminGeneral(next, general.id, tick)) return deny('지금은 장수를 지울 수 없습니다.');
       if (next.state.events!.repicks[general.id] !== undefined) delete editEvents(next.state).repicks[general.id];

@@ -2,7 +2,7 @@
 // app/game-engine/src/auction/{opener,bidder,finalizer}.ts. 물건은 이 월드의 명품 장비와 명품 도구다.
 import { TICKS_PER_MONTH } from '../clock/constants';
 import type { ContestEffects, HeritageMove } from '../contest/effects';
-import { payeeOf } from '../contest/purse';
+import { isPayee, payeeOf } from '../contest/purse';
 import type { UniqueAuctionRecord } from '../contest/records';
 import type { UniqueAuction, UniqueBid } from '../contest/state';
 import { number, objectOf, quoted, subject } from '../contest/text';
@@ -149,7 +149,7 @@ export function closeUniqueAuction(state: WorldState, row: UniqueAuction, effect
   const held = heldUniques(state, winnerId);
   // 보유 제한으로 미룬 경매는 연 사람이 1순위가 아니면 상인의 것이 된다.
   const hold = (reason: 'limit' | 'slot', news: string, text: string) => {
-    if (row.hostId !== winnerId) row.hostId = null;
+    if (!isPayee(state, row.hostId, winnerId)) row.hostId = null;
     effects.news.push({ kind: 'auction', text: `유니크 경매 ${row.id}번이 ${news}으로 연장되었습니다.` });
     tell(text);
     return delay(reason);
@@ -176,12 +176,15 @@ export function closeUniqueAuction(state: WorldState, row: UniqueAuction, effect
   return false;
 }
 
+/** 이 입찰로 낙찰받을 장수인지 본다. 계승했으면 후계자이고, 장수의 주인이 바뀌었으면 아무도 아니다. */
+const wins = (world: WorldView, bid: DeepReadonly<UniqueBid>, generalId: number): boolean =>
+  isPayee(world, bid.generalId, generalId) && world.generals[generalId]!.userId === bid.userId;
 /** 지금 1순위인 다른 경매 가운데 같은 부위가 있는지 본다. */
 export const leadingSameSlot = (world: WorldView, generalId: number, item: UniqueItem, exceptId?: number): boolean =>
   world.contest!.auction.unique.some(
     (row) =>
       row.id !== exceptId &&
-      leadingBid(row).generalId === generalId &&
+      wins(world, leadingBid(row), generalId) &&
       uniqueItem(world, row.itemKey)?.slot === item.slot,
   );
 /** 저장 범위를 넘지 않도록 남겨 두는 여유다. 가장 길게 미루는 24턴과 최대 지연을 더한 값이다. */

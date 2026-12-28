@@ -2,6 +2,7 @@ import { battleWeatherSchema, battleWindSchema, rngFor, type Rng, type TacticalE
 import { combatSpecialty } from '../general/combatSpecialty';
 import type { DeepReadonly } from '../model/world';
 import type { BattleState, BattleUnitState } from './state';
+import { shareCommanderState } from './traits';
 
 const windSteps = {
   N: [0, -1],
@@ -76,8 +77,10 @@ export function resolveFire(b: BattleState, events: TacticalEvent[]) {
     const loss = Math.ceil(u.troops * 0.05);
     u.troops -= loss;
     const rng = rngFor(b.seed, 'tactical', b.rulesVersion, b.id, b.turn, u.id, 'fire-injury');
-    if (u.commanderId !== null && !combatSpecialty(u.combat.traits?.specialty)?.injuryImmune && rng.next() < 0.2)
+    if (u.commanderId !== null && !combatSpecialty(u.combat.traits?.specialty)?.injuryImmune && rng.next() < 0.2) {
       u.injury = Math.min(80, u.injury + rng.int(1, 5));
+      shareCommanderState(b.units, u);
+    }
     events.push({ kind: 'scheme', targetId: u.id, text: `화재 피해 ${loss}` });
   }
 }

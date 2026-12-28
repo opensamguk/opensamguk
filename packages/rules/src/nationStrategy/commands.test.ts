@@ -167,6 +167,24 @@ describe('AC-P2-04 D-074 전략 3종', () => {
     expect(settleDiplomacy(next, 10000).diplomacies[0]!.state).toBe('WAR');
   });
 
+  it('AC-INT-32-1 급습은 전쟁 보호가 끝나는 때보다 개전을 앞당기지 못한다', () => {
+    const state = world();
+    state.presetRules = {
+      protection: { foundUntilMonths: 0, peaceMonths: 3, maxGeneralsPerNation: null },
+      npc: { aggression: 1 },
+      boost: { smallWorld: null, lateJoin: null },
+    };
+    Object.assign(state.diplomacies[0]!, { state: 'DECLARED', untilTick: 39_999 });
+    expect(run('nation_raid', { nationId: 2 }, state, 10_000)).toMatchObject({ code: 'PROTECTED' });
+    state.diplomacies[0]!.untilTick = 80_000;
+    const next = execute('nation_raid', { nationId: 2 }, state, 10_000).state;
+    expect(next.diplomacies[0]).toMatchObject({ state: 'DECLARED', untilTick: 30_000 });
+    expect(settleDiplomacy(next, 20_000).diplomacies[0]!.state).toBe('DECLARED');
+    expect(settleDiplomacy(next, 30_000).diplomacies[0]!.state).toBe('WAR');
+    // 보호가 끝난 뒤에는 예전처럼 바로 앞당긴다.
+    expect(execute('nation_raid', { nationId: 2 }, state, 40_000).state.diplomacies[0]!.untilTick).toBe(40_000);
+  });
+
   it('타국·자기 국가·공백지·잘못된 인자를 거부하고 꺼진 월드에는 명령을 등록하지 않는다', () => {
     expect(run('nation_mobilize', { cityKey: 2 })).toMatchObject({ code: 'BAD_TARGET' });
     expect(run('nation_rivalry', { nationId: 1 })).toMatchObject({ code: 'BAD_TARGET' });

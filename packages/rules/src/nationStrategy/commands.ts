@@ -4,6 +4,7 @@ import type { Rng } from '@opensamguk/shared';
 import { z } from 'zod';
 import { toGameDate } from '../clock/clock';
 import { TICKS_PER_MONTH } from '../clock/constants';
+import { protectionEndTick } from '../clock/protection';
 import { cloneWorld } from '../model/clone';
 import type { WorldState, WorldView } from '../model/world';
 import { fail, positive, relation, targetGeneral } from '../commands/support';
@@ -120,6 +121,8 @@ export const targetNationFailure = (view: WorldView, actor: Actor, nationId: num
   !view.nations[nationId] || view.generals[actor.generalId]!.nationId === nationId
     ? fail('BAD_TARGET', '다른 국가를 골라야 합니다.')
     : null;
+/** 급습이 당기는 개전 때다. 전쟁 보호가 끝나는 때보다 앞당기지 못한다. */
+const raidOpensAt = (view: WorldView, actor: Actor) => Math.max(actor.tick ?? 0, protectionEndTick(view));
 const nationRecord = (state: WorldState, actor: Actor, nationId: number, name: string) => {
   const ownId = state.generals[actor.generalId]!.nationId!,
     text = `${name}: ${state.nations[ownId]!.name} → ${state.nations[nationId]!.name}`;
@@ -181,12 +184,17 @@ export const nationStrategyCommands: readonly CommandDef[] = [
       const failure = targetNationFailure(view, actor, nationId);
       if (failure) return failure;
       const diplomacy = relation(view, view.generals[actor.generalId]!.nationId!, nationId);
-      return diplomacy?.state === 'DECLARED' && diplomacy.untilTick - (actor.tick ?? 0) >= TICKS_PER_MONTH
+      if (diplomacy?.state !== 'DECLARED' || diplomacy.untilTick - (actor.tick ?? 0) < TICKS_PER_MONTH)
+        return fail('NOT_WAR', '선포 기간이 1개월 이상 남은 국가에만 쓸 수 있습니다.');
+      return diplomacy.untilTick - raidOpensAt(view, actor) >= TICKS_PER_MONTH
         ? null
-        : fail('NOT_WAR', '선포 기간이 1개월 이상 남은 국가에만 쓸 수 있습니다.');
+        : fail('PROTECTED', '초반 보호 기간이 끝나기 전으로는 개전을 앞당길 수 없습니다.');
     },
     change(state, actor, { nationId }) {
-      mutableDiplomacy(state, state.generals[actor.generalId]!.nationId!, nationId).untilTick = actor.tick ?? 0;
+      mutableDiplomacy(state, state.generals[actor.generalId]!.nationId!, nationId).untilTick = raidOpensAt(
+        state,
+        actor,
+      );
       return nationRecord(state, actor, nationId, '급습');
     },
   }),

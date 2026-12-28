@@ -16,7 +16,7 @@ import {
   defendingForce,
   recordEncounter,
   recordInflicted,
-  shareSpentSnipe,
+  shareCommanderState,
   unitRicePerTurn,
 } from './traits';
 
@@ -325,7 +325,7 @@ function siegeExchange(
   u.troops = result.attacker.crew;
   recordInflicted(u, damage, true);
   const notes = recordEncounter(u, 'attacker', FORTIFICATION, result);
-  shareSpentSnipe(b.units, u);
+  shareCommanderState(b.units, u);
   u.volley = true;
   siege.defense = Math.max(0, siege.defense - damage);
   siege.gate = Math.max(0, siege.gate - damage);
@@ -484,8 +484,8 @@ export function resolveBattleTurn(
           ...recordEncounter(u, 'attacker', target.id, result),
           ...recordEncounter(target, 'defender', u.id, result),
         ];
-        shareSpentSnipe(b.units, u);
-        shareSpentSnipe(b.units, target);
+        shareCommanderState(b.units, u);
+        shareCommanderState(b.units, target);
         u.volley = true;
         target.volley = true;
         events.push({

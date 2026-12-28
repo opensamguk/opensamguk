@@ -1,5 +1,6 @@
 import { BALANCE } from '../balance';
 import { TICKS_PER_MONTH } from '../clock/constants';
+import { protectionEndTick } from '../clock/protection';
 import type { DeepReadonly, WorldView } from '../model/world';
 import type { CampaignUnitState } from '../campaign/state';
 
@@ -57,7 +58,7 @@ export function warFront(
 ): WarFront {
   const nobody: ReadonlySet<number | null> = new Set(),
     nowhere: ReadonlySet<number> = new Set();
-  const peace = (view.presetRules?.protection.peaceMonths ?? 0) * TICKS_PER_MONTH;
+  const peace = protectionEndTick(view);
   const opening = tick < peace;
   // 보호 기간에는 출병이 거절된다. 끝나기 전에는 상대를 고르지 않아 턴을 버리지 않는다.
   if (opening && tick < peace - NPC_WAR.OPENING_PREPARE_MONTHS * TICKS_PER_MONTH)

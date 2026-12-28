@@ -8,7 +8,7 @@ import { closeCouncil, resolveBattleTurn } from './battle';
 import type { BattleState } from './state';
 import { tacticalBattleReports } from '../campaign/attack';
 import { resolveFire } from './environment';
-import { attackingForce, recordEncounter, unitRicePerTurn } from './traits';
+import { attackingForce, recordEncounter, shareCommanderState, unitRicePerTurn } from './traits';
 import { openTacticalBattle, settleTacticalBattle } from './world';
 
 const config = {
@@ -187,6 +187,77 @@ describe('AC-INT-32-5 전장의 특기, 명품, 도구', () => {
     expect(recordEncounter(unit, 'attacker', 2, result(15))).toEqual([`${unit.generalName} 부상`]);
     end(world, battle, 'defend');
     expect(world.generals[1]!.injury).toBe(15);
+  });
+
+  it('AC-INT-32-5 여러 부대를 이끄는 장수의 부상과 치료는 모든 부대에 함께 남는다', () => {
+    const { world, battle } = fight((state) => {
+      state.generals[1]!.injury = 40;
+    });
+    battle.units.push({ ...structuredClone(battle.units[0]!), id: 3, x: 0, y: 5 });
+    const [first, , second] = battle.units as [BattleState['units'][number], unknown, BattleState['units'][number]];
+    const meet = (unit: typeof first, attackerInjury: number) => {
+      recordEncounter(unit, 'attacker', 2, { attackerInjury } as unknown as Parameters<typeof recordEncounter>[3]);
+      shareCommanderState(battle.units, unit);
+    };
+    const injuries = () => [first, second].map((unit) => attackingForce(unit, 2, 100).attackerInjury);
+    meet(first, 55);
+    expect(injuries()).toEqual([55, 55]);
+    meet(second, 0);
+    expect(injuries()).toEqual([0, 0]);
+    meet(first, 5);
+    end(world, battle, 'defend');
+    expect(world.generals[1]!.injury).toBe(5);
+  });
+
+  it('AC-INT-32-5 교전과 불로 다치면 같은 장수의 다른 부대도 다친 채 싸운다', () => {
+    const sniped = fight((state) => {
+      state.equipment!.generals['1'] = { tool: { key: 'tool_06', charges: 1 } };
+    }).battle;
+    sniped.units.push({ ...structuredClone(sniped.units[1]!), id: 3, x: 0, y: 5 });
+    const [, defender, other] = exchange(sniped).units;
+    expect(defender!.injury).toBeGreaterThanOrEqual(20);
+    expect(other!.injury).toBe(defender!.injury);
+    let burned = 0;
+    for (let seed = 0; seed < 30; seed++) {
+      const { battle } = fight((state) => {
+        state.campaign!.seed = `fire-${seed}`;
+      });
+      battle.units.push({ ...structuredClone(battle.units[0]!), id: 3, x: 0, y: 5 });
+      battle.weather = 'clear';
+      battle.burningCells = [{ x: battle.units[0]!.x, y: battle.units[0]!.y }];
+      resolveFire(battle, []);
+      expect(battle.units[2]!.injury).toBe(battle.units[0]!.injury);
+      burned += battle.units[0]!.injury;
+    }
+    expect(burned).toBeGreaterThan(0);
+  });
+
+  it('AC-INT-32-5 다른 전투로 나라가 망해 함께 끝난 전투는 전적에 세지 않고 잃은 병력의 주인만 남긴다', () => {
+    const { world, battle } = fight(() => {});
+    const after = exchange(battle);
+    Object.assign(after, { phase: 'ended', result: 'defend', reason: '참가 국가 멸망' });
+    world.campaign!.tactical!.battles = [after];
+    const before = structuredClone(world);
+    settleTacticalBattle(world, after, 100, true);
+    const report = tacticalBattleReports(before, world, after.id, 101);
+    expect(report.generalEngagements).toBeUndefined();
+    expect(report.battleAwards).toEqual([]);
+    expect(report.battleLossOwnerIds).toEqual([1, 2]);
+  });
+
+  it('AC-INT-32-5 수비병과 싸워 병력을 잃은 부대의 주인도 남긴다', () => {
+    const { world, battle } = fight(() => {});
+    const after = exchange(battle);
+    Object.assign(after, { phase: 'ended', result: 'defend' });
+    // 수비병은 주인과 지휘관이 없는 부대다.
+    Object.assign(after.units[1]!, { ownerId: null, commanderId: null, sourceId: null });
+    after.sides.defend.commanderId = null;
+    world.campaign!.tactical!.battles = [after];
+    const before = structuredClone(world);
+    settleTacticalBattle(world, after);
+    const report = tacticalBattleReports(before, world, after.id, 101);
+    expect(report.generalEngagements).toEqual([]);
+    expect(report.battleLossOwnerIds).toEqual([1]);
   });
 
   it('약탈 도구를 지닌 장수는 맞붙은 상대의 금과 쌀을 빼앗고 총량은 그대로다', () => {

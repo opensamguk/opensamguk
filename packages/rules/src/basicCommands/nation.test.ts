@@ -4,6 +4,7 @@ import { commandWorld, testUnits } from '../../test/commandFixture';
 import { readCampaignState } from '../campaign/state';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { applyEffects } from '../commands/effects';
+import { applyTreatyInput } from '../diplomacy/treaty';
 import { assertLineageFinal } from '../lineage/invariants';
 import type { WorldState } from '../model/world';
 import { resolverForRuleFeatures } from '../ruleCommands';
@@ -215,6 +216,47 @@ describe('AC-INT-31-4 국가 명령 8개', () => {
     expect(helped.nationStrategy!.basic!.nations[1]!.diplomacyFrom).toBe(38);
     expect(run(helped, 1, 'nation_aid', aid, 37 * TICKS_PER_MONTH)).toMatchObject({ message: '외교 제한 중입니다.' });
     expect(failure(helped, 2, 'nation_aid', { ...aid, nationId: 1 }, 38 * TICKS_PER_MONTH)).toBeNull();
+  });
+  it('AC-INT-32-1 초토화, 원조 명령, 조약 원조는 같은 외교 제한을 본다', () => {
+    const base = () => {
+      const state = commandWorld();
+      state.diplomacies = [];
+      Object.assign(state.cities[4]!, { supplied: true });
+      Object.assign(state.nations[1]!, { level: 1, isNpc: false });
+      Object.assign(state.nations[2]!, { isNpc: false });
+      for (const key of [2, 3]) Object.assign(state.cities[key]!, { nationId: 1, supplied: true });
+      state.generals[2]!.cityKey = state.generals[3]!.cityKey = 1;
+      return state;
+    };
+    const clause = { kind: 'tribute' as const, payerNationId: 1, gold: 10, rice: 10, months: 1 };
+    const propose = (state: WorldState, tick: number) =>
+      applyTreatyInput(
+        state,
+        { kind: 'treaty.propose', generalId: 1, payload: { toNationId: 2, clauses: [clause] } },
+        { tick, sequence: 10 },
+      );
+    const month = 3 * TICKS_PER_MONTH;
+    const scorched = finish(base(), 1, 'nation_scorch', { cityKey: 4 }, 3).next;
+    expect(propose(base(), month)).toMatchObject({ ok: true });
+    expect(propose(scorched, month)).toMatchObject({ ok: false, result: { code: 'DIPLOMATIC_COOLDOWN' } });
+    expect(propose(scorched, 26 * TICKS_PER_MONTH)).toMatchObject({ ok: true });
+
+    const offered = propose(base(), 0);
+    if (!offered.ok) throw new Error(offered.result.message);
+    const agreed = applyTreatyInput(
+      offered.state,
+      { kind: 'treaty.respond', generalId: 2, payload: { treatyId: '10', accept: true } },
+      { tick: 0, sequence: 11 },
+    );
+    if (!agreed.ok) throw new Error(agreed.result.message);
+    const aided = agreed.state;
+    expect(aided.nations[1]!.diplomaticAidUntilMonth).toBe(12);
+    expect(run(aided, 1, 'nation_scorch', { cityKey: 4 }, month)).toMatchObject({
+      message: '외교 제한 기간이 남아 있습니다.',
+    });
+    const aid = { nationId: 2, resource: 'gold', amount: 10 };
+    expect(run(aided, 1, 'nation_aid', aid, month)).toMatchObject({ message: '외교 제한 중입니다.' });
+    expect(failure(aided, 1, 'nation_aid', aid, 12 * TICKS_PER_MONTH)).toBeNull();
   });
   it('초토화는 수도, 남의 도시, 교전 중, 끊긴 보급을 거절한다', () => {
     const state = commandWorld();

@@ -4,7 +4,7 @@ import type { WorldView } from '../model/world';
 import type { CommandResult, Failure } from '../commands/types';
 import { DOMESTIC_SPECS } from '../commands/domestic/investment';
 import type { RecordedInput } from '../replay';
-import { battleCancellation } from '../tactical/world';
+import { isVoidedBattle } from '../tactical/world';
 import { battleStepSchema } from '../tactical/input';
 import { reputationEventSchema, type ReputationEventRecord, type ReputationKind } from './schema';
 
@@ -117,8 +117,7 @@ export function reputationBattleEvents(
   for (const battle of after.campaign?.tactical?.battles ?? []) {
     const old = before.campaign?.tactical?.battles.find((row) => row.id === battle.id);
     if (!old || old.settled || !battle.settled || !battle.result) continue;
-    if (battle.id === cancelledBattleId || battleCancellation(before, old) || battle.reason === '참가 국가 멸망')
-      continue;
+    if (battle.id === cancelledBattleId || isVoidedBattle(before, old, battle)) continue;
     const winner = battle.sides[battle.result].commanderId;
     const loser = battle.sides[battle.result === 'attack' ? 'defend' : 'attack'].commanderId;
     if (winner !== null && loser !== null) {

@@ -1,6 +1,7 @@
 import { startJoinWait } from '../basicCommands/state';
 import { z } from 'zod';
 import { TICKS_PER_MONTH } from '../clock/constants';
+import { protectionEndTick } from '../clock/protection';
 import { toGameDate } from '../clock/clock';
 import { defineCommand, fail, noArgs, positive, ruler, success, targetGeneral } from '../commands/support';
 import type { Actor, CommandDef } from '../commands/types';
@@ -53,7 +54,7 @@ export const nationLifecycleCommands: readonly CommandDef[] = [
       if (denied) return denied;
       const nationId = world.generals[actor.generalId]!.nationId!;
       if (isWandering(world, nationId)) return fail('BAD_STATE', '이미 방랑 중입니다.');
-      if (Math.floor((actor.tick ?? 0) / TICKS_PER_MONTH) < (world.presetRules?.protection.peaceMonths ?? 0))
+      if ((actor.tick ?? 0) < protectionEndTick(world))
         return fail('PROTECTED', '초반 보호 기간에는 방랑할 수 없습니다.');
       return world.diplomacies.some(
         (row) => (row.nationA === nationId || row.nationB === nationId) && ['WAR', 'DECLARED'].includes(row.state),

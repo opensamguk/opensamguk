@@ -113,6 +113,18 @@ describe('AC-INT-32-6 군주의 세율과 지급률', () => {
     city.supplied = false;
     expect(chooseFinanceRates(state, 1, MARCH)).toEqual({ taxPercent: 15, salaryPercent: 50 });
   });
+  it('AC-INT-32-6 봉급을 받지 않는 부대장은 지급률을 셈할 때 넣지 않는다', () => {
+    const state = court();
+    state.nations[1]!.gold = 0;
+    const rate = (world: WorldState) => chooseFinanceRates(world, 1, month(5)).salaryPercent;
+    const everyone = rate(state);
+    const without = structuredClone(state);
+    for (const id of [5, 6, 7]) without.generals[id]!.removedAt = 0;
+    const led = structuredClone(state);
+    led.events = { leaders: { next: 4, ids: [5, 6, 7] } } as unknown as NonNullable<WorldState['events']>;
+    expect(rate(led)).toBe(rate(without));
+    expect(rate(led)).toBeGreaterThan(everyone);
+  });
   it('지급률은 20%와 200% 사이에서 세입과 국고를 따른다', () => {
     const state = court();
     state.nations[1]!.gold = state.nations[1]!.rice = 0;

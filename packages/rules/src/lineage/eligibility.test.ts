@@ -81,3 +81,37 @@ it('AC-P2-32 자손 깊이와 현재 게임 연도의 나이를 계산하며 가
   copy.lineage!.persons[String(child)]!.heirId = grandchild!;
   expect(world.lineage!.persons[String(child)]!.heirId).toBeNull();
 });
+
+it('AC-INT-32-7 관계표에만 적힌 조부모와 손자녀도 혼인하지 못한다', () => {
+  const world = lineageFixture(),
+    [grandparent, grandchild, parent, other] = Object.keys(world.generals).map(Number) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+  const pair = (a: number, b: number) => ({
+    a: { id: a, name: world.generals[a]!.name },
+    b: { id: b, name: world.generals[b]!.name },
+    kind: 'kin' as const,
+    parent: 'a' as const,
+  });
+  const relate = (effects: boolean, ...pairs: ReturnType<typeof pair>[]) => {
+    world.relations = { version: 1, ...(effects ? { effects } : {}), pairs } as unknown as NonNullable<
+      typeof world.relations
+    >;
+  };
+  relate(true, pair(grandparent, parent), pair(parent, grandchild));
+  expect(marriageEligibility(world, grandparent, grandchild, 0)?.code).toBe('KIN');
+  // 관계를 규칙에 쓰지 않는 옛 월드는 그대로다.
+  relate(false, pair(grandparent, parent), pair(parent, grandchild));
+  expect(marriageEligibility(world, grandparent, grandchild, 0)).toBeNull();
+  // 게임에서 태어난 손자녀는 가문 자료와 관계표를 이어서 찾는다.
+  relate(true, pair(grandparent, parent));
+  expect(marriageEligibility(world, grandparent, grandchild, 0)).toBeNull();
+  world.lineage!.persons[String(grandchild)] = {
+    ...emptyLineagePerson(),
+    parents: [parent, other].sort((a, b) => a - b) as [number, number],
+  };
+  expect(marriageEligibility(world, grandparent, grandchild, 0)?.code).toBe('KIN');
+});

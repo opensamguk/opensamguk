@@ -81,6 +81,8 @@ export interface CommandResult {
     defenderLoss: number;
     winnerId: number | null;
   }[];
+  // 싸움에서 병력이 줄어든 부대의 주인들이다. 상대가 장수가 아닌 수비병이나 성벽이어도 들어간다. 전멸 알림이 쓴다.
+  battleLossOwnerIds?: number[];
 }
 export const COMMAND_CATEGORIES = ['domestic', 'military', 'strategy', 'personal', 'nation'] as const;
 export type CommandCategory = (typeof COMMAND_CATEGORIES)[number];

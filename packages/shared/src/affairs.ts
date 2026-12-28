@@ -29,7 +29,7 @@ export type AffairBoard = Omit<ContestBase, 'pending'> & {
   /** 내 장수가 지금 쓰는 초상과 내 계정에 올린 초상이다. */
   portrait: { current: number | null; own: number | null };
   vacationing: boolean;
-  /** 아직 첫 달이 지나지 않아 장수를 지우거나 바로 거병할 수 있는 월드다. */
+  /** 아직 첫 달이 지나지 않아 바로 거병할 수 있는 월드다. */
   early: boolean;
   /** 후보에서 고른 장수만 값이 있다. */
   repick: { from: ContestTime; allowed: ContestAllowed } | null;

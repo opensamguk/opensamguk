@@ -396,12 +396,14 @@ function inWindow(world: WorldView, tick: number): HistoryEvent[] {
 export const historyDue = (world: WorldView, tick: number): boolean =>
   inWindow(world, tick).some((event) => play(world, event, tick) !== null);
 
+/** 사건에 나오는 사람들이다. 조건과 대사에 나온 사람 뒤에 효과로만 움직이는 사람을 붙인다. */
 const castOf = (event: HistoryEvent): string[] => {
   const names = [
     ...event.when.flatMap(([kind, a, b]) =>
       kind === '뒤이어' ? [] : kind === '차지' || b === undefined ? [a] : [a, b],
     ),
     ...event.lines.map(([speaker]) => speaker),
+    ...event.then.flatMap(([kind, a, b]) => (kind === '점령' || b === undefined ? [a] : [a, b])),
   ];
   return [...new Set(names)];
 };

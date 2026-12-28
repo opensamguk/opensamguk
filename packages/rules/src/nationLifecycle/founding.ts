@@ -95,7 +95,6 @@ export const uprising = defineCommand({
       isNpc: general.userId === null,
       financeRates: { taxPercent: 20, salaryPercent: 100 },
       restrictions: { ...nationRestrictions(undefined), warMonth: month },
-      diplomaticAidUntilMonth: month + DIPLOMACY_BLOCK.found,
     };
     state.nationLifecycle!.nations[String(id)] = { sinceTick: tick, uprising: true };
     blockDiplomacy(state, id, tick, DIPLOMACY_BLOCK.found);

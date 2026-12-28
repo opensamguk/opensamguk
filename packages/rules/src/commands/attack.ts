@@ -7,7 +7,7 @@ import { useBattleTool } from '../equipment/morale';
 import { applyBattleLoot, consumeSnipeTool, equipmentBattleEffects } from '../equipment/battle';
 import { battleTacticsStats } from '../battle/tactics';
 import { addBattleWin, fightingSpecialty } from '../general/combatSpecialty';
-import { TICKS_PER_MONTH } from '../clock/constants';
+import { protectionEndTick } from '../clock/protection';
 import { z } from 'zod';
 import { nationRestrictions } from '../personnel/nationRestrictions';
 import { addGeneralProficiency } from '../general/proficiency';
@@ -42,7 +42,7 @@ function makeAttack(collect: typeof collectModifiers) {
     category: 'military',
     args: z.strictObject({ cityKey: positive }),
     check(view, actor, args) {
-      if (Math.floor((actor.tick ?? 0) / TICKS_PER_MONTH) < (view.presetRules?.protection.peaceMonths ?? 0))
+      if ((actor.tick ?? 0) < protectionEndTick(view))
         return fail('PROTECTED', '초반 보호 기간에는 출병할 수 없습니다.');
       const g = view.generals[actor.generalId]!;
       if (g.nationId === null) return fail('NOT_NATION', '국가에 소속되어야 합니다.');

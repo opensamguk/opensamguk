@@ -1,9 +1,8 @@
 import { countyTaxDestination } from './cityAffiliation';
 import type { GameDate } from '@opensamguk/shared';
-import { BALANCE } from './balance';
 import { CITY_RESOURCE_MAX, readCityResourcesState } from './cityResources/state';
 import { residentOfficeBonuses } from './personnel/residentOffice';
-import { financeRates, wallRiceIncome } from './personnel/financeRates';
+import { financeRates, taxIncome } from './personnel/financeRates';
 import { nationPhilosophy } from './personnel/nationPhilosophy';
 import { cloneWorld } from './model/clone';
 import type { WorldState, WorldView } from './model/world';
@@ -98,31 +97,18 @@ export function applyCityResourceIncome(
     const cities = Object.values(before.cities)
       .filter((city) => city.nationId === nation.id && city.kind !== 'PASS' && city.kind !== 'FIELD')
       .sort((left, right) => left.cityKey - right.cityKey);
-    let weight = 0;
-    let wallWeight = 0;
     const { taxRate } = financeRates(nation.financeRates);
     const multiplier = nationPhilosophy(nation.philosophy)?.[resource] ?? 1;
-    const hasWallIncome = resource === 'rice';
-    const exactWeights = cities.map((city) => {
+    const income = taxIncome(cities, resource, taxRate, multiplier, bonuses, nation);
+    const exactWeights = cities.map((city, index) => {
       quantity(city[field]);
       quantity(city.population);
+      const { tax, wall } = income.rows[index]!;
+      if (resource === 'rice') return BigInt(Math.round((tax * multiplier + wall) * 1000));
       const rate = 100 + (bonuses.get(city.cityKey)?.tax?.percent ?? 0);
-      const tax = city[field] * (city.population / BALANCE.MONTHLY_POPULATION_UNIT) * taxRate * (rate / 100);
-      weight += tax;
-      if (hasWallIncome) {
-        const wall = wallRiceIncome(
-          city,
-          taxRate,
-          multiplier,
-          rate / 100,
-          city.cityKey === nation.capitalCityKey ? nation.level : 0,
-        );
-        wallWeight += wall;
-        return BigInt(Math.round((tax * multiplier + wall) * 1000));
-      }
       return BigInt(city[field]) * BigInt(city.population) * BigInt(rate);
     });
-    const gross = quantity(Math.round(weight * multiplier) + Math.round(wallWeight));
+    const gross = quantity(income.tax + income.wall);
     let salaries = 0;
     for (const general of Object.values(before.generals).filter((row) => row.nationId === nation.id)) {
       const current = settled.generals[general.id];

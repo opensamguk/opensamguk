@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import type { CommandResult, Failure } from '../commands/types';
+import { diplomaticAidMonths } from '../diplomacy/cooldown';
 import type { WorldState, WorldView } from '../model/world';
 
 export const BASIC_COMMANDS_FEATURE = 'turn-commands-v1';
@@ -98,17 +99,19 @@ export function basicNation(state: WorldState, id: number) {
   if (!ledger) throw new Error('기본 명령 원장이 없습니다.');
   return (ledger.nations[String(id)] ??= {});
 }
-/** 외교 제한이 남은 달 수. 원장이 없는 월드는 언제나 0이다. */
+/** 외교 제한이 남은 달 수. 명령과 조약이 함께 본다. 원장과 국가 기록 가운데 늦게 풀리는 쪽을 따른다. */
 export function diplomacyBlockedMonths(view: WorldView, nationId: number, month: number): number {
-  return Math.max(0, (view.nationStrategy?.basic?.nations[String(nationId)]?.diplomacyFrom ?? 0) - month);
+  const from = view.nationStrategy?.basic?.nations[String(nationId)]?.diplomacyFrom ?? 0;
+  return Math.max(0, from - month, diplomaticAidMonths(view.nations[nationId] ?? {}, month));
 }
 
 export const DIPLOMACY_BLOCK = { found: 72, aid: 12, scorch: 24 } as const;
-/** 지금부터 그만큼 외교 제한을 더한다. 원장이 없는 월드에서는 아무 일도 하지 않는다. */
+/** 지금부터 그만큼 외교 제한을 더한다. 원장이 없는 월드는 국가 기록에만 남긴다. */
 export function blockDiplomacy(state: WorldState, nationId: number, tick: number, months: number): void {
-  if (!basicEnabled(state)) return;
   const month = Math.floor(tick / TICKS_PER_MONTH);
-  basicNation(state, nationId).diplomacyFrom = month + diplomacyBlockedMonths(state, nationId, month) + months;
+  const until = month + diplomacyBlockedMonths(state, nationId, month) + months;
+  state.nations[nationId]!.diplomaticAidUntilMonth = until;
+  if (basicEnabled(state)) basicNation(state, nationId).diplomacyFrom = until;
 }
 
 export const JOIN_WAIT_MONTHS = 12;

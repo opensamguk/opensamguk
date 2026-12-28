@@ -1,6 +1,6 @@
 import { TICKS_PER_MONTH } from '../clock/constants';
 import type { WorldView } from '../model/world';
-import { relationBetween } from '../relations/ties';
+import { relationBetween, relationParents } from '../relations/ties';
 import { LINEAGE_EXITED_YEAR, LINEAGE_MAX } from './config';
 
 export function marriageProposalEligibility(
@@ -70,12 +70,16 @@ export function lineageDescendants(world: WorldView, id: number, depth: number):
   return result;
 }
 
+/** 가문 자료의 부모와 처음부터 있던 관계표의 부모를 합쳐 윗대를 찾는다. */
 function ancestors(world: WorldView, id: number, depth: number) {
   const found = new Set<number>([id]);
   let generation = [id];
   for (let level = 0; level < depth; level++) {
     generation = generation
-      .flatMap((current) => [...(world.lineage?.persons[String(current)]?.parents ?? [])])
+      .flatMap((current) => [
+        ...(world.lineage?.persons[String(current)]?.parents ?? []),
+        ...relationParents(world, current),
+      ])
       .filter((parent) => !found.has(parent));
     for (const parent of generation) found.add(parent);
   }

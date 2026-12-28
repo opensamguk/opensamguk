@@ -47,6 +47,25 @@ describe('사료집 자료', () => {
     for (const rows of [lore.chronology, lore.events])
       expect(rows.map((row) => row.year)).toEqual(rows.map((row) => row.year).sort((a, b) => a - b));
   });
+  it('AC-INT-32-7 아버지 링크는 관계표가 아는 그 사람을 가리킨다', () => {
+    const table = JSON.parse(
+      readFileSync(new URL('../../rules/src/relations/people.json', import.meta.url), 'utf8'),
+    ) as { people: [string, number][]; parent: [number, number][] };
+    const bare = (name: string) => name.replace(/\(.*\)/, '');
+    const listed = new Set(Object.entries(lore.people).map(([name, { birth }]) => `${bare(name)} ${birth}`));
+    const wrong = Object.entries(lore.people).flatMap(([name, person]) => {
+      const { father } = person;
+      if (!father) return [];
+      const known = table.parent
+        .filter(([, child]) => table.people[child]![0] === bare(name) && table.people[child]![1] === person.birth)
+        .map(([parent]) => table.people[parent]!)
+        // 사료집에 없는 사람은 링크로 가리킬 수 없다.
+        .filter(([parent, birth]) => parent === bare(father) && listed.has(`${parent} ${birth}`));
+      return known.length && !known.some(([, birth]) => lore.people[father]?.birth === birth) ? [[name, father]] : [];
+    });
+    expect(wrong).toEqual([]);
+    expect(lore.people['사마소']!.father).toBe('사마의(司馬懿)');
+  });
   it('기록한 인물은 태어난 해가 죽은 해보다 앞선다', () => {
     expect(Object.entries(lore.people).filter(([, row]) => row.birth > row.death)).toEqual([]);
   });

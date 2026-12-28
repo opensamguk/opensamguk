@@ -5,7 +5,7 @@ import { BALANCE } from '../balance';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { cloneWorld } from '../model/clone';
 import type { WorldState, WorldView } from '../model/world';
-import { estimateTaxIncome } from '../monthly/index';
+import { estimateTaxIncome, isSalaried } from '../monthly/index';
 import { appointOfficer, dismissOfficer } from '../personnel/appointments';
 import { financeRates, salaryByDedication, type FinanceRates } from '../personnel/financeRates';
 import { nationPhilosophy } from '../personnel/nationPhilosophy';
@@ -154,13 +154,7 @@ export function chooseFinanceRates(view: WorldView, rulerId: number, tick: numbe
   const payroll = Math.max(
     1,
     Object.values(view.generals)
-      .filter(
-        (general) =>
-          general.nationId === nation.id &&
-          general.id !== rulerId &&
-          general.removedAt === undefined &&
-          general.activeFromYear <= year,
-      )
+      .filter((general) => general.nationId === nation.id && general.id !== rulerId && isSalaried(view, general, year))
       .reduce((sum, general) => sum + salaryByDedication(general.dedication), 0),
   );
   const policy = npcNationPolicy(nation);

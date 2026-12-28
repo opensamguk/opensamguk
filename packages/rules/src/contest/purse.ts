@@ -15,6 +15,10 @@ export function payeeOf(world: WorldView, generalId: number): number | null {
   return null;
 }
 
+/** 적힌 장수의 몫을 지금 이 장수가 받는지 본다. 떠난 장수의 경매와 입찰은 후계자의 것이다. */
+export const isPayee = (world: WorldView, fromId: number | null | undefined, generalId: number): boolean =>
+  fromId != null && payeeOf(world, fromId) === generalId;
+
 /** 돌려주거나 나눠 줄 자원을 더하고 실제로 받은 장수를 돌려준다. 받을 사람이 없으면 자원은 사라지고 null이다. */
 export function credit(state: WorldState, generalId: number, purse: Purse): number | null {
   const id = payeeOf(state, generalId);

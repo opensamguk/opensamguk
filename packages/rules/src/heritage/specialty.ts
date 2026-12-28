@@ -16,6 +16,7 @@ import { combatSpecialty, combatSpecialtyKey, combatSpecialtyNames } from '../ge
 import { readNationStrategy, type NationStrategyState } from '../nationStrategy/state';
 import type { WorldState, WorldView } from '../model/world';
 import type { RecordedInput, ReplayState } from '../replay';
+import { battleBusy } from '../tactical/world';
 
 export const HERITAGE_SPECIALTY_FEATURE = 'heritage-specialty-v1';
 export const HERITAGE_SPECIALTY_KIND = 'heritage.combatSpecialty';
@@ -65,6 +66,16 @@ export function heritageSpecialtyPurchase(
   return { cost, combatSpecial: null, heritageSpecialty: { ...state, resets: state.resets + 1 } };
 }
 
+/** 전투가 시작된 뒤에는 특기를 초기화하지 못한다. 전투는 시작할 때 본 특기로 끝까지 싸운다. */
+export function specialtyResetBusy(
+  world: Pick<WorldView, 'campaign'>,
+  generalId: number,
+  input: HeritageSpecialtyInput,
+): boolean {
+  return input.action === 'reset' && battleBusy(world as WorldView, { generalIds: [generalId] });
+}
+export const SPECIALTY_RESET_BUSY = '전투가 끝난 뒤에 특기를 초기화할 수 있습니다.';
+
 /** 유산으로 초기화한 전투 특기도 다음에 뽑지 않도록 원장에 남긴다. 원장이 없으면 null이다. */
 export function rememberResetSpecialty(
   value: unknown,
@@ -84,11 +95,9 @@ export function applyHeritageSpecialtyPurchase(replay: ReplayState, input: Recor
   const actor = input.generalId === null ? undefined : replay.state.generals[input.generalId];
   if (!actor || actor.userId === null || actor.removedAt !== undefined)
     throw new Error('전투 특기 구매 장수가 없습니다.');
-  const purchase = heritageSpecialtyPurchase(
-    actor,
-    heritageSpecialtyInput.parse(input.payload),
-    addedTraits(replay.state),
-  );
+  const action = heritageSpecialtyInput.parse(input.payload);
+  if (specialtyResetBusy(replay.state, actor.id, action)) throw new Error(SPECIALTY_RESET_BUSY);
+  const purchase = heritageSpecialtyPurchase(actor, action, addedTraits(replay.state));
   const result = z
     .strictObject({
       cost: z.number().int().positive(),

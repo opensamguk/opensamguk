@@ -23,6 +23,8 @@ it('gains proficiency from training and converts it only between distinct valid 
   const conversion = resolver.run(next, actor, 'convert_proficiency', args, rngFor('proficiency'));
   if ('code' in conversion) throw Error(conversion.message);
   expect(applyEffects(next, conversion.effects).generals[1]!.proficiency).toEqual({ 1: 600, 2: 360 });
+  // AC-INT-32-1 명령 전 월드의 숙련은 그대로다.
+  expect(next.generals[1]!.proficiency).toEqual({ 1: 1000 });
   expect(proficiencyGrade(350)).toMatchObject({ grade: 'F', progress: 0 });
   expect(proficiencyGrade(1275975)).toMatchObject({ grade: 'EX+', overall: 100, nextGrade: null });
 });

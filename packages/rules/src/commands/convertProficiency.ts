@@ -27,10 +27,14 @@ export const convertProficiency = defineCommand({
   },
   change(state, actor, { srcArmType, destArmType }) {
     const general = state.generals[actor.generalId]!;
-    const proficiency = (general.proficiency ??= {});
-    const conversion = proficiencyConversion(proficiency[srcArmType] ?? 0, proficiency[destArmType] ?? 0);
-    proficiency[srcArmType] = conversion.source;
-    proficiency[destArmType] = conversion.target;
+    const { proficiency } = general;
+    const conversion = proficiencyConversion(proficiency?.[srcArmType] ?? 0, proficiency?.[destArmType] ?? 0);
+    // 복사한 월드도 숙련 표는 처음 것을 함께 쓰므로 새 표로 바꾼다.
+    general.proficiency = {
+      ...proficiency,
+      [srcArmType]: conversion.source,
+      [destArmType]: conversion.target,
+    };
     const cost = developmentCost(state, actor.tick ?? 0) * DEVELOPMENT_FACTORS.proficiency;
     general.gold -= cost;
     general.rice -= cost;

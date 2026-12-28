@@ -417,11 +417,12 @@ export const commandPlayerDocs: Readonly<Record<string, PlayerDoc>> = {
     cost: null,
   },
   nation_raid: {
-    summary: '선전포고 뒤의 대기 기간을 바로 끝냅니다.',
+    summary: '선전포고 뒤의 대기 기간을 끝냅니다. 시작 뒤의 전쟁 보호 기간이 끝나는 때보다 앞당기지는 못합니다.',
     requires: [
       '국가 전략 기능을 켠 월드',
       '군주 또는 참모',
       '선전포고 기간이 한 달 이상 남은 상대',
+      '한 달 이상 앞당길 수 있는 때',
       '다시 쓸 수 있게 된 전략',
     ],
     cost: null,

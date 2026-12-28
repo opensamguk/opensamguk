@@ -23,10 +23,11 @@ import {
   cancelTournament,
   joinTournament,
   openTournament,
-  round16Ids,
+  tournamentBetTargets,
 } from '../tournament/season';
 import { CONTEST_MAX, contestId, contestQuantity } from './config';
 import { contestEffects, type ContestEffects } from './effects';
+import { isPayee } from './purse';
 import { AUCTION_KINDS, TOURNAMENT_SIZE, type NationBettingState } from './state';
 import { number, RESOURCE_NAMES } from './text';
 
@@ -131,7 +132,7 @@ export function checkTournamentBet(
   if (!open || open.stage !== 6 || (input.seq !== undefined && input.seq !== open.seq))
     return fail('BETTING_CLOSED', '베팅 기간이 아닙니다.');
   if (tick >= open.baseTick) return fail('BETTING_CLOSED', '베팅이 마감되었습니다.');
-  if (input.targetId !== undefined && !round16Ids(open).includes(input.targetId))
+  if (input.targetId !== undefined && !tournamentBetTargets(open).includes(input.targetId))
     return fail('BAD_TARGET', '베팅할 수 없는 대상입니다.');
   const amount = input.amount ?? rules.min;
   if (amount < rules.min) return fail('STAKE_TOO_LOW', `베팅은 ${rules.min}금부터 할 수 있습니다.`);
@@ -199,7 +200,7 @@ export function checkAuctionOpen(
     if (tick + input.turns * TICKS_PER_MONTH > CONTEST_MAX - 2 * TICKS_PER_MONTH)
       return fail('LIMIT', '경매 마감을 그렇게 늦게 잡을 수 없습니다.');
   }
-  if (auction.open.some((row) => row.host?.id === actorId))
+  if (auction.open.some((row) => isPayee(world, row.host?.id, actorId)))
     return fail('ALREADY_HOSTING', '먼저 연 경매가 아직 끝나지 않았습니다.');
   if (!input) return OK;
   const lot = auctionLot(input.kind);
@@ -239,7 +240,7 @@ export function checkUniqueOpen(
     if (auction.unique.some((row) => row.itemKey === item.key))
       return fail('ALREADY_OPEN', '그 유니크는 이미 경매 중입니다.');
   }
-  if (auction.unique.some((row) => row.hostId === actorId))
+  if (auction.unique.some((row) => isPayee(world, row.hostId, actorId)))
     return fail('ALREADY_HOSTING', '먼저 연 경매가 아직 끝나지 않았습니다.');
   if (input && uniqueTaken(world, uniqueItem(world, input.itemKey)!))
     return fail('NO_SUPPLY', '그 유니크를 더 얻을 수 없습니다.');
@@ -300,9 +301,9 @@ export function checkAuctionBid(
   if (row.highest && amount <= row.highest.amount) return fail('BID_TOO_LOW', '지금 입찰가보다 높게 불러야 합니다.');
   if (amount < row.startBid) return fail('BID_TOO_LOW', '시작가보다 낮습니다.');
   if (amount > row.finishBid) return fail('BID_OVER_FINISH', '즉시 거래가보다 높게 부를 수 없습니다.');
-  if (row.host?.id === actorId) return fail('OWN_AUCTION', '자신이 연 경매에는 입찰할 수 없습니다.');
+  if (isPayee(world, row.host?.id, actorId)) return fail('OWN_AUCTION', '자신이 연 경매에는 입찰할 수 없습니다.');
   const pay = auctionPay(row.kind);
-  const held = row.highest?.generalId === actorId ? row.highest.amount : 0;
+  const held = row.highest && isPayee(world, row.highest.generalId, actorId) ? row.highest.amount : 0;
   const { bidKeep } = config.auction;
   return world.generals[actorId]![pay] < amount - held + bidKeep
     ? fail('NO_RESOURCE', `${RESOURCE_NAMES[pay]}이 부족합니다. 입찰한 뒤에도 ${number(bidKeep)}을 남겨야 합니다.`)

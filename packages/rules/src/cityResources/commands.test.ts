@@ -142,6 +142,23 @@ describe('AC-INT-18A/B 도시 명령 연결과 실제 NPC 의사결정', () => {
     expect(result.personnel!.offices[1]![12]!.revision).toBe(1);
     expect(world.campaign!.units[0]!.troops).toBe(0);
   });
+  it('AC-INT-32-1 부곡으로 바로 모병해도 물자 구입 금과 보탠 개인 금을 알린다', () => {
+    const world = fixture();
+    Object.assign(world.logistics!.cities['1']!, { iron: 0, wood: 0, horses: 0 });
+    world.cityResources!.cities['1']!.gold = 10;
+    const result = resolver.run(
+      deepFreeze(world),
+      actor,
+      'recruit',
+      { unitId: 'new', crewType: 1100, amount: 1000 },
+      random(),
+    );
+    if ('code' in result) throw new Error(result.message);
+    const spent = world.generals[1]!.gold - applyEffects(world, result.effects).generals[1]!.gold;
+    expect(spent).toBeGreaterThan(0);
+    expect(result.logs[0]!.text).toMatch(/^부곡1 모병 1000명, 모자란 물자 구입에 금 [\d,]+, 개인 금 [\d,]+ 보탬$/);
+    expect(result.logs[0]!.text).toContain(`개인 금 ${spent.toLocaleString('ko-KR')} 보탬`);
+  });
   it('empty formation is removed and a fresh recruit creates a populated unit', () => {
     const world = fixture();
     expect(resolver.get('form_unit')).toBeUndefined();

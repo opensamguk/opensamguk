@@ -11,7 +11,17 @@ import { readContestState, tournamentNextTick } from '../contest/state';
 import { cloneWorld } from '../model/clone';
 import type { WorldState } from '../model/world';
 import { TOURNAMENT_EVENTS, type TournamentEvent } from './match';
-import { groupPair, openTournament, rankGroup, round16Ids, startMonthlyTournament, tournamentReward } from './season';
+import {
+  groupPair,
+  openTournament,
+  rankGroup,
+  round16Ids,
+  startMonthlyTournament,
+  TOURNAMENT_DRAWS_PER_MATCH,
+  tournamentBetTargets,
+  tournamentFightLines,
+  tournamentReward,
+} from './season';
 import { developmentCost } from '../commands/developmentCost';
 
 function opened(event: TournamentEvent = 'total', npcs = 80) {
@@ -188,8 +198,9 @@ describe('INT-32 토너먼트', () => {
 
   it.each(TOURNAMENT_EVENTS)('%s: 우승자를 가리고 상, 전적, 유산 포인트, 글을 한 번 남긴다', (event) => {
     const { state } = opened(event);
+    // 능력치는 참가할 때 적어 두므로 먼저 올린다.
+    Object.assign(state.generals[1]!, { leadership: 100, strength: 100, intel: 100 });
     const entered = act(state, 1, 'tournament.join', { seq: 1 }, 1).state;
-    entered.generals[1]!.leadership = entered.generals[1]!.strength = entered.generals[1]!.intel = 100;
     const { state: done, effects } = run(entered, () => false);
     expect(done.contest!.tournament.open).toBeNull();
     expect(readContestState(done.contest)).toEqual(done.contest);
@@ -210,12 +221,52 @@ describe('INT-32 토너먼트', () => {
     expect(effects.standings.filter((row) => row.type === 'match').length).toBeGreaterThanOrEqual(448 + 48 + 15);
     expect(effects.standings.filter((row) => row.type === 'prize')).toHaveLength(16);
     expect(effects.news).toHaveLength(2);
-    expect(effects.heritage.every((row) => row.kind === 'TOURNAMENT' && row.userId.startsWith('user-'))).toBe(true);
+    // 유산 포인트는 상을 받은 사람 장수마다 닿은 단계만큼 한 번씩 나간다.
+    const heritage = record.rewards.flatMap(({ generalId, reach }) => {
+      const { userId } = done.generals[generalId]!;
+      const delta = tournamentReward(DEFAULT_CONTEST_CONFIG, reach, 20).heritage;
+      return userId === null ? [] : [{ userId, kind: 'TOURNAMENT', delta, key: `tournament:1:${generalId}` }];
+    });
+    expect(heritage.map((row) => row.userId)).toContain('user-1');
+    expect(effects.heritage.map(({ userId, kind, delta, key }) => ({ userId, kind, delta, key }))).toEqual(heritage);
     // 상금만큼 늘고 참가비만큼 준다. 당첨이 없는 판돈은 사라진다.
     expect(gold(done) - gold(entered)).toBe(
       record.rewards.reduce((sum, row) => sum + row.gold, 0) - record.betting.lost,
     );
     expect(run(entered, () => false).state).toEqual(done);
+  });
+
+  it('AC-INT-32-3 서로 이기지 못하는 사람들만 모여도 추첨으로 우승자를 가린다', () => {
+    const { state } = opened('total');
+    for (const general of Object.values(state.generals))
+      Object.assign(general, { leadership: 1, strength: 0, intel: 0 });
+    const { state: done, effects } = run(state, () => false);
+    expect(readContestState(done.contest).tournament.open).toBeNull();
+    const [record] = effects.records as [TournamentRecord];
+    expect(record.outcome).toBe('finished');
+    expect(record.matches).toHaveLength(15);
+    for (const { fight, winnerId, attackerId, defenderId } of record.matches) {
+      expect(winnerId).toBe(fight!.result === 'attacker' ? attackerId : defenderId);
+      expect(tournamentFightLines(fight!, '가', '나').slice(-2)).toEqual([
+        '● 승부가 나지 않아 추첨으로 승자를 가렸습니다.',
+        `● ${winnerId === attackerId ? '가' : '나'} 승리!`,
+      ]);
+    }
+    // 정해진 만큼은 비긴 채 다시 붙고, 같은 시드는 같은 사람을 뽑는다.
+    const draws = effects.standings.filter((row) => row.type === 'match' && row.result === 'draw').length;
+    expect(draws).toBe(448 + 48 + TOURNAMENT_DRAWS_PER_MATCH * 15);
+    expect(run(state, () => false).state).toEqual(done);
+  });
+
+  it('AC-INT-32-3 원작처럼 무명장수에게는 걸 수 없다', () => {
+    const { state } = run(opened('total', 0).state, (stage) => stage === 6);
+    const open = state.contest!.tournament.open!;
+    const nameless = round16Ids(open).filter((id) => id < 0);
+    expect(nameless.length).toBeGreaterThan(0);
+    expect(tournamentBetTargets(open)).toEqual(round16Ids(open).filter((id) => id > 0));
+    expect(checkTournamentBet(state, 1, open.baseTick - 1, { seq: 1, targetId: nameless[0]! })).toMatchObject({
+      message: '베팅할 수 없는 대상입니다.',
+    });
   });
 
   it('한꺼번에 밀려 처리해도 한 걸음씩 옮긴 것과 같다', () => {

@@ -240,6 +240,8 @@ export type TournamentRankings = { event: ContestEvent; rows: TournamentRankRow[
 /** 대진의 한 사람에게 건 금이다. */
 export type TournamentBetRow = {
   person: ContestPerson;
+  /** 돈을 걸 수 있는 사람인지. 무명장수에게는 걸지 못한다. */
+  bettable: boolean;
   total: number;
   mine: number;
   /** 우승하면 1금에 돌아올 금이다. 소수 둘째 자리까지다. 아무도 걸지 않았으면 null이다. */

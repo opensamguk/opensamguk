@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { battleTerrainSchema, battleObjectDetailsSchema, paintedBasemap } from '@opensamguk/shared';
+import { battleTerrainSchema, battleObjectDetailsSchema, basemapProblems } from '@opensamguk/shared';
 import { isStrategicSite } from './strategicSite';
 
 export { isStrategicSite };
@@ -117,10 +117,7 @@ export const operationalMapSchema = z
     const [west, south, east, north] = map.basemap.bounds;
     if (west >= east || south >= north) fail(['basemap', 'bounds'], '지도 범위의 순서를 확인하세요.');
     if (map.canvas.width * map.canvas.height > 4194304) fail(['canvas'], '지도 면적이 너무 큽니다.');
-    if (!paintedBasemap(map.basemap))
-      map.routes.forEach((row, index) => {
-        if (row.path !== undefined) fail(['routes', index, 'path'], '굽은 길은 그림 지도에서만 쓸 수 있습니다.');
-      });
+    for (const { path, message } of basemapProblems(map)) fail(path, message);
     const ids = new Set<string>(),
       anchors = new Set<number>(),
       names = new Set<string>(),

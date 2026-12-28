@@ -10,7 +10,7 @@ import {
   validTreatyTargets,
   type TreatyAidFailure,
 } from './treatyClauses';
-import { diplomaticAidMonths } from './cooldown';
+import { blockDiplomacy, DIPLOMACY_BLOCK, diplomacyBlockedMonths } from '../basicCommands/state';
 import { answerPact } from '../npc/pact';
 import { TREATY_RESPONSE_MONTHS as RESPONSE_MONTHS } from './responseMonths';
 import type {
@@ -833,10 +833,7 @@ export function applyTreatyInput(
   if (exceedsRankedAid(state, treaty.clauses)) return reject('BAD_INPUT');
   const aid = treaty.clauses.find((clause) => clause.kind === 'tribute');
   const currentMonth = Math.floor(tick / TICKS_PER_MONTH);
-  if (
-    aid &&
-    [treaty.fromNationId, treaty.toNationId].some((id) => diplomaticAidMonths(state.nations[id]!, currentMonth) > 0)
-  )
+  if (aid && [treaty.fromNationId, treaty.toNationId].some((id) => diplomacyBlockedMonths(state, id, currentMonth) > 0))
     return reject('DIPLOMATIC_COOLDOWN');
   if (input.kind === 'treaty.propose' && !npc) {
     const next = structuredClone(state) as TreatyWorldState;
@@ -879,7 +876,7 @@ export function applyTreatyInput(
   const next = structuredClone(state) as TreatyWorldState;
   next.nations[treaty.fromNationId]!.gold = fees.gold.from;
   next.nations[treaty.toNationId]!.gold = fees.gold.to;
-  if (aid) next.nations[aid.payerNationId]!.diplomaticAidUntilMonth = currentMonth + 12;
+  if (aid) blockDiplomacy(next, aid.payerNationId, tick, DIPLOMACY_BLOCK.aid);
   treaty.status = 'ACTIVE';
   treaty.startTick = tick;
   treaty.endTick = months === null ? null : checkedTickAdd(tick, months);

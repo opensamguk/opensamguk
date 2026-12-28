@@ -67,7 +67,10 @@ export function applyCityUnitRecruitment(view: WorldView, actor: Actor, key: 're
   addForce(unit, args.amount, usesPopulation ? 0 : args.amount);
   campaign.revision++;
   recruited.state.campaign = readCampaignState(campaign, recruited.state);
-  return { ...recruited, text: `부곡${unit.id} ${key === 'conscript' ? '징병' : '모병'} ${args.amount}명` };
+  return {
+    ...recruited,
+    text: `부곡${unit.id} ${key === 'conscript' ? '징병' : '모병'} ${args.amount}명${recruited.costNote}`,
+  };
 }
 
 const ownGoldNote = (own: number) => (own > 0 ? `, 개인 금 ${own.toLocaleString('ko-KR')} 보탬` : '');
@@ -97,7 +100,8 @@ export function applyCityPreparation(view: WorldView, actor: Actor, key: CityPre
   state.cityResources = ledger;
   const city = state.cities[general.cityKey]!,
     resource = ledger.cities[String(general.cityKey)]!;
-  let text: string;
+  let text: string,
+    costNote = '';
   if (recruiting) {
     const { amount } = cityRecruitArgs.parse(value);
     const { drill, usesPopulation } = recruitedForce(general, key === 'conscript');
@@ -124,7 +128,8 @@ export function applyCityPreparation(view: WorldView, actor: Actor, key: CityPre
       city.trust = Math.max(0, city.trust - BALANCE.CONSCRIPT_TRUST_LOSS);
       addGeneralProficiency(state.generals[general.id]!, crewType.armType, amount);
     }
-    text = `${key === 'conscript' ? '징병' : '모병'}: 도시 수비병 ${amount}명 모집${spent.gold > 0 ? `, 모자란 물자 구입에 금 ${spent.gold.toLocaleString('ko-KR')}` : ''}${ownGoldNote(own)}`;
+    costNote = `${spent.gold > 0 ? `, 모자란 물자 구입에 금 ${spent.gold.toLocaleString('ko-KR')}` : ''}${ownGoldNote(own)}`;
+    text = `${key === 'conscript' ? '징병' : '모병'}: 도시 수비병 ${amount}명 모집${costNote}`;
   } else {
     const row = resource.garrison.find((entry) => entry.crewType === crewType.id);
     if (!row || row.troops === 0) return fail('NO_CREW', '준비할 도시 수비병이 없습니다.');
@@ -141,5 +146,5 @@ export function applyCityPreparation(view: WorldView, actor: Actor, key: CityPre
     text = `도시 수비병 ${key === 'morale' ? '사기진작' : '훈련'}: ${row[field]}${ownGoldNote(own)}`;
   }
   readCityResourcesState(ledger, state, armyTypes);
-  return { ok: true as const, state, text };
+  return { ok: true as const, state, text, costNote };
 }

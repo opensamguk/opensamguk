@@ -2,6 +2,7 @@ import { generalPart, nationPart, cityPart, actPart, numPart, textPart, logSente
 import { z } from 'zod';
 import { BALANCE } from '../balance';
 import { TICKS_PER_MONTH } from '../clock/constants';
+import { protectionEndTick } from '../clock/protection';
 import { blockDiplomacy, DIPLOMACY_BLOCK, diplomacyBlockedMonths } from '../basicCommands/state';
 import { strategyMonth } from '../nationStrategy/state';
 import { nationCapital } from './capital';
@@ -169,7 +170,7 @@ export const nationCommands = [
     args: z.strictObject({ nationId: positive }),
     check(view, actor, args) {
       // 원작처럼 보호가 풀리는 달에 전쟁이 시작되도록 그 24개월 전부터 선포를 받는다.
-      const opens = (view.presetRules?.protection.peaceMonths ?? 0) - BALANCE.DECLARE_MONTHS;
+      const opens = protectionEndTick(view) / TICKS_PER_MONTH - BALANCE.DECLARE_MONTHS;
       if (Math.floor((actor.tick ?? 0) / TICKS_PER_MONTH) < opens)
         return fail('PROTECTED', `선전포고는 시작하고 ${opens}개월이 지나야 할 수 있습니다.`);
       const id = view.generals[actor.generalId]!.nationId!;

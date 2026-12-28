@@ -102,6 +102,23 @@ describe('AC-INT-32-10 역사 사건', () => {
     );
   });
 
+  it('AC-INT-32-10 효과로만 움직인 장수와 그 나라에도 기록을 남긴다', () => {
+    const { state, id, at } = world(214, [
+      ['유비', 1],
+      ['장로', 2],
+      ['마대', 2],
+      ['마초', null],
+      ['조조', null],
+    ]);
+    const { state: next, effects } = advanceWorldEvents(state, month(214, 214, 4));
+    expect(done(next)).toContain('ma-chao-joins');
+    expect(at(next, '마대').nationId).toBe(1);
+    const mine = <T extends { text: string }>(rows: readonly T[] = []) =>
+      rows.filter((row) => row.text.startsWith('【마초의 귀순】'));
+    expect(mine(effects.logs).map((row) => row.generalId)).toContain(id('마대'));
+    expect(mine(effects.history).map((row) => row.nationId)).toEqual([1, 2]);
+  });
+
   it('혼인할 수 없는 두 사람의 혼인 사건은 통째로 일어나지 않는다', () => {
     const tick = month(209, 209, 10);
     const wed = (sex: 'MALE' | 'FEMALE') => {

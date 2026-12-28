@@ -104,6 +104,26 @@ describe('INT-32 유니크 경매', () => {
     expect(no(3)).toBeNull();
   });
 
+  it('AC-INT-32-3 계승한 장수는 앞 장수의 1순위와 연 경매를 자기 것으로 본다', () => {
+    let { state } = open(contestReplay(3).state);
+    ({ state } = open(state, 2, OTHER_HORSE));
+    exit(state, 1, 4);
+    state.generals[4]!.userId = 'user-1';
+    expect(denied(state, 4, 'auction.bid', { auctionId: 2, amount: 6000 })).toBe(
+      '같은 부위의 다른 경매에서 이미 1순위입니다.',
+    );
+    expect(denied(state, 4, 'auction.unique', { itemKey: 'horse_14_적란마', amount: 5000 })).toBe(
+      '같은 부위의 다른 경매에서 이미 1순위입니다.',
+    );
+    expect(denied(state, 4, 'auction.unique', { itemKey: WEAPON, amount: 5000 })).toBe(
+      '먼저 연 경매가 아직 끝나지 않았습니다.',
+    );
+    // 보유 제한으로 미뤄도 연 사람의 후계자가 1순위면 상인의 것이 되지 않는다.
+    state.equipment!.generals[4] = { weapon: WEAPON };
+    const held = advanceContests(state, END + 1).state.contest!.auction.unique.find((row) => row.id === 1);
+    expect(held).toMatchObject({ closesTick: END + UNIQUE_OPEN_TICKS, hostId: 1 });
+  });
+
   it('끝나기 직전에 입찰하면 마감이 밀리지만 최대 지연을 넘지 않는다', () => {
     let { state } = open(contestReplay(3).state);
     ({ state } = bid(state, 2, 6000, false, END));

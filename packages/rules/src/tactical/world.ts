@@ -467,6 +467,10 @@ export function battleCancellation(view: WorldView, b: DeepReadonly<BattleState>
     return '참가 장수가 죽거나 하야하거나 소속을 바꿈';
   return null;
 }
+const NATION_FALL = '참가 국가 멸망';
+/** 전적과 전공에 세지 않는 전투다. 스스로 취소됐거나, 다른 전투로 참가 국가가 멸망해 함께 끝난 것이다. */
+export const isVoidedBattle = (before: WorldView, old: DeepReadonly<BattleState>, settled: DeepReadonly<BattleState>) =>
+  battleCancellation(before, old) !== null || settled.reason === NATION_FALL;
 // 총대장끼리 겨뤄 이겼으면 전공 기록(reputationBattleEvents)과 같은 조건으로 승리를 센다.
 function countVictory(state: WorldState, b: BattleState) {
   if (!b.result || battleCancellation(state, b)) return;
@@ -564,7 +568,7 @@ export function settleTacticalBattle(state: WorldState, b: BattleState, tick = b
         )) {
           other.phase = 'ended';
           other.result = 'defend';
-          other.reason = '참가 국가 멸망';
+          other.reason = NATION_FALL;
           recordBattleFrame(other, [{ kind: 'end', text: other.reason }]);
           settleTacticalBattle(state, other, tick, true);
         }

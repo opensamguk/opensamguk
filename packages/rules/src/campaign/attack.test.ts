@@ -188,3 +188,19 @@ it('부곡이 성벽을 무너뜨려도 공성 기여가 큰 국가가 도시를
     expect.objectContaining({ nationId: 3, text: expect.stringContaining('국가3에 도시가 넘어갔습니다') }),
   );
 });
+
+it('AC-INT-32-5 성벽이나 수비병에 병력을 잃은 출병도 잃은 부대의 주인을 남긴다', () => {
+  const world = fixture();
+  world.campaign!.units = [{ ...world.campaign!.units[0]!, troops: 20 }];
+  const guarded = structuredClone(world);
+  world.cities[2]!.wall = 10_000;
+  const acting = { ...actor, recordBattleStats: true };
+  const wall = run(world, acting);
+  expect(wall.state.campaign!.units).toEqual([]);
+  expect(wall.result).toMatchObject({ generalEngagements: [], battleLossOwnerIds: [1] });
+  guarded.cityResources = emptyCityResourcesState(guarded);
+  guarded.cityResources.cities['2']!.garrison = [{ crewType: 1100, troops: 9000, train: 100, atmos: 100 }];
+  const garrison = run(guarded, acting);
+  expect(garrison.state.campaign!.units).toEqual([]);
+  expect(garrison.result).toMatchObject({ generalEngagements: [], battleLossOwnerIds: [1] });
+});

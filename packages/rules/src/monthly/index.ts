@@ -15,7 +15,7 @@ import { residentOfficeBonuses, type OfficeBonuses } from '../personnel/resident
 import { applyCityResourceIncome } from '../cityResourceIncome';
 import { settleHalfYear } from './halfYear';
 import { settleWarIncome } from './warIncome';
-import { financeRates, rankedPayroll, wallRiceIncome } from '../personnel/financeRates';
+import { financeRates, rankedPayroll, taxIncome, type TaxCity } from '../personnel/financeRates';
 
 export const MONTHLY_STAGES = ['income', 'population', 'supply', 'diplomacy', 'yearbook'] as const;
 export interface NationSummary {
@@ -55,12 +55,12 @@ function byNation<T extends { nationId: number | null }>(rows: readonly T[]) {
   return groups;
 }
 
-export type TaxCity = Parameters<typeof wallRiceIncome>[0] & {
-  cityKey: number;
-  commerce: number;
-  agriculture: number;
-  population: number;
-};
+/** 정산하는 해에 봉급을 받는 장수다. 사건이 붙인 부대장은 원작처럼 받지 않는다. */
+export const isSalaried = (
+  world: WorldView,
+  general: { id: number; removedAt?: number | undefined; activeFromYear: number },
+  year: number,
+): boolean => general.removedAt === undefined && general.activeFromYear <= year && !isTroopLeader(world, general.id);
 
 export function estimateTaxIncome(
   cities: readonly TaxCity[],
@@ -72,35 +72,7 @@ export function estimateTaxIncome(
   reserves = 0,
   wallIncome?: { capitalCityKey: number | null; level: number },
 ) {
-  const tax = Math.round(
-    incomeMultiplier *
-      cities.reduce(
-        (sum, city) =>
-          sum +
-          city[resource === 'gold' ? 'commerce' : 'agriculture'] *
-            (city.population / BALANCE.MONTHLY_POPULATION_UNIT) *
-            rates.taxRate *
-            (1 + (bonuses?.get(city.cityKey)?.tax?.percent ?? 0) / 100),
-        0,
-      ),
-  );
-  const wall =
-    resource === 'rice' && wallIncome
-      ? Math.round(
-          cities.reduce(
-            (sum, city) =>
-              sum +
-              wallRiceIncome(
-                city,
-                rates.taxRate,
-                incomeMultiplier,
-                1 + (bonuses?.get(city.cityKey)?.tax?.percent ?? 0) / 100,
-                city.cityKey === wallIncome.capitalCityKey ? wallIncome.level : 0,
-              ),
-            0,
-          ),
-        )
-      : 0;
+  const { tax, wall } = taxIncome(cities, resource, rates.taxRate, incomeMultiplier, bonuses, wallIncome);
   const gross = tax + wall;
   const payrollBudget = Math.min(gross + reserves, Math.round(gross * rates.salaryRate));
   const perGeneral = memberCount ? Math.floor(payrollBudget / memberCount) : 0;
@@ -123,10 +95,7 @@ export function settleIncome(
   const resource = [1, 7].includes(date.month) ? 'gold' : [4, 10].includes(date.month) ? 'rice' : null;
   if (!resource) return next;
   const cityGroups = byNation(citiesById(next).filter((city) => city.kind !== 'PASS' && city.kind !== 'FIELD'));
-  // 사건이 붙인 부대장은 원작처럼 봉급을 받지 않는다.
-  const generalGroups = byNation(
-    generalsById(next).filter((general) => general.activeFromYear <= date.year && !isTroopLeader(next, general.id)),
-  );
+  const generalGroups = byNation(generalsById(next).filter((general) => isSalaried(next, general, date.year)));
   for (const nation of nationsById(next)) {
     const cities = cityGroups.get(nation.id) ?? [];
     const members = generalGroups.get(nation.id) ?? [];

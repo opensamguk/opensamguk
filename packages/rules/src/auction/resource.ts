@@ -33,7 +33,7 @@ export function placeAuctionBid(
   const pay = auctionPay(row.kind);
   if (row.highest) {
     const refunded = credit(state, row.highest.generalId, { [pay]: row.highest.amount });
-    if (refunded !== null && row.highest.generalId !== bidderId)
+    if (refunded !== null && refunded !== bidderId)
       effects.logs.push({
         generalId: refunded,
         text: `${row.id}번 ${auctionTitle(row)}에 더 높은 값이 나왔습니다.`,

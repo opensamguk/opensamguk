@@ -15,7 +15,8 @@ import { advanceWorldEvents, worldEventsDue } from '../worldEvents/feature';
 import { runGeneralTurn } from '../commands/turn';
 import { candidateWindow, chosenCandidate, generalCandidates } from './candidates';
 import { affairEffects } from './effects';
-import { AFFAIR_KINDS, decideAffair, type AffairKind } from './input';
+import { POSSESSION_KIND } from '../entry/possess';
+import { AFFAIR_KINDS, decideAffair, leaveOriginDenied, type AffairKind } from './input';
 import { drawAfterCommand, drawUnique, uniqueChance, uniqueSlots } from './lottery';
 
 const M = TICKS_PER_MONTH;
@@ -228,13 +229,24 @@ describe('AC-INT-32-6 휴가, 가오픈 삭제, 사전 거병, 즉시 귀환', (
     expect(removed(active, wait + M)).toContain(3);
   });
 
-  it('첫 달이 지나기 전 재야 장수만 지운다', () => {
+  it('AC-INT-32-6 월드를 시작하고 12달이 지나기 전까지 재야 장수를 지운다', () => {
     const { replay } = contestReplay(0);
     expect(refused(replay, 1, AFFAIR_KINDS.leave, {})).toContain('재야');
-    const { replay: next, effects } = run(replay, 3, AFFAIR_KINDS.leave, {});
-    expect(next.state.generals[3]).toMatchObject({ userId: null, removedAt: 0 });
-    expect(effects.news[0]).toContain('감추었습니다');
-    expect(refused({ ...replay, monthlyTick: M }, 3, AFFAIR_KINDS.leave, {}, M)).toContain('시작된');
+    for (const month of [0, 2, 11]) {
+      const tick = month * M;
+      const { replay: next, effects } = run({ ...replay, monthlyTick: tick }, 3, AFFAIR_KINDS.leave, {}, tick);
+      expect(next.state.generals[3]).toMatchObject({ userId: null, removedAt: tick });
+      expect(effects.news[0]).toContain('감추었습니다');
+    }
+    expect(refused({ ...replay, monthlyTick: 12 * M }, 3, AFFAIR_KINDS.leave, {}, 12 * M)).toContain('12달 안에만');
+  });
+
+  it('AC-INT-32-6 직접 만든 장수를 만든 뒤 두 턴이 지나야 지운다', () => {
+    const made = { kind: 'general.create', tick: 300 };
+    expect(leaveOriginDenied(made, 2 * M + 299)).toContain('2턴이 지나야');
+    expect(leaveOriginDenied(made, 2 * M + 300)).toBeNull();
+    expect(leaveOriginDenied({ ...made, kind: POSSESSION_KIND }, 9 * M)).toContain('직접 만든');
+    expect(leaveOriginDenied(null, 9 * M)).toContain('직접 만든');
   });
 
   it('첫 달이 지나기 전에는 금과 병사 없이 바로 거병한다', () => {
@@ -264,6 +276,22 @@ describe('AC-INT-32-6 휴가, 가오픈 삭제, 사전 거병, 즉시 귀환', (
     state.generals[1]!.cityKey = away;
     if (state.cities[away]!.nationId === 1) state.cities[away]!.nationId = null;
     expect(run(replay, 1, AFFAIR_KINDS.retreat, {}).replay.state.generals[1]!.cityKey).toBe(home);
+  });
+
+  it('AC-INT-32-6 즉시 귀환하면 함께 있던 NPC 부장도 운영과 재생에서 똑같이 옮긴다', () => {
+    const { replay, state } = contestReplay(2);
+    const home = state.generals[1]!.cityKey;
+    const away = state.cities[home]!.connections[0]!;
+    state.cities[home]!.supplied = true;
+    if (state.cities[away]!.nationId === 1) state.cities[away]!.nationId = null;
+    const commander = state.generals[5]!;
+    expect(commander.userId).toBeNull();
+    state.generals[1]!.cityKey = commander.cityKey = away;
+    state.campaign!.links = [{ masterId: 1, personId: 5, relation: 'LIEUTENANT' }];
+    state.campaign!.nextUnitId = 2;
+    state.campaign!.units = [{ id: 1, ownerId: 1, commanderId: 5, troops: 100, crewType: 1100, train: 50, atmos: 50 }];
+    const { generals } = run(replay, 1, AFFAIR_KINDS.retreat, {}).replay.state;
+    expect([generals[1]!.cityKey, generals[5]!.cityKey]).toEqual([home, home]);
   });
 });
 

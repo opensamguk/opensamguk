@@ -51,6 +51,9 @@ const REACH_SCORES: Record<TournamentReachKey, number> = {
   champion: 2,
 };
 
+/** 대진 한 단계에서 비긴 횟수가 경기 수의 이 배에 이르면, 그 뒤로 비긴 경기는 추첨으로 승자를 가린다. */
+export const TOURNAMENT_DRAWS_PER_MATCH = 3;
+
 const PRELIMINARY_PAIRS: readonly (readonly [number, number])[] = [
   [0, 1],
   [2, 3],
@@ -280,11 +283,22 @@ function fightMatch(
   defender: TournamentParticipant,
   matchIndex: number,
   effects: ContestEffects,
+  mustDecide = false,
 ) {
-  const result = resolveTournamentMatch(
+  const played = resolveTournamentMatch(
     { event: open.event, kind, attacker, defender },
     tournamentRng(contest, open.seq, 'match', open.stage, open.phase, matchIndex),
   );
+  const result =
+    mustDecide && played.result === 'draw'
+      ? {
+          ...played,
+          result: tournamentRng(contest, open.seq, 'tiebreak', open.stage, open.phase, matchIndex).pick([
+            'attacker',
+            'defender',
+          ] as const),
+        }
+      : played;
   if (attacker.id > 0 && defender.id > 0)
     effects.standings.push({
       type: 'match',
@@ -380,11 +394,13 @@ export const addTournamentBet = (bets: TournamentBet[], bet: TournamentBet): voi
 export const round16Ids = (open: { matches: readonly DeepReadonly<TournamentMatchState>[] }): number[] =>
   open.matches.filter((row) => row.stage === 7).flatMap((row) => [row.attackerId, row.defenderId]);
 
+/** 돈을 걸 수 있는 16강 진출자다. 원작처럼 무명장수에게는 걸 수 없다. */
+export const tournamentBetTargets = (open: Parameters<typeof round16Ids>[0]): number[] =>
+  round16Ids(open).filter((id) => id > 0);
+
 /** 금이 넉넉한 NPC가 저마다 한 사람에게 건다. */
 function placeNpcBets(state: WorldState, contest: ContestState, open: OpenTournament, tick: number): void {
-  const targets = round16Ids(open)
-    .filter((id) => id > 0)
-    .sort((a, b) => a - b);
+  const targets = tournamentBetTargets(open).sort((a, b) => a - b);
   if (!targets.length) return;
   const years = lineageYear(state, tick) - state.startYear;
   const amount = Math.max(10, Math.floor((3 + years) * 0.334) * 10);
@@ -425,6 +441,8 @@ function playKnockout(contest: ContestState, open: OpenTournament, effects: Cont
   // 원작의 순서 그대로다. 끝난 경기가 빠지며 차례가 당겨지므로 한 칸씩 건너뛰며 돈다. 비긴 경기는 남아 다시 붙는다.
   const match = pending[open.phase] ?? pending[0]!;
   const find = (id: number) => open.participants.find((row) => row.id === id)!;
+  // 걸음마다 한 경기를 하므로 걸음 수에서 끝난 경기를 빼면 이 단계에서 비긴 횟수다.
+  const draws = open.phase - (round.length - pending.length);
   const { fight } = fightMatch(
     contest,
     open,
@@ -433,6 +451,7 @@ function playKnockout(contest: ContestState, open: OpenTournament, effects: Cont
     find(match.defenderId),
     match.id,
     effects,
+    draws >= TOURNAMENT_DRAWS_PER_MATCH * round.length,
   );
   match.fight = fight;
   match.winnerId = fight.result === 'draw' ? null : fight.result === 'attacker' ? match.attackerId : match.defenderId;
@@ -633,6 +652,9 @@ export function tournamentFightLines(fight: DeepReadonly<Fight>, attacker: strin
       `● ${String(index + 1).padStart(2, '0')}合 : ${digits(attackerEnergy)}(-${digits(attackerDamage)}) vs (-${digits(defenderDamage)})${digits(defenderEnergy)}`,
     );
   });
+  const last = fight.exchanges.at(-1);
+  if (fight.result !== 'draw' && last && last[0] > 0 && last[1] > 0)
+    lines.push('● 승부가 나지 않아 추첨으로 승자를 가렸습니다.');
   lines.push(
     fight.result === 'draw' ? `● ${attacker} 무승부!` : `● ${fight.result === 'attacker' ? attacker : defender} 승리!`,
   );

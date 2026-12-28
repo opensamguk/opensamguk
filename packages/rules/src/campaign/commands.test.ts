@@ -4,6 +4,8 @@ import { commandWorld, testUnits } from '../../test/commandFixture';
 import { createCommandResolver, createCommandResolverWithCommands, extensionCommands } from '../commands/resolve';
 import { trade } from '../commands/trade';
 import { applyEffects } from '../commands/effects';
+import { initialEquipment } from '../equipment/state';
+import { TEST_EQUIPMENT_CONFIG } from '../equipment/testFixture';
 import { deepFreeze } from '../personnel/testFixture';
 import { createCampaignCommandResolver } from './commands';
 import { emptyCampaignState } from './state';
@@ -133,5 +135,19 @@ describe('AC-INT-09 기존 명령의 부곡 실행 연결', () => {
     expect(state.generals[2]!.train).toBe(world.generals[2]!.train);
     expect(state.generals[2]!.injury).toBeGreaterThan(world.generals[2]!.injury);
     expect(state.campaign!.revision).toBe(1);
+    // AC-INT-32-1 계략 도구를 써도 부곡이 같은 피해를 받고 도구는 사라진다.
+    const armed = structuredClone(world);
+    armed.equipment = initialEquipment({
+      ...TEST_EQUIPMENT_CONFIG,
+      treatmentTool: true,
+      moraleTool: true,
+      rareEquipment: true,
+      fullRareEquipment: true,
+    });
+    armed.equipment.generals['1'] = { tool: { key: 'tool_05', charges: 1 } };
+    const equipped = run(armed, 'fire_attack', { cityKey: 2 }, makeRng().rng).state;
+    expect(equipped.campaign!.units[0]).toMatchObject({ troops: 980, train: 78, atmos: 69 });
+    expect(equipped.generals[2]).toEqual(state.generals[2]);
+    expect(equipped.equipment!.generals['1']?.tool).toBeUndefined();
   });
 });

@@ -114,6 +114,22 @@ describe('INT-32 자원 경매', () => {
     expect(gone.effects.records).toMatchObject([{ outcome: 'cancelled', lotTo: null, payTo: 2 }]);
   });
 
+  it('AC-INT-32-3 계승한 장수는 앞 장수의 매물에 입찰하지 못하고 앞 장수의 입찰은 차액만 더 낸다', () => {
+    const state = act(opened(), 2, 'auction.bid', { auctionId: 1, amount: 1000 }).state;
+    const host = structuredClone(state);
+    exit(host, 1, 4);
+    expect(denied(host, 4, 'auction.bid', { auctionId: 1, amount: 1100 })).toBe(
+      '자신이 연 경매에는 입찰할 수 없습니다.',
+    );
+    expect(denied(host, 4, 'auction.open', terms)).toBe('먼저 연 경매가 아직 끝나지 않았습니다.');
+    exit(state, 2, 4);
+    state.generals[4]!.gold = 1100;
+    const raised = act(state, 4, 'auction.bid', { auctionId: 1, amount: 1100 });
+    expect(raised.state.generals[4]!.gold).toBe(1000);
+    // 자기 값을 올린 것이라 밀려났다고 알리지 않는다.
+    expect(raised.effects.logs).toEqual([]);
+  });
+
   it('월드가 끝나면 매물과 입찰금을 모두 돌려준다', () => {
     const state = act(opened(), 2, 'auction.bid', { auctionId: 1, amount: 1000 }).state;
     const total = wealth(state);

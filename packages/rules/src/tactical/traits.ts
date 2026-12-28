@@ -191,10 +191,15 @@ export function settleBattleItems(state: WorldState, battle: BattleState): strin
   return loot;
 }
 
-/** 지닌 저격 도구는 하나뿐이다. 한 부대가 쓰면 같은 장수가 이끄는 다른 부대도 다시 쓰지 못한다. */
-export function shareSpentSnipe(units: readonly BattleUnitState[], unit: BattleUnitState) {
-  if (!unit.snipeToolUsed || unit.commanderId === null) return;
-  for (const other of units) if (other.commanderId === unit.commanderId) other.snipeToolUsed = true;
+/** 장수의 몸과 지닌 저격 도구는 하나뿐이다. 한 부대에서 다치거나 낫거나 도구를 쓰면 같은 장수가 이끄는 부대에 모두 옮긴다. */
+export function shareCommanderState(units: readonly BattleUnitState[], unit: BattleUnitState) {
+  if (unit.commanderId === null) return;
+  for (const other of units) {
+    if (other === unit || other.commanderId !== unit.commanderId) continue;
+    other.injury = unit.injury;
+    if (unit.healed) other.healed = true;
+    if (unit.snipeToolUsed) other.snipeToolUsed = true;
+  }
 }
 
 export function recordInflicted(unit: BattleUnitState, damage: number, siege = false) {

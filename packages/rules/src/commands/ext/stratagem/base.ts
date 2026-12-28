@@ -10,7 +10,7 @@ import { toGameDate } from '../../../clock/clock';
 import type { WorldView } from '../../../model/world';
 import type { InitialGeneral } from '../../../world/bootstrap';
 import type { CityField, Effect } from '../../effects';
-import { applyEffects } from '../../effects';
+import { cloneWorld } from '../../../model/clone';
 import { developmentCost, DEVELOPMENT_FACTORS } from '../../developmentCost';
 import { fail, ownCity, positive, relation } from '../../support';
 import type { Actor, CommandResult, Failure } from '../../types';
@@ -280,9 +280,10 @@ export function executeStratagem(
     };
   const tool = stratagemTool(view, general.id);
   if (tool) {
-    const state = applyEffects(view, effects);
+    // 도구만 먼저 쓰고 나머지 효과는 그대로 둔다. 부곡에 옮길 부상을 다음 단계가 이 목록에서 찾는다.
+    const state = cloneWorld(view);
     consumeBattleTool(state, general.id);
-    effects.splice(0, effects.length, { kind: 'world', state });
+    effects.unshift({ kind: 'world', state });
   }
   const amounts = spec.fields
     ? [

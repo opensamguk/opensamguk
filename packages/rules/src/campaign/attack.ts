@@ -13,6 +13,7 @@ import { BALANCE } from '../balance';
 import { canDefend } from '../battle/defenders';
 import type { BattlePhase } from '../battle/simulate';
 import { TICKS_PER_MONTH } from '../clock/constants';
+import { protectionEndTick } from '../clock/protection';
 import { fail, positive, relation, removeNation, success } from '../commands/support';
 import type { Actor, CommandDef, CommandResult } from '../commands/types';
 import { cloneWorld } from '../model/clone';
@@ -25,7 +26,7 @@ import { fightCampaignCityGarrison, fightCampaignUnits, fightCampaignWall } from
 import { readCampaignState, type CampaignUnitState } from './state';
 import { readCityResourcesState } from '../cityResources/state';
 import { disbandCityGarrison } from '../cityResources/ownership';
-import { BattleOpenError, battleBusy, openTacticalBattle } from '../tactical/world';
+import { BattleOpenError, battleBusy, isVoidedBattle, openTacticalBattle } from '../tactical/world';
 import { reputationBattleEvents } from '../review/events';
 import { recordWarCasualties } from '../monthly/warIncome';
 import { recordSiegeContribution, settleCityConflict } from '../battle/cityConflict';
@@ -75,8 +76,7 @@ function check(view: WorldView, actor: Actor, raw: unknown) {
   if (!parsed.success) return fail('BAD_ARGS', '출병할 곳을 다시 골라 주세요.');
   const owner = view.generals[actor.generalId];
   if (!owner) return fail('NO_ACTOR', '장수가 없습니다.');
-  if (Math.floor((actor.tick ?? 0) / TICKS_PER_MONTH) < (view.presetRules?.protection.peaceMonths ?? 0))
-    return fail('PROTECTED', '초반 보호 기간에는 출병할 수 없습니다.');
+  if ((actor.tick ?? 0) < protectionEndTick(view)) return fail('PROTECTED', '초반 보호 기간에는 출병할 수 없습니다.');
   if (owner.nationId === null) return fail('NOT_NATION', '국가에 소속되어야 합니다.');
   if (nationRestrictions(view.nations[owner.nationId]).warBlocked)
     return fail('PROTECTED', '국가가 출병을 금지했습니다.');
@@ -403,6 +403,11 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
     attackingIds.map((id) => get(id).commanderId),
     false,
   );
+  const lossOwners = view
+    .campaign!.units.filter(
+      ({ id, troops }) => [...attackingIds, ...defendingIds].includes(id) && get(id).troops < troops,
+    )
+    .map((unit) => unit.ownerId);
   const troops = attackingIds.reduce((sum, id) => sum + get(id).troops, 0);
   const summaryParts: LogPart[] = [
     generalPart(state.generals[ownerId]!),
@@ -434,7 +439,7 @@ function execute(view: WorldView, actor: Actor, raw: unknown, rng: Rng): Command
     reports,
     history,
     battleAwards,
-    ...(actor.recordBattleStats ? { generalEngagements } : {}),
+    ...(actor.recordBattleStats ? { generalEngagements, battleLossOwnerIds: [...new Set(lossOwners)] } : {}),
     attackTarget: { cityKey, defendingNationId: defendingNation },
     ...(captured && state.cities[cityKey]!.nationId !== nationId
       ? { cityTransfer: { cityKey, fromNationId: nationId, toNationId: state.cities[cityKey]!.nationId! } }
@@ -481,8 +486,12 @@ export function tacticalBattleReports(
       generalId,
       text: `${summary}; ${battle.units.map((u) => `${u.sourceId === null ? '수비병' : `부곡${u.sourceId}`} ${u.troops}명`).join('; ')}`,
     });
+  // 취소된 전투에서도 이미 잃은 병력은 돌아오지 않으므로 함께 적는다.
+  result.battleLossOwnerIds = [
+    ...new Set(battle.units.flatMap((u) => (u.ownerId !== null && u.troops < u.troopsMax ? [u.ownerId] : []))),
+  ];
   // 즉시 해결하는 출병처럼 맞붙은 장수끼리의 피해를 남긴다. 부대 한 쌍은 여러 번 싸워도 한 줄이다.
-  if (!cancelled) {
+  if (!cancelled && !isVoidedBattle(before, old, battle)) {
     const engagements = new Map<string, NonNullable<CommandResult['generalEngagements']>[number]>();
     const unitOf = new Map(battle.units.map((u) => [u.id, u]));
     for (const event of battle.records.flatMap((record) => record.events)) {

@@ -24,6 +24,12 @@ const live = (world: Pick<WorldView, 'relations'>) =>
 export const relationBetween = (world: Pick<WorldView, 'relations'>, a: number, b: number): Pair | undefined =>
   live(world)?.get(a)?.get(b);
 
+/** 관계표에서 이 장수의 부모로 적힌 사람들이다. */
+export const relationParents = (world: Pick<WorldView, 'relations'>, id: number): number[] =>
+  [...(live(world)?.get(id) ?? [])].flatMap(([other, { kind, parent, a, b }]) =>
+    kind === 'kin' && parent !== undefined && (parent === 'a' ? a : b).id === other ? [other] : [],
+  );
+
 /** 임관할 나라를 고를 때 군주나 그 나라 사람과의 사이가 곱해지는 값이다. */
 export const TIE_WEIGHT = {
   ruler: { sworn: 12, spouse: 12, kin: 8, lord: 8, friend: 5, rival: 0.05 },

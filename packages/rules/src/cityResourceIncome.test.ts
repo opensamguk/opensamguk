@@ -222,3 +222,23 @@ describe('AC-INT-18A 봉급을 준 뒤 남은 세수의 도시 배분', () => {
     ).toThrow('국가');
   });
 });
+
+it('AC-INT-32-1 세수 보너스가 14%여도 월간 정산과 도시 적립의 합계가 같다', () => {
+  const before = fixture();
+  before.nations[1]!.financeRates = { taxPercent: 20, salaryPercent: 20 };
+  Object.assign(before.cities[1]!, { population: 25_000, commerce: 75, agriculture: 75 });
+  Object.assign(before.cities[4]!, { commerce: 0, agriculture: 0 });
+  const bonuses = new Map([[1, { tax: { percent: 14, generalId: 1 } }]]);
+  for (const [month, resource] of [
+    [1, 'gold'],
+    [4, 'rice'],
+  ] as const) {
+    const date = { year: 191, month };
+    const settled = settleIncome(before, date, bonuses);
+    const next = applyCityResourceIncome(before, settled, date, bonuses);
+    // 375의 1.14배인 427.5를 반올림해 428이다. 두 장수의 봉급 160을 뺀 나머지가 도시로 간다.
+    for (const id of [1, 4]) expect(next.generals[id]![resource] - before.generals[id]![resource]).toBe(80);
+    expect(next.cityResources!.cities['1']![resource] - before.cityResources!.cities['1']![resource]).toBe(428 - 160);
+    expect(next.nations).toEqual(before.nations);
+  }
+});
