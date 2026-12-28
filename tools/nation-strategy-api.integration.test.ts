@@ -111,7 +111,7 @@ const snapshot = (worldId: string) =>
   db.$transaction((tx) => loadReplayState(tx, worldId), { isolationLevel: 'RepeatableRead' });
 async function fixture(kind: 'nation_mobilize' | 'nation_rivalry' | 'nation_raid' = 'nation_mobilize', enabled = true) {
   const initial = commandInitial();
-  initial.seed = `nation-strategy-${randomUUID()}`;
+  initial.seed = 'nation-strategy';
   initial.statRules = { ...FIVE_STAT_RULES };
   for (const general of initial.generals)
     Object.assign(general, {

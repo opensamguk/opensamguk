@@ -163,7 +163,7 @@ function logisticsConfig(cityKey: number): LogisticsConfig {
 }
 async function fixture({ fundedRecruitment = false, expandedRecruitment = false } = {}) {
   const started = performance.now();
-  const seed = randomUUID(),
+  const seed = 'logistics-api-seed',
     payload = creation('물류군주');
   const source = structuredClone(initial);
   source.scenarioKey = 'test-logistics-api';

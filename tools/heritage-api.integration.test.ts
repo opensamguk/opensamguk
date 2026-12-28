@@ -141,7 +141,7 @@ async function world(
   } = {},
 ) {
   const initial = commandInitial();
-  initial.seed = `heritage-pg-${randomUUID()}`;
+  initial.seed = 'heritage-pg';
   initial.diplomacies = initial.diplomacies.map((row) => ({ ...row, state: 'NON_AGGRESSION', untilTick: 1_000_000 }));
   for (const general of initial.generals) general.nextTurnTick = 1_000_000;
   if (options.winner) {
@@ -789,7 +789,7 @@ it.each(['end', 'reset'] as const)(
       map: 'integration',
       statRules: 'five-stats',
       portraitMap: '191-map',
-      seed: randomUUID(),
+      seed: 'heritage-api-seed',
     });
     const { worldId: id } = await saveInitialWorld(db, initial, {
       name: '비유산 종료 초기화 검증',
@@ -1050,7 +1050,7 @@ it('AC-P2-33 실제 491명 시나리오 초기화는 원본 사용만 반환하�
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: randomUUID(),
+    seed: 'heritage-api-seed',
   });
   expect(initial.generals).toHaveLength(491);
   const { worldId: id } = await saveInitialWorld(db, initial, {
@@ -1209,7 +1209,7 @@ it('AC-M3-04 전투 중에 멈춘 월드를 초기화해도 초기화 기록이 
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: randomUUID(),
+    seed: 'heritage-api-seed',
   });
   const { worldId } = await saveInitialWorld(db, initial, {
     name: '전투 중 초기화',

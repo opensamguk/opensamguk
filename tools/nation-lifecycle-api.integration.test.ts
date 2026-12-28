@@ -154,7 +154,7 @@ async function propose(worldId: string, actor: User, text: string, tick: number)
 }
 async function fixture() {
   const initial = commandInitial();
-  initial.seed = `nation-lifecycle-${randomUUID()}`;
+  initial.seed = 'nation-lifecycle';
   initial.diplomacies = [];
   initial.cities[0]!.connections.push(3);
   initial.cities[2]!.connections.push(1);

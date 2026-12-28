@@ -106,7 +106,7 @@ async function world(withPreset = true, published = false) {
         map: 'integration',
         statRules: 'five-stats',
         portraitMap: '191-map',
-        seed: randomUUID(),
+        seed: 'int24-entry-controls-seed',
       })
     : commandInitial();
   if (!published) initial.scenarioKey = 'tools-int24-fixture';

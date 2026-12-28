@@ -21,7 +21,7 @@ async function fixture(stack: LegalStack, browser: Browser) {
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: randomUUID(),
+    seed: 'e2e-governance',
   });
   const rulers = initial.generals.filter(
     (general) =>

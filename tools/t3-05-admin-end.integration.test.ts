@@ -273,7 +273,7 @@ async function freshWorld(human = false, nameOverride?: string) {
     seed: 'admin-end-formal',
   });
   const initial = structuredClone(await initialPromise);
-  initial.seed = 'admin-end-' + randomUUID();
+  initial.seed = 'admin-end';
   const { worldId } = await saveInitialWorld(db, initial, {
     name: nameOverride ?? '관리 종료 ' + worlds.length,
     turnTermMinutes: 60,

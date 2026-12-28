@@ -50,7 +50,7 @@ async function personnelWorld(): Promise<string> {
     const initial = await loadInitialWorldFromDb(db, {
       scenario: '1030',
       map: 'che',
-      seed: `e2e-personnel-${Date.now()}`,
+      seed: 'e2e-personnel',
     });
     return saveFixtureWorld(db, initial, {
       name: 'E2E 인사 대기 월드',

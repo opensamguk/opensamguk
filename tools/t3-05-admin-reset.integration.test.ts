@@ -461,7 +461,7 @@ async function world() {
       map: 'integration',
       statRules: 'five-stats',
       portraitMap: '191-map',
-      seed: randomUUID(),
+      seed: 't3-05-admin-reset-seed',
     }),
   );
   expect(state.nations).toHaveLength(21);

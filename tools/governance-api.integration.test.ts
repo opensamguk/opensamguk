@@ -233,7 +233,7 @@ async function createGeneralWithOrder(
 }
 async function fixture(withRival = false) {
   const started = performance.now();
-  const seed = randomUUID(),
+  const seed = 'governance-api-seed',
     firstId = Math.max(...initial.generals.map((general) => general.id)) + 1;
   const first = selectPlayer(seed, firstId, 0, [], 5000);
   // 첫 군주의 첫 턴이 지난 뒤에 만든 장수처럼 턴이 차례로 온다.

@@ -21,7 +21,7 @@ async function fixture(stack: LegalStack, browser: Browser) {
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: randomUUID(),
+    seed: 'e2e-logistics',
   });
   const cavalry = initial.unitSet.crewTypes.find((unit) => unit.armType === 3)!;
   cavalry.name = '긴 이름의 기병 부대 비용 확인';

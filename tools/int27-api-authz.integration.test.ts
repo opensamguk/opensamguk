@@ -99,7 +99,7 @@ async function rpc(path: Path, input: unknown, actor: number | null) {
 
 async function fixture(path: Path) {
   const initial = commandInitial();
-  initial.seed = randomUUID();
+  initial.seed = 'int27-api-authz-seed';
   initial.generals[2]!.nationId = 1;
   initial.generals[2]!.cityKey = 1;
   initial.generals[3]!.nationId = 2;
