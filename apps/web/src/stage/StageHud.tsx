@@ -1,11 +1,12 @@
 // 지도 위에 떠 있는 게임 화면 틀(D-122). 화면 가장자리에만 판을 두고 가운데는 비운다.
 // 왼쪽 위는 상태 띠와 내 장수 목록, 위 가운데는 지금 보는 성, 오른쪽 위는 둥근 메뉴 다섯이다.
 // 보이는 값은 home.get과 campaign.get 그대로다. 계산해서 지어낸 값은 두지 않는다.
-import { Link } from '@tanstack/react-router';
 import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import type { CSSProperties, ReactNode } from 'react';
 import { displayName, seatName } from '../game/names';
 import type { Home } from '../game/types';
+import { RealtimeStatusText } from '../messages/RealtimeStatusText';
+import type { RealtimeStatus } from '../realtime/useWorldEvents';
 import { Portrait } from '../portrait/Portrait';
 import { pigment } from '../ui/color';
 import { hanImage } from '../ui/kit';
@@ -57,49 +58,39 @@ function Stats({ of }: { of: Partial<Record<'leadership' | 'strength' | 'intel' 
   );
 }
 
-/** 왼쪽 위 상태 띠: 얼굴, 이름과 나라, 금과 쌀, 날짜와 다음 턴. */
+/** 왼쪽 위 상태 띠: 날짜와 다음 턴, 금과 쌀. 얼굴과 이름은 바로 아래 장수 목록이 보인다. */
 export function StatusStrip({
-  worldId,
   home,
   message,
   date,
-  countdown,
+  next,
+  clockMode,
+  realtime,
 }: {
-  worldId: string;
   home: Home | undefined;
   /** 장수가 없거나 아직 못 읽었을 때의 한 줄. */
   message: string;
   date: string;
-  countdown: string;
+  /** 다음 턴까지 남은 시간이나 월드 상태(일시 정지, 종료). */
+  next: string;
+  clockMode: string | undefined;
+  realtime: RealtimeStatus;
 }) {
   const general = home?.general;
-  const nation = home?.nation ?? null;
-  const name = general ? displayName(general.name) : '';
   return (
     <header className={styles.status} data-testid="stage-status">
-      {general ? (
-        <Link
-          to="/w/$worldId/me"
-          params={{ worldId }}
-          className={styles.me}
-          aria-label={`내 장수 ${name}: 내 정보 열기`}
-          data-testid="stage-me"
+      <span className={styles.date}>
+        <strong data-testid="game-date">{date || '날짜 확인 중'}</strong>
+        <span
+          data-testid="next-turn"
+          data-next-turn-at={home?.nextTurnAt ?? undefined}
+          data-clock-mode={clockMode}
+          aria-live="off"
         >
-          <Portrait id={general.portraitId} name={name} variant="icon" size={40} decorative />
-          <span className={styles.meText}>
-            <strong>{name}</strong>
-            <span>
-              <i
-                className={styles.swatch}
-                style={{ background: nation ? `rgb(${pigment(nation.color).join(' ')})` : '#6b5c49' }}
-              />
-              {nation ? displayName(nation.name) : '재야'} {seatName(general)}
-            </span>
-          </span>
-        </Link>
-      ) : (
-        <span className={styles.me}>{message}</span>
-      )}
+          {next}
+        </span>
+        <RealtimeStatusText status={realtime} />
+      </span>
       {general ? (
         <span className={styles.purse} aria-label="내 자원">
           <span title="금">
@@ -111,13 +102,9 @@ export function StatusStrip({
             <b>{n(general.rice)}</b>
           </span>
         </span>
-      ) : null}
-      <span className={styles.date}>
-        <strong>{date || '날짜 확인 중'}</strong>
-        <span>
-          다음 턴 <b>{countdown}</b>
-        </span>
-      </span>
+      ) : (
+        <span className={styles.me}>{message}</span>
+      )}
     </header>
   );
 }
@@ -165,6 +152,7 @@ export function GeneralRail({
   children?: ReactNode;
 }) {
   const me = home.general;
+  const nation = home.nation ?? null;
   const first = home.turnsPreview[0];
   const doing = first && 'commandKey' in first && first.commandKey ? (first as { name?: string }).name : null;
   const row = (general: RailGeneral, mine: boolean) => {
@@ -178,7 +166,7 @@ export function GeneralRail({
           onClick={() => onVisit(general.cityKey, general.id)}
           aria-label={`${name}에게 가기: ${place}`}
         >
-          <Portrait id={general.portraitId} name={name} variant="portrait" size={mine ? 74 : 56} decorative />
+          <Portrait id={general.portraitId} name={name} variant="portrait" size={mine ? 92 : 56} decorative />
         </button>
         <button
           type="button"
@@ -194,6 +182,15 @@ export function GeneralRail({
               {general.troops === null ? '—' : n(general.troops)}
             </span>
           </span>
+          {mine ? (
+            <span className={styles.generalSeat}>
+              <i
+                className={styles.swatch}
+                style={{ background: nation ? `rgb(${pigment(nation.color).join(' ')})` : '#6b5c49' }}
+              />
+              {nation ? `${displayName(nation.name)} ${seatName(me)}` : '재야'}
+            </span>
+          ) : null}
           <span className={styles.generalDoing}>
             <span>
               {place}{' '}
@@ -240,6 +237,10 @@ export interface Medal {
   title?: string;
   icon: string;
   badge?: number;
+  /** 배지를 풀어 읽는 글. 없으면 개수만 읽는다. */
+  badgeNote?: string;
+  /** 서둘러 볼 것이 있다(외교 서신). 배지 색이 바뀐다. */
+  urgent?: boolean;
   on?: boolean;
   /** 누르면 열리는 것의 id. 펼침 상태를 함께 알린다. */
   controls?: string;
@@ -255,8 +256,13 @@ export function Medals({ items }: { items: readonly Medal[] }) {
           key={item.key}
           type="button"
           className={styles.medal}
+          data-medal={item.key}
           onClick={item.onPress}
-          aria-label={item.badge ? `${item.title ?? item.label} ${item.badge}건` : (item.title ?? item.label)}
+          aria-label={
+            item.badge
+              ? `${item.title ?? item.label}, ${item.badgeNote || `${item.badge}건`}`
+              : (item.title ?? item.label)
+          }
           {...(item.controls
             ? { 'aria-expanded': item.on === true, 'aria-controls': item.controls }
             : { 'aria-pressed': item.on === true })}
@@ -265,7 +271,11 @@ export function Medals({ items }: { items: readonly Medal[] }) {
             <Glyph name={item.icon} size={34} />
           </span>
           <span className={styles.medalLabel}>{item.label}</span>
-          {item.badge ? <span className={styles.badge}>{item.badge > 99 ? '99+' : item.badge}</span> : null}
+          {item.badge ? (
+            <span className={styles.badge} data-urgent={item.urgent || undefined}>
+              {item.badge > 99 ? '99+' : item.badge}
+            </span>
+          ) : null}
         </button>
       ))}
     </nav>

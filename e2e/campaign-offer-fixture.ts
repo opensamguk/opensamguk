@@ -27,7 +27,8 @@ import { hashPassword } from '../apps/server/src/auth/password';
 import { newSession } from '../apps/server/src/auth/session';
 import { acquireLease, renewLease, releaseLease, lockLease, assertLease, LEASE_TTL_MS } from '../apps/engine/src/lease';
 import { bounded, WorkScope, guardedDb, guardedUi, mayDeleteFixtureRows } from '../tools/campaign-offer-lifetime';
-import { query as rawQuery, ApiError, type LeaseHold } from './game';
+import { query as rawQuery, ApiError, type LeaseHold, openTurns } from './game';
+import { pickerRegion } from './commandPicker';
 
 const standalone = standaloneBase.extend<Record<never, never>, { offerRuntime: OfferRuntime | undefined }>({
   offerRuntime: [undefined, { scope: 'worker' }],
@@ -666,14 +667,16 @@ export class OfferFixture {
     this.scope.check();
     const page = this.users[0]!.page;
     const worldId = this.worlds[0]!.id;
-    // 휘하와 부곡은 전용 화면이다 (INT-25). 예턴은 군략도에서 고치고 돌아온다.
+    // 휘하와 부곡은 전용 화면이다 (INT-25). 예턴은 성 화면에서 고치고 돌아온다.
     // 저장하지 않은 편집은 이 탭의 sessionStorage에 남고, 휘하 제안을 오가는 동안 바뀌거나 저장되지 않아야 한다.
     await page.goto(`/w/${worldId}`);
-    const editor = page.getByTestId('turn-editor');
+    const editor = await openTurns(page);
     await editor.locator('tr[data-slot="30"]').click();
-    await editor.getByLabel('명령 찾기').fill('농지 개간');
-    await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-    await editor.getByRole('button', { name: /에 넣기$/ }).click();
+    await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+    await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+    await pickerRegion(editor)
+      .getByRole('button', { name: /에 넣기$/ })
+      .click();
     await expect(editor.locator('tr[data-slot="30"]')).toContainText('농지 개간');
     const drafts = () =>
       page.evaluate(

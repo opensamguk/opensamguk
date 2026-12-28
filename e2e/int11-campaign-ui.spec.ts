@@ -9,7 +9,8 @@ import { joinableNation, saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { loadReplayState } from '../apps/engine/src/monthly';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
-import { holdLease, releaseHold } from './game';
+import { holdLease, releaseHold, openFromMenu, openTurns } from './game';
+import { pickerRegion } from './commandPicker';
 
 type Board = inferRouterOutputs<AppRouter>['campaign']['get'];
 // 두 사람의 생성·본인 동의·여러 입력의 확정 조회를 실제 화면에서 검사한다.
@@ -180,17 +181,20 @@ test('AC-INT-11 정식491명 생성·사람 동의·NPC 영입·부곡 지휘·�
       orderBy: { slot: 'asc' },
     });
     expect(targetTurns).toHaveLength(30);
-    const editor = owner.page.getByTestId('turn-editor');
+    const editor = await openTurns(owner.page);
     await editor.locator('tr[data-slot="1"]').click();
-    await editor.getByLabel('명령 찾기').fill('농지 개간');
-    await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-    await editor.getByRole('button', { name: /에 넣기$/ }).click();
+    await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+    await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+    await pickerRegion(editor)
+      .getByRole('button', { name: /에 넣기$/ })
+      .click();
     await expect(editor.locator('tr[data-slot="1"]')).toContainText('농지 개간');
     // 휘하와 부곡은 전용 화면이다 (INT-25). 화면을 오가도 저장하지 않은 예턴 편집은 그대로 남는다.
-    await owner.page.getByRole('link', { name: '휘하와 부곡', exact: true }).first().click();
+    await openFromMenu(owner.page, '휘하와 부곡');
     await expect(owner.page).toHaveURL(new RegExp(`/w/${worldId}/campaign$`));
     await expect(panel(owner)).toBeVisible();
     await owner.page.goBack();
+    await openTurns(owner.page);
     await expect(editor.locator('tr[data-slot="1"]')).toContainText('농지 개간');
     await owner.page.goForward();
     await expect(panel(owner)).toBeVisible();
@@ -308,12 +312,15 @@ test('AC-INT-11 정식491명 생성·사람 동의·NPC 영입·부곡 지휘·�
     await expect(previousCommanderRow.getByRole('cell').nth(8)).toHaveText(npcTroops.toLocaleString('ko-KR'));
     if (npcTroops === 0) await expect(previousCommanderRow.getByRole('cell').nth(11)).not.toContainText('훈련 부족');
     await owner.page.screenshot({ path: 'test-results/int11-formal-nation-commanded-army.png', fullPage: true });
-    // 예턴 편집은 메인에서 하고, 저장하지 않은 편집(sessionStorage)이 휘하와 부곡 화면의 폭 변경 동안 그대로인지 본다.
+    // 예턴 편집은 성 화면에서 하고, 저장하지 않은 편집(sessionStorage)이 휘하와 부곡 화면의 폭 변경 동안 그대로인지 본다.
     await owner.page.goto(`/w/${worldId}`);
+    await openTurns(owner.page);
     await editor.locator('tr[data-slot="30"]').click();
-    await editor.getByLabel('명령 찾기').fill('농지 개간');
-    await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-    await editor.getByRole('button', { name: /에 넣기$/ }).click();
+    await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+    await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+    await pickerRegion(editor)
+      .getByRole('button', { name: /에 넣기$/ })
+      .click();
     await expect(editor.locator('tr[data-slot="30"]')).toContainText('농지 개간');
     await owner.page.goto(`/w/${worldId}/campaign`);
     await expect(panel(owner)).toBeVisible();
@@ -380,7 +387,7 @@ test('AC-INT-11 정식491명 생성·사람 동의·NPC 영입·부곡 지휘·�
     await owner.page.setViewportSize({ width: 375, height: 812 });
     await owner.page.screenshot({ path: 'test-results/int11-formal-campaign-mobile.png', fullPage: true });
     await owner.page.goto(`/w/${worldId}`);
-    await owner.page.getByRole('tab', { name: '예턴', exact: true }).click();
+    await openTurns(owner.page);
     await expect(editor.locator('tr[data-slot="30"]')).toContainText('농지 개간');
   } finally {
     await releaseHold(hold);

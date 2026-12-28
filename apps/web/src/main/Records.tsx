@@ -43,7 +43,7 @@ type Clock = Pick<WorldSummary, 'startYear' | 'gameDate' | 'nowTick' | 'msPerTic
 const dateOf = (tick: number, clock: Clock) => (clock ? formatYearMonth(tickDate(tick, clock)) : '—');
 const logDateOf = (tick: number, clock: Clock) => (clock ? formatYearMonth(personalLogDate(tick, clock)) : '—');
 const n = (value: number) => value.toLocaleString('ko-KR');
-// 메인 기록 칸은 원작처럼 최신 15줄만 보이고, 이어 보기는 기록 화면에서 한다(devsam 동등성, LOG-DIFF.md).
+// 성 화면의 기록 판은 원작처럼 최신 15줄만 보이고, 이어 보기는 기록 화면에서 한다(devsam 동등성, LOG-DIFF.md).
 export const MAIN_RECORD_LINES = 15;
 // 개인 기록 줄 끝의 작은 시각(원작 <1>HH:MM</>).
 const clockOf = (iso: string | undefined) => {
@@ -59,7 +59,7 @@ const clockOf = (iso: string | undefined) => {
       });
 };
 type RecordTab = 'general' | 'activity' | 'world' | 'battles' | 'nation';
-// 메인에서 기록 화면으로 이어 보는 링크(더 보기 단추 대신).
+// 기록 판에서 기록 화면으로 이어 보는 링크(더 보기 단추 대신).
 function MoreLink({ worldId, tab }: { worldId: string; tab: RecordTab }) {
   return (
     <Link to="/w/$worldId/records" params={{ worldId }} search={{ tab }} className={styles.more}>
@@ -177,7 +177,7 @@ interface RecordPage {
   nextCursor: string | null;
 }
 
-// 기록 한 종류를 보여 준다. 최신순 30개씩 받고 더 보기로 이어 받는다. 메인 안에서 늘어나며 다른 화면으로 가지 않는다.
+// 기록 한 종류를 보여 준다. 최신순 30개씩 받고 더 보기로 이어 받는다. 판 안에서 늘어나며 다른 화면으로 가지 않는다.
 export function RecordList({
   kind,
   worldId,
@@ -440,7 +440,7 @@ function NationHistoryTable({ items, clock }: { items: readonly NationItem[]; cl
 }
 
 // 연감 목록. 기록 화면의 월별 세력은 달마다 세력 크기만(lines=false) 보인다.
-// 서버 사건 조회(records.activity)를 못 쓸 때만 메인 중원 정세가 이 목록으로 돌아와, 달마다 앞 달과 도시 소유를 견주어
+// 서버 사건 조회(records.activity)를 못 쓸 때만 중원 정세가 이 목록으로 돌아와, 달마다 앞 달과 도시 소유를 견주어
 // 글줄을 만든다(compact). 이때는 글줄만 보인다.
 export function WorldHistoryList({
   items,
@@ -468,7 +468,7 @@ export function WorldHistoryList({
       : [],
   }));
   const shown = compact ? months.filter((month) => month.lines.length > 0) : months;
-  // 메인에서 불러온 달에 변화가 하나도 없으면 가장 최근 달의 세력 수만 한 줄로 쓴다.
+  // 불러온 달에 변화가 하나도 없으면 가장 최근 달의 세력 수만 한 줄로 쓴다.
   if (shown.length === 0 && months[0]) {
     const latest = months[0].item;
     return (

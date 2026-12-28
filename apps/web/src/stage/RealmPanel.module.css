@@ -38,3 +38,11 @@
 .nation {
   text-decoration: none;
 }
+@media (max-width: 767px), (pointer: coarse) {
+  .nation {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

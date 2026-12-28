@@ -2,7 +2,7 @@
 // 칸마다 낱장 그림을 심던 방식을 버리고, 통짜로 칠한 전경 한 장 위에 다섯 구역과 들판의 나무패를 건다.
 // 건물을 짓는 자리는 구역을 누르면 뜨는 성 도면(CastleWindow)에서 고른다. 땅 슬롯 규칙(D-107)은 그대로다.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { castleStyle, type SiteKind } from '../map3d/siteModels';
+import { castleStyle, type SiteKind } from '../main/siteModels';
 import { buildingName, cityGrade, stageArt, type CityLand } from './cityLand';
 import {
   DISTRICTS,
@@ -13,6 +13,7 @@ import {
   type DistrictKey,
   type PictureName,
   type Season,
+  tagTops,
 } from './cityPictures';
 import { drawScenery, moodFilter } from './cityWeather';
 import { buildLine, loadTalk, talkTo, type TalkContext, type TalkPack } from './cityTalk';
@@ -20,8 +21,6 @@ import styles from './CityScene.module.css';
 
 const NO_CONDS: readonly string[] = [];
 const DEFAULT_TALK: TalkContext = { ruler: '주공', taesu: '태수', enemy: '적', generals: [] };
-/** 나무패가 저마다 조금씩 기운 정도(도). */
-const LEAN: Record<DistrictKey, number> = { hall: -0.6, market: 1.7, homes: -1.4, camp: 0.9, gate: -2, field: 1.1 };
 const TALK_EVERY = 11_000;
 const TALK_FOR = 5_600;
 
@@ -189,6 +188,7 @@ export function CityScene({
     before.current = { cityKey: land?.cityKey, works };
   }, [land, pack]);
 
+  const tops = tagTops(spots.tags);
   const at = ([x, y]: readonly [number, number]) => ({ left: `${x}%`, top: `${y}%` });
   return (
     <div
@@ -236,10 +236,7 @@ export function CityScene({
               className={styles.tag}
               style={{
                 ['--x' as string]: `${spots.tags[district.key][0]}%`,
-                ['--y' as string]: `${spots.tags[district.key][1]}%`,
-                ['--lean' as string]: `${LEAN[district.key]}deg`,
-                // 낮은 화면에서 왼쪽 패 셋이 한자리에 몰리면 한 줄씩 내려 건다.
-                ['--row' as string]: district.key === 'market' ? 1 : district.key === 'gate' ? 2 : 0,
+                top: tops[district.key],
               }}
               data-testid="city-district"
               data-district={district.key}

@@ -1,4 +1,3 @@
-import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
@@ -15,11 +14,10 @@ import { Portrait } from '../portrait/Portrait';
 import { displayName } from '../game/names';
 import type { LobbyNotice, LobbyWorld, UnreadWorld } from './contract';
 import { endedText, lobbyAction, splitWorlds, metaText, myGeneralText, shortDate, STATUS_LABEL } from './lobbyView';
+import { OuterPage } from '../layout/OuterPage';
 import styles from './LobbyPage.module.css';
 
 // INT-29 화면 개편(사용자 승인 시안): 표지 그림을 화면 가득 깔고 키트 틀로 판을 짠다.
-const KEYART = 'apps/web/src/art/title/court.webp';
-const keyartUrl = hasPublicImage(KEYART) ? publicImageUrl(KEYART) : null;
 
 // 로비 (T2-04, AC-M2-02). 로그인하지 않아도 목록을 본다. 버튼만 auth.me로 가른다.
 // INT-29(사용자 2026-11-15 "로비는 devsam의 영향을 좀 받자" → "이 구성으로"): 원작 로비 구성을 따른다.
@@ -63,32 +61,34 @@ export function LobbyPage() {
     );
 
   return (
-    <div className={styles.page} style={keyartUrl ? { backgroundImage: `url("${keyartUrl}")` } : undefined}>
-      <header className={`kit-bar-top ${styles.top}`}>
-        <span className={styles.brand}>오픈삼국</span>
-        <h1 className={styles.title}>로비</h1>
-        <Link to="/practice" className={`kit-button ${styles.account}`}>
-          전투 연습장
-        </Link>
-        {me.data ? (
-          loggedIn ? (
-            <>
-              <AdminEntry className={`kit-button ${styles.account}`} />
-              <Link to="/proposals" className={`kit-button ${styles.account}`}>
-                새 월드 신청
+    <OuterPage
+      title="로비"
+      actions={
+        <>
+          <Link to="/practice" className="kit-button">
+            전투 연습장
+          </Link>
+          {me.data ? (
+            loggedIn ? (
+              <>
+                <AdminEntry className="kit-button" />
+                <Link to="/proposals" className="kit-button">
+                  새 월드 신청
+                </Link>
+                <Link to="/account" className="kit-button">
+                  내 계정
+                </Link>
+                <LogoutButton className="kit-button" />
+              </>
+            ) : (
+              <Link to="/login" search={{ next: '/lobby' }} className="kit-button">
+                로그인
               </Link>
-              <Link to="/account" className={`kit-button ${styles.account}`}>
-                내 계정
-              </Link>
-              <LogoutButton className={`kit-button ${styles.account}`} />
-            </>
-          ) : (
-            <Link to="/login" search={{ next: '/lobby' }} className={`kit-button ${styles.account}`}>
-              로그인
-            </Link>
-          )
-        ) : null}
-      </header>
+            )
+          ) : null}
+        </>
+      }
+    >
       {notices.isError ? (
         <div className={`kit-notice ${styles.light} ${styles.noticeBanner}`}>
           <ErrorState title="공지를 불러오지 못했습니다" onRetry={() => void notices.refetch()} />
@@ -114,7 +114,7 @@ export function LobbyPage() {
         </aside>
       </main>
       <WorldTicker worldId={selected?.id ?? null} worldName={selected?.name ?? ''} loggedIn={loggedIn} />
-    </div>
+    </OuterPage>
   );
 }
 
@@ -534,12 +534,7 @@ function WorldAction({ world, loggedIn }: { world: LobbyWorld; loggedIn: boolean
   const action = lobbyAction(loggedIn, world);
   if (action.kind === 'enter')
     return (
-      <Link
-        to="/w/$worldId"
-        params={{ worldId: world.id }}
-        search={{ ui: 'map' }}
-        className={`kit-button ${styles.action}`}
-      >
+      <Link to="/w/$worldId" params={{ worldId: world.id }} className={`kit-button ${styles.action}`}>
         들어가기
       </Link>
     );

@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { createAccount, TEST_PASSWORD, withE2eDb, e2eDatabaseUrl } from './account';
 import { accountMailLink } from './mailbox';
-import { holdLease } from './game';
+import { holdLease, openGameMenu, openTurns } from './game';
 import { cleanupHeldWorld } from './heldWorldCleanup';
 import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
 import { saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
+import { pickerRegion } from './commandPicker';
 
 const emails = new Set<string>();
 const executions = new Set<Promise<unknown>>();
@@ -257,28 +258,23 @@ scenario(
       await expect(page.getByRole('heading', { name: '군략도', exact: true })).toBeVisible();
       const main = `/w/${worldId}?city=40`;
       await page.goto(main);
-      const tabs = page.getByRole('tablist', { name: '메인 화면', exact: true });
+      // 계정 링크는 [전체] 메뉴의 맨 아래 줄에 한 번만 있다.
+      await page.setViewportSize({ width: 1440, height: 900 });
       const accountLink = page.getByRole('link', { name: '내 계정', exact: true });
-      await expect(page.getByRole('banner').getByRole('link', { name: '내 계정', exact: true })).toHaveCount(0);
-      await tabs.getByRole('tab', { name: '메뉴', exact: true }).click();
-      await expect(tabs.getByRole('tab', { name: '메뉴', exact: true })).toHaveAttribute('aria-selected', 'true');
+      await expect(accountLink).toHaveCount(0);
+      await expect((await openGameMenu(page)).getByRole('link', { name: '내 계정', exact: true })).toBeVisible();
       await expect(accountLink).toHaveCount(1);
-      await expect(
-        page
-          .getByRole('tabpanel', { name: '메뉴', exact: true })
-          .getByRole('group', { name: '계정', exact: true })
-          .getByRole('link', { name: '내 계정', exact: true }),
-      ).toBeVisible();
-      const commands = tabs.getByRole('tab', { name: '예턴', exact: true });
-      await commands.click();
-      const editor = page.getByTestId('turn-editor');
+      await page.keyboard.press('Escape');
+      const editor = await openTurns(page);
       await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
       async function draft(slot: number) {
         await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
         await editor.locator(`tr[data-slot="${slot}"]`).click();
-        await editor.getByLabel('명령 찾기').fill('농지 개간');
-        await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-        await editor.getByRole('button', { name: `${slot}번 칸에 넣기`, exact: true }).click();
+        await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+        await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+        await pickerRegion(editor)
+          .getByRole('button', { name: `${slot}번 칸에 넣기`, exact: true })
+          .click();
         await expect(editor.locator(`tr[data-slot="${slot}"]`)).toContainText('농지 개간');
       }
       await draft(1);
@@ -319,10 +315,10 @@ scenario(
       await page.reload();
       await page.getByRole('link', { name: '계속하기', exact: true }).click();
       await expect(page).toHaveURL(main);
-      await commands.click();
+      await openTurns(page);
       await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
       await expect(editor.locator('tr[data-slot="2"]')).toContainText('농지 개간');
-      await page.screenshot({ path: info.outputPath('required-formal-draft-375.png'), fullPage: true });
+      await page.screenshot({ path: info.outputPath('required-formal-draft.png'), fullPage: true });
       await editor.getByRole('button', { name: '저장', exact: true }).click();
       await expect(editor.getByText('저장했습니다.', { exact: true })).toBeVisible();
       const slots = await hold.db.generalTurn.findMany({

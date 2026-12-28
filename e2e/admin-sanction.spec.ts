@@ -4,6 +4,8 @@ import { TEST_PASSWORD } from './account';
 import { changeAdminRole } from '../apps/server/src/admin/roleStore';
 import { newSession } from '../apps/server/src/auth/session';
 import { sanctionAccount, sanctionCalls, readSanctionTarget, formalSanctionWorlds } from './adminSanctionSetup';
+import { pickerRegion } from './commandPicker';
+import { openTurns } from './game';
 
 const running = new Set<Promise<unknown>>();
 const observations = new Set<Promise<unknown>>();
@@ -473,13 +475,13 @@ test('T3-06 AC-M3-04 정식 두191년 월드의 한 월드 제재·다른 월드
         [second!, 200],
       ] as const) {
         await victimPage.goto(stack.origin + `/w/${world.id}`);
-        const editor = victimPage.getByTestId('turn-editor');
+        const editor = await openTurns(victimPage);
         await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
         await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
         await editor.locator('tr[data-slot="1"]').click();
-        await editor.getByLabel('명령 찾기').fill('농지 개간');
-        await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-        await editor.getByRole('button', { name: '1번 칸에 넣기', exact: true }).click();
+        await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+        await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+        await pickerRegion(editor).getByRole('button', { name: '1번 칸에 넣기', exact: true }).click();
         const response = observe(
           victimPage.waitForResponse((value) => sanctionCalls(value.request(), 'turns.set'), {
             timeout: 10_000,

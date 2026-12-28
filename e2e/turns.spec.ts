@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { newEmail, createAccount, TEST_PASSWORD } from './account';
-import { argsScreen, toFirstStep, toLastStep, toStepWith } from './commandPicker';
+import { argsScreen, pickerRegion, toFirstStep, toLastStep, toStepWith } from './commandPicker';
 import {
   ApiError,
   createGeneralByApi,
@@ -27,7 +27,7 @@ import {
 // 장수 생성 대기와 다음 턴까지의 창 기다림(최대 100초)이 들어가므로 기본 30초보다 넉넉히 둔다.
 test.describe.configure({ timeout: 200_000 });
 
-const editor = (page: Page) => page.getByTestId('turn-editor');
+const editor = (page: Page) => page.getByTestId('turn-editor').filter({ visible: true });
 const row = (page: Page, slot: number) => editor(page).locator(`tr[data-slot="${slot}"]`);
 const saveButton = (page: Page) => editor(page).getByRole('button', { name: '저장', exact: true });
 
@@ -50,8 +50,8 @@ async function openEditor(page: Page, targetWorld?: string) {
 }
 
 async function pick(page: Page, command: string) {
-  await editor(page).getByLabel('명령 찾기').fill(command);
-  await editor(page).getByRole('radio', { name: command }).check();
+  await pickerRegion(editor(page)).getByLabel('명령 찾기').fill(command);
+  await pickerRegion(editor(page)).getByRole('radio', { name: command }).check();
 }
 
 async function uploadPortrait(page: Page) {
@@ -288,7 +288,7 @@ test.describe('예턴 편집', () => {
       const slot = index + 1;
       await row(page, slot).click();
       await pick(page, name);
-      await editor(page)
+      await pickerRegion(editor(page))
         .getByRole('button', { name: `${slot}번 칸에 넣기`, exact: true })
         .click();
       await expect(row(page, slot)).toContainText(name);
@@ -319,7 +319,7 @@ test.describe('예턴 편집', () => {
     await expect(editor(page).getByTestId('selection')).toHaveText('선택: 2~5번 칸');
 
     await pick(page, '농지 개간');
-    await editor(page).getByRole('button', { name: '2~5번 칸에 넣기' }).click();
+    await pickerRegion(editor(page)).getByRole('button', { name: '2~5번 칸에 넣기' }).click();
     for (const slot of [2, 3, 4, 5]) await expect(row(page, slot)).toContainText('농지 개간');
     await expect(row(page, 1)).toContainText('휴식');
     await expect(row(page, 6)).toContainText('휴식');
@@ -391,10 +391,14 @@ test.describe('예턴 편집', () => {
     await expect(editor(page).getByTestId('selection')).toHaveText('선택: 1~3번 칸');
     // 칸에서 Enter를 누르면 명령 띠의 첫 패로 간다(INT-29). 명령 찾기는 띠 바로 앞에 있어 Shift+Tab으로 닿는다.
     await page.keyboard.press('Enter');
-    const firstPlaque = editor(page).getByRole('group', { name: '명령 분류' }).first().getByRole('button').first();
+    const firstPlaque = pickerRegion(editor(page))
+      .getByRole('group', { name: '명령 분류' })
+      .first()
+      .getByRole('button')
+      .first();
     await expect(firstPlaque).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(editor(page).getByLabel('명령 찾기')).toBeFocused();
+    await expect(pickerRegion(editor(page)).getByLabel('명령 찾기')).toBeFocused();
     await page.keyboard.type('상업');
     // 찾기의 Enter는 첫 결과를 띠에서 누른 것과 같다. 인자 없는 명령은 고른 칸들에 바로 들어가 저장된다.
     await page.keyboard.press('Enter');
@@ -455,11 +459,11 @@ test.describe('예턴 편집', () => {
     // 늦은 탭이 먼저 편집을 시작한다. 이 편집은 지금 revision을 기준으로 한다.
     await row(other, 2).click();
     await pick(other, '상업 투자');
-    await editor(other).getByRole('button', { name: '2번 칸에 넣기' }).click();
+    await pickerRegion(editor(other)).getByRole('button', { name: '2번 칸에 넣기' }).click();
 
     await row(page, 1).click();
     await pick(page, '농지 개간');
-    await editor(page).getByRole('button', { name: '1번 칸에 넣기' }).click();
+    await pickerRegion(editor(page)).getByRole('button', { name: '1번 칸에 넣기' }).click();
     await saveButton(page).click();
     await expect(editor(page).getByText('저장했습니다.')).toBeVisible();
 
@@ -485,7 +489,7 @@ test.describe('예턴 편집', () => {
     const { email, world } = await openEditor(page);
     await row(page, 1).click();
     await pick(page, '치안 강화');
-    await editor(page).getByRole('button', { name: '1번 칸에 넣기' }).click();
+    await pickerRegion(editor(page)).getByRole('button', { name: '1번 칸에 넣기' }).click();
 
     await page.context().clearCookies();
     await saveButton(page).click();
@@ -508,7 +512,7 @@ test.describe('예턴 편집', () => {
     await row(page, 1).click();
     await row(page, 2).click();
     await pick(page, '농지 개간');
-    await editor(page).getByRole('button', { name: '1~2번 칸에 넣기' }).click();
+    await pickerRegion(editor(page)).getByRole('button', { name: '1~2번 칸에 넣기' }).click();
     await saveButton(page).click();
     await expect(editor(page).getByText('저장했습니다.')).toBeVisible();
     const before = await turns(page, world);
@@ -533,7 +537,8 @@ test('장수가 없으면 예턴 대신 장수 생성으로 안내한다', async
   await createAccount(page, newEmail());
   const world = await e2eWorld(page);
   await page.goto(`/w/${world}/turns`);
-  await expect(page.getByText('이 월드에 내 장수가 없습니다')).toBeVisible();
-  await page.getByRole('link', { name: '장수 만들기' }).click();
+  const guide = page.getByTestId('stage-page');
+  await expect(guide.getByText('이 월드에 내 장수가 없습니다')).toBeVisible();
+  await guide.getByRole('link', { name: '장수 만들기' }).click();
   await expect(page).toHaveURL(`/w/${world}/create`);
 });

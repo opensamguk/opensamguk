@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
   campaign: vi.fn(),
   search: { city: 9 as number | undefined },
   navigate: vi.fn(),
+  hash: '',
+  pathname: '/w/w',
 }));
 const stub = (name: string) => ({ [name]: () => null });
 vi.mock('../advice/AdvicePanel', () => stub('AdvicePanel'));
@@ -16,9 +18,12 @@ vi.mock('../layout/AccountLinks', () => stub('AccountLinks'));
 vi.mock('../main/GeneralInfo', () => stub('GeneralInfo'));
 vi.mock('../main/MainRecords', () => stub('MainRecords'));
 vi.mock('../main/NationInfo', () => stub('NationInfo'));
-vi.mock('../main/WorldMap', () => stub('WorldMap'));
+vi.mock('../main/WorldMap', () => ({ WorldMap: () => null, MapLegend: () => null }));
 vi.mock('../main/SchematicMap', () => stub('SchematicMap'));
-vi.mock('../pages/MainPage', () => stub('MainMenu'));
+vi.mock('../sanction/SanctionNotice', () => stub('SanctionNotice'));
+vi.mock('./StageMenu', () => stub('StageMenu'));
+vi.mock('./StageNotices', () => stub('StageNotices'));
+vi.mock('./WorldProgress', () => stub('WorldProgress'));
 vi.mock('../personnel/CampaignPanel', () => stub('CampaignPanel'));
 vi.mock('../personnel/RetinueOrdersPanel', () => stub('RetinueOrdersPanel'));
 vi.mock('../policy/PolicyBar', () => stub('PolicyBar'));
@@ -36,9 +41,15 @@ vi.mock('../turns/TurnEditor', () => ({
   ),
 }));
 vi.mock('../equipment/useEquipment', () => ({ useEquipment: () => ({}) }));
+vi.mock('../messages/RealtimeStatusText', () => stub('RealtimeStatusText'));
+vi.mock('../inbox/useInboxCount', () => ({ useInboxCount: () => 0 }));
 vi.mock('../messages/authority', () => ({ useAuthority: () => ({ ready: false }) }));
+vi.mock('../messages/merge', () => ({
+  unreadBadges: () => ({ diplomacy: 0 }),
+  unreadNote: () => '',
+  unreadTotal: () => 0,
+}));
 vi.mock('../messages/queries', () => ({ useUnread: () => ({ data: undefined }) }));
-vi.mock('../messages/merge', () => ({ unreadTotal: () => 0 }));
 vi.mock('../personnel/contract', () => ({ usePersonnelApi: () => ({}) }));
 vi.mock('../game/countdown', () => ({
   formatRemaining: () => '1분',
@@ -96,6 +107,7 @@ vi.mock('../trpc', () => ({
 }));
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="#link">{children}</a>,
+  useLocation: () => ({ hash: mocks.hash, pathname: mocks.pathname }),
   useNavigate: () => mocks.navigate,
   useSearch: () => mocks.search,
 }));
@@ -126,12 +138,13 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  mocks.pathname = '/w/w';
   vi.unstubAllGlobals();
 });
-const show = () =>
+const show = (children: ReactNode = <h1>경매장</h1>) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
-      <MapStage />
+      <MapStage>{mocks.pathname === '/w/w' ? null : children}</MapStage>
     </QueryClientProvider>,
   );
 
@@ -157,5 +170,38 @@ describe('성 화면의 단추와 장수 목록', () => {
     expect(editor.closest('aside')).toHaveProperty('hidden', true);
     fireEvent.click(editor);
     expect(editor.closest('aside')).toHaveProperty('hidden', false);
+  });
+  it('전용 화면은 성 위의 창으로 뜨고 닫기 단추와 Esc로 성에 돌아간다', () => {
+    mocks.pathname = '/w/w/auction';
+    show();
+    const page = screen.getByTestId('stage-page');
+    expect(page.dataset.tone).toBe('fair');
+    expect(page.textContent).toContain('경매장');
+    mocks.navigate.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: '창 닫기' }));
+    expect(mocks.navigate).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(mocks.navigate).toHaveBeenCalledTimes(2);
+  });
+  it('전용 화면의 글 쓰는 칸과 확인 상자에서 Esc를 눌러도 창이 바로 닫히지 않는다', () => {
+    mocks.pathname = '/w/w/auction';
+    show(
+      <>
+        <textarea aria-label="글" />
+        <div role="dialog" aria-label="확인">
+          <button type="button">아니요</button>
+        </div>
+      </>,
+    );
+    mocks.navigate.mockClear();
+    const box = screen.getByRole('textbox', { name: '글' });
+    box.focus();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('button', { name: '아니요' }), { key: 'Escape' });
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    const page = screen.getByTestId('stage-page');
+    expect(document.activeElement).toBe(page);
+    fireEvent.keyDown(page, { key: 'Escape' });
+    expect(mocks.navigate).toHaveBeenCalledTimes(1);
   });
 });

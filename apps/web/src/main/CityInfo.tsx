@@ -75,7 +75,7 @@ export function CityInfo({
   nations: readonly MapNation[];
   onSelectCity?: (key: number) => void;
   showGenerals?: boolean;
-  // 메인의 요약 칸 (INT-25). 주둔 장수 표·물류는 도시 화면으로 보내고 링크만 둔다.
+  // 성 화면의 요약 판 (INT-25). 주둔 장수 표·물류는 도시 화면으로 보내고 링크만 둔다.
   summary?: boolean;
 }) {
   const city = useCity(worldId, cityKey);
@@ -188,7 +188,7 @@ export function CityInfo({
       ) : null}
       {isDetailedCity(data) ? <CityFacts city={data} /> : null}
       {garrisonHidden ? null : <GarrisonLine generals={data.generals} defense={data.defense} />}
-      {/* 도시 금·쌀·수비병(INT-18)은 모병·배속 명령과 함께 쓰므로 메인에도 둔다. */}
+      {/* 도시 금·쌀·수비병(INT-18)은 모병·배속 명령과 함께 쓰므로 요약 판에도 둔다. */}
       <CityResourcesPanel worldId={worldId} cityKey={cityKey} />
       {summary ? (
         <p className={styles.links}>
@@ -239,7 +239,7 @@ export function CityInfo({
   );
 }
 
-// 연결 도시. 메인에서는 같은 화면에서 그 도시로 바꾸고, 단독 화면에서는 그 도시 주소로 간다.
+// 연결 도시. 성 화면에서는 같은 자리에서 그 도시로 바꾸고, 단독 화면에서는 그 도시 주소로 간다.
 function NeighborLink({
   worldId,
   cityKey,

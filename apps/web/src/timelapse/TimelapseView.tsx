@@ -25,7 +25,7 @@ const EXPORT_MESSAGE: Partial<Record<ExportState, string>> = {
   geography: '지도가 이 달 기록과 맞지 않아 그림을 내려받을 수 없습니다.',
 };
 
-// 공백지 색. 메인 지도(WorldMap.tsx)와 같은 값이다.
+// 공백지 색. 월드 지도(WorldMap.tsx)와 같은 값이다.
 const NEUTRAL = '#d6d0c4';
 const STEP_MS = 1000;
 const DOT_R = 6;

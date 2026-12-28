@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import type { Locator, Page } from '@playwright/test';
+import type { CDPSession, Locator, Page } from '@playwright/test';
 import { expect, test } from './t210-fixture';
 import { createAccount, withE2eDb } from './account';
-import { holdLease, query, releaseHold } from './game';
+import { holdLease, query, releaseHold, openOverview, openTurns } from './game';
 import type { WorldMap } from '../apps/web/src/game/types';
 import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
 import { saveFixtureWorld } from './worldFixture';
@@ -42,7 +42,10 @@ async function overlap(svg: Locator) {
           x2 = Math.min(boxes[a]!.right, boxes[b]!.right);
         const y1 = Math.max(boxes[a]!.top, boxes[b]!.top),
           y2 = Math.min(boxes[a]!.bottom, boxes[b]!.bottom);
-        if (x2 - x1 > 12 && y2 - y1 > 12) return { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+        const at = { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
+        // 지도 위에 뜬 띠나 단추가 덮은 자리는 손가락이 지도에 닿지 않는다.
+        const hit = document.elementFromPoint(at.x, at.y)?.closest('[data-testid="world-map"]');
+        if (x2 - x1 > 12 && y2 - y1 > 12 && hit) return at;
       }
     throw new Error('정식 지도에서 겹친 터치 영역을 찾지 못했습니다.');
   });
@@ -68,10 +71,32 @@ async function sized(svg: Locator) {
   expect(result.filter((r) => r.width < 44 || r.height < 44 || !r.inside)).toEqual([]);
   return result;
 }
+const viewWidth = async (svg: Locator) => Number((await svg.getAttribute('viewBox'))!.split(' ')[2]);
+// 가운데를 두고 두 손가락 사이를 from에서 to(px)로 바꾼다.
+async function pinch(cdp: CDPSession, center: { x: number; y: number }, from: number, to: number) {
+  const at = (gap: number) => [
+    { x: center.x - gap / 2, y: center.y, id: 1 },
+    { x: center.x + gap / 2, y: center.y, id: 2 },
+  ];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(from) });
+  for (let step = 1; step <= 6; step++)
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: at(from + ((to - from) * step) / 6),
+    });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+}
 async function tapOverlap(page: Page, svg: Locator) {
-  const point = await overlap(svg);
-  await page.touchscreen.tap(point.x, point.y);
   const choices = page.getByRole('group', { name: '겹친 거점 선택', exact: true });
+  // 너무 많이 겹친 자리는 누를 때마다 두 배로 다가간다. 고를 만큼 벌어지면 선택 창이 뜬다.
+  for (let tries = 0; tries < 4 && !(await choices.isVisible()); tries++) {
+    const view = await svg.getAttribute('viewBox');
+    const point = await overlap(svg);
+    await page.touchscreen.tap(point.x, point.y);
+    await expect
+      .poll(async () => (await choices.isVisible()) || (await svg.getAttribute('viewBox')) !== view)
+      .toBe(true);
+  }
   await expect(choices).toBeVisible();
   await expect(choices.getByRole('button').first()).toBeFocused();
   expect(await choices.getByRole('button').count()).toBeGreaterThan(2);
@@ -87,7 +112,7 @@ async function tapOverlap(page: Page, svg: Locator) {
   return choices;
 }
 
-test('T3-10 정식 GIS61거점 실제 터치·밀집 후보·끌기·취소와 기존30칸 초안을 보존한다', async ({
+test('T3-10 정식 GIS61거점을 손가락으로 누르고 끌고 벌려 확대하며 기존 30칸 초안을 보존한다', async ({
   page,
   context,
   browser,
@@ -126,26 +151,23 @@ test('T3-10 정식 GIS61거점 실제 터치·밀집 후보·끌기·취소와 �
       .toBe(1);
     expect(hold.lost).toBeUndefined();
     await new TurnLoop(hold.db, hold.lease).advanceTo(0);
-    await expect(page.getByRole('heading', { name: '군략도', exact: true })).toBeVisible();
+    await expect(page.getByTestId('map-stage')).toBeAttached();
+    await page.setViewportSize({ width: 844, height: 390 });
     await page.goto(`/w/${ownWorld}?city=40`);
-    const editor = page.getByTestId('turn-editor');
+    const editor = await openTurns(page);
     await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
-    // 375px 메인은 하단 막대로 패널을 바꾼다 (INT-25). 예턴에 넣고 지도로 돌아와도 초안은 그대로다.
-    const bar = page.getByRole('tablist', { name: '메인 화면', exact: true });
-    await bar.getByRole('tab', { name: '예턴', exact: true }).click();
+    // 예턴 한 칸을 고치고 전체 지도로 가도 초안은 그대로다.
     await editor.locator('tr[data-slot="1"]').click();
-    await editor.getByLabel('명령 찾기').fill('농지 개간');
-    await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-    await editor.getByRole('button', { name: '1번 칸에 넣기', exact: true }).click();
-    await bar.getByRole('tab', { name: '지도', exact: true }).click();
-    await expect(page.getByTestId('world-map')).toBeVisible();
+    await editor.getByRole('button', { name: '고른 칸 비우기', exact: true }).click();
+    const svg = await openOverview(page);
     await expect(editor).toBeHidden();
+    const draft = page.getByTestId('main-turn-status');
+    await expect(draft).toHaveText('저장하지 않은 편집 1건');
     const before = await hold.db.generalTurn.findMany({
       where: { worldId: ownWorld },
       orderBy: [{ generalId: 'asc' }, { slot: 'asc' }],
     });
     const geography = await query<WorldMap>(page, 'world.map', { worldId: ownWorld });
-    const svg = page.getByTestId('world-map');
     const targets = svg.getByTestId('map-tap-target');
     for (const [kind, count] of [
       ['city', 53],
@@ -155,18 +177,20 @@ test('T3-10 정식 GIS61거점 실제 터치·밀집 후보·끌기·취소와 �
     ] as const)
       await expect(svg.getByTestId(`site-icon-${kind}`)).toHaveCount(count);
     const measurements = [];
-    for (const width of [375, 390]) {
-      await page.setViewportSize({ width, height: 900 });
+    for (const [width, height] of [
+      [915, 412],
+      [844, 390],
+    ] as const) {
+      await page.setViewportSize({ width, height });
       await expect(targets).toHaveCount(61);
       measurements.push({ width, targets: await sized(svg) });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
-    await page.setViewportSize({ width: 375, height: 900 });
     const choices = await tapOverlap(page, svg);
     const originName = (await choices.getByRole('button').first().innerText()).replace(/ \((도시|관문)\)$/, '');
     const origin = geography.cities.find((city) => city.name === originName)!;
     expect(new URL(page.url()).searchParams.get('city')).toBe('40');
-    await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
+    await expect(draft).toHaveText('저장하지 않은 편집 1건');
     await choices.getByRole('button', { name: '선택 취소', exact: true }).click();
     await expect(choices).toHaveCount(0);
     await expect(svg.locator(`[data-anchor-key="${origin.key}"]`)).toBeFocused();
@@ -198,6 +222,8 @@ test('T3-10 정식 GIS61거점 실제 터치·밀집 후보·끌기·취소와 �
       ).toBeVisible();
       await page.keyboard.press('Escape');
     } else expect(new URL(page.url()).searchParams.get('city')).toBe(edgeKey);
+    // 고른 도시의 판이 지도 가운데를 덮으므로 닫고 끈다.
+    await page.getByRole('button', { name: '도시 판 닫기', exact: true }).click();
     await page.getByRole('button', { name: '지도 확대', exact: true }).click();
     await sized(svg);
     await svg.scrollIntoViewIfNeeded();
@@ -217,6 +243,22 @@ test('T3-10 정식 GIS61거점 실제 터치·밀집 후보·끌기·취소와 �
       expect(new URL(page.url()).searchParams.get('city')).toBe(oldCity);
       await expect(choices).toHaveCount(0);
       await page.getByRole('button', { name: '지도 전체', exact: true }).click();
+
+      // 두 손가락을 벌리면 그 자리를 두고 확대되고 오므리면 줄어든다. 손가락을 떼도 도시가 골라지지 않는다.
+      const whole = await viewWidth(svg);
+      await pinch(cdp, start, 30, 90);
+      const near = await viewWidth(svg);
+      expect(near).toBeLessThan(whole / 2);
+      expect(near).toBeGreaterThan(whole / 4);
+      await expect(page.getByLabel('현재 지도 배율')).not.toHaveText('1.0배');
+      await pinch(cdp, start, 90, 45);
+      expect(await viewWidth(svg)).toBeGreaterThan(near * 1.5);
+      expect(new URL(page.url()).searchParams.get('city')).toBe(oldCity);
+      await expect(choices).toHaveCount(0);
+      // 화면 자체가 커지지 않는다(브라우저 확대와 겹치지 않는다).
+      expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1);
+
+      await page.getByRole('button', { name: '지도 전체', exact: true }).click();
       await tapOverlap(page, svg);
       await page.keyboard.press('Escape');
       await svg.scrollIntoViewIfNeeded();
@@ -230,7 +272,7 @@ test('T3-10 정식 GIS61거점 실제 터치·밀집 후보·끌기·취소와 �
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] });
       expect(new URL(page.url()).searchParams.get('city')).toBe(oldCity);
       await expect(choices).toHaveCount(0);
-      await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
+      await expect(draft).toHaveText('저장하지 않은 편집 1건');
       await tapOverlap(page, svg);
       await page.keyboard.press('Escape');
     } finally {
@@ -238,10 +280,15 @@ test('T3-10 정식 GIS61거점 실제 터치·밀집 후보·끌기·취소와 �
     }
     await page.getByRole('combobox', { name: '지도 거점', exact: true }).selectOption('40');
     expect(new URL(page.url()).searchParams.get('city')).toBe('40');
-    for (const width of [768, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      await expect(targets).toHaveCount(0);
+    // 손가락으로 쓰는 태블릿도 누르는 자리가 넓고, 키보드로도 고를 수 있다.
+    for (const [width, height] of [
+      [1024, 768],
+      [1440, 900],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      // 확대해 둔 채면 화면 밖 거점은 누르는 자리를 만들지 않는다.
       await page.getByRole('button', { name: '지도 전체', exact: true }).click();
+      await expect(targets).toHaveCount(61);
       const city = svg.locator('[data-anchor-key="22"]');
       await city.focus();
       await page.keyboard.press('Enter');
@@ -251,11 +298,13 @@ test('T3-10 정식 GIS61거점 실제 터치·밀집 후보·끌기·취소와 �
       expect(new URL(page.url()).searchParams.get('city')).toBe('40');
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
-    await page.setViewportSize({ width: 375, height: 900 });
+    await page.setViewportSize({ width: 844, height: 390 });
     await page.reload();
-    await expect(targets).toHaveCount(61);
+    await openTurns(page);
     await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
-    await expect(editor.locator('tr[data-slot="1"]')).toContainText('농지 개간');
+    await expect(editor.locator('tr[data-slot="1"]')).toHaveAttribute('data-empty', 'true');
+    await openOverview(page);
+    await expect(targets).toHaveCount(61);
     expect(
       await hold.db.generalTurn.findMany({
         where: { worldId: ownWorld },
@@ -263,7 +312,7 @@ test('T3-10 정식 GIS61거점 실제 터치·밀집 후보·끌기·취소와 �
       }),
     ).toEqual(before);
     await tapOverlap(page, svg);
-    await page.screenshot({ path: info.outputPath('formal-map-choices-375.png'), fullPage: true });
+    await page.screenshot({ path: info.outputPath('formal-map-choices-phone.png') });
     await hold.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "World" WHERE id = ${ownWorld} FOR UPDATE`;
       const state = await loadWorld(tx, ownWorld!);

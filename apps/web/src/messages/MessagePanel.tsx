@@ -32,7 +32,7 @@ export const SCOPE_LABELS: Record<MessageScope, string> = {
   WORLD: '전체',
 };
 
-// 메시지 탭 묶음. 메인 오른쪽 접이식 패널과 /w/:worldId/messages 전체 화면이 같은 부품을 쓴다.
+// 메시지 탭 묶음. /w/:worldId/messages 화면이 쓴다.
 // 탭과 작성 칸은 drafts.ts에 두므로 패널을 접었다 펴도, SSE 재조회가 돌아도 그대로다.
 // 국가·외교 탭은 서버가 준 안 읽음 수가 null이 아닐 때만 보인다. 권한이 바뀐 직후 새 응답 전에는 개인·전체만 둔다.
 export function MessagePanel({ worldId }: { worldId: string }) {

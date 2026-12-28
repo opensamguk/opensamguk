@@ -8,7 +8,7 @@ import { useWorldEnded } from '../game/queries';
 
 const KINDS = ['offer.respond'] as const;
 
-// 메인 위쪽 발령 제안 상자 (T2-06, D11). 사람 장수가 턴을 쓰지 않고 수락·거절한다.
+// 성 화면의 발령 제안 상자 (T2-06, D11). 사람 장수가 턴을 쓰지 않고 수락·거절한다.
 // 제안이 없으면 아무것도 그리지 않는다. 결과 안내는 상자가 사라져도 남는다.
 export function OfferBox({ worldId }: { worldId: string }) {
   const api = usePersonnelApi();

@@ -1,4 +1,4 @@
-// 메인 진행 정보 줄에 쓰는 값 (INT-25, 원작 MainView 게임 정보 띠·지도 제목).
+// 메뉴 첫머리의 진행 정보에 쓰는 값 (INT-25, 원작 MainView 게임 정보 띠·지도 제목).
 // 서버가 이미 주는 world.summary·lobby.worlds·general.mine 값만 쓴다. 못 받은 값은 줄에서 뺀다.
 
 export type Season = '봄' | '여름' | '가을' | '겨울';

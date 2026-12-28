@@ -194,16 +194,19 @@
 
 /* 좁은 화면에서는 누르는 대상을 44px로 키운다. */
 @media (max-width: 767px) {
+  .field select {
+    font-size: 16px;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
   .tab,
   .primary,
   .more,
   .field select {
     min-height: 44px;
   }
+
   .tab {
     min-width: 44px;
-  }
-  .field select {
-    font-size: 16px;
   }
 }

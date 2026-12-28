@@ -241,7 +241,12 @@ export function CastleWindow({
   const chosen = slots.find((slot) => slot.id === picked) ?? pool.find((slot) => !slot.building) ?? pool[0];
   const empty = slots.filter((slot) => !slot.building).length;
   return (
-    <section className={`kit-paper ${styles.window}`} aria-labelledby="castle-title" data-testid="castle-window">
+    <section
+      className={`kit-window ${styles.window}`}
+      data-tone="realm"
+      aria-labelledby="castle-title"
+      data-testid="castle-window"
+    >
       <header className={styles.head}>
         <h2 id="castle-title" className={styles.title}>
           {cityName} {grade ? '성 도면' : '도면'}

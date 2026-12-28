@@ -36,11 +36,12 @@ import { NationBadge } from '../ui/NationBadge';
 import { EmptyState, LoadingState } from '../ui/States';
 import styles from './WorldPages.module.css';
 
-// 직접 주소로 들어오는 보조 화면들. 메인 작업 화면의 부품을 그대로 쓰며, 메인에서 하는 조작을 대신하지 않는다.
+// 직접 주소로 들어오는 보조 화면들. 성 화면의 판과 같은 부품을 쓴다.
 
-const backToMain = (worldId: string, city?: number) => (
-  <Link to="/w/$worldId" params={{ worldId }} search={city === undefined ? {} : { city }} className={styles.back}>
-    메인에서 보기
+/** 도시 화면에서 그 도시를 고른 채 큰 지도로 나간다. 다른 화면은 창 닫기로 돌아간다(D-131). */
+const onMap = (worldId: string, city: number) => (
+  <Link to="/w/$worldId" params={{ worldId }} search={{ city }} className={styles.back}>
+    지도에서 보기
   </Link>
 );
 
@@ -56,7 +57,6 @@ export function MapPage() {
     <section className={styles.page}>
       <header className={styles.header}>
         <h1>지도</h1>
-        {backToMain(worldId, cityKey ?? undefined)}
       </header>
       {map.data ? (
         <>
@@ -127,7 +127,7 @@ export function CityPage({ cityKeyParam }: { cityKeyParam: string }) {
     <section className={styles.page}>
       <header className={styles.header}>
         <h1>{name ? `도시 정보: ${name}` : '도시 정보'}</h1>
-        {cityKey !== null ? backToMain(worldId, cityKey) : null}
+        {cityKey !== null ? onMap(worldId, cityKey) : null}
       </header>
       {cityKey === null ? (
         <EmptyState title="도시 번호가 올바르지 않습니다" />
@@ -161,7 +161,6 @@ export function NationPage({ nationIdParam }: { nationIdParam: string }) {
     <section className={styles.page}>
       <header className={styles.header}>
         <h1>{nation.data ? `국가 정보: ${nation.data.name}` : '국가 정보'}</h1>
-        {backToMain(worldId)}
       </header>
       {nationId === null ? (
         <EmptyState title="국가 번호가 올바르지 않습니다" />
@@ -210,8 +209,8 @@ const RECORD_TABS: Array<{ kind: RecordTab; label: string }> = [
   { kind: 'intel', label: '첩보 기록' },
 ];
 
-// /w/:worldId/records?tab=: 기록을 넓게 이어 본다. 메인 아래 기록 칸과 같은 목록이다.
-// 국가 역사(월별 국가 수치)는 메인 기록 줄에서 빠진 뒤로 여기서 본다 (D-085).
+// /w/:worldId/records?tab=: 기록을 넓게 이어 본다. 성 화면의 기록 판과 같은 목록이다.
+// 국가 역사(월별 국가 수치)는 기록 판에서 빠진 뒤로 여기서 본다 (D-085).
 // 장수 동향·전투 기록은 서버 사건 조회(records.activity·records.battles)를 30개씩 이어 받는다 (INT-26).
 // 영토 재생 탭은 월간 영토 기록을 오래된 달부터 지도로 다시 본다 (T4-36).
 export function RecordsPage({ tab, city }: { tab: RecordTab; city?: number }) {
@@ -229,7 +228,6 @@ export function RecordsPage({ tab, city }: { tab: RecordTab; city?: number }) {
     <section className={styles.page}>
       <header className={styles.header}>
         <h1>기록: {label}</h1>
-        {backToMain(worldId, city)}
       </header>
       <nav className={styles.tabs} aria-label="기록 종류">
         {RECORD_TABS.map((entry) => (

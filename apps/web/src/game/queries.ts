@@ -11,7 +11,7 @@ export function useWorldId(): string {
   return useParams({ from: '/w/$worldId' }).worldId;
 }
 
-// 같은 쿼리 키를 쓰므로 위쪽 띠·왼쪽 요약·메인이 요청 하나를 나눠 쓴다.
+// 같은 쿼리 키를 쓰므로 성 화면의 여러 판이 요청 하나를 나눠 쓴다.
 // 주기 조회는 위쪽 띠(watch) 한 곳에서만 켠다. 관찰자마다 켜면 같은 주기에 요청이 겹친다.
 export function useWorldSummary(worldId: string, watch = false) {
   const trpc = useTRPC();

@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import { useEquipment } from '../equipment/useEquipment';
@@ -16,16 +15,12 @@ import { useTRPC } from '../trpc';
 import { LoadingState } from '../ui/States';
 import styles from './WorldPages.module.css';
 
-// 메인에서 옮겨 온 전용 화면 (INT-25, D-085). 원작처럼 위에 군략도로 단추와 제목을 두고 화면 하나에 일 하나를 둔다.
+// 화면 하나에 일 하나를 두는 전용 화면 (INT-25, D-085). 성 위의 창으로 뜨고 창 닫기로 돌아간다(D-131).
 export function SubPage({ title, children }: { title: string; children: ReactNode }) {
-  const worldId = useWorldId();
   return (
     <section className={styles.page}>
       <header className={styles.header}>
         <h1>{title}</h1>
-        <Link to="/w/$worldId" params={{ worldId }} className={styles.back}>
-          군략도로
-        </Link>
       </header>
       {children}
     </section>

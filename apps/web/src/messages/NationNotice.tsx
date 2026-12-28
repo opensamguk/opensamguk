@@ -127,7 +127,7 @@ function NoticeMeta({ notice }: { notice: NationNotice }) {
   );
 }
 
-// 메인 국가 정보 칸의 공지. 서버가 준 canEdit이 true일 때만 고친다. 고치는 중인 글은 drafts.ts에 소속 국가별로 두어
+// 국가 정보의 공지. 서버가 준 canEdit이 true일 때만 고친다. 고치는 중인 글은 drafts.ts에 소속 국가별로 두어
 // 재조회로 지워지지 않고, 국가를 옮기면 예전 국가의 초안이 새 국가로 가지 않는다.
 export function NationNoticeBox({ worldId }: { worldId: string }) {
   const trpc = useTRPC();

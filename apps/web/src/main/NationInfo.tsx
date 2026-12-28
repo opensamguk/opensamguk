@@ -696,7 +696,7 @@ export function NationExtras({ worldId, nation }: { worldId: string; nation: Nat
   );
 }
 
-// 메인의 국가 정보 칸. 요약만 보이고, 소속 장수·소유 도시 표와 통치는 전용 화면 링크로 잇는다 (INT-25).
+// 성 화면의 국가 판. 요약만 보이고, 소속 장수·소유 도시 표와 통치는 전용 화면 링크로 잇는다 (INT-25).
 export function NationInfo({
   worldId,
   nation,

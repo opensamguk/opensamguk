@@ -17,10 +17,6 @@
 .heading img {
   flex: none;
 }
-.lead {
-  margin: 0;
-  color: var(--color-text-muted);
-}
 .list {
   display: flex;
   flex-direction: column;

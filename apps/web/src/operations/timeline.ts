@@ -60,7 +60,7 @@ export function beyondNote(member: MemberTimeline, months: readonly GameDate[], 
   return null;
 }
 
-// 제안을 메인 초안에 넣는 편집. changed 칸마다 그 칸 하나를 put으로 넣는다. STALE 뒤 다시 적용해도 같은 편집이 된다.
+// 제안을 예턴 초안에 넣는 편집. changed 칸마다 그 칸 하나를 put으로 넣는다. STALE 뒤 다시 적용해도 같은 편집이 된다.
 // noop이면 서버가 changed를 비워 보내므로 넣을 편집도 없다.
 export function suggestionOps(suggestion: Suggestion): EditOp[] {
   if (suggestion.noop !== null) return [];

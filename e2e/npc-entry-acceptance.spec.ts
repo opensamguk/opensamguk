@@ -6,6 +6,7 @@ import { saveFixtureWorld } from './worldFixture';
 import { newSession } from '../apps/server/src/auth/session';
 import { commandInitial } from '../packages/rules/test/commandFixture';
 import { expect, test } from './legalFixture';
+import { openPanel } from './game';
 
 test('AC-M3-14 네 역할에서 NPC를 맡고 이미 맡긴 무장을 제외하며 직접 생성한다', async ({ legalStack, browser }) => {
   test.setTimeout(150_000);
@@ -86,10 +87,9 @@ test('AC-M3-14 네 역할에서 NPC를 맡고 이미 맡긴 무장을 제외하�
       await panel.getByRole('button', { name: `${name}(으)로 시작`, exact: true }).click();
       await processEntry(id, 'general.possess');
       await expect(page).toHaveURL(new URL(worldUrl, origin).href);
-      await page.getByRole('tab', { name: '현황', exact: true }).click();
-      await expect(page.getByRole('region', { name: '장수 정보', exact: true }).getByRole('strong').first()).toHaveText(
-        name,
-      );
+      await page.setViewportSize({ width: 844, height: 390 });
+      const general = await openPanel(page, '장수');
+      await expect(general.getByRole('strong').first()).toHaveText(name);
       const saved = await db.general.findUniqueOrThrow({ where: { worldId_userId: { worldId, userId: id } } });
       expect(saved.id).toBe(generalId);
       expect(await db.generalLog.count({ where: { worldId, generalId, kind: 'possess' } })).toBe(1);

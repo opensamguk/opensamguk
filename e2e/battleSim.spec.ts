@@ -10,9 +10,9 @@ import { createRng } from '../packages/shared/src/index';
 import { initializeResources } from '../tools/init-resources';
 import { initializeSan10Resources } from '../tools/san10-resources';
 import { appOrigin, createAccount, withE2eDb } from './account';
-import { e2eFeatureWorld, e2eWorld, setTurns, turns, waitTurnWindow } from './game';
+import { e2eFeatureWorld, e2eWorld, setTurns, turns, waitTurnWindow, openFromMenu, openTurns } from './game';
 import { bindGeneral, query } from './world';
-import { argsScreen, putFromArgsScreen, toFieldStep } from './commandPicker';
+import { argsScreen, pickerRegion, putFromArgsScreen, toFieldStep } from './commandPicker';
 
 // T4-34 · AC-P2-16 일부: 실제 Chromium에서 전투 시뮬레이터가 진짜 Web Worker로 simulateBattle을 한 번 실행하는지 본다.
 // T4-86 · AC-P2-26: 기대값은 손으로 적지 않고 Node에서 같은 packages/rules의 simulateBattle과
@@ -93,7 +93,7 @@ const group = (page: Page, name: '공격' | '수비') => page.getByRole('group',
 const box = (page: Page, side: '공격' | '수비', name: string) =>
   group(page, side).getByRole('textbox', { name, exact: true });
 const result = (page: Page) => page.getByTestId('battle-result');
-// GameLayout이 원래 부르는 조회. 위쪽 띠의 세 조회와 메시지 단추의 안 읽음 수(MessageDock), 국가 공지 팝업(NationNotice)이다.
+// 게임 화면(MapStage)이 어느 창을 띄우든 부르는 조회다. 시뮬레이터 창을 열기 전에 불렀던 것과 합쳐 견준다.
 // 둘 다 권한 값이 정해지거나 SSE ready로 전체를 다시 받을 때 다시 묻는다. 시뮬레이터가 더하는 요청은 없어야 한다.
 const TOPBAR_QUERIES = ['auth.me', 'home.get', 'world.summary', 'message.unread', 'notice.nation.get', 'sanction.mine'];
 // T4-86: 시뮬레이터가 더하는 요청은 월드 병종표와 내 부곡 조회(INT-26) 둘이다. 계산 중에는 늘지 않는다.
@@ -102,7 +102,7 @@ const SIMULATOR_QUERIES = [...TOPBAR_QUERIES, 'resources.worldRules', 'campaign.
 async function openSimulatorFromMenu(page: Page) {
   await page.goto(`/w/${ctx.worldId}`);
   await expect(page.getByRole('heading', { level: 1, name: '군략도' })).toBeVisible();
-  await page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '전투 시뮬레이터' }).click();
+  await openFromMenu(page, '전투 시뮬레이터');
   await expect(page).toHaveURL(`/w/${ctx.worldId}/simulator`);
   await expect(page.getByRole('heading', { level: 1, name: '전투 시뮬레이터' })).toBeVisible();
 }
@@ -340,7 +340,7 @@ test('Worker 파일을 못 받으면 오류와 다시 실행이 보이고 풀면
   await expect.poll(() => shown(page)).toEqual(summary(GENERAL_CASE));
 
   const closed = new Promise<void>((resolve) => worker.once('close', () => resolve()));
-  await page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '군략도' }).click();
+  await page.getByRole('button', { name: '창 닫기', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: '군략도' })).toBeVisible();
   await closed;
 });
@@ -372,27 +372,27 @@ test('메인의 저장하지 않은 편집은 시뮬레이터를 다녀와도 �
   await waitTurnWindow(page, ctx.worldId, 45_000);
   await setTurns(page, ctx.worldId, []);
   await page.goto(`/w/${ctx.worldId}`);
-  await expect(page.getByRole('heading', { level: 1, name: '군략도' })).toBeVisible();
-  const editor = page.getByRole('region', { name: '명령 목록', exact: true }).getByTestId('turn-editor');
+  const editor = await openTurns(page);
   await expect(editor.locator('tr[data-slot="30"]')).toBeVisible();
   await editor.locator('tr[data-slot="1"]').click();
-  await editor.getByLabel('명령 찾기').fill('농지 개간');
-  await editor.getByRole('radio', { name: '농지 개간' }).check();
-  await editor.getByRole('button', { name: '1번 칸에 넣기', exact: true }).click();
+  await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+  await pickerRegion(editor).getByRole('radio', { name: '농지 개간' }).check();
+  await pickerRegion(editor).getByRole('button', { name: '1번 칸에 넣기', exact: true }).click();
   await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
   const storage = () => page.evaluate(() => JSON.stringify(Object.entries(sessionStorage).sort()));
   const before = await storage();
   expect(before).toContain('opensamguk.turnDraft.v1');
 
-  await page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '전투 시뮬레이터' }).click();
+  await openFromMenu(page, '전투 시뮬레이터');
   await page.getByRole('button', { name: '실행', exact: true }).click();
   await expect(result(page)).toHaveAttribute('data-state', 'done');
   expect(await storage()).toBe(before);
 
-  await page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '군략도' }).click();
+  await page.getByRole('button', { name: '창 닫기', exact: true }).click();
   await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
   await expect(editor.locator('tr[data-slot="1"]')).toContainText('농지 개간');
-  expect(await storage()).toBe(before);
+  await openTurns(page);
+  await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
   await shot(page, 't4-34-main-draft-kept.png');
 });
 
@@ -483,11 +483,11 @@ test('T4-86 AC-P2-26 확장 병종표 월드에서 시뮬레이터와 개인 예
   const locked = generals.find((unit) => unit.requirements?.some((rule) => rule.kind === 'research'))!;
   await waitTurnWindow(page, worldId, 45_000);
   await page.goto(`/w/${worldId}/turns`);
-  const editor = page.getByTestId('turn-editor');
+  const editor = page.getByTestId('turn-editor').filter({ visible: true });
   await expect(editor.locator('tr[data-slot="30"]')).toBeVisible();
   await editor.locator('tr[data-slot="1"]').click();
-  await editor.getByLabel('명령 찾기').fill('모병');
-  await editor.getByRole('radio', { name: '모병' }).check();
+  await pickerRegion(editor).getByLabel('명령 찾기').fill('모병');
+  await pickerRegion(editor).getByRole('radio', { name: '모병' }).check();
   // 병종은 인자 입력 화면의 병종표에서 고른다 (INT-25). 인자 화면은 단계가 여럿인 dialog다(INT-29).
   const crew = argsScreen(page).getByRole('radiogroup', { name: '병종', exact: true });
   await toFieldStep(page, crew);

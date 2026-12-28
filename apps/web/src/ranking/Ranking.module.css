@@ -196,10 +196,12 @@
   .head {
     flex-wrap: wrap;
   }
+
   .wrap {
     align-items: stretch;
     padding: var(--space-2);
   }
+
   .table th,
   .table td {
     white-space: normal;
@@ -207,9 +209,16 @@
     vertical-align: top;
     padding: var(--space-1);
   }
+
   .table td span {
     white-space: normal;
   }
+
+  .tabs {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
   .sortButton,
   .jump {
     min-height: 44px;
@@ -217,9 +226,7 @@
     box-sizing: border-box;
     padding: var(--space-1) var(--space-2);
   }
-  .tabs {
-    flex-wrap: wrap;
-  }
+
   .choices > button {
     min-width: 44px;
     min-height: 44px;

@@ -18,8 +18,8 @@ import { recruitCost } from '../packages/rules/src/commands/statScores';
 import { BALANCE } from '../packages/rules/src/balance';
 import { test as legalTest, expect, type LegalStack } from './legalFixture';
 import { e2eDatabaseUrl, TEST_PASSWORD } from './account';
-import { holdLease, type LeaseHold } from './game';
-import { argsScreen, putPicked, toFieldStep } from './commandPicker';
+import { holdLease, openOverview, openPanel, openTurns, type LeaseHold } from './game';
+import { argsScreen, pickerRegion, putPicked, toFieldStep } from './commandPicker';
 import { trpcCalls } from './t210-fixture';
 
 // AC-INT-18C: 실제 공개 dist·PG·API·Chromium의 도시 모집/준비/배속 경계다.
@@ -699,19 +699,21 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
     beforePut?: (editor: Locator) => Promise<void>,
   ) {
     await actor.page.bringToFront();
-    const editor = actor.page.getByTestId('turn-editor');
+    const editor = await openTurns(actor.page);
     await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
     await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
     await editor.locator(`tr[data-slot="${slot}"]`).click();
-    await editor.getByLabel('명령 찾기', { exact: true }).fill(name);
-    await editor.getByRole('radio', { name, exact: true }).check();
+    await pickerRegion(editor).getByLabel('명령 찾기', { exact: true }).fill(name);
+    await pickerRegion(editor).getByRole('radio', { name, exact: true }).check();
     for (const [label, value] of Object.entries(fields)) {
       // 대상 도시·국가·장수와 병종은 인자 입력 화면의 고르기 목록이다 (INT-25). 번호로 고른다.
-      const group = editor.getByRole('radiogroup', { name: label, exact: true });
-      const control = editor
+      const group = editor.page().getByRole('radiogroup', { name: label, exact: true });
+      // 인자 화면은 편집기가 아니라 명령 띠에 그려진다(D-131). 열려 있으면 그 안에서 찾는다.
+      const scope = (await argsScreen(actor.page).isVisible()) ? argsScreen(actor.page) : editor;
+      const control = scope
         .getByRole('combobox', { name: label, exact: true })
-        .or(editor.getByRole('spinbutton', { name: label, exact: true }))
-        .or(editor.getByRole('textbox', { name: label, exact: true }));
+        .or(scope.getByRole('spinbutton', { name: label, exact: true }))
+        .or(scope.getByRole('textbox', { name: label, exact: true }));
       // 인자 화면은 단계가 여럿이다(INT-29). 그 칸이 있는 단계로 간 뒤 고른다.
       if (await argsScreen(actor.page).isVisible()) await toFieldStep(actor.page, group.or(control).first());
       await group.or(control).first().waitFor();
@@ -724,11 +726,11 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
     }
     if (beforePut) await beforePut(editor);
     // 넣기 단추는 인자 화면의 끝 단계에만 있다. 인자 없는 명령은 편집기의 넣기 단추를 누른다.
-    await putPicked(actor.page, editor, `${slot}번 칸에 넣기`);
+    await putPicked(actor.page, `${slot}번 칸에 넣기`);
     await expect(editor.locator(`tr[data-slot="${slot}"]`)).toContainText(name);
   }
   async function save(actor: Actor) {
-    const editor = actor.page.getByTestId('turn-editor');
+    const editor = await openTurns(actor.page);
     await editor.getByRole('button', { name: '저장', exact: true }).click();
     await expect(editor.getByTestId('draft-state')).toHaveText('저장된 목록');
   }
@@ -747,6 +749,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
     progress('resources', 'start', started);
     await actor.page.bringToFront();
     const value = await board(world, actor, cityKey);
+    await openPanel(actor.page, '도시');
     const panel = resourcePanel(actor.page);
     await expect(panel).toBeVisible();
     await expect(
@@ -1182,6 +1185,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         await setOwnLevel(role, '실제 생성, 출사 뒤 배속 권한 UI 고정물');
         await actor.page.reload();
         await actor.page.bringToFront();
+        await openPanel(actor.page, '도시');
         expect((await board(main, actor, cityKey)).canAllocate).toBe(true);
         const form = actor.page.getByRole('form', {
           name: '도시 병력 배속',
@@ -1223,6 +1227,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         await expect(resourcePanel(actor.page)).toContainText('앞서 보낸 배속의 결과를 기다리고 있습니다.');
         await photo(actor.page, info, '04-allocation-pending');
         await actor.page.reload();
+        await openPanel(actor.page, '도시');
         await expect(resourcePanel(actor.page)).toContainText('앞서 보낸 배속의 결과를 기다리고 있습니다.');
         const before = await snapshot(main),
           protectedTurns = await turns(main, protectedActor),
@@ -1272,19 +1277,19 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           unitIncrease: 10,
         };
       });
-      await step('F05', 'F05 도시 선택, 저장 전 초안, 375px, 키보드', async () => {
+      await step('F05', 'F05 도시 선택, 저장 전 초안, 휴대폰 가로, 키보드', async () => {
         await put(actor, 4, '농지 개간');
-        const editor = actor.page.getByTestId('turn-editor');
+        const editor = await openTurns(actor.page);
         const identity = await editor.elementHandle();
         const current = (await snapshot(main)).state;
         const second = Object.values(current.cities).find(
           (city) => city.nationId === nationId && city.cityKey !== cityKey && city.kind === 'CITY',
         );
         if (!second) throw new Error('정식 국가의 두 번째 도시를 찾지 못했습니다.');
-        await actor.page.getByTestId('world-map').locator(`[data-city-key="${second.cityKey}"]`).focus();
+        await (await openOverview(actor.page)).locator(`[data-city-key="${second.cityKey}"]`).focus();
         await actor.page.keyboard.press('Enter');
         await expect(
-          actor.page.getByRole('region', { name: '도시 정보', exact: true }).locator('[data-city-key]'),
+          actor.page.locator('aside[aria-labelledby="stage-left-title"]').locator('[data-city-key]').first(),
         ).toHaveAttribute('data-city-key', String(second.cityKey));
         await showResources(main, actor, second.cityKey);
         expect(await editor.evaluate((node, original) => node === original, identity)).toBe(true);
@@ -1293,7 +1298,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           (city) => city.nationId !== null && city.nationId !== nationId,
         );
         if (!enemy) throw new Error('실제 공개 범위 검사용 타국 도시가 없습니다.');
-        await actor.page.getByTestId('world-map').locator(`[data-city-key="${enemy.cityKey}"]`).focus();
+        await (await openOverview(actor.page)).locator(`[data-city-key="${enemy.cityKey}"]`).focus();
         await actor.page.keyboard.press('Enter');
         await expect(resourcePanel(actor.page)).toContainText('자기 국가 도시나 내 장수가 있는 도시에서만');
         await expect(resourcePanel(actor.page).getByText(/^금 /)).toHaveCount(0);
@@ -1303,13 +1308,9 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
             cityKey: enemy.cityKey,
           }),
         ).toEqual({ userId: actor.userId, actorId: actor.generalId, cityKey: enemy.cityKey, visible: false });
-        await actor.page.setViewportSize({ width: 375, height: 812 });
-        await actor.page.getByRole('button', { name: '내 도시로', exact: true }).click();
-        // 375px 메인은 하단 막대로 패널을 바꾼다 (INT-25). 도시 자원과 배속은 `현황` 패널의 도시 칸에 있다.
-        await actor.page
-          .getByRole('tablist', { name: '메인 화면', exact: true })
-          .getByRole('tab', { name: '현황', exact: true })
-          .click();
+        await actor.page.setViewportSize({ width: 844, height: 390 });
+        await (await openOverview(actor.page)).locator(`[data-city-key="${cityKey}"]`).focus();
+        await actor.page.keyboard.press('Enter');
         await showResources(main, actor, cityKey);
         await expect(editor.locator('tr[data-slot="4"]')).toContainText('농지 개간');
         const form = actor.page.getByRole('form', { name: '도시 병력 배속', exact: true });
@@ -1324,8 +1325,11 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
         await actor.page.keyboard.press('Tab');
         await expect(actor.page.getByLabel('배속 인원', { exact: true })).toBeFocused();
         expect(await actor.page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-        await photo(actor.page, info, '06-city-allocation-375px');
+        await photo(actor.page, info, '06-city-allocation-phone');
         await actor.page.setViewportSize({ width: 1280, height: 900 });
+        // 전체 지도에서는 편집기가 보이지 않는다(D-106). 성으로 돌아와 연다.
+        await actor.page.getByTestId('stage-view').click();
+        await openTurns(actor.page);
         await editor.getByRole('button', { name: '편집 취소', exact: true }).click();
       });
       await step('F06', 'F06 실제 HTTP 동일 UUID 한 번, 다른 내용409, 타인 결과404', async () => {
@@ -1377,6 +1381,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
       });
       await step('F08', 'F08 같은 탭 pending을 API 재시작 뒤 복구, 새 context는 알려진 UUID 조회', async () => {
         await actor.page.bringToFront();
+        await openPanel(actor.page, '도시');
         const form = actor.page.getByRole('form', {
           name: '도시 병력 배속',
           exact: true,
@@ -1412,6 +1417,7 @@ async function createJourney(legalStack: LegalStack, browser: Browser, cityRun: 
           .toBe(1);
         await legalStack.restart(null);
         await actor.page.reload();
+        await openPanel(actor.page, '도시');
         // 방금 다시 띄운 API의 첫 조회(신원, 도시 자원, 신원 재확인)라 바쁜 CI에서 기본 5초를 넘긴 적이 있다(PR #674 머지
         // 대기열). 그때 판은 오류 없이 불러오는 중이었다. 재시작 직후의 이 확인에만 30초를 준다.
         await expect(resourcePanel(actor.page)).toContainText('앞서 보낸 배속의 결과를 기다리고 있습니다.', {

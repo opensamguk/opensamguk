@@ -26,12 +26,6 @@
   text-align: left;
   white-space: nowrap;
 }
-.executionTime {
-  margin-inline-start: auto;
-  color: var(--color-text-muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
 .text {
   min-width: 0;
   /* 여러 줄 로그(공격 결과 등)는 줄바꿈을 살린다(원작과 같다). */
@@ -42,9 +36,6 @@
   margin-left: 6px;
   font-size: 11px;
   color: var(--color-text-muted);
-}
-.recordCity {
-  color: var(--color-info);
 }
 .successfulOutcome {
   color: var(--color-success);
@@ -146,7 +137,7 @@
   font-size: var(--text-sm);
 }
 /* 좁은 화면에서 더 보기는 손가락 크기(44px) 이상이다. */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .more {
     min-width: 44px;
     min-height: 44px;

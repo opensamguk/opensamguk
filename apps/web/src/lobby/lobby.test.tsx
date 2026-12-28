@@ -163,7 +163,7 @@ describe('월드 카드', { timeout: 30_000 }, () => {
     expect(within(first).getByRole('img', { name: '조운' })).toBeTruthy();
     expect(within(first).getByText('공손찬')).toBeTruthy();
     expect(within(first).getByRole('link', { name: '들어가기' }).getAttribute('href')).toBe(
-      '/w/00000000-0000-4000-8000-000000000001?ui=map',
+      '/w/00000000-0000-4000-8000-000000000001',
     );
 
     const second = screen.getByRole('article', { name: '2월드' });

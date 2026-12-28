@@ -1,4 +1,4 @@
-/* 칸: 모서리를 접은 가는 금줄 하나 (D-122). */
+/* 칸: 창 돌판에 파인 홈 (D-131). */
 .sheet {
   min-width: 0;
   display: flex;
@@ -7,14 +7,9 @@
 .panel {
   composes: sheet;
   composes: paper from '../ui/kitFrame.module.css';
-  border: 5px solid transparent;
-  border-image: var(--kit-panel) 26 / 13px stretch;
-  background: #19100a var(--kit-panel-bg) center / cover padding-box;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 45%);
-}
-/* 창 바탕을 그대로 쓰는 칸(예턴)은 제 바탕이 없다. */
-.bare {
-  composes: sheet;
+  border: 1px solid rgb(196 146 66 / 34%);
+  background: rgb(8 5 3 / 42%);
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 45%);
 }
 .head {
   display: flex;
@@ -91,7 +86,8 @@
   .actions {
     flex-wrap: wrap;
   }
-
+}
+@media (max-width: 767px), (pointer: coarse) {
   .actions a,
   .actions button {
     display: inline-flex;

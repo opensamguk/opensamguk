@@ -7,8 +7,15 @@ import { expect, type Locator, type Page } from '@playwright/test';
 //   명령)도 찾는다. 고르기만 해서는 넣지 않고, 인자 없는 명령은 'N번 칸에 넣기'로 넣는다.
 // 단위 시험 apps/web/src/turns/CommandPicker.test.tsx의 commandButton과 같은 방식이다.
 
-// 명령 고르기 영역. 성 화면에서는 예턴 편집기 밖의 명령 띠 자리에 그려지므로 페이지에서 찾는다.
-export const pickerRegion = (scope: Locator) => scope.getByRole('region', { name: '명령 고르기' });
+// 명령 고르기 영역. 성 화면에서는 예턴 편집기 밖의 명령 띠 자리(stage-band)에 그려지므로 페이지에서 찾는다.
+// 예턴 편집이나 작전처럼 자기 편집기가 있는 창이 떠 있으면 그 창의 것을 쓴다. 띠는 그때도 창 밑에 남아 있다(D-131).
+const PICKER = 'section[aria-label="명령 고르기"]';
+export const pickerRegion = (scope: Page | Locator) =>
+  ('page' in scope ? scope.page() : scope)
+    .locator(
+      `[data-testid="stage-page"] ${PICKER}, body:not(:has([data-testid="stage-page"] ${PICKER})) [data-testid="stage-band"] ${PICKER}`,
+    )
+    .first();
 
 // 그 명령이 든 묶음 패를 차례로 눌러 세부 명령 단추를 돌려준다. 띠에 없으면 null이다.
 export async function bandCommand(picker: Locator, name: string): Promise<Locator | null> {
@@ -19,6 +26,14 @@ export async function bandCommand(picker: Locator, name: string): Promise<Locato
   for (let i = 0; i < count; i++) {
     const plaque = plaques.nth(i);
     if ((await plaque.getAttribute('aria-expanded')) !== 'true') await plaque.click();
+    // 묶음이 비어 목록이 없는 패도 있다. 목록이 있으면 솟아오른 뒤에 센다.
+    await expect(plaque).toHaveAttribute('aria-expanded', 'true');
+    await picker
+      .getByRole('group', { name: /세부 명령$/ })
+      .getByRole('button')
+      .first()
+      .waitFor({ timeout: 2_000 })
+      .catch(() => undefined);
     if ((await find().count()) > 0) return find().first();
   }
   return null;
@@ -64,13 +79,22 @@ export async function toFirstStep(page: Page) {
 }
 
 // 고른 명령을 칸에 넣는다. 인자가 있어 인자 화면이 열렸으면 그 끝 단계의 넣기 단추를, 아니면 편집기의 넣기 단추를 누른다.
-export async function putPicked(page: Page, scope: Locator, label: string) {
+export async function putPicked(page: Page, label: string) {
   if (await argsScreen(page).isVisible()) await putFromArgsScreen(page, label);
-  else await scope.getByRole('button', { name: label, exact: true }).click();
+  else await pickerRegion(page).getByRole('button', { name: label, exact: true }).click();
 }
 
 // 단계 순서를 가정하지 않고 그 칸이 있는 단계로 간다. 맨 앞 단계로 돌아가 앞으로 찾는다.
 export async function toFieldStep(page: Page, target: Locator) {
   await toFirstStep(page);
   await toStepWith(page, target);
+}
+
+/** 띠의 묶음을 열어 인자 없는 명령을 누른다. 휴대폰 가로에서는 띠에 찾기 칸이 없어 이 길뿐이다. 고른 칸에 넣고 바로 저장한다. */
+export async function tapBandCommand(page: Page, name: string) {
+  const command = await bandCommand(pickerRegion(page), name);
+  if (!command) throw new Error(`명령 띠에 ${name} 명령이 없습니다.`);
+  const box = (await command.boundingBox())!;
+  expect(Math.min(box.width, box.height), `${name} 단추의 짧은 변`).toBeGreaterThanOrEqual(44);
+  await command.click();
 }

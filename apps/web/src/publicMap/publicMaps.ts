@@ -29,7 +29,7 @@ const isText = (value: unknown): value is string => typeof value === 'string';
 const isCoord = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isColor = (value: unknown): value is string => isText(value) && /^#[0-9a-fA-F]{6}$/.test(value);
 
-// 서버 사본의 도시 key·links는 문자열이고(T2-24) 메인 지도는 숫자 키를 쓴다. 여기서 한 번만 바꾼다.
+// 서버 사본의 도시 key·links는 문자열이고(T2-24) 월드 지도는 숫자 키를 쓴다. 여기서 한 번만 바꾼다.
 // 0 이상 안전한 정수를 앞자리 0 없이 쓴 십진 표기만 받는다. 빈 문자열, "01", "1.0", "-1", "1e3", 너무 큰 수,
 // 문자열이 아닌 값은 키로 쓰지 않는다. 비슷한 숫자로 고쳐 쓰지 않는다.
 function toCityKey(value: unknown): number | null {

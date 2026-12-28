@@ -16,7 +16,7 @@ import { parseAuctionSearch, parseTournamentSearch } from './contest/contestView
 import { parseLoreSearch } from './lore/loreView';
 import { parseRankingSearch } from './ranking/rankingView';
 import { queryClient, trpc, trpcClient, type Trpc } from './trpc';
-import { EmptyState, ErrorState, StateIconsContext } from './ui/States';
+import { EmptyState, ErrorState, LoadingState, StateIconsContext } from './ui/States';
 import { takeTokenFragment } from './account/tokenEntry';
 import {
   accountNext,
@@ -42,8 +42,6 @@ const NotificationSettingsPage = lazyRouteComponent(
 );
 const DevUiPage = lazyRouteComponent(() => import('./pages/DevUiPage'), 'DevUiPage');
 const LoginPage = lazyRouteComponent(() => import('./pages/LoginPage'), 'LoginPage');
-const MainPage = lazyRouteComponent(() => import('./pages/MainPage'), 'MainPage');
-const MapStage = lazyRouteComponent(() => import('./stage/MapStage'), 'MapStage');
 const CampaignPage = lazyRouteComponent(() => import('./pages/MyPages'), 'CampaignPage');
 const GovernancePage = lazyRouteComponent(() => import('./pages/MyPages'), 'GovernancePage');
 const MePage = lazyRouteComponent(() => import('./pages/MyPages'), 'MePage');
@@ -359,31 +357,20 @@ const worldRoute = createRoute({
   errorComponent: GuardError,
 });
 
-// 메인 작업 화면. ?city는 지도에서 고른 도시다 (없으면 내 장수의 도시).
+// 게임 화면(D-131). 어디서 들어와도 이 화면 하나다. ?city는 지도에서 고른 도시다 (없으면 내 장수의 도시).
 const mainSearch = (search: Record<string, unknown>): { city?: number } => {
   const city = Number(search.city);
   return Number.isInteger(city) && city > 0 && city <= 2_147_483_647 ? { city } : {};
 };
-// 메인은 ?ui=map이면 지도 바탕 게임 화면(INT-29 1단계)으로 연다. 다른 값·없음은 지금 메인이다.
-const worldMainSearch = (search: Record<string, unknown>): { city?: number; ui?: 'map' } => ({
-  ...mainSearch(search),
-  ...(search.ui === 'map' ? { ui: 'map' as const } : {}),
-});
 const worldIndexRoute = createRoute({
   getParentRoute: () => worldRoute,
   path: '/',
-  validateSearch: worldMainSearch,
-  component: withPage(
-    function WorldMainRoute(): ReactNode {
-      const { ui } = worldIndexRoute.useSearch();
-      return ui === 'map' ? <MapStage /> : <MainPage />;
-    },
-    MainPage,
-    MapStage,
-  ),
+  validateSearch: mainSearch,
+  // 게임 화면은 GameLayout이 늘 그리고 있다. 위에 띄울 창이 없을 뿐이다.
+  component: () => null,
 });
 
-// 아래 주소는 직접 접근·새로고침 호환용 보조 화면이다. 핵심 조작은 메인에서 한다 (소유자 UI 정정 2026-10-21).
+// 아래 주소는 직접 접근·새로고침 호환용 보조 화면이다. 핵심 조작은 성 화면에서 한다 (소유자 UI 정정 2026-10-21).
 const mapRoute = createRoute({ getParentRoute: () => worldRoute, path: 'map', component: MapPage });
 
 const turnsRoute = createRoute({
@@ -496,7 +483,7 @@ const diplomacyRoute = createRoute({
 });
 // 받은 제안함 (INT-20). 발령·휘하·외교 제안을 모아 보고 답하는 화면으로 잇는다.
 const inboxRoute = createRoute({ getParentRoute: () => worldRoute, path: 'inbox', component: InboxPage });
-// 메시지 전체 화면 (T2-10). 메인 오른쪽 메시지 패널과 같은 부품이다.
+// 메시지 전체 화면 (T2-10). 위쪽 서신 단추가 연다.
 const messagesRoute = createRoute({ getParentRoute: () => worldRoute, path: 'messages', component: MessagesPage });
 
 // 국가 작전판 (T2-12). 목록·만들기, 작전 타임라인, 감찰. nation/inspection은 nation/$nationId보다 먼저 맞는다(정적 경로 우선).
@@ -519,7 +506,7 @@ const inspectionRoute = createRoute({
   component: InspectionPage,
 });
 
-// 메인에서 옮긴 전용 화면 (INT-25, D-085). 통치는 nation/$nationId보다 먼저 맞는다(정적 경로 우선).
+// 전용 화면 (INT-25, D-085). 통치는 nation/$nationId보다 먼저 맞는다(정적 경로 우선).
 const governanceRoute = createRoute({
   getParentRoute: () => worldRoute,
   path: 'nation/governance',
@@ -691,7 +678,13 @@ const routeTree = rootRoute.addChildren([
   ...(campaignMapEditorRoute ? [campaignMapEditorRoute] : []),
 ]);
 
-export const router = createRouter({ routeTree, context: { queryClient, trpc } });
+// 화면 묶음을 받는 동안 빈 화면이 남지 않게 기다린다는 표시를 바로 낸다.
+export const router = createRouter({
+  routeTree,
+  context: { queryClient, trpc },
+  defaultPendingMs: 300,
+  defaultPendingComponent: () => <LoadingState />,
+});
 
 declare module '@tanstack/react-router' {
   interface Register {

@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react';
 import { useTRPC } from '../trpc';
 import { useWorldEnded } from '../game/queries';
 import { errorCode, retryUnlessClientError, serverMessage } from './apiError';
+import { useSharedState } from './sharedState';
 import { applyOp, applyOps, SLOT_COUNT, toSaveSlots, toTurn, type EditOp, type Turn } from './draft';
 import type { DisplaySlot, TurnSource } from './source';
 
@@ -124,6 +125,9 @@ function writeStored(storage: Storage | undefined, key: string, value: Stored) {
   }
 }
 
+// 저장을 보내고 답을 기다리는 칸 목록. 같은 칸을 고치는 다른 편집기도 그동안 고치거나 보내지 못한다.
+const sendingKeys = new Set<string>();
+
 const sessionStore = () => (typeof window === 'undefined' ? undefined : window.sessionStorage);
 
 // 고른 칸도 같은 탭에 둔다. 외교실이나 작전판에 갔다 돌아와도 초안과 함께 선택이 남는다 (T2-08·T2-12 초안 보존).
@@ -150,9 +154,11 @@ export function writeSelection(storage: Storage | undefined, key: string, select
 
 export function useStoredSelection(draftKey: string) {
   const key = selectionStorageKey(draftKey);
-  const [selected, setSelected] = useState<Set<number>>(() => readSelection(sessionStore(), key));
-  useLayoutEffect(() => writeSelection(sessionStore(), key, selected), [key, selected]);
-  return [selected, setSelected] as const;
+  return useSharedState<Set<number>>(
+    key,
+    () => readSelection(sessionStore(), key),
+    (selected) => writeSelection(sessionStore(), key, selected),
+  );
 }
 
 // 칸 모양 S는 연결(source)이 정한다. 저장 결과를 같은 S로 조회 캐시에 넣어 서버가 준 칸 정보를 잃지 않는다.
@@ -170,12 +176,13 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
     retry: retryUnlessClientError,
   });
 
-  const [stored, setStored] = useState<Stored>(() => readStored(sessionStore(), storageKey, source.slotCount));
+  const [stored, setStored] = useSharedState<Stored>(
+    storageKey,
+    () => readStored(sessionStore(), storageKey, source.slotCount),
+    (value) => writeStored(sessionStore(), storageKey, value),
+  );
   const [notice, setNotice] = useState<SaveNotice>(null);
-  const sending = useRef(false);
   const { draft, pending } = stored;
-
-  useLayoutEffect(() => writeStored(sessionStore(), storageKey, stored), [storageKey, stored]);
 
   // 계승으로 같은 계정의 칸 주인 장수가 바뀌면 예전 장수의 초안·충돌 편집을 새 장수 칸에 남기지 않는다 (T4-95).
   const actorId = server.data?.actorId;
@@ -193,7 +200,7 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
   const edit = useCallback(
     (op: EditOp) => {
       const data = server.data;
-      if (!data || !serverTurns || source.readOnly !== null || sending.current) return;
+      if (!data || !serverTurns || source.readOnly !== null || sendingKeys.has(storageKey)) return;
       setNotice(null);
       setStored((prev) => {
         if (prev.pending) return prev;
@@ -261,13 +268,13 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
       }
     },
     onSettled: () => {
-      sending.current = false;
+      sendingKeys.delete(storageKey);
     },
   });
 
   function send(next: Draft) {
-    if (sending.current) return;
-    sending.current = true;
+    if (sendingKeys.has(storageKey)) return;
+    sendingKeys.add(storageKey);
     setNotice(null);
     save.mutate({
       revision: next.baseRevision,
@@ -283,7 +290,15 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
 
   function editAndSave(op: EditOp) {
     const data = server.data;
-    if (!data || !serverTurns || pending || actorChanged || ended || source.readOnly !== null || sending.current)
+    if (
+      !data ||
+      !serverTurns ||
+      pending ||
+      actorChanged ||
+      ended ||
+      source.readOnly !== null ||
+      sendingKeys.has(storageKey)
+    )
       return;
     const base = draft ?? newDraft(data.revision, serverTurns);
     const next = { ...base, ops: [...base.ops, op], turns: applyOp(base.turns, op) };

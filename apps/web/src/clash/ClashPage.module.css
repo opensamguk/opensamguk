@@ -1,32 +1,4 @@
 /* 전투 연습장 (INT-31). 넓은 화면은 전장을 크게 두고 전법은 아래에 펼친다. */
-.page {
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  background: #17110d center / cover;
-  color: #f0e3c8;
-}
-.top {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: 6px var(--space-4);
-  min-height: 56px;
-  box-sizing: border-box;
-}
-.top h1 {
-  margin: 0 auto 0 0;
-  font-size: 26px;
-  color: #fff3d6;
-}
-.top a {
-  text-decoration: none;
-}
-.brand {
-  color: #d9b45a;
-  font-weight: 700;
-}
-
 /* 고르기 */
 .choose {
   width: min(1240px, 100% - 24px);
@@ -239,7 +211,8 @@
   display: grid;
   grid-template-columns: 1fr 236px 1fr;
   width: min(1080px, 100% - 20px);
-  background: #1a100a var(--kit-leather) center / cover;
+  background: #1f1b17 var(--kit-relief) 0 0 / 420px;
+  background-blend-mode: overlay;
   border: 1px solid #a8752f;
   box-shadow:
     inset 0 0 0 1px #120b06,
@@ -774,10 +747,6 @@
 }
 /* 낮은 가로 화면(휴대폰): 패의 설명을 접고 이름과 형세만 남긴다. */
 @media (orientation: landscape) and (max-height: 560px) {
-  .top {
-    min-height: 0;
-    padding-block: 0;
-  }
   .fight {
     min-height: 300px;
   }
@@ -813,9 +782,6 @@
 }
 /* 좁은 세로 창: 전장 아래로 패를 내려 쌓는다. */
 @media (max-width: 899px) and (orientation: portrait) {
-  .brand {
-    display: none;
-  }
   .fight {
     overflow: visible;
   }
@@ -895,10 +861,6 @@
   }
 }
 @media (max-width: 480px) {
-  .top h1 {
-    font-size: var(--text-lg);
-    white-space: nowrap;
-  }
   .battles {
     grid-template-columns: minmax(0, 1fr);
   }

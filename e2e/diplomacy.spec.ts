@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { createAccount, withE2eDb } from './account';
-import { putPicked } from './commandPicker';
+import { pickerRegion, putPicked } from './commandPicker';
 import {
   createGeneralByApi,
   e2eFeatureWorld,
@@ -10,6 +10,7 @@ import {
   stubPortraits,
   turns,
   waitTurnWindow,
+  openTurns,
 } from './game';
 
 // T2-08 · AC-M2-06, AC-M2-14 화면: 외교실 조약서와 예턴 편집의 교역 대상.
@@ -347,21 +348,23 @@ test.describe('예턴 편집의 교역 대상', () => {
 
     // 턴이 시험 도중에 실행되면 예턴이 한 칸 당겨져 5번 칸과 저장 revision이 어긋난다. 여유가 있을 때 시작한다.
     await waitTurnWindow(a.page, world, 45_000);
-    const editor = a.page.getByTestId('turn-editor');
+    const editor = a.page.getByTestId('turn-editor').filter({ visible: true });
     await a.page.goto(`/w/${world}`);
+    await openTurns(a.page);
     await editor.locator('tr[data-slot="3"]').click();
-    await editor.getByLabel('명령 찾기').fill('훈련');
-    await editor.getByRole('radio', { name: '훈련' }).check();
-    await putPicked(a.page, editor, '3번 칸에 넣기');
+    await pickerRegion(editor).getByLabel('명령 찾기').fill('훈련');
+    await pickerRegion(editor).getByRole('radio', { name: '훈련' }).check();
+    await putPicked(a.page, '3번 칸에 넣기');
     await editor.locator('tr[data-slot="5"]').click();
-    await editor.getByLabel('명령 찾기').fill('교역');
-    await editor.getByRole('radio', { name: '교역' }).check();
+    await pickerRegion(editor).getByLabel('명령 찾기').fill('교역');
+    await pickerRegion(editor).getByRole('radio', { name: '교역' }).check();
     await expect(a.page.getByRole('radiogroup', { name: '대상 도시' })).toContainText(away.name);
     await a.page.getByRole('button', { name: '명령 취소', exact: true }).click();
 
     // 외교실에 갔다 돌아와도 저장하지 않은 편집과 고른 칸이 그대로다.
     await a.page.goto(`/w/${world}/diplomacy`);
     await a.page.goBack();
+    await openTurns(a.page);
     await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
     await expect(editor.getByTestId('selection')).toContainText('3, 5번 칸');
 
@@ -370,13 +373,13 @@ test.describe('예턴 편집의 교역 대상', () => {
     await editor.locator('tr[data-slot="5"]').click();
     await expect(editor.getByTestId('selection')).toContainText('5번 칸');
     await expect(editor.getByTestId('selection')).not.toContainText('3, 5번 칸');
-    await editor.getByLabel('명령 찾기').fill('교역');
-    await editor.getByRole('radio', { name: '교역' }).check();
-    const target = editor.getByRole('radiogroup', { name: '대상 도시', exact: true });
+    await pickerRegion(editor).getByLabel('명령 찾기').fill('교역');
+    await pickerRegion(editor).getByRole('radio', { name: '교역' }).check();
+    const target = editor.page().getByRole('radiogroup', { name: '대상 도시', exact: true });
     const city = target.locator(`[data-value="${away.key}"]`);
     await city.click();
     await expect(city).toHaveAttribute('aria-checked', 'true');
-    await putPicked(a.page, editor, '5번 칸에 넣기');
+    await putPicked(a.page, '5번 칸에 넣기');
     await expect(editor.locator('tr[data-slot="5"]')).toContainText('교역');
     await expect(editor.locator('tr[data-slot="5"]')).toContainText(away.name);
     const before = await turns(a.page, world);
@@ -391,6 +394,7 @@ test.describe('예턴 편집의 교역 대상', () => {
 
     // 새로 고쳐도 같은 이름·예약이 보이고 API 값도 그대로다.
     await a.page.reload();
+    await openTurns(a.page);
     await expect(editor.locator('tr[data-slot="5"]')).toContainText('교역');
     await expect(editor.locator('tr[data-slot="5"]')).toContainText(away.name);
     await expect(editor.locator('tr[data-slot="3"]')).toContainText('훈련');
@@ -402,11 +406,12 @@ test.describe('예턴 편집의 교역 대상', () => {
     const world = await diplomacyWorld();
     const map = await nations(page, world);
     const a = await officer(browser, world, map.nations[0]!.id, 1);
-    const editor = a.page.getByTestId('turn-editor');
+    const editor = a.page.getByTestId('turn-editor').filter({ visible: true });
     await a.page.goto(`/w/${world}`);
+    await openTurns(a.page);
     await editor.locator('tr[data-slot="1"]').click();
-    await editor.getByLabel('명령 찾기').fill('교역');
-    await editor.getByRole('radio', { name: '교역' }).check();
+    await pickerRegion(editor).getByLabel('명령 찾기').fill('교역');
+    await pickerRegion(editor).getByRole('radio', { name: '교역' }).check();
     const targets = await query<{ items: unknown[]; blocked: string | null }>(a.page, 'treaty.tradeTargets', {
       worldId: world,
     });

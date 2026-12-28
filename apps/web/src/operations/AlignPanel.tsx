@@ -9,7 +9,7 @@ import type { SlotView, SuggestionWarning } from './contract';
 import styles from './Operations.module.css';
 import { EMPTY_SLOT_TITLE, outsideWarnings, slotLabel, suggestionDiff, suggestionOps } from './timeline';
 
-// 메인 30칸 편집기와 같은 초안 훅 상태에서 이 패널이 읽는 몫. 제안은 edit({ put })로 넣고 저장은 편집기의 [저장](submit)으로만 한다.
+// 30칸 편집기와 같은 초안 훅 상태에서 이 패널이 읽는 몫. 제안은 edit({ put })로 넣고 저장은 편집기의 [저장](submit)으로만 한다.
 export type AlignDraft = Pick<TurnDraftState, 'draft' | 'pending' | 'notice' | 'saving' | 'edit'> & {
   server: Pick<TurnDraftState['server'], 'data'>;
 };

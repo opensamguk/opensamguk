@@ -107,6 +107,7 @@ async function open(slots: (typeof rest)[], collapsed = false) {
     held,
     pick: (key: string, seq: number, hidden = false) => act(async () => view.rerender(page({ key, seq }, hidden))),
     hide: () => act(async () => view.rerender(page(null, true))),
+    show: () => act(async () => view.rerender(page(null))),
   };
 }
 /** 저장 요청에 실린 칸의 명령. */
@@ -189,4 +190,13 @@ it('AC-INT-32-6 감춘 채 누른 명령이 다른 곳의 저장과 부딪히면
   const failure = screen.getByTestId('save-failure');
   await waitFor(() => expect(document.activeElement).toBe(failure));
   expect(within(failure).getByRole('button', { name: '내 편집 다시 적용' })).toBeTruthy();
+});
+
+it('칸 목록을 감췄다 다시 펴도 직접 고른 칸이 남고 다른 칸이 끼지 않는다', async () => {
+  const { hide, show } = await open([farm, rest, rest, rest]);
+  fireEvent.click(document.querySelector('tr[data-slot="4"]')!);
+  await hide();
+  expect(screen.getByTestId('selection').textContent).toBe('선택: 2번 칸');
+  await show();
+  expect(screen.getByTestId('selection').textContent).toBe('선택: 4번 칸');
 });

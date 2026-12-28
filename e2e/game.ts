@@ -382,3 +382,53 @@ export async function stubPortraits(page: Page) {
     }),
   );
 }
+
+// ---------- 게임 화면의 자리 (D-131). 장수 목록, 예턴, 메뉴는 성 화면 어디서나 같은 자리에 있다. ----------
+
+/** [전체] 메뉴를 열고 그 창을 돌려준다. 이미 열려 있으면 그대로 쓴다. */
+export async function openGameMenu(page: Page) {
+  const menu = page.locator('#stage-menu');
+  if (!(await menu.isVisible())) await page.locator('button[aria-controls="stage-menu"]').click();
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+/** [전체] 메뉴에서 화면 하나를 연다. */
+export async function openFromMenu(page: Page, name: string) {
+  await (await openGameMenu(page)).getByRole('link', { name, exact: true }).click();
+}
+
+/** 예턴 창을 열고 편집기를 돌려준다. 저장한 칸의 수에 따라 단추 이름 끝의 숫자가 달라진다. */
+export async function openTurns(page: Page) {
+  const editor = page.getByTestId('map-stage').getByTestId('turn-editor');
+  if (!(await editor.isVisible())) await page.getByRole('button', { name: /^예턴/ }).click();
+  await expect(editor).toBeVisible();
+  return editor;
+}
+
+/** 전체 지도로 바꾸고 지도를 돌려준다. */
+export async function openOverview(page: Page) {
+  await expect(page.getByTestId('stage-view')).toBeVisible();
+  if ((await page.getByTestId('map-stage').getAttribute('data-view')) === 'city')
+    await page.getByTestId('stage-view').click();
+  const map = page.getByTestId('map-stage').getByTestId('world-map');
+  await expect(map).toBeVisible();
+  return map;
+}
+
+/** 오른쪽 위 메뉴나 [전체]의 첫 줄에서 판 하나를 연다. 판은 창 자리 하나를 나눠 쓴다. 이미 열려 있으면 그대로 쓴다. */
+export async function openPanel(page: Page, name: '장수' | '휘하' | '국가' | '도시' | '기록' | '천하 형세') {
+  const panel = page.locator('aside[aria-labelledby="stage-left-title"]');
+  const title = panel.getByRole('heading', { level: 2, name: name === '장수' ? '내 장수' : name, exact: true }).first();
+  if (await title.isVisible()) return panel;
+  if (name === '장수' || name === '휘하' || name === '국가')
+    await page
+      .getByTestId('stage-dock')
+      .getByRole('button', { name: new RegExp(`^${name}`) })
+      .click();
+  else await (await openGameMenu(page)).getByRole('button', { name, exact: true }).click();
+  // 휘하 판의 제목은 직위에 따라 부 이름으로 바뀐다.
+  if (name === '휘하') await expect(panel).toBeVisible();
+  else await expect(title).toBeVisible();
+  return panel;
+}

@@ -7,7 +7,8 @@ import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
 import { saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
-import { holdLease, releaseHold } from './game';
+import { holdLease, openFromMenu, openTurns, releaseHold } from './game';
+import { pickerRegion } from './commandPicker';
 
 const executions = new Set<Promise<unknown>>();
 async function settled() {
@@ -156,16 +157,16 @@ scenario('T3-06 AC-M3-04 정식 두 월드 제재, 403, 30칸 초안, 해제, 6�
   const reason = '<script>window.sanctionInjected=true</script>' + '긴 제재 사유 '.repeat(15);
   await runWithCleanup(async () => {
     await page.goto(`/w/${worldId}`);
-    const editor = page.getByTestId('turn-editor');
+    const editor = await openTurns(page);
     await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
     // 칸 누르기는 선택을 뒤집는다. 다른 시험 도우미처럼 먼저 선택을 풀고 30번 칸만 고른 것을 확인한다.
     // CI 기록에서 '선택: 없음'으로 넣기 단추가 막혀 있었다(PR #674).
     await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
     await editor.locator('tr[data-slot="30"]').click();
     await expect(editor.getByTestId('selection')).toContainText('30');
-    await editor.getByLabel('명령 찾기').fill('농지 개간');
-    await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-    await editor.getByRole('button', { name: '30번 칸에 넣기', exact: true }).click();
+    await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+    await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+    await pickerRegion(editor).getByRole('button', { name: '30번 칸에 넣기', exact: true }).click();
     const draft = await page.evaluate(() => Object.entries(sessionStorage));
     const before = await db.generalTurn.findMany({
       where: { worldId },
@@ -221,6 +222,7 @@ scenario('T3-06 AC-M3-04 정식 두 월드 제재, 403, 30칸 초안, 해제, 6�
     await apiMutate(world, admin, 'admin.sanction.lift', { sanctionId: created.sanctionId, reason: '화면 검증 해제' });
     await notice.getByRole('button').click();
     await expect(notice).toHaveCount(0);
+    await openTurns(page);
     await expect(editor.locator('tr[data-slot="30"]')).toContainText('농지 개간');
     await editor.getByRole('button', { name: '저장', exact: true }).click();
     await expect(editor.getByText('저장했습니다.', { exact: true })).toBeVisible();
@@ -306,7 +308,7 @@ scenario(
       await expect.poll(() => readyEvents).toBeGreaterThan(0);
       await expect.poll(guardFetching).toBe(false);
       await page.route('**/trpc/**', handler);
-      await page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '전투 시뮬레이터' }).click();
+      await openFromMenu(page, '전투 시뮬레이터');
       await expect.poll(() => captured).toBe(true);
       await expect.poll(guardFetching).toBe(true);
       const before = readyEvents;
@@ -486,10 +488,7 @@ for (const boundary of ['focus', 'route'] as const) {
           await page.evaluate(() => window.dispatchEvent(new Event('focus')));
         } else {
           // 포커스 이벤트 없이 같은 월드의 자식 경로로 이동해 가드의 새 계정을 반영한다.
-          await page
-            .getByRole('navigation', { name: '게임 메뉴' })
-            .getByRole('link', { name: '전투 시뮬레이터' })
-            .click();
+          await openFromMenu(page, '전투 시뮬레이터');
           await expect(page).toHaveURL(`/w/${worldId}/simulator`);
         }
         // 서버에서 받은 새 계정의 batch가 클라이언트 캐시에 적용될 때까지 본다.

@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { describeFailure, publicFailure } from '../auth/credentials';
+import { OuterPage, OuterWindow } from '../layout/OuterPage';
 import styles from './Account.module.css';
 
 export function AccountFrame({
@@ -31,27 +32,17 @@ export function AccountFrame({
     </nav>
   );
   return (
-    <main className={styles.page}>
+    <OuterPage title={title}>
       {privateLink ? <meta name="referrer" content="no-referrer" /> : null}
-      {/* 먹 띠 아래 한지 첩 (INT-20). */}
-      <header className={styles.band}>
-        <span className={styles.brand}>오픈삼국</span>
-        <h1>{title}</h1>
-      </header>
-      {panels ? (
-        <div className={styles.panels}>
+      <OuterWindow narrow={!panels}>
+        <div className={`${styles.page} ${panels ? styles.panels : styles.leaf}`}>
+          {!panels && icon ? <img className={styles.icon} src={icon} alt="" width={64} height={64} /> : null}
+          {!panels && plaque ? <span className={styles.plaque}>{plaque}</span> : null}
           {children}
-          <div className={styles.panelNav}>{nav}</div>
+          {panels ? <div className={styles.panelNav}>{nav}</div> : nav}
         </div>
-      ) : (
-        <div className={styles.leaf}>
-          {icon ? <img className={styles.icon} src={icon} alt="" width={64} height={64} /> : null}
-          {plaque ? <span className={styles.plaque}>{plaque}</span> : null}
-          {children}
-          {nav}
-        </div>
-      )}
-    </main>
+      </OuterWindow>
+    </OuterPage>
   );
 }
 export function AccountError({ error }: { error: unknown }) {

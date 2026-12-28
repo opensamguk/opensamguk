@@ -13,12 +13,12 @@ import {
   type ClashSide,
   type ClashState,
 } from '@opensamguk/rules/clash';
-import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import { Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { josa } from '../mapEditor/josa';
 import { Portrait } from '../portrait/Portrait';
 import { assignDuty, BATTLES, dutiesOf, setupOf, type Battle, type Duties } from './battles';
+import { OuterPage } from '../layout/OuterPage';
 import styles from './ClashPage.module.css';
 import { ClashStage, type PlayingRound } from './ClashStage';
 import type { SceneLook } from './stage/scene';
@@ -33,10 +33,6 @@ const REASON = {
   wall: () => '성벽이 무너져',
   time: () => '여섯 국면을 모두 치른 판정에서',
 } as const;
-const KEYART = 'apps/web/src/art/title/heroes.webp';
-const keyart = hasPublicImage(KEYART)
-  ? `linear-gradient(rgb(14 8 4 / 45%), rgb(14 8 4 / 78%)), url("${publicImageUrl(KEYART)}")`
-  : undefined;
 const number = new Intl.NumberFormat('ko-KR');
 
 interface Game {
@@ -64,11 +60,11 @@ export function ClashPage() {
     document.title = '전투 연습장, 오픈삼국';
   }, []);
   return (
-    <div className={styles.page} style={game ? undefined : { backgroundImage: keyart }}>
-      <header className={`kit-bar-top ${styles.top}`}>
-        <span className={styles.brand}>오픈삼국</span>
-        <h1>{game ? game.battle.title : '전투 연습장'}</h1>
-        {game ? (
+    <OuterPage
+      title={game ? game.battle.title : '전투 연습장'}
+      plain={game !== null}
+      actions={
+        game ? (
           <button type="button" className="kit-button" data-kind="secondary" onClick={() => setGame(null)}>
             싸움 고르기
           </button>
@@ -76,10 +72,11 @@ export function ClashPage() {
           <Link to="/lobby" className="kit-button" data-kind="secondary">
             로비로
           </Link>
-        )}
-      </header>
+        )
+      }
+    >
       {game ? <Fight game={game} onChange={setGame} /> : <Choose onStart={setGame} />}
-    </div>
+    </OuterPage>
   );
 }
 

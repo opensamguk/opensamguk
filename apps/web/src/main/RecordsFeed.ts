@@ -137,7 +137,7 @@ export function groupByMonth(lines: readonly FeedLine[]): FeedMonth[] {
   return months;
 }
 
-// 사건이 아직 없을 때 메인 중원 정세에 쓰는 가장 최근 달의 세력 수.
+// 사건이 아직 없을 때 중원 정세에 쓰는 가장 최근 달의 세력 수.
 export function yearbookSummary(item: Pick<WorldItem, 'nations' | 'cities'>): string {
   const nations = item.nations.filter((entry) => entry.cities > 0).length;
   const empty = item.cities.filter((city) => city.nationId === null).length;

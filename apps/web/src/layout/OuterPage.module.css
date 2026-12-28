@@ -1,0 +1,73 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  overflow-wrap: anywhere;
+  color: #f2e8cf;
+  background: #1d140c center / cover fixed no-repeat;
+}
+.top {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 56px;
+  padding: var(--space-1) var(--space-4);
+}
+.brand {
+  font-family: var(--font-title);
+  font-size: var(--title-md);
+  font-weight: var(--title-weight);
+  line-height: 1;
+  color: #e3cf9f;
+  text-shadow: 0 2px 0 #17110c;
+}
+.title {
+  margin: 0 auto 0 0;
+  font-family: var(--font-title);
+  font-size: var(--title-sm);
+  font-weight: var(--title-weight);
+  line-height: 1.1;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.actions > * {
+  min-width: 44px;
+  min-height: 44px;
+  font-size: var(--text-sm);
+  text-decoration: none;
+}
+.window {
+  width: min(1140px, calc(100vw - 24px));
+  margin: var(--space-6) auto;
+}
+.window[data-narrow] {
+  width: min(600px, calc(100vw - 24px));
+}
+@media (max-width: 767px), (max-height: 560px) {
+  .top {
+    padding-inline: var(--space-2);
+  }
+  .window {
+    margin: var(--space-2) auto;
+  }
+}
+/* 가로로 든 휴대폰: 위 띠를 한 줄로 낮춘다. */
+@media (max-height: 560px) {
+  .top {
+    flex-wrap: nowrap;
+    min-height: 44px;
+    padding-block: 0;
+  }
+  .brand {
+    display: none;
+  }
+  .title {
+    font-size: var(--text-lg);
+    white-space: nowrap;
+  }
+}

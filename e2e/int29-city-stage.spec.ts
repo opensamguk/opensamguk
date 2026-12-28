@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { createAccount } from './account';
 import { createGeneralByApi, e2eWorld, mine, mutate, newGeneralName, stubPortraits } from './game';
 
-// INT-29 D-106: 게임 화면(?ui=map)의 첫 화면은 내 성 화면이다. 성 화면에만 맨 아래 명령 띠가 있고,
+// INT-29 D-106: 게임 화면의 첫 화면은 내 성 화면이다. 성 화면에만 맨 아래 명령 띠가 있고,
 // 전체 지도로 가면 띠가 사라지고 예턴은 보기만 한다. 다시 성으로 돌아오면 띠가 돌아온다.
 test('성 화면이 첫 화면이고 전체 지도와 오가며 명령 띠는 성 화면에만 있다', async ({ page }, testInfo) => {
   test.setTimeout(180_000);
@@ -26,7 +26,7 @@ test('성 화면이 첫 화면이고 전체 지도와 오가며 명령 띠는 �
     });
     await expect.poll(async () => (await mine(page, world)).general, { timeout: 90_000 }).not.toBeNull();
   } else await createGeneralByApi(page, world);
-  await page.goto(`/w/${world}?ui=map`);
+  await page.goto(`/w/${world}`);
 
   const stage = page.getByTestId('map-stage');
   await expect(stage).toHaveAttribute('data-view', 'city');

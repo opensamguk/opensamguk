@@ -1,4 +1,4 @@
-/* 30칸 예턴 편집기. 메인 명령 칸처럼 좁은 자리에도 들어가도록 세로로 쌓는다. */
+/* 30칸 예턴 편집기. 예턴 창처럼 좁은 자리에도 들어가도록 세로로 쌓는다. */
 .editor {
   display: flex;
   flex-direction: column;
@@ -442,7 +442,7 @@
   background: none;
   filter: drop-shadow(0 1px 3px rgb(20 12 6 / 85%));
 }
-@media (max-width: 767px) {
+@media (max-width: 767px), (orientation: landscape) and (max-height: 560px) {
   .categories[data-role]:has(.chip[data-plaque]) {
     flex-wrap: wrap;
     overflow-x: visible;
@@ -615,12 +615,15 @@
   height: 100%;
   line-height: 0;
 }
-/* 글자 그림이 아직 없는 명령도 같은 붓글씨 크기로 쓴다. */
-.subBand[data-role='ruler'][data-item-art='true'] .subName:not(:has(img)) {
+/* 글자 그림이 아직 없는 명령도 같은 붓글씨로 쓴다. 이름이 가장 긴 명령(아홉 글자)이 패 안에 드는 크기다. */
+.subBand[data-item-art='true'] .subName:not(:has(img)) {
   font-family: var(--font-title);
-  font-size: 25px;
+  font-size: 19px;
   font-weight: var(--title-weight);
   text-shadow: 0 2px 3px rgb(40 8 4 / 80%);
+}
+.subBand[data-role='ruler'][data-item-art='true'] .subName:not(:has(img)) {
+  font-size: 25px;
 }
 .subCommand:has(:focus-visible) {
   outline: 3px solid #ffe08a;
@@ -680,6 +683,7 @@
 .subCommand[data-available='false'] {
   filter: grayscale(0.7) brightness(0.8);
 }
+
 /* 받침판: 재야는 나무 울, 일반은 황토벽, 태수는 전돌벽, 수뇌는 회칠벽이다. 위끝과 아래끝 사이를 벽 토막으로 잇는다.
    한 줄은 47px라 누를 자리 44px를 지킨다. */
 .subBand[data-framed='true'] {
@@ -770,6 +774,38 @@
 }
 .subBand[data-role='ruler'][data-item-art='true'] .subLettering {
   --gh: 28px;
+}
+/* 휴대폰 가로에서는 성 화면의 띠를 0.62배로 줄여 그린다(MapStage.module.css). 줄인 뒤에도 세부 명령이 44px을 넘게 키우고,
+   다섯 개부터는 두 줄로 세워 화면 위로 넘치지 않게 한다. 그래도 많으면 목록 안에서 민다. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :global([data-testid='stage-band']) .categories[data-role] .chip[data-plaque] {
+    margin: 0 1px 4px;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role] {
+    --cols: 1;
+    --wide: calc(var(--cols) * 230px);
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    left: clamp(0px, var(--anchor, 0px), calc(100% - min(var(--wide), 100%)));
+    width: min(var(--wide), 100%);
+    max-height: calc((100dvh - 90px) / 0.62);
+    overflow: hidden auto;
+    box-sizing: border-box;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role]:has(.subCommand:nth-child(5)) {
+    --cols: 2;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role][data-role] .subCommand.subCommand {
+    height: 72px;
+    min-height: 72px;
+    margin: 0;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role][data-role] .subLettering {
+    --gh: 32px;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role][data-role] .subName:not(:has(img)) {
+    font-size: 22px;
+  }
 }
 .srOnly {
   position: absolute;
@@ -951,27 +987,6 @@
 }
 
 @media (max-width: 767px) {
-  .editor {
-    --row-height: 44px;
-  }
-
-  /* 44px 칸 12개가 머리글 줄과 함께 한 번에 보이게 한다 (INT-25 375px 첫 예턴 화면 12칸). 칸 사이 선 1px과 두 줄로 접힐 수 있는 머리글 줄 몫을 더한다. */
-  .tableWrap {
-    max-height: calc((var(--row-height) + 1px) * 12 + 4em);
-  }
-
-  .primary,
-  .secondary,
-  .chip,
-  .linkButton,
-  .editor button[data-unavailable],
-  .argLabel input,
-  .argLabel select,
-  .inline input {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
   .search input,
   .argLabel input,
   .argLabel select,
@@ -992,6 +1007,28 @@
 
   .inline {
     flex-wrap: wrap;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .editor {
+    --row-height: 44px;
+  }
+
+  /* 44px 칸 12개가 머리글 줄과 함께 한 번에 보이게 한다 (INT-25 375px 첫 예턴 화면 12칸). 칸 사이 선 1px과 두 줄로 접힐 수 있는 머리글 줄 몫을 더한다. */
+  .tableWrap {
+    max-height: calc((var(--row-height) + 1px) * 12 + 4em);
+  }
+
+  .primary,
+  .secondary,
+  .chip,
+  .linkButton,
+  .editor button[data-unavailable],
+  .argLabel input,
+  .argLabel select,
+  .inline input {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -1036,10 +1073,6 @@
   background: var(--color-surface-raised);
   color: var(--color-text);
   border: 3px solid #7a2a1a;
-}
-.advisorSummary {
-  margin: 0;
-  font-weight: 700;
 }
 .advisorSays {
   margin: 0;

@@ -2,14 +2,13 @@
 .window {
   position: absolute;
   z-index: 8;
-  top: calc(var(--hud) + 10px);
-  left: 50%;
+  top: 82px;
+  left: calc(var(--gap) + var(--rail) + 22px);
   display: flex;
   flex-direction: column;
-  width: min(1000px, calc(100vw - 24px));
+  width: min(1000px, calc(100vw - var(--rail) - 60px));
   max-height: calc(100dvh - var(--hud) - var(--tabbar) - 24px);
   padding: 14px 18px 16px;
-  transform: translateX(-50%);
 }
 .head {
   display: flex;
@@ -188,24 +187,6 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-}
-.upgradeList {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 2px 12px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--text-sm);
-}
-.upgradeList li span {
-  font-weight: 700;
-}
-.upgradeList li[data-met='true'] span {
-  color: #a5d796;
-}
-.upgradeList li[data-met='false'] span {
-  color: #ff9c7c;
 }
 @media (max-width: 760px) {
   .window {

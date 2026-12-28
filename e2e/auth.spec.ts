@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { appOrigin, newEmail, createAccount, TEST_PASSWORD } from './account';
+import { openGameMenu, openFromMenu } from './game';
 
 // T1-14 · AC-M1-05: 화면으로 가입·로그인·로그아웃, 오류 문구, 로그인 가드.
 // 주소는 문자열(baseURL 기준 전체 주소)로 비교한다. /\/w\/1$/ 같은 정규식은 /login?next=/w/1에도 맞는다.
@@ -21,7 +22,7 @@ test('가입 → 메인 → 로그아웃 → 로그인 → 메인', async ({ pag
   await expect(page).toHaveURL('/w/1');
   await expect(page.getByRole('heading', { level: 1, name: '군략도' })).toBeVisible();
 
-  await page.getByRole('button', { name: '로그아웃' }).click();
+  await (await openGameMenu(page)).getByRole('button', { name: '로그아웃' }).click();
   await expect(page).toHaveURL('/login');
   await page.goto('/w/1');
   await expect(page).toHaveURL(/\/login\?next=/);
@@ -118,41 +119,23 @@ test('다른 탭에서 로그아웃하면 이 탭의 다음 이동도 로그인�
 
   const other = await context.newPage();
   await other.goto('/w/1');
-  await other.getByRole('button', { name: '로그아웃' }).click();
+  await (await openGameMenu(other)).getByRole('button', { name: '로그아웃' }).click();
   await expect(other).toHaveURL('/login');
 
-  // 지도는 메인 안에 있어 메뉴에서 뺐다 (D-020). 메뉴의 기록으로 이동해 본다.
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  await openFromMenu(page, '기록');
   await expect(page).toHaveURL(/\/login\?next=/);
   expect(new URL(page.url()).searchParams.get('next')).toMatch(/^\/w\/1\/records(\?tab=general)?$/);
 });
 
 test('세션이 서버에서 없어지면 다음 이동은 로그인으로 간다', async ({ page }) => {
   await createAccount(page);
-  // 초기 인사 조회가 인증된 채 끝나야 쿠키 삭제 뒤의 이동 가드만 검증한다.
-  // 인사 기능은 모든 월드에서 늘 켜져 있으므로 general.mine과 personnel.recent 응답을 모두 기다린다.
-  const trpcGet = (procedure: string) => (response: { url(): string; request(): { method(): string } }) => {
-    const url = new URL(response.url());
-    return (
-      response.request().method() === 'GET' &&
-      url.pathname.startsWith('/trpc/') &&
-      url.pathname.slice('/trpc/'.length).split(',').includes(procedure)
-    );
-  };
-  const [, mine, recent] = await Promise.all([
-    page.goto('/w/1'),
-    page.waitForResponse(trpcGet('general.mine')),
-    page.waitForResponse(trpcGet('personnel.recent')),
-  ]);
-  for (const response of [mine, recent]) {
-    expect(response.ok()).toBe(true);
-    const finishedError = await response.finished();
-    if (finishedError) throw finishedError;
-  }
-  await expect(page.getByRole('heading', { level: 1, name: '군략도' })).toBeVisible();
+  // 첫 조회가 인증된 채 끝나야 쿠키 삭제 뒤의 이동 가드만 검증한다. 없는 월드의 안내가 그 표시다.
+  await page.goto('/w/1');
+  await expect(page.getByText('월드를 찾을 수 없습니다').first()).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: '군략도' })).toBeAttached();
   await page.context().clearCookies();
-  // 예턴은 같은 메인의 영역 이동이므로 실제 페이지 이동인 기록으로 가드를 확인한다.
-  await page.getByRole('link', { name: '기록', exact: true }).click();
+  // 예턴은 같은 화면의 판이므로 주소가 바뀌는 기록으로 가드를 확인한다.
+  await openFromMenu(page, '기록');
   await expect(page).toHaveURL(/\/login\?next=/);
   expect(new URL(page.url()).searchParams.get('next')).toMatch(/^\/w\/1\/records(\?tab=general)?$/);
 });

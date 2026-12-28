@@ -5,9 +5,10 @@ import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
 import { saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
-import { holdLease } from './game';
+import { holdLease, openTurns } from './game';
 import { cleanupHeldWorld } from './heldWorldCleanup';
 import type { LegalPolicy } from '../apps/server/src/legal/policy';
+import { pickerRegion } from './commandPicker';
 
 export async function formalConsent(
   page: Page,
@@ -80,14 +81,17 @@ export async function formalConsent(
     }
     const main = `/w/${worlds[0]!.id}?city=40`;
     await page.goto(stack.origin + main);
-    const editor = page.getByTestId('turn-editor');
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const editor = await openTurns(page);
     await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
     const draft = async (slot: number) => {
       await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
       await editor.locator(`tr[data-slot="${slot}"]`).click();
-      await editor.getByLabel('명령 찾기').fill('농지 개간');
-      await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-      await editor.getByRole('button', { name: `${slot}번 칸에 넣기`, exact: true }).click();
+      await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+      await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+      await pickerRegion(editor)
+        .getByRole('button', { name: `${slot}번 칸에 넣기`, exact: true })
+        .click();
       await expect(editor.locator(`tr[data-slot="${slot}"]`)).toContainText('농지 개간');
     };
     await draft(1);
@@ -129,6 +133,7 @@ export async function formalConsent(
     await helpers.checkBoth(page);
     await page.getByRole('button', { name: '동의하고 계속하기' }).click();
     await expect(page).toHaveURL(stack.origin + main);
+    await openTurns(page);
     await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
     await expect(editor.locator('tr[data-slot="2"]')).toContainText('농지 개간');
     expect(await snapshots()).toEqual(before);

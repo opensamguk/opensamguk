@@ -190,6 +190,8 @@ const test = base.extend<{ investigation: Journey }>({
               .toBe(1);
             await new TurnLoop(hold.db, hold.lease).advanceTo(0);
             await expect(person.page.getByRole('heading', { name: '군략도', exact: true })).toBeVisible();
+            // 게임 화면은 뒤에서 내 장수를 다시 받아 접속량을 올린다. 조사가 자료를 바꾸지 않는지 견주려면 비워 둔다.
+            await person.page.goto('about:blank');
             const general = await stack.db.general.findUniqueOrThrow({
               where: { worldId_userId: { worldId, userId: person.id } },
             });

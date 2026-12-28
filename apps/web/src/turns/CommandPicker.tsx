@@ -282,7 +282,7 @@ export function CommandPicker({
     if (framed) Object.assign(vars, { '--frame-top': top, '--frame-slot': slot, '--frame-bottom': bottom });
     return { vars, framed, item: Boolean(item) };
   }, [activeGroup?.side, role]);
-  // 세부 명령 목록을 고른 패 바로 위에 붙이려고 패의 가로 위치를 잰다.
+  // 세부 명령 목록을 고른 패 바로 위에 붙이려고 패의 자리를 띠에 대한 비율로 잰다. 휴대폰에서는 띠를 통째로 줄여 그려 픽셀이 맞지 않는다.
   const bandWrapRef = useRef<HTMLDivElement>(null);
   const plaqueRefs = useRef(new Map<string, HTMLButtonElement>());
   const [subAnchor, setSubAnchor] = useState({ left: 0, bottom: 0 });
@@ -292,7 +292,11 @@ export function CommandPicker({
     if (!plaque || !wrap) return;
     const at = plaque.getBoundingClientRect();
     const box = wrap.getBoundingClientRect();
-    setSubAnchor({ left: at.left - box.left, bottom: box.bottom - at.top });
+    if (!box.width || !box.height) return;
+    setSubAnchor({
+      left: ((at.left - box.left) / box.width) * 100,
+      bottom: ((box.bottom - at.top) / box.height) * 100,
+    });
   }, [activeGroup, role]);
 
   const command = commands.find((c) => c.key === chosen) ?? null;
@@ -382,6 +386,8 @@ export function CommandPicker({
     if (direct) {
       if (blockedReason) onBlocked?.();
       else (onSave ?? onPut)({ commandKey: item.key, args: {}, explicit: true });
+      // 휴대폰 가로에서는 목록이 예턴 창을 덮는다. 넣고 나면 접어 방금 넣은 칸이 보이게 한다.
+      if (window.matchMedia?.('(orientation: landscape) and (max-height: 560px)').matches) setCategory('all');
     } else {
       // 인자 칸이 그려진 뒤 옮긴다.
       requestAnimationFrame(() => firstArgRef.current?.focus());
@@ -823,8 +829,8 @@ export function CommandPicker({
               data-item-art={subArt.item ? 'true' : undefined}
               style={
                 {
-                  '--anchor': `${subAnchor.left}px`,
-                  '--anchor-bottom': `${subAnchor.bottom}px`,
+                  '--anchor': `${subAnchor.left}%`,
+                  '--anchor-bottom': `${subAnchor.bottom}%`,
                   '--n': activeGroup.items.length,
                   ...subArt.vars,
                 } as CSSProperties
