@@ -187,7 +187,7 @@ pnpm world:create --scenario 1021 --map che --unit-set che --seed history-1021 -
 
 공개 실행 이미지와 UID10001·0700/0600 비밀 파일 계약은 [릴리스 운영의 실행 이미지](../release-operations.md#공개-실행-이미지-t2-15-b2a)를 따릅니다. DB URL만 exec 환경에 넣고 메일 키는 파일 경로로 전달합니다. Linux의 두 정식 월드 기동·정상 종료를 확인했으며 Compose/Caddy 배포·실제 운영 메일 인수는 후속입니다.
 
-운영 서버는 이메일 인증을 항상 요구합니다. `EMAIL_VERIFICATION_REQUIRED=0`이나 서버 생성자의 끄기·개발 모드 위장 설정을 거부하며 미설정·1만 허용합니다. 개발 기본값은 기존 계정·예약을 보존하고 `EMAIL_VERIFICATION_REQUIRED=1`로 같은 차단을 검증할 수 있습니다. 그 밖의 값은 시작 오류입니다. 기존 계정의 인증 일시·동의를 채우거나 접수한 예약을 지우지 않습니다.
+서버는 이메일 인증을 요구하지 않고 가입 메일도 보내지 않습니다([D-130](../product/decisions.md#d-130-가입-메일을-보내지-않고-재설정-링크는-운영자가-전한다-2026-12-28)). `EMAIL_VERIFICATION_REQUIRED=1`로 켠 서버만 인증을 요구하며 이때 메일 전송 설정이 없으면 시작하지 않습니다. 0과 1이 아닌 값은 시작 오류입니다. 기존 계정의 인증 일시·동의를 채우거나 접수한 예약을 지우지 않습니다.
 
 게임·메시지·공지의 변경 API20개는 기존 세션·요청 한도 뒤 현재 DB의 인증 일시를 확인합니다. 미인증이면403·`EMAIL_NOT_VERIFIED`이며 입력 본문으로 본인이나 인증 여부를 바꿀 수 없습니다. 가입·로그인·로그아웃과 인증·비밀번호 복구7개, 기존 조회는 계속 가능합니다. `account.get`의 `emailVerificationRequired`·`emailVerified`가 서버의 요구와 본인 상태를 알립니다. 이 서버 차단의 첫 묶음에는 동의·탈퇴나 게임 화면 이동 가드가 없습니다.
 
@@ -195,11 +195,13 @@ pnpm world:create --scenario 1021 --map che --unit-set che --seed history-1021 -
 
 공개 인증·재설정 소비는 `account.token.ip` 공유 버킷으로 IP당15분30회까지 허용하며 초과 시429와 정수 초 `Retry-After`를 받습니다. 무효 재설정 후보는 저장된 용도·미사용·만료·계정 상태를 먼저 읽어 거부하고 비싼 비밀번호 해시를 계산하지 않습니다. 실제 소비 때는 잠금 안에서 조건을 다시 확인합니다.
 
-개발 API 진입점은 `MAIL_TRANSPORT`가 없으면 capture를 선택합니다. `MAIL_CAPTURE_DIR`는 기본 `.mail-outbox`이며 실행 디렉터리를 기준으로 완성된 JSON 메일을 저장합니다. 주소·URL 조각의 원문 토큰이 있으므로 이 디렉터리는 비밀 파일로 다루고 Git·공개 정적 파일·로그에 넣지 않습니다. `PUBLIC_ORIGIN`으로 인증·재설정 링크의 출처를 고정합니다.
+`MAIL_TRANSPORT`가 없으면 개발과 운영 모두 메일 없이 돕니다. 개발에서 메일 화면을 볼 때는 `MAIL_TRANSPORT=capture`를 켭니다. `MAIL_CAPTURE_DIR`는 기본 `.mail-outbox`이며 실행 디렉터리를 기준으로 완성된 JSON 메일을 저장합니다. 주소·URL 조각의 원문 토큰이 있으므로 이 디렉터리는 비밀 파일로 다루고 Git·공개 정적 파일·로그에 넣지 않습니다. `PUBLIC_ORIGIN`으로 인증·재설정 링크의 출처를 고정합니다.
 
-`NODE_ENV=production`에서는 capture와 미설정·미지원 전송을 API 시작 전에 거부합니다. Resend 후보도 발신 주소와 올바른 키 파일이 있어야 시작합니다. 실제 서비스 선택·발신 도메인 인증과 수신 인수는 남아 있습니다. `buildServer`의 전송 주입은 실제 PG/HTTP 시험과 같은 내부 생성 경계이며 운영 진입점의 설정 검사를 대신하지 않습니다.
+`NODE_ENV=production`에서는 capture와 미지원 전송을 API 시작 전에 거부합니다. Resend 후보도 발신 주소와 올바른 키 파일이 있어야 시작합니다. 실제 서비스 선택·발신 도메인 인증과 수신 인수는 남아 있습니다. `buildServer`의 전송 주입은 실제 PG/HTTP 시험과 같은 내부 생성 경계이며 운영 진입점의 설정 검사를 대신하지 않습니다.
 
 `account.get`은 서버 세션의 사용자 UUID와 본인 이메일·인증 여부·동의 기록을 읽습니다. `account.resendVerification`은 이미 인증됐으면 메일 없이 성공하고 미인증 계정은 분당1번·UTC 하루5번의 공유 계수기를 씁니다. 초과하면429와 정수 초 `Retry-After`를 받습니다. `account.requestPasswordReset`은 정규화한 주소당 시간3번까지만 발송하며 없는 주소·제재·탈퇴·초과·발송 실패도 같은 성공 응답입니다. 한도 초과는 `Retry-After`를 싣지 않습니다.
+
+메일이 꺼진 서버의 재설정 링크는 운영자가 `admin.user.issuePasswordResetLink`로 만듭니다. 링크는 응답에서 한 번만 보이고 감사 기록에는 대상과 까닭, 만료 시각만 남습니다. `account.passwordHelp`는 로그인 없이 재설정 방법과 운영자 연락처를 알립니다.
 
 `account.verifyEmail`과 `account.resetPassword`는 무효·사용·만료 토큰을400·`TOKEN_INVALID`로 거부합니다. 토큰은 SHA-256 해시로만 저장하고 인증24시간·재설정30분·한 번 소비를 적용합니다. 재설정의 비밀번호와 세션 폐기는 같은 트랜잭션이며 commit 뒤 그 세션들의 SSE 종료를 별도 알림으로 전합니다. 다른 계정의 세션·연결은 보존합니다.
 

@@ -36,12 +36,13 @@ let app: Awaited<ReturnType<typeof buildServer>>;
 let actors: Actor[];
 const worlds = new Set<string>();
 const signupEmails = new Set<string>();
-async function server(transport: MailTransport) {
+async function server(transport: MailTransport | undefined, emailVerificationRequired = true) {
   return buildServer({
     db,
+    emailVerificationRequired,
     publicOrigin: origin,
     now: () => now,
-    mailTransport: transport,
+    ...(transport ? { mailTransport: transport } : {}),
     logStream: new Writable({
       write(chunk, _encoding, done) {
         logs += String(chunk);
@@ -124,7 +125,7 @@ beforeEach(async () => {
     await db.session.create({ data: { id: session.id, userId: actor.id, expiresAt: session.expiresAt } });
     actors.push({ id: actor.id, email: actor.email, cookie: `sid=${session.token}`, sessionId: session.id });
   }
-  app = await server(createMailTransport({ MAIL_TRANSPORT: 'capture', MAIL_CAPTURE_DIR: directory }));
+  app = await server(createMailTransport({ MAIL_TRANSPORT: 'capture', MAIL_CAPTURE_DIR: directory })!);
   await app.ready();
 });
 afterEach(async () => {
@@ -180,7 +181,7 @@ for (const path of paths)
             portraitBlocked: null,
             email: actor.email,
             emailVerified: false,
-            emailVerificationRequired: false,
+            emailVerificationRequired: true,
             legalPolicyApproved: false,
             withdrawalAvailable: false,
             consentRequired: [],
@@ -214,6 +215,11 @@ for (const category of categories)
     `account.setPortrait ${category}`,
     authzCase('account.setPortrait', category, async () => {
       const [actor, other] = actors;
+      // 인증을 요구하는 서버에서 초상은 인증한 계정만 올린다.
+      await db.user.updateMany({
+        where: { id: { in: [actor!.id, other!.id] } },
+        data: { emailVerifiedAt: new Date(now) },
+      });
       const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNYtfvMfwAHdQMxTAUe1QAAAABJRU5ErkJggg==';
       if (category === 'sanctioned') await db.user.update({ where: { id: actor!.id }, data: { status: 'SANCTIONED' } });
       const before = await snapshot();
@@ -432,7 +438,7 @@ it('가입은 계정·세션·인증 해시를 함께 저장한 뒤 메일을 �
   const password = randomUUID();
   let committedBeforeDelivery = false;
   await app.close();
-  const capture = createMailTransport({ MAIL_TRANSPORT: 'capture', MAIL_CAPTURE_DIR: directory });
+  const capture = createMailTransport({ MAIL_TRANSPORT: 'capture', MAIL_CAPTURE_DIR: directory })!;
   app = await server({
     async send(message) {
       const committed = await db.user.findUnique({ where: { email } });
@@ -468,6 +474,20 @@ it('가입은 계정·세션·인증 해시를 함께 저장한 뒤 메일을 �
   expect((await db.user.findUniqueOrThrow({ where: { id: user.id } })).emailVerifiedAt?.getTime()).toBe(now);
 });
 
+it('D-130 인증을 요구하지 않는 서버는 메일 설정이 있어도 가입 메일과 인증 메일을 보내지 않는다', async () => {
+  await app.close();
+  app = await server(createMailTransport({ MAIL_TRANSPORT: 'capture', MAIL_CAPTURE_DIR: directory })!, false);
+  const email = `${randomUUID()}@example.test`;
+  signupEmails.add(email);
+  const response = await call('auth.signup', { email, password: randomUUID() });
+  expect(response.status).toBe(200);
+  const user = await db.user.findUniqueOrThrow({ where: { email } });
+  expect(await db.accountToken.count({ where: { userId: user.id } })).toBe(0);
+  expect((await call('account.resendVerification', undefined, response.cookie)).status).toBe(200);
+  expect(await db.accountToken.count({ where: { userId: user.id } })).toBe(0);
+  expect(await mailbox()).toHaveLength(0);
+});
+
 it('중복 가입은 기존 계정·세션·인증 토큰을 보존하고 메일을 보내지 않는다', async () => {
   await issueAccountToken(db, actors[0]!.id, 'VERIFY_EMAIL', now);
   const before = await snapshot();
@@ -496,7 +516,7 @@ it('가입 메일 실패 뒤에도 계정은 남고 본인이 새 인증 링크�
   expect(logs.includes(privateFailure)).toBe(false);
   expect(logs.includes(email)).toBe(false);
   await app.close();
-  app = await server(createMailTransport({ MAIL_TRANSPORT: 'capture', MAIL_CAPTURE_DIR: directory }));
+  app = await server(createMailTransport({ MAIL_TRANSPORT: 'capture', MAIL_CAPTURE_DIR: directory })!);
   expect((await call('account.resendVerification', undefined, response.cookie)).status).toBe(200);
   expect((await db.accountToken.findUniqueOrThrow({ where: { id: previous.id } })).usedAt).not.toBeNull();
   expect((await call('account.verifyEmail', { token: token((await mailbox())[0]!) })).status).toBe(200);

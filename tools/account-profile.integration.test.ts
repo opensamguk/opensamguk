@@ -4,6 +4,8 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createDb } from '../packages/db/src/index';
 import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
+import { OPERATOR_CONTACT } from '../apps/server/src/legal/documents';
+import { verifyPassword } from '../apps/server/src/auth/password';
 import { authzCase } from '../apps/server/src/authz/case';
 import { categories } from '../apps/server/src/authz/coverage';
 import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
@@ -17,7 +19,7 @@ const userIds: string[] = [];
 const app = await buildServer({ db, now: () => now, logging: false });
 let base: string;
 type User = { id: string; cookie: string };
-const QUERIES = ['admin.portrait.list', 'account.get'];
+const QUERIES = ['admin.portrait.list', 'account.get', 'account.passwordHelp'];
 
 async function rpc(route: string, input: unknown, user?: User) {
   const mutation = !QUERIES.includes(route);
@@ -84,6 +86,7 @@ const ROUTES = [
   'account.removePortrait',
   'admin.portrait.list',
   'admin.portrait.manage',
+  'admin.user.issuePasswordResetLink',
 ] as const;
 for (const route of ROUTES)
   for (const category of categories)
@@ -111,6 +114,7 @@ for (const route of ROUTES)
             portrait: { id, revision: 1 },
             deleteBoardImages: false,
           },
+          'admin.user.issuePasswordResetLink': { expectedUserId: owner.id, userId: target.id, reason: '검증' },
         };
         const input = { ...payload[route], ...(category === 'invalidInput' ? { unknown: true } : {}) };
         const result = await rpc(route, input, caller);
@@ -127,6 +131,7 @@ for (const route of ROUTES)
         expect(await db.accountPortrait.count({ where: { userId: target.id } })).toBe(1);
         expect((await db.user.findUniqueOrThrow({ where: { id: target.id } })).nickname).toBeNull();
         expect(await db.portraitBlock.count({ where: { userId: target.id } })).toBe(0);
+        expect(await db.accountToken.count({ where: { userId: target.id } })).toBe(0);
       }),
       60_000,
     );
@@ -227,3 +232,53 @@ it('AC-INT-32-6 막은 계정이 한 쪽을 넘어도 모두 찾아 풀 수 있�
   expect(new Set(seen.map((row) => row.userId)).size).toBe(seen.length);
   expect(seen.map((row) => row.userId)).toEqual(expect.arrayContaining(targets.map((row) => row.id)));
 }, 60_000);
+
+for (const category of ['success', 'unauthenticated', 'sanctioned', 'invalidInput'] as const)
+  it(
+    `account.passwordHelp ${category}`,
+    authzCase('account.passwordHelp', category, async () => {
+      const caller = await user();
+      if (category === 'sanctioned') await db.user.update({ where: { id: caller.id }, data: { status: 'SANCTIONED' } });
+      const result = await rpc(
+        'account.passwordHelp',
+        category === 'invalidInput' ? { userId: caller.id } : undefined,
+        category === 'unauthenticated' ? undefined : caller,
+      );
+      expect(result.status).toBe(category === 'invalidInput' ? 400 : 200);
+      if (category !== 'invalidInput') expect(result.data).toEqual({ byMail: false, contact: OPERATOR_CONTACT });
+    }),
+  );
+
+it('D-130 운영자가 만든 링크로 비밀번호를 한 번만 새로 정하고 링크는 기록에 남지 않는다', async () => {
+  const admin = await user('ADMIN');
+  const owner = await user();
+  const other = await user();
+  const make = (userId: string, expectedUserId = admin.id) =>
+    rpc('admin.user.issuePasswordResetLink', { expectedUserId, userId, reason: '가입한 주소에서 온 요청' }, admin);
+  expect((await make(owner.id, other.id)).status).toBe(401);
+  expect((await make(randomUUID())).status).toBe(404);
+  await db.user.update({ where: { id: other.id }, data: { status: 'WITHDRAWN' } });
+  expect((await make(other.id)).status).toBe(409);
+
+  const links = [(await make(owner.id)).data!, (await make(owner.id)).data!].map(({ link, expiresAt }) => {
+    const url = new URL(String(link));
+    expect(url.origin + url.pathname).toBe('http://127.0.0.1:5173/reset-password');
+    expect(Date.parse(String(expiresAt)) - now).toBe(30 * 60_000);
+    return url.hash.slice('#token='.length);
+  });
+  const reset = (token: string) => rpc('account.resetPassword', { token, password: 'new-password-by-link' });
+  // 새 링크를 만들면 앞 링크는 못 쓴다.
+  expect((await reset(links[0]!)).status).toBe(400);
+  expect((await reset(links[1]!)).status).toBe(200);
+  expect((await reset(links[1]!)).status).toBe(400);
+  const { passwordHash } = await db.user.findUniqueOrThrow({ where: { id: owner.id } });
+  expect(await verifyPassword(passwordHash, 'new-password-by-link')).toBe(true);
+  expect(await db.session.count({ where: { userId: owner.id } })).toBe(0);
+
+  const audits = await db.auditLog.findMany({ where: { targetId: { in: [owner.id, other.id] } } });
+  expect(audits.map(({ action, actorUserId, reason }) => ({ action, actorUserId, reason }))).toEqual(
+    Array(2).fill({ action: 'user.passwordResetLink', actorUserId: admin.id, reason: '가입한 주소에서 온 요청' }),
+  );
+  for (const token of links)
+    expect(JSON.stringify(audits, (_, v) => (typeof v === 'bigint' ? `${v}` : v))).not.toContain(token);
+});

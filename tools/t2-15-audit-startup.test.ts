@@ -25,7 +25,7 @@ it('T2-15 AC-M2-08 DB·메일·audit 검증 순서와 기존 환경 우선순위
       delete env.AUDIT_HASH_KEY;
       delete env.AUDIT_HASH_KEY_VERSION;
       if (mode === 'database') delete env.DATABASE_URL;
-      if (mode === 'mail') delete env.MAIL_TRANSPORT;
+      if (mode === 'mail') env.MAIL_TRANSPORT = 'unsupported';
       if (mode === 'legacy') {
         env.AUDIT_HASH_KEY = randomBytes(32).toString('hex');
         env.AUDIT_HASH_KEY_VERSION = '7';

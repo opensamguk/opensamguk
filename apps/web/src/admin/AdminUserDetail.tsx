@@ -82,8 +82,6 @@ export function AdminUserDetail({
             <dd>
               <Time value={data.createdAt} />
             </dd>
-            <dt>이메일 인증</dt>
-            <dd>{data.emailVerified ? '확인됨' : '확인 필요'}</dd>
           </dl>
           <h4>참가 장수</h4>
           <p>

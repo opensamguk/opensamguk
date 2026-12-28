@@ -8,6 +8,7 @@ import { ErrorState, LoadingState, StateIconsContext } from '../ui/States';
 import { auditFilter, searchFilter, type AuditFilter } from './filters';
 import { usePrivateRead } from './usePrivateRead';
 import { AdminUserDetail } from './AdminUserDetail';
+import { AdminPasswordReset } from './AdminPasswordReset';
 import { AdminSanctionActions } from './AdminSanctionActions';
 import { AdminInvestigation, AdminReadIdentityError, readCurrentAdminData } from './AdminInvestigation';
 import styles from './AdminPages.module.css';
@@ -309,6 +310,7 @@ export function AdminUsers() {
         pending={detail.pending}
         error={detailError ?? detail.error}
       />
+      <AdminPasswordReset key={`password:${viewerId}`} viewerId={viewerId} target={detail.data} />
       <AdminSanctionActions
         key={viewerId}
         viewerId={viewerId}

@@ -3,6 +3,7 @@ import type { AppRouter } from '@opensamguk/server/router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useRouter } from '@tanstack/react-router';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { needsEmailVerification } from './access';
 import { useTRPCClient } from '../trpc';
 import { unsubscribeBrowser } from '../notifications/pushSubscription';
 import { publicFailure, retryAfterSeconds } from '../auth/credentials';
@@ -295,10 +296,14 @@ export function AccountPage({ viewerId }: { viewerId: string }) {
             <dl className={styles.facts}>
               <dt>이메일</dt>
               <dd>{view.account.email}</dd>
-              <dt>인증</dt>
-              <dd>{view.account.emailVerified ? '확인됨' : '확인 필요'}</dd>
+              {view.account.emailVerificationRequired ? (
+                <>
+                  <dt>인증</dt>
+                  <dd>{view.account.emailVerified ? '확인됨' : '확인 필요'}</dd>
+                </>
+              ) : null}
             </dl>
-            {!view.account.emailVerified ? <VerificationRequest email={view.account.email} /> : null}
+            {needsEmailVerification(view.account) ? <VerificationRequest email={view.account.email} /> : null}
             <nav aria-label="계정 설정" className={styles.links}>
               <Link to="/legal/terms">이용약관</Link>
               <Link to="/legal/privacy">개인정보처리방침</Link>

@@ -21,7 +21,9 @@ export interface Context {
   dummyPasswordHash: string;
   ip: string;
   rateLimiter: ReturnType<typeof createRateLimiter>;
-  accountMail?: { transport: MailTransport; origin: string } | undefined;
+  /** 화면의 출처. 메일이나 운영자가 전하는 계정 링크를 만들 때 쓴다. */
+  publicOrigin: string;
+  accountMail?: MailTransport | undefined;
   emailVerificationRequired?: boolean | undefined;
   legalPolicy?: LegalPolicy | null | undefined;
   legalPolicyRequired?: boolean | undefined;

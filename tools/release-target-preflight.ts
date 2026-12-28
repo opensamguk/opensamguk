@@ -90,7 +90,6 @@ export const nonsecretKeys = [
   'BIND_ADDRESS',
   'HTTP_PORT',
   'HTTPS_PORT',
-  'MAIL_FROM',
   'POSTGRES_USER',
   'POSTGRES_DB',
   'PUBLIC_WEB_DIRECTORY',
@@ -180,7 +179,10 @@ export function parseTargetEnvironment(text: string) {
     need(m && nonsecretKeys.includes(m[1] as (typeof nonsecretKeys)[number]) && values[m[1]!] === undefined, 'ENV');
     values[m[1]!] = m[2]!;
   }
-  need(nonsecretKeys.every((key) => values[key] !== undefined) && Object.keys(values).length === 16, 'ENV');
+  need(
+    nonsecretKeys.every((key) => values[key] !== undefined) && Object.keys(values).length === nonsecretKeys.length,
+    'ENV',
+  );
   for (const key of ['SERVER_IMAGE', 'ENGINE_IMAGE', 'MIGRATE_IMAGE'])
     need(imageId.safeParse(values[key]).success, 'ENV');
   need(z.ipv4().safeParse(values.BIND_ADDRESS).success, 'ENV');
@@ -197,7 +199,6 @@ export function parseTargetEnvironment(text: string) {
       origin.origin === values.PUBLIC_ORIGIN,
     'ENV',
   );
-  need(/^[A-Za-z0-9_.+-]+@[A-Za-z0-9.-]+$/.test(values.MAIL_FROM!), 'ENV');
   for (const key of ['POSTGRES_USER', 'POSTGRES_DB']) need(/^[a-z][a-z0-9_]{0,62}$/.test(values[key]!), 'ENV');
   need(isAbsolute(values.PUBLIC_WEB_DIRECTORY!), 'ENV');
   for (const key of ['APP_SECRETS_VOLUME', 'PG_SECRETS_VOLUME', 'PG_DATA_VOLUME', 'CADDY_DATA_VOLUME'])

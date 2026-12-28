@@ -83,7 +83,7 @@ export function ResetPasswordPage() {
         </form>
       )}
       <div className={styles.links}>
-        <Link to="/forgot-password">새 재설정 메일 받기</Link>
+        <Link to="/forgot-password">재설정 링크 새로 받기</Link>
       </div>
     </AccountFrame>
   );

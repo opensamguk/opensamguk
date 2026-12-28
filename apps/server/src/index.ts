@@ -1,4 +1,5 @@
 import { createMailTransport } from './mail/transport';
+import { emailVerificationRequired } from './auth/verificationPolicy';
 import { resourceRoot } from '@opensamguk/shared/resource-root';
 import { loadLoginAuditOptions } from './config/loginAudit';
 import { startDispatchLoop, startNotificationDispatcher } from './notifications/dispatcher';
@@ -11,10 +12,11 @@ if (!databaseUrl) {
   process.exit(1);
 }
 
-const mailTransport = createMailTransport({
-  ...process.env,
-  MAIL_TRANSPORT: process.env.MAIL_TRANSPORT ?? (process.env.NODE_ENV === 'production' ? undefined : 'capture'),
-});
+const mailTransport = createMailTransport();
+if (!mailTransport && emailVerificationRequired(process.env)) {
+  console.error('이메일 인증을 요구하려면 메일 전송을 설정하세요.');
+  process.exit(1);
+}
 resourceRoot();
 let loginAudit: ReturnType<typeof loadLoginAuditOptions>;
 try {
@@ -35,7 +37,12 @@ try {
 const [{ createServerDb }, { buildServer }] = await Promise.all([import('./db'), import('./server')]);
 const db = createServerDb(databaseUrl);
 const port = Number(process.env.SERVER_PORT ?? 3001);
-const server = await buildServer({ db, mailTransport, webPush, ...(loginAudit === undefined ? {} : { loginAudit }) });
+const server = await buildServer({
+  db,
+  webPush,
+  ...(mailTransport ? { mailTransport } : {}),
+  ...(loginAudit === undefined ? {} : { loginAudit }),
+});
 const publicOrigin = process.env.PUBLIC_ORIGIN ?? 'http://127.0.0.1:5173';
 const dispatcher = startNotificationDispatcher(
   db,

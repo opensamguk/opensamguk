@@ -5,6 +5,7 @@ import { router } from '../trpc';
 import { notifySessionClosed } from '@opensamguk/db';
 import { createAdminSanction, createSanctionInput, liftAdminSanction, liftSanctionInput } from '../admin/sanctionStore';
 import { auditListInput, getUser, getUserInput, listAudit, searchUsers, searchUsersInput } from '../admin/read';
+import { issuePasswordResetLink, passwordResetLinkInput } from '../admin/passwordReset';
 import { listAdminWorlds } from '../admin/worlds';
 import { investigateShared, investigateSharedInput } from '../admin/investigation';
 import { requestWorldCreateInput, worldCreateStatusInput } from '@opensamguk/rules';
@@ -158,6 +159,9 @@ export const adminRouter = router({
     search: adminProcedure
       .input(searchUsersInput)
       .query(({ ctx, input }) => searchUsers(ctx.db, ctx.user.id, input, ctx.now)),
+    issuePasswordResetLink: adminProcedure
+      .input(passwordResetLinkInput)
+      .mutation(({ ctx, input }) => issuePasswordResetLink(ctx, input)),
   }),
   audit: router({
     list: adminProcedure.input(auditListInput).query(({ ctx, input }) => listAudit(ctx.db, ctx.user.id, input)),

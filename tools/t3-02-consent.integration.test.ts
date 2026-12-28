@@ -556,10 +556,11 @@ it('두 정식 월드의 미동의 변경은 전부403·무변경이며 실제 �
   const paths = Object.entries(procedures)
     .filter(([, procedure]) => procedure._def.type === 'mutation' && procedure._def.meta?.accountAccess === 'verified')
     .map(([path]) => path);
-  expect(paths).toHaveLength(99);
+  expect(paths).toHaveLength(100);
   expect(paths).toContain('account.setPortrait');
   expect(paths).toContain('entry.possess');
   expect(paths).toContain('admin.game.request');
+  expect(paths).toContain('admin.user.issuePasswordResetLink');
   expect(paths).toContain('admin.world.requestSetting');
   expect(paths).toContain('admin.release.request');
   expect(paths).toEqual(
@@ -586,7 +587,7 @@ it('두 정식 월드의 미동의 변경은 전부403·무변경이며 실제 �
   expect(paths).toContain('admin.world.requestReset');
   const before = await gameSnapshot(true);
   for (const worldId of formalWorlds) {
-    // 한 계정의 변경 요청은 1분에 120번까지다. 99개씩 두 월드를 보므로 월드마다 1분을 넘긴다.
+    // 한 계정의 변경 요청은 1분에 120번까지다. 100개씩 두 월드를 보므로 월드마다 1분을 넘긴다.
     now += 60_001;
     for (const path of paths) {
       const result = await call(path, { worldId, userId: actor.id, consentRequired: [] }, cookie);

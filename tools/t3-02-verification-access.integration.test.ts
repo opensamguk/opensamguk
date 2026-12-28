@@ -6,6 +6,7 @@ import { buildServer } from '../apps/server/src/server';
 import { appRouter } from '../apps/server/src/router';
 import type { ProcedureMeta } from '../apps/server/src/trpc';
 import type { MailMessage } from '../apps/server/src/mail/transport';
+import { OPERATOR_CONTACT } from '../apps/server/src/legal/documents';
 import { newSession } from '../apps/server/src/auth/session';
 import { hashPassword } from '../apps/server/src/auth/password';
 import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
@@ -152,22 +153,23 @@ afterAll(async () => {
 });
 
 describe('T3-02 AC-M3-01 실제 PostgreSQL·HTTP 이메일 인증 차단', () => {
-  it('실제 운영 서버 생성은 끄기 설정과 개발 모드 위장을 거부한다', async () => {
-    const environment = { node: process.env.NODE_ENV, required: process.env.EMAIL_VERIFICATION_REQUIRED };
+  it('D-130 인증을 요구하지 않는 서버에서는 인증하지 않은 계정도 바로 게임을 한다', async () => {
+    const open = await buildServer({ db, publicOrigin: origin, now: () => now, logging: false });
     try {
-      process.env.NODE_ENV = 'production';
-      delete process.env.EMAIL_VERIFICATION_REQUIRED;
-      await expect(buildServer({ db, production: false, logging: false })).rejects.toThrow('꺼둘 수 없습니다');
-      await expect(buildServer({ db, emailVerificationRequired: false, logging: false })).rejects.toThrow(
-        '꺼둘 수 없습니다',
-      );
-      process.env.EMAIL_VERIFICATION_REQUIRED = '0';
-      await expect(buildServer({ db, logging: false })).rejects.toThrow('꺼둘 수 없습니다');
+      const response = await open.inject({
+        method: 'POST',
+        url: '/trpc/account.setNickname',
+        headers: { origin, cookie: cookies[0]! },
+        payload: { expectedUserId: users[0], nickname: '메일없이' },
+      });
+      expect(response.statusCode).toBe(200);
+      const account = await open.inject({ url: '/trpc/account.get', headers: { cookie: cookies[0]! } });
+      expect(account.json().result.data).toMatchObject({ emailVerified: false, emailVerificationRequired: false });
+      const help = await open.inject({ url: '/trpc/account.passwordHelp' });
+      expect(help.json().result.data).toEqual({ byMail: false, contact: OPERATOR_CONTACT });
     } finally {
-      if (environment.node === undefined) delete process.env.NODE_ENV;
-      else process.env.NODE_ENV = environment.node;
-      if (environment.required === undefined) delete process.env.EMAIL_VERIFICATION_REQUIRED;
-      else process.env.EMAIL_VERIFICATION_REQUIRED = environment.required;
+      await open.close();
+      await db.user.update({ where: { id: users[0]! }, data: { nickname: null } });
     }
   });
 
@@ -184,8 +186,8 @@ describe('T3-02 AC-M3-01 실제 PostgreSQL·HTTP 이메일 인증 차단', () =>
     });
   });
 
-  it('99개 변경 API가 미인증·위조·무인증·제재를 거부하고 운영 권한 거절 감사 두 행만 남긴다', async () => {
-    expect(paths).toHaveLength(99);
+  it('100개 변경 API가 미인증·위조·무인증·제재를 거부하고 운영 권한 거절 감사 두 행만 남긴다', async () => {
+    expect(paths).toHaveLength(100);
     expect(paths).toContain('account.setPortrait');
     expect(paths).toContain('entry.possess');
     expect(paths).toContain('admin.game.request');

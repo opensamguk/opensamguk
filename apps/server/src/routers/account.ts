@@ -6,6 +6,7 @@ import { passwordSchema } from '../auth/password';
 import type { Context } from '../context';
 import { accountMail } from '../mail/templates';
 import { protectedProcedure, publicProcedure, PublicReasonError, router, verifiedProcedure } from '../trpc';
+import { OPERATOR_CONTACT } from '../legal/documents';
 import { missingConsents } from '../legal/policy';
 import { withdrawAccount } from '../auth/withdrawalStore';
 import {
@@ -29,7 +30,7 @@ function invalidToken() {
 }
 async function send(ctx: Context, email: string, purpose: 'VERIFY_EMAIL' | 'RESET_PASSWORD', token: string) {
   if (!ctx.accountMail) throw new Error('계정 메일 설정을 확인하세요.');
-  await ctx.accountMail.transport.send(accountMail(email, purpose, ctx.accountMail.origin, token));
+  await ctx.accountMail.send(accountMail(email, purpose, ctx.publicOrigin, token));
 }
 function limitTokenAttempts(ctx: Context) {
   const decision = ctx.rateLimiter.consume([
@@ -140,7 +141,7 @@ export const accountRouter = router({
         where: { id: ctx.user.id },
         select: { email: true, emailVerifiedAt: true },
       });
-      if (user.emailVerifiedAt !== null) return ok;
+      if (user.emailVerifiedAt !== null || !ctx.emailVerificationRequired) return ok;
       if (!ctx.accountMail) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const decision = ctx.rateLimiter.consume([
         { namespace: 'mail.verify.resend', key: ctx.user.id, limit: 1, windowMs: 60_000 },
@@ -167,6 +168,10 @@ export const accountRouter = router({
       if (!(await verifyEmailToken(ctx.db, input.token, ctx.now))) invalidToken();
       return ok;
     }),
+  /** 비밀번호를 잊었을 때 갈 길. 메일이 꺼진 서버에서는 운영자에게 링크를 받는다. */
+  passwordHelp: publicProcedure
+    .input(z.void())
+    .query(({ ctx }) => ({ byMail: Boolean(ctx.accountMail), contact: OPERATOR_CONTACT })),
   requestPasswordReset: publicProcedure
     .meta({ accountAccess: 'recovery' })
     .input(z.strictObject({ email: z.string().trim().toLowerCase().email().max(254) }))

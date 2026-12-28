@@ -63,7 +63,9 @@ export const authRouter = router({
       );
       const passwordHash = await hashPassword(input.password);
       const session = newSession(ctx.now);
-      const verification = ctx.accountMail ? newAccountToken('VERIFY_EMAIL', ctx.now) : null;
+      // 인증을 요구하지 않는 서버는 가입 메일을 보내지 않는다 (D-130).
+      const verification =
+        ctx.accountMail && ctx.emailVerificationRequired ? newAccountToken('VERIFY_EMAIL', ctx.now) : null;
       try {
         const user = await ctx.db.$transaction(async (tx) => {
           const user = await tx.user.create({
@@ -111,9 +113,7 @@ export const authRouter = router({
         }
         if (verification && ctx.accountMail) {
           try {
-            await ctx.accountMail.transport.send(
-              accountMail(user.email, 'VERIFY_EMAIL', ctx.accountMail.origin, verification.token),
-            );
+            await ctx.accountMail.send(accountMail(user.email, 'VERIFY_EMAIL', ctx.publicOrigin, verification.token));
           } catch {
             ctx.reply.log.warn('가입 인증 메일 발송 실패');
           }

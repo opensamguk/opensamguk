@@ -11,6 +11,7 @@ export default defineConfig({
     '**/notifications.spec.ts',
     '**/public-assets.spec.ts',
     '**/account-access.spec.ts',
+    '**/account-mail.spec.ts',
     '**/legal-consent.spec.ts',
     '**/account-withdrawal.spec.ts',
     '**/admin-sanction.spec.ts',

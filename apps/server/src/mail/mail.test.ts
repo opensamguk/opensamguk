@@ -41,7 +41,11 @@ describe('계정 메일', () => {
   it('실제 capture 파일에 완성된 메일을 쓰고 파일명에 수신자나 토큰을 넣지 않는다', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'opensamguk-mail-'));
     owned.push(directory);
-    const transport = createMailTransport({ NODE_ENV: 'test', MAIL_TRANSPORT: 'capture', MAIL_CAPTURE_DIR: directory });
+    const transport = createMailTransport({
+      NODE_ENV: 'test',
+      MAIL_TRANSPORT: 'capture',
+      MAIL_CAPTURE_DIR: directory,
+    })!;
     const { token } = newAccountToken('VERIFY_EMAIL', 0);
     const message = accountMail('tester@example.invalid', 'VERIFY_EMAIL', 'http://127.0.0.1:5173', token);
     await Promise.all([transport.send(message), transport.send(message)]);
@@ -59,9 +63,12 @@ describe('계정 메일', () => {
 
   it.each([
     { NODE_ENV: 'production', MAIL_TRANSPORT: 'capture' },
-    { NODE_ENV: 'test' },
     { NODE_ENV: 'test', MAIL_TRANSPORT: 'smtp' },
-  ])('설정되지 않은 전송과 운영 capture를 거부한다', (env) => {
+  ])('모르는 전송과 운영 capture를 거부한다', (env) => {
     expect(() => createMailTransport(env)).toThrow();
+  });
+
+  it('설정이 없으면 운영에서도 메일 없이 돈다 (D-130)', () => {
+    expect(createMailTransport({ NODE_ENV: 'production' })).toBeNull();
   });
 });
