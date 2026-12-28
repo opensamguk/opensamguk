@@ -607,11 +607,13 @@ describe('AC-P2-30 실제 HTTP 물류 접수·조회·엔진', () => {
     ).toBe(200);
     await advance(world.id, 10_000);
     for (const command of commands) {
-      const before = await snapshot(world.id);
       const due = await db.general.findUniqueOrThrow({
         where: { worldId_id: { worldId: world.id, id: world.generalId } },
       });
       expect(due.nextTurnTick % 10_000).not.toBe(0);
+      // 달 중간에 대회 상금을 받으면 개인 금이 늘 수 있으므로 명령 바로 앞의 상태와 견준다.
+      await advance(world.id, due.nextTurnTick - 1);
+      const before = await snapshot(world.id);
       await advance(world.id, due.nextTurnTick);
       const after = await snapshot(world.id);
       const rows = await db.logisticsMovement.findMany({
