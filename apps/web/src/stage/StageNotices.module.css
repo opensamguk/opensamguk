@@ -91,6 +91,8 @@ p.line {
     right: var(--gap);
     bottom: calc(var(--tabbar) + var(--foot) + 6px);
     left: var(--gap);
+    /* 명령 띠(4)와 같은 층이고 문서에서 앞이라 위로 펼친 세부 명령과 최근 명령이 알림보다 위에 온다. */
+    z-index: 4;
     display: flex;
     flex-wrap: wrap;
     align-items: center;

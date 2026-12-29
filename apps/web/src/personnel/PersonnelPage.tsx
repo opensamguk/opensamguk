@@ -240,7 +240,7 @@ export function PersonnelBoardView({
           <ol>
             {board.topVictories.map((member) => (
               <li key={member.generalId}>
-                {displayName(member.name)}, 승전 {member.wins}회
+                {labels.get(member.generalId) ?? displayName(member.name)}, 승전 {member.wins}회
               </li>
             ))}
           </ol>
@@ -252,7 +252,7 @@ export function PersonnelBoardView({
           <ol>
             {board.topStratagem.map((member) => (
               <li key={member.generalId}>
-                {displayName(member.name)}, 계략 성공 {member.successes}회
+                {labels.get(member.generalId) ?? displayName(member.name)}, 계략 성공 {member.successes}회
               </li>
             ))}
           </ol>

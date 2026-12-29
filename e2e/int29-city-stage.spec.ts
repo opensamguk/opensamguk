@@ -120,7 +120,7 @@ async function expectApart(page: Page, front: Locator, others: Record<string, Lo
 }
 
 test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   await stubPortraits(page);
   await createAccount(page);
   const world = await e2eWorld(page);
@@ -245,6 +245,17 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     if (width < height) continue;
     const status = await page.getByTestId('stage-status').evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(status, '날짜 띠에서 넘친 폭').toBeLessThanOrEqual(1);
+    // 위로 펼친 세부 명령은 알림보다 위에 있어 모두 누를 수 있다. 가장 좁은 폭에서 본다.
+    for (const sign of width === 530 ? await signs.getByRole('button').all() : []) {
+      await sign.click();
+      const items = page
+        .getByTestId('stage-band')
+        .getByRole('group', { name: /세부 명령$/ })
+        .getByRole('button');
+      await expect(items.first()).toBeVisible();
+      for (const item of await items.all()) await item.click({ trial: true, timeout: 5_000 });
+      await sign.click();
+    }
     // 좁은 가로 창은 장수 목록이 얼굴만 남는다. 얼굴로 자주 쓰는 명령을 연다.
     const face = page
       .getByTestId('stage-rail')
