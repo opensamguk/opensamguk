@@ -930,12 +930,13 @@ it.for(['2060', '2070'])(
         });
         expect((await currentWorld()).status).toBe('RUNNING');
         const recruit = await createPlayer('공백지장수', { commandKey: 'join', args: { nationId } });
-        // 재야 NPC도 이 방랑군에 모인다. 초반 3년의 정원 10명은 사람 장수만 세므로 NPC가 많아도 임관한다.
-        const members = await db.general.count({ where: { worldId, nationId, id: { not: recruit.id } } });
-        expect(members).toBeGreaterThan(1);
         expect(recruit).toMatchObject({ nationId, officerLevel: 1 });
         const tick = (await currentWorld()).clockTick;
         await advance((Math.floor(tick / TICKS_PER_MONTH) + 1) * TICKS_PER_MONTH);
+        // 재야 NPC도 이 방랑군에 모인다. 초반 3년의 정원 10명은 사람 장수만 세므로 NPC가 많아도 막히지 않는다.
+        // 새 장수의 턴 시각은 무작위라 두 장수의 턴이 붙을 수 있다. NPC가 모두 움직인 한 달 뒤에 센다.
+        const members = await db.general.count({ where: { worldId, nationId, id: { not: recruit.id } } });
+        expect(members).toBeGreaterThan(1);
         expect((await currentWorld()).status).toBe('RUNNING');
         await expectReplayMatchesReloadedState(db, url, worldId);
       } finally {

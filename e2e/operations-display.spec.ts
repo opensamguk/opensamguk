@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import type { InspectionRow, OperationDetail } from '../apps/web/src/operations/contract';
+import { displayName } from '../apps/web/src/game/names';
 import { createAccount, withE2eDb } from './account';
 import { createGeneralByApi, idleWorld, mutate, placeGeneral, query, releaseIdleWorld, startEngine } from './game';
 
@@ -322,7 +323,7 @@ async function nationSnapshot(world: string, nationId: number): Promise<Snapshot
 }
 
 // 감찰 행 머리 글자. NPC는 이름 뒤에 NPC 표지가 붙는다(InspectionPage.tsx:119-127).
-const headText = (g: Snapshot) => (g.userId === null ? `${g.name} NPC` : g.name);
+const headText = (g: Snapshot) => (g.userId === null ? `${displayName(g.name)} NPC` : displayName(g.name));
 
 const timelineOf = (page: Page) => page.getByTestId('operation-timeline');
 
@@ -584,7 +585,7 @@ test.describe('작전판 표시', () => {
       const mine = prepared.find((p) => p.who.generalId === g.id);
       const labels: Label[] = mine ? mine.queue.slice(0, 5) : g.turns.map((turn) => knownLabel(turn, s.cities));
       // 이름 아래에 최근 기록을 펴는 줄이 있다.
-      const header = new RegExp(`^${escapeRegExp(g.name)}(?: NPC)?\\s*최근 기록$`);
+      const header = new RegExp(`^${escapeRegExp(displayName(g.name))}(?: NPC)?\\s*최근 기록$`);
       const line = rows.filter({ has: chief.page.locator('th[scope="row"]', { hasText: header }) });
       await expect(line).toHaveCount(1);
       await expect(line.locator('th')).toHaveText(new RegExp(`^${escapeRegExp(headText(g))}\\s*최근 기록$`));
@@ -620,8 +621,10 @@ test.describe('작전판 표시', () => {
     );
     expect([...heads].sort()).toEqual(foreignSnapshot.map(headText).sort());
     for (const g of snapshot) {
-      const shownAs = heads.filter((text) => text === g.name || text === `${g.name} NPC`).length;
-      expect(shownAs).toBe(foreignSnapshot.filter((f) => f.name === g.name).length);
+      const shownAs = heads.filter(
+        (text) => text === displayName(g.name) || text === `${displayName(g.name)} NPC`,
+      ).length;
+      expect(shownAs).toBe(foreignSnapshot.filter((f) => displayName(f.name) === displayName(g.name)).length);
     }
   });
 });

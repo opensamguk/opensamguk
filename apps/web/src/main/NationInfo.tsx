@@ -785,6 +785,15 @@ export function NationInfo({
   );
 }
 
+/** 표 칸의 지금 값과 최대값. 표 자리가 좁으면 두 줄로 쌓는다. */
+function Amount({ now, max }: { now: number; max: number }) {
+  return (
+    <span className={styles.amount}>
+      <span className={styles.part}>{n(now)}</span> <span className={styles.part}>/ {n(max)}</span>
+    </span>
+  );
+}
+
 // 소속 장수 합계 (원작 암행부 요약 표). 같은 국가 장수의 금·쌀·병력을 화면에서 더한다.
 export function NationTotalsGrid({ generals }: { generals: NationGenerals }) {
   const totals = nationTotals(generals.filter(isDetailedGeneral));
@@ -904,7 +913,7 @@ export function NationTables({
             label: '주민',
             numeric: true,
             sortValue: (c: City) => (isDetailedCity(c) ? c.population : null),
-            render: (c: City) => (isDetailedCity(c) ? `${n(c.population)} / ${n(c.populationMax)}` : '—'),
+            render: (c: City) => (isDetailedCity(c) ? <Amount now={c.population} max={c.populationMax} /> : '—'),
           },
         ]
       : []),
@@ -930,7 +939,7 @@ export function NationTables({
             label,
             numeric: true,
             sortValue: (c: City) => (isDetailedCity(c) ? c[key] : null),
-            render: (c: City) => (isDetailedCity(c) ? `${n(c[key])} / ${n(c[max])}` : '—'),
+            render: (c: City) => (isDetailedCity(c) ? <Amount now={c[key]} max={c[max]} /> : '—'),
           })),
         ]
       : []),

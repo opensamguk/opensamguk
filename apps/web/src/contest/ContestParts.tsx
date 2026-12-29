@@ -14,11 +14,12 @@ import styles from './Contest.module.css';
 import { ROUNDS, seatState } from './contestView';
 import type { ContestNotice } from './useContestRequest';
 
-export function Person({ person, size = 28 }: { person: ContestPerson; size?: number }) {
+/** label은 고르는 목록에서 겹치는 이름을 가린 표시 이름이다. */
+export function Person({ person, size = 28, label }: { person: ContestPerson; size?: number; label?: string }) {
   return (
     <span className={styles.person}>
       <Portrait id={person.portraitId} name={person.name} variant="icon" shape="round" size={size} decorative />
-      <span className={styles.personName}>{displayName(person.name)}</span>
+      <span className={styles.personName}>{label ?? displayName(person.name)}</span>
     </span>
   );
 }

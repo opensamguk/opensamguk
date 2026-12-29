@@ -3,7 +3,7 @@
 // 보이는 값은 home.get과 campaign.get 그대로다. 계산해서 지어낸 값은 두지 않는다.
 import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import type { CSSProperties, ReactNode } from 'react';
-import { displayName, seatName } from '../game/names';
+import { displayName, plainName, seatName } from '../game/names';
 import type { Home } from '../game/types';
 import { RealtimeStatusText } from '../messages/RealtimeStatusText';
 import type { RealtimeStatus } from '../realtime/useWorldEvents';
@@ -28,7 +28,7 @@ export function NationSeal({ nation, size = 24 }: { nation: { name: string; colo
       }
       aria-hidden="true"
     >
-      {nation ? Array.from(displayName(nation.name))[0] : '野'}
+      {nation ? Array.from(plainName(nation.name))[0] : '野'}
     </span>
   );
 }
@@ -188,7 +188,7 @@ export function GeneralRail({
                 className={styles.swatch}
                 style={{ background: nation ? `rgb(${pigment(nation.color).join(' ')})` : '#6b5c49' }}
               />
-              {nation ? `${displayName(nation.name)} ${seatName(me)}` : '재야'}
+              {nation ? `${plainName(nation.name)} ${seatName(me)}` : '재야'}
             </span>
           ) : null}
           <span className={styles.generalDoing}>

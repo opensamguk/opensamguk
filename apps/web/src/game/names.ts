@@ -79,45 +79,63 @@ const NUMBERED_IN_TEXT = new RegExp(
   'g',
 );
 
-// 장수 이름 표시 (D-085). 괄호와 그 안, 자료의 1번 꼬리를 뺀다. 조조(曹操) → 조조, 유도(145년생) → 유도, 순욱1 → 순욱.
-export function displayName(name: string): string {
-  const stripped = name
-    .replace(/\s*[（(][^()（）]*[)）]\s*/g, '')
-    .trim()
-    .replace(NUMBERED_NAME, '$1');
-  return stripped === '' ? name : stripped;
+/** 국호 표시. 괄호만 뺀다. 번호는 사람이 지은 국호일 수 있어 그대로 둔다. */
+export function plainName(name: string): string {
+  return name.replace(/\s*[（(][^()（）]*[)）]\s*/g, '').trim() || name;
 }
+
+// 장수 이름 표시 (D-085). 괄호와 그 안, 자료의 1번 꼬리를 뺀다. 조조(曹操) → 조조, 유도(145년생) → 유도, 순욱1 → 순욱.
+export const displayName = (name: string): string => plainName(name).replace(NUMBERED_NAME, '$1');
 
 /** 아직 모를 수 있는 이름. 모르면 그대로 둔다. */
 export const shownName = (name: string | undefined): string | undefined =>
   name === undefined ? undefined : displayName(name);
 
-/** 고르는 목록에서 쓸 이름. 뺀 이름이 목록의 다른 장수와 겹치면 원래 이름을 그대로 보여 가릴 수 있게 한다 (INT-25). */
+const distinct = new WeakMap<object, (name: string) => string>();
+/**
+ * 고르거나 맡기거나 돈을 거는 목록에서 쓸 이름. 줄인 이름이 목록의 다른 장수와 겹치면 원래 이름을 그대로 보여 가릴 수 있게 한다 (INT-25).
+ * 같은 목록이면 한 번만 센다.
+ */
 export function distinctNames(all: readonly { name: string }[]): (name: string) => string {
+  const known = distinct.get(all);
+  if (known) return known;
   const originals = new Map<string, string | null>();
   for (const { name } of all) {
     const shown = displayName(name);
     const prior = originals.get(shown);
     originals.set(shown, prior === undefined || prior === name ? name : null);
   }
-  return (name) => {
+  const nameOf = (name: string) => {
     const shown = displayName(name);
     return originals.get(shown) === null ? name : shown;
   };
+  distinct.set(all, nameOf);
+  return nameOf;
 }
 
 // 서버는 숫자로 끝난 이름을 받침이 없는 것으로 보고 조사를 붙인다(순욱1가). 번호를 뺀 이름에 맞춰 다시 고른다.
 const PAIRS = ['이/가', '은/는', '을/를', '과/와'] as const;
-const NUMBERED_PARTICLE = new RegExp(`(?<![가-힣])(${NUMBERED})1(이\\(가\\)|[이가은는을를과와])(?![가-힣])`, 'g');
+const PARTICLE = '(이\\(가\\)|[이가은는을를과와])(?![가-힣])';
+const LEADING_PARTICLE = new RegExp(`^${PARTICLE}`);
+const NUMBERED_PARTICLE = new RegExp(`(?<![가-힣])(${NUMBERED})1${PARTICLE}`, 'g');
+const refit = (name: string, particle: string) =>
+  koreanParticle(
+    name,
+    PAIRS.find((pair) => pair.includes(particle[0]!))!,
+  );
 
-/** 서버가 만든 기록 글에서 이름 뒤의 한자와 생년만 빼고 번호 뒤의 조사를 맞춘다. 다른 괄호와 번호는 그대로 둔다. */
+/** 기록에서 찾은 장수 이름 바로 뒤의 글. 이름에서 번호를 뺐으면 조사를 다시 맞춘다. */
+export function afterName(name: string, rest: string): string {
+  const shown = displayName(name);
+  return shown === name ? rest : rest.replace(LEADING_PARTICLE, (particle) => refit(shown, particle));
+}
+
+/** 서버가 만든 기록 글에서 이름 뒤의 한자와 생년만 뺀다. 다른 괄호와 번호는 그대로 둔다. */
 export const plainNames = (text: string): string =>
-  text
-    .replace(/([가-힣]\d?)[（(](?:[\u3400-\u9fff]+|\d+년생)[)）]/gu, '$1')
-    .replace(NUMBERED_PARTICLE, (_, name: string, particle: string) => {
-      const pair = PAIRS.find((both) => both.includes(particle[0]!))!;
-      return `${name}1${koreanParticle(name, pair)}`;
-    });
+  text.replace(/([가-힣]\d?)[（(](?:[\u3400-\u9fff]+|\d+년생)[)）]/gu, '$1');
 
 /** 기록 글에서 자료의 1번 꼬리를 뺀다. 누구인지 이름으로 찾은 뒤 마지막에 쓴다. */
-export const plainNumbers = (text: string): string => text.replace(NUMBERED_IN_TEXT, '$1');
+export const plainNumbers = (text: string): string =>
+  text
+    .replace(NUMBERED_PARTICLE, (_, name: string, particle: string) => name + refit(name, particle))
+    .replace(NUMBERED_IN_TEXT, '$1');

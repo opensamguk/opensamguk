@@ -56,6 +56,16 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+  container-type: inline-size;
+}
+.tables td .amount > .part {
+  white-space: nowrap;
+}
+@container (max-width: 980px) {
+  .tables td .amount > .part {
+    display: block;
+    line-height: 1.25;
+  }
 }
 .tags {
   display: inline-flex;

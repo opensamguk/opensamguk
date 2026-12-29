@@ -488,6 +488,7 @@ test.describe('장수가 있는 계정', () => {
   });
 
   test('보조 주소도 같은 실제 데이터로 열린다', async ({ page }) => {
+    test.setTimeout(120_000); // 다섯 화면을 차례로 열고 찍는다. CI가 느린 때는 30초를 넘긴다.
     const enemy = enemyCity();
     await page.goto(`/w/${ctx.worldId}/map`);
     await expect(page.getByTestId('world-map').locator('[data-city-key]')).toHaveCount(94);

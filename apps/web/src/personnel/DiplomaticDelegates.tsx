@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useTRPC } from '../trpc';
+import { distinctNames } from '../game/names';
 import { serverMessage } from '../turns/apiError';
 import { QueryError } from '../game/QueryState';
 import { retryUnlessClientError } from '../game/errors';
@@ -25,6 +26,7 @@ export function DiplomaticDelegates({ worldId }: { worldId: string }) {
   if (!query.data) return null;
   const { canAppoint, members } = query.data;
   const candidates = members.filter(({ officerLevel, role: current }) => officerLevel < 11 || current !== null);
+  const nameOf = distinctNames(members);
   const member = candidates.find(({ id }) => String(id) === target);
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -52,7 +54,7 @@ export function DiplomaticDelegates({ worldId }: { worldId: string }) {
             <dd>
               {members
                 .filter((entry) => entry.role === key)
-                .map(({ name }) => name)
+                .map(({ name }) => nameOf(name))
                 .join(', ') || '지정 없음'}
             </dd>
           </div>
@@ -74,7 +76,7 @@ export function DiplomaticDelegates({ worldId }: { worldId: string }) {
               <option value="">장수 선택</option>
               {candidates.map(({ id, name }) => (
                 <option key={id} value={id}>
-                  {name}
+                  {nameOf(name)}
                 </option>
               ))}
             </select>

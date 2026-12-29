@@ -1,7 +1,7 @@
 import type { AppRouter } from '@opensamguk/server/router';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import { OFFICE_LABEL } from '../governance/governanceModel';
-import { displayName, officerName } from '../game/names';
+import { displayName, distinctNames, officerName } from '../game/names';
 
 // 가문 API 계약의 화면 쪽 타입과 표시 도움 함수 (T4-95, AC-P2-32).
 // 자격·사유·미리보기는 lineage.get이 준 값만 쓴다. 화면은 성별·나이로 거르거나 판정하지 않는다.
@@ -37,11 +37,11 @@ export const failureLabel = (failure: { code: string }) => FAILURE_LABEL[failure
 export const formatCount = (value: number) => value.toLocaleString('ko-KR');
 export const personOf = (view: LineageView, id: number | null) =>
   id === null ? undefined : view.people.find((row) => row.id === id);
-// 장수 이름은 괄호를 뺀다 (D-085).
+// 장수 이름은 괄호를 빼고, 줄인 이름이 겹치면 원래 이름을 쓴다 (D-085).
 export const personName = (view: LineageView, id: number | null) => {
   if (id === null) return '—';
   const name = personOf(view, id)?.name;
-  return name === undefined ? `장수 ${id}` : displayName(name);
+  return name === undefined ? `장수 ${id}` : distinctNames(view.people)(name);
 };
 export const nationOf = (view: LineageView, id: number | null) =>
   id === null ? undefined : view.nations.find((row) => row.id === id);

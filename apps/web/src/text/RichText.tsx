@@ -5,7 +5,7 @@
 // - 숫자: 굵게, 부호가 +면 초록·−면 빨강
 // 월드의 장수·세력·도시 목록은 지도 조회(world.map) 캐시에서 온다. 아직 없으면 글을 그대로 보인다.
 import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from 'react';
-import { displayName, plainNames, plainNumbers } from '../game/names';
+import { afterName, displayName, plainNames, plainNumbers } from '../game/names';
 import { useWorldMap } from '../game/queries';
 import { Portrait } from '../portrait/Portrait';
 import { StageIcon, type StageIconName } from '../ui/GameIcon';
@@ -72,14 +72,22 @@ export function RichText({
 }) {
   const text = plainNames(raw);
   const pieces = useMemo((): TextPiece[] => {
-    const base: TextPiece[] = matcher ? matcher.pieces(text) : [{ type: 'text', text }];
+    const found: TextPiece[] = matcher ? matcher.pieces(text) : [{ type: 'text', text }];
+    const base = found.map((piece, i) => {
+      const prev = found[i - 1];
+      return piece.type === 'text' && prev?.type === 'entity' && prev.entity.kind === 'general'
+        ? { ...piece, text: afterName(prev.text, piece.text) }
+        : piece;
+    });
     const first = base[0];
     if (!actor || !first) return base;
     // 줄의 주인공을 아는 기록은 이름이 같은 세력이나 다른 장수보다 주인공을 먼저 쓴다.
     if (first.type === 'entity' && displayName(first.text) === actor.name)
       return [{ type: 'entity', text: actor.name, entity: actor }, ...base.slice(1)];
-    if (first.type !== 'text' || !first.text.startsWith(actor.name)) return base;
-    const rest = first.text.slice(actor.name.length);
+    if (first.type !== 'text') return base;
+    const lead = plainNumbers(first.text);
+    if (!lead.startsWith(actor.name)) return base;
+    const rest = lead.slice(actor.name.length);
     return [
       { type: 'entity', text: actor.name, entity: actor },
       ...(rest ? [{ type: 'text' as const, text: rest }] : []),

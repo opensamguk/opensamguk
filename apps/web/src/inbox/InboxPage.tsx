@@ -9,7 +9,7 @@ import { treatyListBlocked } from '../diplomacy/DiplomacyPage';
 import { nationName } from '../diplomacy/TreatyCard';
 import { errorCode } from '../game/errors';
 import { formatYearMonth } from '../game/gameDate';
-import { displayName, shownName } from '../game/names';
+import { displayName, distinctNames } from '../game/names';
 import { NoGeneral, QueryError } from '../game/QueryState';
 import { useHome, useWorldId } from '../game/queries';
 import { CAMPAIGN_RELATIONS } from '../personnel/CampaignPanel';
@@ -75,6 +75,11 @@ export function Inbox({ worldId, hasNation, campaign }: { worldId: string; hasNa
   const retinue = campaign ? retinueOffers(board.data) : [];
   const incoming = hasNation ? incomingTreaties(treaties.data) : [];
   const people = new Map(board.data?.people.map((person) => [person.id, person]) ?? []);
+  const labelOf = distinctNames(board.data?.people ?? []);
+  const generalName = (id: number) => {
+    const person = people.get(id);
+    return person && labelOf(person.name);
+  };
   const empty = !loading && (offers.data?.length ?? 0) + retinue.length + incoming.length + proposals.count === 0;
   const treatyBlocked = treaties.isError && treatyListBlocked(treaties.error) !== null;
 
@@ -82,7 +87,7 @@ export function Inbox({ worldId, hasNation, campaign }: { worldId: string; hasNa
     <div className={styles.list}>
       <OfferBox worldId={worldId} />
 
-      {hasNation ? <ProposalBox worldId={worldId} generalName={(id) => shownName(people.get(id)?.name)} /> : null}
+      {hasNation ? <ProposalBox worldId={worldId} generalName={generalName} /> : null}
 
       {retinue.length > 0 ? (
         <section className={styles.card} aria-labelledby="inbox-retinue">

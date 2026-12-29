@@ -14,7 +14,7 @@ import type { ContestNotice } from '../contest/useContestRequest';
 import { Portrait } from '../portrait/Portrait';
 import { EmptyState } from '../ui/States';
 import own from './Affairs.module.css';
-import { displayName } from '../game/names';
+import { displayName, distinctNames } from '../game/names';
 import { CandidatePicker, type CandidatePick } from './CandidatePicker';
 
 export type AffairActions = {
@@ -259,7 +259,7 @@ export function AffairsView({
                 <option value="">고르세요</option>
                 {board.people.map((person) => (
                   <option key={person.id} value={person.id}>
-                    {person.name} ({person.nation?.name ?? '재야'})
+                    {distinctNames(board.people)(person.name)} ({person.nation?.name ?? '재야'})
                   </option>
                 ))}
               </select>

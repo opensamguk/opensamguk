@@ -12,8 +12,12 @@ const matcher = buildMatcher([
   { kind: 'general', name: '우금1', color: '#222222', id: 3 },
   { kind: 'general', name: '우금2', color: '#333333', id: 4 },
 ]);
-const names = (text: string, actor?: Parameters<typeof RichText>[0]['actor']) => {
-  const { container } = render(<RichText text={text} matcher={matcher} actor={actor} />);
+const names = (
+  text: string,
+  actor?: Parameters<typeof RichText>[0]['actor'],
+  known: typeof matcher | null = matcher,
+) => {
+  const { container } = render(<RichText text={text} matcher={known} actor={actor} />);
   return {
     text: container.textContent,
     found: [...container.querySelectorAll<HTMLElement>('[data-entity]')].map(
@@ -33,4 +37,14 @@ it('AC-INT-32-6 주인공을 아는 줄은 이름이 같은 세력보다 주인�
   const actor = { kind: 'general' as const, name: '유표', color: '#444444' };
   expect(names('유표1 하야', actor).found).toEqual(['general 유표 #444444']);
   expect(names('유표 하야', actor).found).toEqual(['general 유표 #444444']);
+  // 안개로 목록에 없는 장수
+  expect(names('유표1가 하야', actor, null)).toEqual({ text: '유표가 하야', found: ['general 유표 #444444'] });
+});
+
+it('AC-INT-32-6 사람이 지은 이름은 끝 글자가 조사와 같아도 바꾸지 않는다', () => {
+  const human = buildMatcher([
+    { kind: 'general', name: '순욱1', id: 1 },
+    { kind: 'general', name: '순욱1가', id: 2 },
+  ]);
+  expect(names('순욱1가 해임', undefined, human).text).toBe('순욱1가 해임');
 });

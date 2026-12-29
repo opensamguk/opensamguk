@@ -47,8 +47,8 @@ const WORD_LIKE: Record<string, RegExp | null> = {
     ].map((word) => [word, null]),
   ),
 };
-// 인사 기록은 이름 바로 뒤에 관직과 '임명', '해임'이 온다(장비 해임). 글 전체가 이 꼴이면 낱말이 아니라 이름이다.
-const APPOINTMENT = /^ (?:\S+ )?(?:임명|해임)$/;
+// 인사 기록은 이름 바로 뒤에 관직과 '임명', '해임', '추방'이 온다(장비 해임). 글 전체가 이 꼴이면 낱말이 아니라 이름이다.
+const APPOINTMENT = /^ (?:\S+ )?(?:임명|해임|추방)$/;
 // 한 글자 이름 뒤에 올 수 있는 조사.
 const PARTICLES = [
   '에게서',

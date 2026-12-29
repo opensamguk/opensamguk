@@ -2,7 +2,7 @@ import type { AppRouter } from '@opensamguk/server/router';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { displayName } from '../game/names';
+import { displayName, distinctNames } from '../game/names';
 import { useWorldUnits } from '../game/queries';
 import { Portrait } from '../portrait/Portrait';
 import { useTRPC } from '../trpc';
@@ -245,7 +245,7 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
             <option value={0}>장수 선택</option>
             {data.recipients.map((person) => (
               <option key={person.id} value={person.id}>
-                {displayName(person.name)} ({person.isHuman ? '사람' : 'NPC'})
+                {distinctNames(data.recipients)(person.name)} ({person.isHuman ? '사람' : 'NPC'})
               </option>
             ))}
           </select>

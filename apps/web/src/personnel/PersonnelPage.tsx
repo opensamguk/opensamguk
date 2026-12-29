@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { displayName, shownName } from '../game/names';
+import { displayName } from '../game/names';
 import { retryUnlessClientError } from '../game/errors';
 import { useHome, useWorldId } from '../game/queries';
 import { Portrait } from '../portrait/Portrait';
@@ -102,7 +102,7 @@ export function PersonnelPage() {
   const action = usePersonnelAction({
     worldId,
     kinds: KINDS,
-    nameOf: (id) => shownName(members?.find((m) => m.generalId === id)?.name),
+    nameOf: (id) => nameLabels(members ?? []).get(id),
   });
   // 누른 화면의 장수가 지금도 이 계정의 장수일 때만 보낸다. 계승 뒤 예전 화면의 임명·해임은 보내지 않는다.
   // 표는 장수 id로 key해 장수가 바뀌면 고르던 임명 후보를 버린다.
