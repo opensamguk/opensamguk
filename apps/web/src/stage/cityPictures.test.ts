@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { DISTRICTS, PICTURE_SPOTS, restingScroll, tagTops, type PictureName } from './cityPictures';
 
 // 낮은 화면에서는 위 띠와 장수 목록에 밀려 패가 같은 높이에 모인다. 한 패가 다른 패를 덮거나 명령 띠에 가리면 그 구역을 열 수 없다.
-const TAG = { width: 66, height: 46 };
+const TAG = { width: 78, height: 46 };
 const LOW_SCREENS = [
   {
     screen: '휴대폰 가로',
@@ -41,6 +41,26 @@ const LOW_SCREENS = [
     picture: 1060 / 3,
     floor: 1060 / 3 - 320 + 108,
     foot: 120,
+    left: 106,
+    right: 50,
+    edge: 20,
+  },
+  {
+    screen: '주소창까지 뜬 가로 창 800',
+    width: 800,
+    picture: 1600 / 3,
+    floor: 1600 / 3 - 280 + 108,
+    foot: 77,
+    left: 253,
+    right: 50,
+    edge: 31,
+  },
+  {
+    screen: '주소창까지 뜬 가로 창 530',
+    width: 530,
+    picture: 1060 / 3,
+    floor: 1060 / 3 - 280 + 108,
+    foot: 77,
     left: 106,
     right: 50,
     edge: 20,

@@ -174,13 +174,30 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
   await page.reload();
   await expect(page.getByTestId('city-district')).toHaveCount(6, { timeout: 30_000 });
   expect(await scrolled(), '성 그림 자리').toBe(widened);
-  // 알림이 가장 많을 때를 본다. 태수의 인사부 링크는 누를 수 있어서 구역 패를 가리면 안 된다.
-  await page.route(/home\.get/, async (route) => {
+  // 알림이 가장 많을 때를 본다. 태수의 인사부 링크와 발령 제안은 누를 수 있어서 구역 패를 가리면 안 된다.
+  // 한 요청에 여러 조회가 묶여 오므로 제 칸을 찾아 바꾼다.
+  await page.route(/home\.get|offers\.mine|world\.summary/, async (route) => {
     const response = await route.fetch();
-    const body = (await response.text())
-      .replaceAll('"heritageBenefitsEnabled":true', '"heritageBenefitsEnabled":true,"pendingCityOfficeRequests":1')
-      .replace(/"engineStale":(null|false)/g, '"engineStale":true');
-    await route.fulfill({ response, body });
+    const body = (await response.json()) as { result?: { data: unknown } }[] | { result?: { data: unknown } };
+    const names = decodeURIComponent(new URL(route.request().url()).pathname).split('/').at(-1)!.split(',');
+    for (const [index, name] of names.entries()) {
+      const result = (Array.isArray(body) ? body[index] : body)?.result;
+      if (!result) continue;
+      if (name === 'home.get') Object.assign(result.data as object, { pendingCityOfficeRequests: 1 });
+      if (name === 'world.summary') Object.assign(result.data as object, { engineStale: true });
+      if (name === 'offers.mine')
+        result.data = [
+          {
+            id: 'offer',
+            issuer: { generalId: 1, name: '조조' },
+            targetCity: { cityKey: 1, name: '낙양' },
+            expires: { year: 191, month: 4, monthsLeft: 1 },
+            rejectCost: { dedicationPercent: 10, dedication: 5 },
+            respond: { ok: true },
+          },
+        ];
+    }
+    await route.fulfill({ response, json: body });
   });
   // 낮고 좁은 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않고, 가로 창에서는 여섯 패를 모두 누를 수 있다.
   for (const [width, height] of [
@@ -188,6 +205,8 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     [844, 390],
     [568, 320],
     [530, 320],
+    [800, 280],
+    [530, 280],
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(`/w/${world}`);
@@ -203,9 +222,10 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
       if (width > height) await tag.click({ trial: true });
     }
     await expect(notice.getByRole('link', { name: /관직 요청 1건/ })).toBeVisible();
-    await expect(notice.locator(':scope > *')).toHaveCount(2);
+    const lines = notice.locator(':scope > *:visible');
+    await expect(lines).toHaveCount(height < 320 ? 1 : 3);
     if (width > height)
-      for (const line of await notice.locator(':scope > *').all())
+      for (const line of await lines.all())
         for (const tag of await tags.all()) await expectApart(page, line, { '구역 패': tag });
     await expectApart(page, notice, {
       '명령 띠': page.getByTestId('stage-band'),

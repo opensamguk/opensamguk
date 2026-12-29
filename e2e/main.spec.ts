@@ -180,6 +180,8 @@ test.describe('장수가 있는 계정', () => {
     for (const link of ['외교', '기록', '순위']) {
       await openFromMenu(page, link);
       await expect(page.getByTestId('stage-page')).toBeVisible();
+      // 창이 뜬 다음 메뉴가 닫힌다. 닫히는 메뉴를 열린 것으로 보고 다음 화면을 찾지 않게 기다린다.
+      await expect(page.locator('#stage-menu')).toHaveCount(0);
       await expect(editor(page)).toBeHidden();
       expect(await page.getByTestId('stage-rail').boundingBox()).toEqual(rail);
       expect(await page.getByTestId('stage-dock').boundingBox()).toEqual(dock);

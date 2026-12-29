@@ -4,6 +4,7 @@ import { Portrait } from '../portrait/Portrait';
 import { useInfiniteQuery, type QueryKey } from '@tanstack/react-query';
 import { retryUnlessClientError, errorCode } from '../game/errors';
 import { formatYearMonth, personalLogDate, tickDate } from '../game/gameDate';
+import { displayName } from '../game/names';
 import { NoGeneral, QueryError } from '../game/QueryState';
 import type { MapCity, MapNation, WorldSummary } from '../game/types';
 import { trpcClient, useTRPC } from '../trpc';
@@ -344,7 +345,7 @@ type BattlePhase = NonNullable<BattleItem['phases']>[number];
 
 // 교전 단계 한 줄. 누가 얼마나 잃었고 무엇이 발동했는지 풀어 쓴다.
 function battlePhaseText(phase: BattlePhase): string {
-  const target = phase.opponent ? `${phase.opponent} 상대, ` : '';
+  const target = phase.opponent ? `${displayName(phase.opponent)} 상대, ` : '';
   const sniped = [phase.attackerSniped ? '공격 측 저격' : '', phase.defenderSniped ? '수비 측 저격' : ''];
   if (phase.kind === 'hold') return target + ['수비 측 교전 저지', ...sniped].filter(Boolean).join(', ');
   const tactic = (side: string, used: BattlePhase['attackerTactic']) =>

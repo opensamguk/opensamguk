@@ -79,6 +79,10 @@ const NUMBERED_IN_TEXT = new RegExp(
   'gu',
 );
 
+const NUMBERED_END = new RegExp(`(?<![\\p{L}\\p{N}])(?:${NUMBERED})$`, 'u');
+/** 번호 1이 붙을 수 있는 자료 이름으로 끝나는 글인가. */
+export const endsNumbered = (text: string): boolean => NUMBERED_END.test(text);
+
 /** 국호 표시. 괄호만 뺀다. 번호는 사람이 지은 국호일 수 있어 그대로 둔다. */
 export function plainName(name: string): string {
   return name.replace(/\s*[（(][^()（）]*[)）]\s*/g, '').trim() || name;

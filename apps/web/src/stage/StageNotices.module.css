@@ -78,19 +78,32 @@ p.line {
 .card {
   width: 100%;
 }
-/* 휴대폰에서는 둥근 메뉴 아래에 바로 구역 패가 걸린다. 명령 띠 바로 위에 짧게 둔다. */
+/* 발령 제안 카드가 뜨는 화면에서는 같은 말을 두 번 하지 않는다. */
+.offerLine {
+  display: none;
+}
+/* 휴대폰에서는 둥근 메뉴 아래에 바로 구역 패가 걸린다. 명령 띠 바로 위에 짧게 둔다. 발령 제안은 카드 대신 제안함 링크로 보인다. */
 @media (max-height: 560px), (max-width: 899px) and (orientation: portrait) {
   .notices {
     top: auto;
     right: var(--gap);
-    bottom: calc(var(--tabbar) + var(--foot) + 18px);
+    bottom: calc(var(--tabbar) + var(--foot) + 6px);
     left: var(--gap);
-    justify-items: center;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
     width: auto;
     max-height: calc(100dvh - var(--hud) - var(--tabbar) - var(--foot) - 34px);
   }
   .notices > * {
     max-width: min(320px, 100%);
+  }
+  .notices > [data-testid='offer-box'] {
+    display: none;
+  }
+  .notices > .offerLine {
+    display: inline-flex;
   }
   p.line {
     min-height: 32px;
@@ -102,9 +115,36 @@ p.line {
 @media (orientation: landscape) and (max-height: 560px) {
   .notices:not([data-brief]) {
     bottom: var(--foot);
-    display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: end;
-    justify-content: center;
+  }
+  .notices:not([data-brief]) > .line {
+    display: block;
+    flex: none;
+    min-width: 0;
+    line-height: 42px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .notices:not([data-brief]) > p.line {
+    flex: 0 1 auto;
+    line-height: 30px;
+  }
+}
+/* 주소창까지 뜬 휴대폰 가로는 구역 패 밑에 그 한 줄도 없다. 날짜 띠와 둥근 메뉴 사이에 가장 급한 알림 하나만 둔다. */
+@media (orientation: landscape) and (max-height: 319px) {
+  .notices:not([data-brief]) {
+    top: var(--gap);
+    right: 258px;
+    bottom: auto;
+    left: calc(var(--gap) * 2 + max(var(--rail), 196px));
+  }
+  .notices:not([data-brief]) > :not(:last-child) {
+    display: none;
+  }
+  .notices:not([data-brief]) > .line {
+    flex: 0 1 auto;
+    padding: 0 8px;
   }
 }

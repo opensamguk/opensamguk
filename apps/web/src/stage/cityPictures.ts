@@ -353,7 +353,8 @@ export function restingScroll(
     왼쪽 패는 장수 목록에 밀려 한자리에 모이므로 밀린 자리로 견준다. 값은 CSS top이고 --tag-floor는 위 띠 아래 끝,
     --tag-low는 명령 띠 위 끝이다. edge는 왼쪽 패가 밀려 서는 자리(그림 폭의 %)다. 제자리가 명령 띠 안이면 아래에 걸릴 패의 줄까지 남기고 올려 건다. */
 export function tagTops(tags: PictureSpots['tags'], edge = 31): Record<DistrictKey, string> {
-  const NEAR = 16;
+  // 패 폭 78px. 가장 좁은 가로 창(530px)에서 15%는 79px다.
+  const NEAR = 15;
   const tops = {} as Record<DistrictKey, string>;
   const sorted = (Object.entries(tags) as Array<[DistrictKey, Spot]>)
     .sort((a, b) => a[1][1] - b[1][1])

@@ -33,6 +33,13 @@ it('AC-INT-32-6 번호로 장수를 가린 뒤 1번 꼬리만 빼고 보인다',
   });
 });
 
+it('AC-INT-32-6 안개로 지도에 없는 장수도 1번 꼬리를 빼고 보인다', () => {
+  const empty = buildMatcher([]);
+  expect(names('순욱1 대 조운: 공격 100명', undefined, empty).text).toBe('순욱 대 조운: 공격 100명');
+  expect(names('순욱1은 물러났습니다.', undefined, empty).text).toBe('순욱은 물러났습니다.');
+  expect(names('순욱12 대 조운: 공격 1명', undefined, empty).text).toBe('순욱12 대 조운: 공격 1명');
+});
+
 it('AC-INT-32-6 주인공을 아는 줄은 이름이 같은 세력보다 주인공을 먼저 쓴다', () => {
   const actor = { kind: 'general' as const, name: '유표', color: '#444444' };
   expect(names('유표1 하야', actor).found).toEqual(['general 유표 #444444']);

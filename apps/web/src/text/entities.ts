@@ -1,4 +1,4 @@
-import { APPOINTEE } from '../game/names';
+import { APPOINTEE, endsNumbered } from '../game/names';
 // 글 속 이름 찾기 (INT-29, 사용자 2026-11-14: 로그나 모든 텍스트에 장수·세력 이름 등에 효과를).
 // 서버 기록은 평문이라, 월드의 장수·세력·도시 이름 목록으로 글 안에서 이름을 찾아 조각으로 나눈다.
 // - 긴 이름부터 맞춘다(하내·하내군 같은 겹침에서 긴 쪽).
@@ -48,8 +48,12 @@ const WORD_LIKE: Record<string, RegExp | null> = {
     ].map((word) => [word, null]),
   ),
 };
-// 어떤 이름이든 앞이 장수일 수밖에 없는 문장: 등용 제안과 수락, 포상과 몰수.
-const SURELY_GENERAL = /^(?:에게서 등용 제안| 등용에 성공| (?:포상|몰수): )/;
+// 서버가 장수 이름을 넣어 만드는 문장(rules의 generalPart). 낱말과 같은 이름도 이 자리에서는 장수다:
+// 등용 제안과 수락, 인재 발견, 증여, 포상과 몰수, 은퇴, 부대 탈퇴 지시.
+const GENERAL_BEFORE = /(?:^|: |의 )$/;
+const GENERAL_AFTER =
+  /^(?:에게서? (?:등용 제안|[금쌀] [\d,]+을|부대를 떠나라)|이?라는 인재|[이가] 은퇴하고| 등용에 성공| (?:포상|몰수): )/;
+const EXPELLED_BEFORE = /부대 탈퇴 지시: $/;
 // 교전 기록에서 언제나 장수 이름인 자리: `공격자 대 수비자: …`와 `공격자 도시 점령: 병력 …`. 이름 뒤에 부곡 번호가 붙기도 한다.
 const BATTLE_ATTACKER = /^(?: 부곡\d+)? (?:대 \S+(?: 부곡\d+)?: |\S+ 점령)/;
 const BATTLE_BEFORE = /\S 대 $/;
@@ -121,7 +125,9 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
         if (/[\p{L}\p{N}]$/u.test(text.slice(0, start))) return false;
         if (/\p{L}/u.test(next) && !(HANGUL.test(next) && rightOk(text, end))) return false;
       }
-      if (SURELY_GENERAL.test(text.slice(end))) return true;
+      const before = text.slice(0, start);
+      if (GENERAL_BEFORE.test(before) && GENERAL_AFTER.test(text.slice(end))) return true;
+      if (EXPELLED_BEFORE.test(before) && text.startsWith(', ', end)) return true;
     }
     if (person !== undefined) {
       const rest = text.slice(end);
@@ -161,6 +167,12 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
           leftOk || !/[0-9A-Za-z]/.test(text[i - 1] ?? '')
             ? /^([+\-−]?)(\d[\d,]*(?:\.\d+)?)/.exec(text.slice(i))
             : null;
+        // 지도 목록에 없는 자료 장수(순욱1)의 번호는 이름과 떼지 않는다. 화면이 번호와 조사를 함께 고친다.
+        if (numberMatch && /^1,?$/.test(numberMatch[0]) && endsNumbered(buffer)) {
+          buffer += ch;
+          i += 1;
+          continue;
+        }
         if (numberMatch && (numberMatch[1] === '' || i === 0 || /[\s(:·,]/.test(text[i - 1]!))) {
           flush();
           const sign = numberMatch[1] === '+' ? 1 : numberMatch[1] ? -1 : 0;

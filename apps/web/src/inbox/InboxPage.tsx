@@ -9,7 +9,7 @@ import { treatyListBlocked } from '../diplomacy/DiplomacyPage';
 import { nationName } from '../diplomacy/TreatyCard';
 import { errorCode } from '../game/errors';
 import { formatYearMonth } from '../game/gameDate';
-import { displayName, distinctNames } from '../game/names';
+import { distinctNames } from '../game/names';
 import { NoGeneral, QueryError } from '../game/QueryState';
 import { useHome, useWorldId } from '../game/queries';
 import { CAMPAIGN_RELATIONS } from '../personnel/CampaignPanel';
@@ -101,15 +101,15 @@ export function Inbox({ worldId, hasNation, campaign }: { worldId: string; hasNa
                 <li key={offer.id} className={styles.personRow}>
                   <Portrait
                     id={people.get(offer.masterId)?.portraitId ?? null}
-                    name={displayName(people.get(offer.masterId)?.name ?? `장수 ${offer.masterId}`)}
+                    name={generalName(offer.masterId) ?? `장수 ${offer.masterId}`}
                     variant="icon"
                     shape="round"
                     size={28}
                     decorative
                   />
                   <span>
-                    {displayName(people.get(offer.masterId)?.name ?? `장수 ${offer.masterId}`)}의{' '}
-                    {CAMPAIGN_RELATIONS[offer.relation]} 제안
+                    {generalName(offer.masterId) ?? `장수 ${offer.masterId}`}의 {CAMPAIGN_RELATIONS[offer.relation]}{' '}
+                    제안
                   </span>
                 </li>
               ))}
