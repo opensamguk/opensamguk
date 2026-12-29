@@ -154,7 +154,7 @@ p.line {
     justify-content: flex-end;
   }
 }
-@media (max-width: 899px) and (orientation: portrait) and (max-height: 500px) {
+@media (max-width: 899px) and (orientation: portrait) and (max-height: 559px) {
   .notices:not([data-brief]) {
     top: calc(var(--gap) + 6px);
     right: 36px;
@@ -166,7 +166,7 @@ p.line {
   }
 }
 @media (orientation: landscape) and (max-height: 319px),
-  (max-width: 899px) and (orientation: portrait) and (max-height: 500px) {
+  (max-width: 899px) and (orientation: portrait) and (max-height: 559px) {
   .notices:not([data-brief]) > .line:last-child,
   .notices:not([data-brief]) > .line.sanctionLine.sanctionLine {
     display: block;

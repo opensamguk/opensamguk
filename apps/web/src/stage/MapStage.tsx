@@ -229,6 +229,13 @@ export function MapStage({ children }: { children?: ReactNode }) {
     }
   }, [hash, page, pathname]);
 
+  // 어느 길로든 창이 열리면 전체 메뉴와 자주 쓰는 명령은 접는다. 메뉴는 창보다 위에 떠서 새 창을 가린다.
+  useEffect(() => {
+    if (page === null && panel === null && !turnsOpen && district === null) return;
+    setMenuOpen(false);
+    setQuick(false);
+  }, [district, page, panel, turnsOpen]);
+
   // 창 자리는 하나다. 정보 창과 예턴 창이 같은 자리를 쓰고 한 번에 하나만 열린다. 나머지 판은 움직이지 않는다.
   const openPanel = useCallback(
     (key: Panel | null, cityKey?: number | null) => {
@@ -925,7 +932,12 @@ export function MapStage({ children }: { children?: ReactNode }) {
               <StageIcon name="close" size={18} />
             </button>
           </div>
-          <div className={styles.panelBody}>{panelBody(active.key)}</div>
+          <div className={styles.panelBody}>
+            <div className={styles.sheetSanction}>
+              <SanctionNotice worldId={worldId} />
+            </div>
+            {panelBody(active.key)}
+          </div>
         </aside>
       ) : null}
 
@@ -954,6 +966,11 @@ export function MapStage({ children }: { children?: ReactNode }) {
           </button>
         </div>
         <div className={styles.panelBody}>
+          {turnsOpen ? (
+            <div className={styles.sheetSanction}>
+              <SanctionNotice worldId={worldId} />
+            </div>
+          ) : null}
           <PolicyBar worldId={worldId} />
           {view === 'overview' ? (
             // 전체 지도에서는 예턴을 보기만 한다. 넣기와 고치기는 성 화면에서 한다(D-106).

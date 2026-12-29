@@ -10,7 +10,7 @@ const viewerKey = ['sanction-viewer'] as const;
 
 // 계정 확인 중에는 이전 계정의 사유를 표시하지 않는다.
 // link는 카드를 놓을 자리가 없는 낮은 화면에서 카드 대신 보일 한 줄이다. 카드와 함께만 나온다.
-export function SanctionNotice({ worldId, link }: { worldId: string; link?: ReactNode }) {
+export function SanctionNotice({ worldId, link }: { worldId: string; link?: (failed: boolean) => ReactNode }) {
   const trpc = useTRPC(),
     client = useTRPCClient(),
     queryClient = useQueryClient(),
@@ -75,14 +75,22 @@ export function SanctionNotice({ worldId, link }: { worldId: string; link?: Reac
             다시 확인
           </button>
         </section>
-        {link}
+        {link?.(true)}
       </>
     );
   if (guarded?.status !== 'success' || guardedViewerId !== viewerId) return null;
   return viewerId ? <ViewerNotice key={viewerId} viewerId={viewerId} worldId={worldId} link={link} /> : null;
 }
 
-function ViewerNotice({ viewerId, worldId, link }: { viewerId: string; worldId: string; link?: ReactNode }) {
+function ViewerNotice({
+  viewerId,
+  worldId,
+  link,
+}: {
+  viewerId: string;
+  worldId: string;
+  link?: ((failed: boolean) => ReactNode) | undefined;
+}) {
   const client = useTRPCClient(),
     trpc = useTRPC(),
     queryClient = useQueryClient(),
@@ -140,7 +148,7 @@ function ViewerNotice({ viewerId, worldId, link }: { viewerId: string; worldId: 
             다시 확인
           </button>
         </section>
-        {link}
+        {link?.(true)}
       </>
     );
   if (!sanctions.length) return null;
@@ -175,7 +183,7 @@ function ViewerNotice({ viewerId, worldId, link }: { viewerId: string; worldId: 
           제재 상태 다시 확인
         </button>
       </section>
-      {link}
+      {link?.(false)}
     </>
   );
 }

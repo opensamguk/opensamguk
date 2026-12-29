@@ -213,6 +213,7 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
   // 낮고 좁은 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않고, 가로 창에서는 여섯 패를 모두 누를 수 있다.
   for (const [width, height] of [
     [375, 400],
+    [375, 560],
     [844, 390],
     [568, 320],
     [530, 320],
@@ -234,7 +235,7 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     }
     await expect(notice.getByRole('link', { name: /관직 요청 1건/ })).toBeVisible();
     const lines = notice.locator(':scope > *:visible');
-    await expect(lines).toHaveCount(height < 320 || width < height ? 1 : 3);
+    await expect(lines).toHaveCount(height < (width < height ? 560 : 320) ? 1 : 3);
     for (const line of await lines.all())
       for (const tag of await tags.all()) await expectApart(page, line, { '구역 패': tag });
     await expectApart(page, notice, {
@@ -262,9 +263,10 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     await openGameMenu(page);
     await expect(quick).toHaveCount(0);
     await page.locator('#stage-menu').getByRole('link').first().click({ trial: true });
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#stage-menu')).toHaveCount(0);
+    // 메뉴를 연 채 예턴을 열면 메뉴가 접혀 예턴 창을 가리지 않는다.
     await page.getByTestId('stage-rail').getByRole('button', { name: /예턴/ }).click();
+    await expect(page.locator('#stage-menu')).toHaveCount(0);
+    await page.getByRole('button', { name: '내 예턴 판 닫기' }).click({ trial: true });
     await expect(page.getByTestId('military-advice')).toBeVisible();
   }
   // 이용 제한도 카드 대신 한 줄로 보이고, 눌러 연 내 정보 창에서 사유를 읽는다.
@@ -280,9 +282,7 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     await page.goto(`/w/${world}`);
     const link = notice.getByRole('link', { name: '이용 제한 확인' });
     await expect(link).toBeVisible({ timeout: 30_000 });
-    await expect(notice.locator(':scope > *:visible')).toHaveCount(
-      height < 320 || (height <= 500 && width < height) ? 1 : 4,
-    );
+    await expect(notice.locator(':scope > *:visible')).toHaveCount(height < (width < height ? 560 : 320) ? 1 : 4);
     expect((await link.boundingBox())!.width, '이용 제한 링크 폭').toBeGreaterThanOrEqual(80);
     const tags = page.getByTestId('city-district');
     await expect(tags).toHaveCount(6);

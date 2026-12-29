@@ -46,11 +46,15 @@ export function StageNotices({
       {brief ? null : (
         <SanctionNotice
           worldId={worldId}
-          link={
-            <Link to="/w/$worldId/me" params={{ worldId }} className={`${styles.line} ${styles.sanctionLine}`}>
-              이용 제한 확인
+          link={(failed) => (
+            <Link
+              to="/w/$worldId/me"
+              params={{ worldId }}
+              className={`${styles.line} ${failed ? styles.offerLine : styles.sanctionLine}`}
+            >
+              {failed ? '이용 상태를 불러오지 못했습니다' : '이용 제한 확인'}
             </Link>
-          }
+          )}
         />
       )}
       {/* 발령 제안(T2-06, D11). 편집기와 형제라 답의 결과가 와도 예턴 초안과 지도 선택은 그대로다. */}

@@ -609,9 +609,9 @@
     left: 50%;
   }
 }
-/* 주소창까지 뜬 휴대폰 가로는 둥근 메뉴와 명령 띠 사이가 좁다. 불러낸 명령이 그 위에 뜬다. */
+/* 주소창까지 뜬 휴대폰 가로는 둥근 메뉴와 명령 띠 사이가 좁다. 불러낸 명령이 그 위에 뜬다. 창이 열려 있으면 창이 위다. */
 @media (orientation: landscape) and (max-height: 319px) {
-  .quick {
+  :global([data-testid='map-stage']:not([data-window])) .quick {
     z-index: 9;
   }
 }

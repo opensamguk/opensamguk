@@ -85,6 +85,10 @@ describe('보통 낱말과 같은 장수 이름', () => {
     ])
       expect(found(text), text).toContain('정보');
     expect(found('정보가 부족합니다.')).toEqual([]);
+    expect(found('장비, 이전의 자녀 정보 출생')).toEqual(['장비', '이전', '정보']);
+    expect(found('장비 사망, 정보 계승')).toEqual(['장비', '정보']);
+    expect(found('정보, 장비 혼인')).toEqual(['정보', '장비']);
+    expect(found('정보 오 군주 취임')).toEqual(['정보']);
   });
   it('사람에게 붙는 말이 오면 이름으로 본다', () => {
     expect(found('장비가 이전과 싸웠습니다.')).toEqual(['장비', '이전']);
