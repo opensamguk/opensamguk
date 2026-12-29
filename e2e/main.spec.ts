@@ -658,6 +658,20 @@ test('장수가 없는 계정은 장수 만들기 안내와 공개 지도를 본
   await expect(page.getByTestId('next-turn')).toHaveText('내 장수 없음');
   // 내 성이 없으니 첫 화면이 공개 지도다.
   await expect(page.getByTestId('world-map').locator('[data-city-key]')).toHaveCount(94);
+  // 낮고 좁은 창에서도 안내 카드가 둥근 메뉴를 가리지 않고, 카드의 링크도 누를 수 있다.
+  const wide = page.viewportSize()!;
+  for (const [width, height] of [
+    [375, 440],
+    [375, 812],
+    [844, 390],
+    [530, 280],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await create.click({ trial: true, timeout: 10_000 });
+    for (const medal of await page.getByTestId('stage-dock').getByRole('button').all())
+      await medal.click({ trial: true, timeout: 5_000 });
+  }
+  await page.setViewportSize(wide);
   await expect((await openPanel(page, '기록')).getByRole('region', { name: '중원 정세', exact: true })).toBeVisible();
   await create.click();
   await expect(page).toHaveURL(new RegExp(`/w/${ctx.worldId}/create$`));

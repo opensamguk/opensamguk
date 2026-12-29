@@ -87,6 +87,8 @@ export function LocalOffices({ board, candidates, busyTarget, busyLabel, onAppoi
   const [cityKey, setCityKey] = useState('');
   const city = board.officeCities?.find((item) => String(item.cityKey) === cityKey);
   const canManage = board.appoint.ok;
+  // 자리마다 자격이 달라 후보가 갈린다. 소속 장수 전체로 견줘야 어느 자리에서나 한 사람이 같은 이름이다.
+  const nameOf = distinctNames(board.members);
   const titleId = useId();
   return (
     <section className={styles.section} aria-labelledby={titleId}>
@@ -123,6 +125,7 @@ export function LocalOffices({ board, candidates, busyTarget, busyLabel, onAppoi
                 note={office?.note}
                 cityName={city.name}
                 holder={holder}
+                nameOf={nameOf}
                 candidates={candidates.filter((member) => member.eligibleLocalOffices?.includes(level) ?? true)}
                 qualification={
                   board.localOfficeMinimum !== undefined && level !== 2
@@ -147,6 +150,7 @@ function LocalOfficeSlot({
   note,
   cityName,
   holder,
+  nameOf,
   candidates,
   qualification,
   busy,
@@ -158,6 +162,7 @@ function LocalOfficeSlot({
   note: OfficeNote | undefined;
   cityName: string;
   holder: PersonnelMember | undefined;
+  nameOf: (name: string) => string;
   candidates: PersonnelMember[];
   qualification: string;
   busy: boolean;
@@ -169,8 +174,6 @@ function LocalOfficeSlot({
   const [confirm, setConfirm] = useState(false);
   const appointButton = useRef<HTMLButtonElement>(null);
   const candidate = candidates.find(({ generalId }) => String(generalId) === chosen);
-  // 지금 담당자까지 함께 견줘야 교체 확인문에서 두 사람이 갈린다.
-  const nameOf = distinctNames(holder ? [holder, ...candidates] : candidates);
   const replacing = confirm && candidate && holder;
   return (
     <fieldset className={styles.officeSlot} disabled={busy}>

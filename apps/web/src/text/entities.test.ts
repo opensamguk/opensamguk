@@ -95,6 +95,9 @@ describe('보통 낱말과 같은 장수 이름', () => {
     expect(found('한번 항복했던 장수가 마음을 바꾸어 덮쳤습니다. 적의 장수를 베었습니다.')).toEqual(['장수']);
     expect(found('【술과 약을 주고받은 두 장수】 육항이 술을 보냈습니다.')).toEqual([]);
     expect(found('장수: “옛 원수에게 가라니.”')).toEqual(['장수']);
+    expect(found('장비 대검병 연구 완료')).toEqual(['장비']);
+    expect(found('성벽을 두드렸습니다, 장비 약탈, 금 10, 쌀 5')).toEqual(['장비']);
+    expect(found('장비 연구에 힘씁니다.')).toEqual([]);
     expect(found('정보에게 공헌 순위에 따라 금 1000을 포상했습니다.')).toEqual(['정보']);
     expect(found('정보의 허창 발령을 제안했습니다.')).toEqual(['정보']);
   });

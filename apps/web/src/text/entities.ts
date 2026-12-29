@@ -49,11 +49,13 @@ const WORD_LIKE: Record<string, RegExp | null> = {
   ),
 };
 // 서버가 장수 이름을 넣어 만드는 문장(rules의 generalPart). 낱말과 같은 이름도 이 자리에서는 장수다:
-// 등용 제안과 수락, 인재 발견, 증여, 포상과 몰수, 은퇴, 부대 탈퇴 지시, 천도, 국가 전략, 국기 변경, 거병과 건국, NPC 군주의 포상과 발령 제안.
+// 등용 제안과 수락, 인재 발견, 증여, 포상과 몰수, 은퇴, 부대 탈퇴 지시, 천도, 국가 전략, 국기 변경, 거병과 건국, NPC 군주의 포상과 발령 제안, 국가 연구 완료.
 const GENERAL_BEFORE = /(?:^|: |의 )$/;
 const GENERAL_AFTER =
-  /^(?:의 \S+ 발령을 제안했습니다|에게 공헌 순위에|에게서? (?:등용 제안|[금쌀] [\d,]+을|부대를 떠나라)|이?라는 인재|[이가] 은퇴하고| 등용에 성공| (?:포상|몰수): |: \S+ 천도$|[이가] .+(?:발동했습니다\.|국기를 바꿨습니다\.|에서 거병|에 \S+ 건국)$)/;
+  /^(?:의 \S+ 발령을 제안했습니다|에게 공헌 순위에|에게서? (?:등용 제안|[금쌀] [\d,]+을|부대를 떠나라)| \S+ 연구 완료$|이?라는 인재|[이가] 은퇴하고| 등용에 성공| (?:포상|몰수): |: \S+ 천도$|[이가] .+(?:발동했습니다\.|국기를 바꿨습니다\.|에서 거병|에 \S+ 건국)$)/;
 // 가계 기록(rules의 lineage/history): 출생, 사망과 은퇴, 계승, 군주 취임, 혼인.
+// 교전 문장 뒤에 붙는 약탈(rules의 equipment/battle)은 앞이 쉼표일 수 있다.
+const PLUNDER_AFTER = /^ 약탈, 금 /;
 const LINEAGE_AFTER = /^(?:, \S+의 자녀 |의 자녀 | 출생$| (?:사망|은퇴), | 계승$| \S+ 군주 취임$|, \S+ 혼인$| 혼인$)/;
 // 역사 사건(rules의 worldEvents)에서 인물이 서는 자리: 【다리를 끊은 장비】, 【장수의 귀순】, 대사의 `장비: “…”`. 【…주고받은 두 장수】는 낱말이다.
 const HISTORY_AFTER =
@@ -134,7 +136,7 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
       }
       const before = text.slice(0, start);
       if (GENERAL_BEFORE.test(before) && GENERAL_AFTER.test(text.slice(end))) return true;
-      if (LINEAGE_AFTER.test(text.slice(end))) return true;
+      if (LINEAGE_AFTER.test(text.slice(end)) || PLUNDER_AFTER.test(text.slice(end))) return true;
       if (HISTORY_AFTER.test(text.slice(end)) && !before.endsWith('두 ')) return true;
       if (EXPELLED_BEFORE.test(before) && text.startsWith(', ', end)) return true;
     }

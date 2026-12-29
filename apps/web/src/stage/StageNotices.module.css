@@ -202,3 +202,23 @@ p.line {
     display: none;
   }
 }
+/* 장수가 없거나 월드를 읽지 못한 안내는 한 줄이 아닌 카드다. 둥근 메뉴 아래에 두고 화면이 낮으면 안에서 민다. */
+@media (max-height: 560px), (max-width: 899px) and (orientation: portrait) {
+  .notices:not([data-brief]):has(> .card) {
+    --card-top: calc(var(--hud) + 78px);
+
+    top: var(--card-top);
+    right: var(--gap);
+    bottom: auto;
+    left: var(--gap);
+    z-index: 5;
+    align-items: start;
+    justify-content: center;
+    max-height: calc(100dvh - var(--card-top) - var(--tabbar, 0px) - 6px);
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .notices:not([data-brief]):has(> .card) {
+    --card-top: calc(var(--gap) + 56px);
+  }
+}
