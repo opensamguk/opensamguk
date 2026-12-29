@@ -1,3 +1,5 @@
+import { koreanParticle } from '@opensamguk/shared';
+
 // 예턴 미리보기에 쓸 명령 이름. 서버 응답에는 commandKey만 있어 이름은 화면이 붙인다.
 // 출처: packages/rules/src/commands의 name (eedd815, MVP 37개). 모르는 키는 키를 그대로 보여 준다.
 const COMMAND_NAMES: Record<string, string> = {
@@ -65,14 +67,19 @@ export function seatName(general: {
     : officerName(officerLevel, general.nationId !== null);
 }
 
-// 옛 시나리오 자료가 동명이인을 가르려고 이름 끝에 붙인 번호(순욱1, 장제3). 자료에 있는 이름만 적는다.
-// 사람이 지은 이름의 숫자(관우2)는 그 사람의 이름이므로 그대로 둔다. names.test.ts가 시나리오 자료와 맞춰 본다.
+// 옛 시나리오 자료가 동명이인을 가르려고 이름 끝에 붙인 번호(순욱1, 순욱2). 1번만 빼고 2번과 3번은 남긴다.
+// 모두 빼면 우금1과 우금2가 같은 글자가 되어 임명, 포상, 추방에서 누구인지 가릴 수 없다.
+// 자료에 있는 이름만 적는다. 사람이 지은 이름의 숫자(관우1)는 그대로 둔다. names.test.ts가 시나리오 자료와 맞춰 본다.
 const NUMBERED =
   '노숙|마충|소제|순욱|양봉|양부|양조|양추|왕기|우금|유선|유표|이풍|장소|장양|장제|장포|전위|정봉|조홍|주태';
-const NUMBERED_NAME = new RegExp(`^(${NUMBERED})[1-3]$`);
-const NUMBERED_IN_TEXT = new RegExp(`(?<![가-힣])(${NUMBERED})[1-3](?!\\d)`, 'g');
+const NUMBERED_NAME = new RegExp(`^(${NUMBERED})1$`);
+// 글에서는 이름이 끝나는 자리나 조사 앞일 때만 뺀다. 순욱12나 순욱1세는 다른 이름이다.
+const NUMBERED_IN_TEXT = new RegExp(
+  `(?<![가-힣])(${NUMBERED})1(?=$|[^\\d가-힣]|이|가|은|는|을|를|의|에|와|과|도|만|로|께|군)`,
+  'g',
+);
 
-// 장수 이름 표시 (D-085). 괄호와 그 안, 자료의 번호 꼬리를 뺀다. 조조(曹操) → 조조, 유도(145년생) → 유도, 순욱1 → 순욱.
+// 장수 이름 표시 (D-085). 괄호와 그 안, 자료의 1번 꼬리를 뺀다. 조조(曹操) → 조조, 유도(145년생) → 유도, 순욱1 → 순욱.
 export function displayName(name: string): string {
   const stripped = name
     .replace(/\s*[（(][^()（）]*[)）]\s*/g, '')
@@ -99,6 +106,18 @@ export function distinctNames(all: readonly { name: string }[]): (name: string) 
   };
 }
 
-/** 서버가 만든 기록 글에서 이름 뒤의 한자와 생년, 번호 꼬리만 뺀다. 다른 괄호는 그대로 둔다. */
+// 서버는 숫자로 끝난 이름을 받침이 없는 것으로 보고 조사를 붙인다(순욱1가). 번호를 뺀 이름에 맞춰 다시 고른다.
+const PAIRS = ['이/가', '은/는', '을/를', '과/와'] as const;
+const NUMBERED_PARTICLE = new RegExp(`(?<![가-힣])(${NUMBERED})1(이\\(가\\)|[이가은는을를과와])(?![가-힣])`, 'g');
+
+/** 서버가 만든 기록 글에서 이름 뒤의 한자와 생년만 빼고 번호 뒤의 조사를 맞춘다. 다른 괄호와 번호는 그대로 둔다. */
 export const plainNames = (text: string): string =>
-  text.replace(/([가-힣])[（(](?:[\u3400-\u9fff]+|\d+년생)[)）]/gu, '$1').replace(NUMBERED_IN_TEXT, '$1');
+  text
+    .replace(/([가-힣]\d?)[（(](?:[\u3400-\u9fff]+|\d+년생)[)）]/gu, '$1')
+    .replace(NUMBERED_PARTICLE, (_, name: string, particle: string) => {
+      const pair = PAIRS.find((both) => both.includes(particle[0]!))!;
+      return `${name}1${koreanParticle(name, pair)}`;
+    });
+
+/** 기록 글에서 자료의 1번 꼬리를 뺀다. 누구인지 이름으로 찾은 뒤 마지막에 쓴다. */
+export const plainNumbers = (text: string): string => text.replace(NUMBERED_IN_TEXT, '$1');

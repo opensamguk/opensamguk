@@ -117,7 +117,7 @@
   flex-direction: column;
   gap: 6px;
   width: var(--rail);
-  max-height: calc(100% - var(--gap) - 64px - var(--log) - 24px);
+  max-height: calc(100% - var(--gap) - 64px - var(--log) - 24px - var(--rail-foot, 0px));
 }
 .generals {
   min-height: 0;

@@ -581,8 +581,8 @@ export function GeneralTargetPicker({
   const [query, setQuery] = useState('');
   const listId = useId();
   const nameOf = useMemo(() => distinctNames(options), [options]);
-  const pool = options.filter((general) => matchesName(displayName(general.name), query));
-  const rows = sortGenerals(pool, order, (general) => displayName(general.name));
+  const pool = options.filter((general) => matchesName(nameOf(general.name), query));
+  const rows = sortGenerals(pool, order, (general) => nameOf(general.name));
   const selected = options.find((general) => String(general.id) === value) ?? null;
   const title = (general: TargetGeneral) =>
     [nameOf(general.name), general.nationName ?? general.cityName]

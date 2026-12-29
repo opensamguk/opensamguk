@@ -59,6 +59,14 @@
   filter: drop-shadow(0 2px 2px rgb(20 12 6 / 55%));
 }
 
+/* 큰 창 옆에 연결 알림이 뜨면 왼쪽 장수 목록이 그 줄 수만큼 짧아진다. 알림은 이어짐과 엔진 두 줄까지다. */
+.stage:has([data-testid='stage-notices'][data-brief] > *) {
+  --rail-foot: 38px;
+}
+.stage:has([data-testid='stage-notices'][data-brief] > * + *) {
+  --rail-foot: 76px;
+}
+
 /* ---------- 전체 메뉴: 장수 목록 오른쪽에서 옆으로 넓게 펴고, 아래 명령 띠와 지도 단추는 가리지 않는다 ---------- */
 .menu {
   --menu-top: calc(var(--gap) + 74px);
@@ -67,7 +75,7 @@
   right: var(--gap);
   z-index: 9;
   width: min(980px, calc(100vw - var(--rail) - var(--gap) * 3));
-  max-height: calc(100dvh - var(--menu-top) - var(--corner-h));
+  max-height: max(132px, calc(100dvh - var(--menu-top) - var(--corner-h)));
   overflow: auto;
   user-select: text;
 }
@@ -536,6 +544,7 @@
   /* 창이 화면을 다 덮으므로 연결 알림이 뜨는 동안만 창을 그만큼 줄여 아래에 자리를 낸다. */
   .stage:has([data-testid='stage-notices'][data-brief] > *) {
     --page-foot: 38px;
+    --rail-foot: 0px;
   }
   .panelHead {
     min-height: 44px;
@@ -685,7 +694,7 @@
   .page {
     height: calc(100dvh - var(--hud) - var(--tabbar) - var(--page-foot, 0px));
   }
-  .sheetFull .panel {
+  .sheetFull .panel:not(.page) {
     height: calc(100dvh - var(--hud) - env(safe-area-inset-top, 0px) - var(--tabbar));
   }
   .grip {

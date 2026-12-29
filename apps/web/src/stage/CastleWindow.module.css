@@ -17,6 +17,10 @@
     max-height: calc(100dvh - 58px - 8px);
     padding: 8px 14px 10px;
   }
+  /* 구역 단추 여섯이 44px씩 한 줄에 선다. */
+  .window .body {
+    grid-template-columns: 276px minmax(0, 1fr);
+  }
   /* 도면이 길어 밀어 봐야 하므로 구역 단추를 도면 위에 한 줄로 붙여 둔다. */
   .side .tabs {
     position: sticky;
@@ -29,7 +33,7 @@
     background: #4a1512;
   }
   .side .tabs button {
-    min-width: 0;
+    min-width: 44px;
     padding: 0 3px;
   }
 }

@@ -1,7 +1,7 @@
 // 명령 인자 입력 칸. commands.list가 준 JSON Schema(argsSchema)에서 칸을 만든다.
 // 화면은 형식만 돕고, 인자가 맞는지는 서버가 저장·사전 검사 때 다시 본다.
 import type { UnitInfo } from '../battleSim/unitChoices';
-import { displayName } from '../game/names';
+import { shownName } from '../game/names';
 
 export type ArgField =
   | { key: string; kind: 'city'; label: string }
@@ -230,7 +230,7 @@ export function buildArgs(
 export interface ArgNames {
   city: (key: number) => string | undefined;
   nation: (id: number) => string | undefined;
-  // 국가 칸(T2-06)만 넘긴다. 없으면 장수는 번호로 적는다.
+  // 국가 칸(T2-06)만 넘긴다. 없으면 장수는 번호로 적는다. 화면에 보일 이름을 준다(고르는 목록과 같은 이름).
   general?: ((id: number) => string | undefined) | undefined;
   // 월드 병종표의 병종 이름 (T4-86). 없거나 못 읽었으면 병종은 번호로 적는다.
   unit?: ((id: number) => string | undefined) | undefined;
@@ -246,7 +246,7 @@ export function describeArgs(args: Record<string, unknown>, names: ArgNames): st
     if (key === 'cityKey' && typeof value === 'number') parts.push(names.city(value) ?? `도시 ${value}`);
     else if (key === 'nationId' && typeof value === 'number') parts.push(names.nation(value) ?? `국가 ${value}`);
     else if (key === 'generalId' && typeof value === 'number' && names.general)
-      parts.push(displayName(names.general(value) ?? `장수 ${value}`));
+      parts.push(names.general(value) ?? `장수 ${value}`);
     else if (key === 'crewType' && typeof value === 'number') parts.push(names.unit?.(value) ?? `병종 ${value}`);
     else if ((key === 'srcArmType' || key === 'destArmType') && typeof value === 'number')
       parts.push(names.armType?.(value) ?? `병종 계열 ${value}`);
@@ -279,6 +279,6 @@ export function withTargets(names: ArgNames, targets: SlotTargets | undefined): 
     ...names,
     city: (key) => targets.city ?? names.city(key),
     nation: (id) => targets.nation ?? names.nation(id),
-    general: (id) => targets.general ?? names.general?.(id),
+    general: (id) => names.general?.(id) ?? shownName(targets.general ?? undefined),
   };
 }

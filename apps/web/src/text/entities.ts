@@ -47,6 +47,8 @@ const WORD_LIKE: Record<string, RegExp | null> = {
     ].map((word) => [word, null]),
   ),
 };
+// 인사 기록은 이름 바로 뒤에 관직과 '임명', '해임'이 온다(장비 해임). 글 전체가 이 꼴이면 낱말이 아니라 이름이다.
+const APPOINTMENT = /^ (?:\S+ )?(?:임명|해임)$/;
 // 한 글자 이름 뒤에 올 수 있는 조사.
 const PARTICLES = [
   '에게서',
@@ -104,9 +106,12 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
     return PARTICLES.some((p) => text.startsWith(p, end));
   };
 
-  const isName = (entity: TextEntity, text: string, end: number) => {
+  const isName = (entity: TextEntity, text: string, start: number, end: number) => {
     const person = entity.kind === 'general' ? WORD_LIKE[entity.name] : undefined;
-    if (person !== undefined) return person !== null && person.test(text.slice(end));
+    if (person !== undefined) {
+      const rest = text.slice(end);
+      return (start === 0 && APPOINTMENT.test(rest)) || (person !== null && person.test(rest));
+    }
     return entity.name.length > 1 || rightOk(text, end);
   };
 
@@ -137,7 +142,7 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
         if (leftOk) {
           const hit = byFirst
             .get(ch)
-            ?.find((entity) => text.startsWith(entity.name, i) && isName(entity, text, i + entity.name.length));
+            ?.find((entity) => text.startsWith(entity.name, i) && isName(entity, text, i, i + entity.name.length));
           if (hit) {
             flush();
             out.push({ type: 'entity', text: hit.name, entity: hit });

@@ -52,6 +52,10 @@ describe('보통 낱말과 같은 장수 이름', () => {
     expect(found('이 장수를 맡았습니다.')).toEqual([]);
     expect(found('장비를 샀습니다. 이전 기록')).toEqual([]);
   });
+  it('임명과 해임 기록의 첫 이름은 장수로 본다', () => {
+    expect(found('장비 해임')).toEqual(['장비']);
+    expect(found('이전 태수 임명')).toEqual(['이전']);
+  });
   it('사람에게 붙는 말이 오면 이름으로 본다', () => {
     expect(found('장비가 이전과 싸웠습니다.')).toEqual(['장비', '이전']);
   });

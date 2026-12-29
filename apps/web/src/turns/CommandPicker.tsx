@@ -14,7 +14,7 @@ import {
 import { useQueries, useQuery } from '@tanstack/react-query';
 import type { AppRouter } from '@opensamguk/server/router';
 import type { inferRouterOutputs } from '@trpc/server';
-import { distinctNames, shownName } from '../game/names';
+import { distinctNames } from '../game/names';
 import type { WorldUnits } from '../battleSim/unitChoices';
 import { DisabledReason } from '../ui/DisabledReason';
 import { argFields, buildArgs, describeArgs, requiredKeys, type ArgField } from './args';
@@ -456,13 +456,19 @@ export function CommandPicker({
     requestAnimationFrame(() => focusRef?.current?.focus());
   };
   const screenGenerals = generalsFor(command?.key);
+  // 목록, 확인, 요약이 모두 같은 이름을 쓴다.
+  const labelOf = distinctNames(screenGenerals ?? []);
+  const generalLabel = (id: number) => {
+    const found = screenGenerals?.find((general) => general.id === id);
+    return found && labelOf(found.name);
+  };
   const summary = command
     ? [
         command.name,
         describeArgs(built.args, {
           city: (key) => cities.find((c) => c.key === key)?.name,
           nation: (id) => nations.find((n) => n.id === id)?.name,
-          general: screenGenerals ? (id) => shownName(screenGenerals.find((g) => g.id === id)?.name) : undefined,
+          general: screenGenerals ? generalLabel : undefined,
           unit: (id) => units.name(id),
           armType: (id) => units.armTypes?.[id],
           equipment: equipmentName(equipment),
@@ -489,8 +495,7 @@ export function CommandPicker({
       return field.key === 'crewType'
         ? units.name(Number(raw))
         : field.options.find((option) => option.value === raw)?.label;
-    if (field.key === 'generalId')
-      return shownName(screenGenerals?.find((general) => String(general.id) === raw)?.name);
+    if (field.key === 'generalId') return generalLabel(Number(raw));
     return raw;
   };
   const hasContentStep =

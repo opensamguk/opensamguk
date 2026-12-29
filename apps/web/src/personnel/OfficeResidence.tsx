@@ -169,13 +169,14 @@ function LocalOfficeSlot({
   const [confirm, setConfirm] = useState(false);
   const appointButton = useRef<HTMLButtonElement>(null);
   const candidate = candidates.find(({ generalId }) => String(generalId) === chosen);
-  const optionName = distinctNames(candidates);
+  // 지금 담당자까지 함께 견줘야 교체 확인문에서 두 사람이 갈린다.
+  const nameOf = distinctNames(holder ? [holder, ...candidates] : candidates);
   const replacing = confirm && candidate && holder;
   return (
     <fieldset className={styles.officeSlot} disabled={busy}>
       <legend>{title}</legend>
       <p className={styles.officeNote}>
-        {holder ? `${displayName(holder.name)}, ${presence(holder.resident === true)}` : '빈 자리'}
+        {holder ? `${nameOf(holder.name)}, ${presence(holder.resident === true)}` : '빈 자리'}
         {holder?.tenureYears === undefined ? '' : `, 임관 ${holder.tenureYears}년`}
       </p>
       {note ? <OfficeNoteText note={note} /> : null}
@@ -192,7 +193,7 @@ function LocalOfficeSlot({
           <option value="">고르세요</option>
           {candidates.map((member) => (
             <option key={member.generalId} value={member.generalId}>
-              {optionName(member.name)}
+              {nameOf(member.name)}
               {member.tenureYears === undefined ? '' : `, 임관 ${member.tenureYears}년`}
             </option>
           ))}
@@ -200,7 +201,7 @@ function LocalOfficeSlot({
       </label>
       {replacing ? (
         <p className={styles.officeNote} role="status">
-          기존 담당자 {displayName(holder.name)} 해임 후 {cityName} {title}에 {displayName(candidate.name)} 임명
+          기존 담당자 {nameOf(holder.name)} 해임 후 {cityName} {title}에 {nameOf(candidate.name)} 임명
         </p>
       ) : null}
       <div className={styles.controls}>
