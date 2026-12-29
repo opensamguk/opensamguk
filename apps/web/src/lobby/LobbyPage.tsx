@@ -106,7 +106,7 @@ export function LobbyPage() {
           {ended.length > 0 ? <HallOfFame worlds={ended} /> : null}
         </section>
         <aside className={styles.side}>
-          <div className={`kit-card ${styles.light} ${styles.mapCard}`}>
+          <div className={`kit-window ${styles.dark} ${styles.mapCard}`}>
             <PublicMapTabs selectedId={selected?.id ?? null} onSelect={setChosenId} />
           </div>
           {selected ? <SelectedWorld world={selected} loggedIn={loggedIn} /> : null}
@@ -162,7 +162,7 @@ function SelectedWorld({ world, loggedIn }: { world: LobbyWorld; loggedIn: boole
   const name = general ? displayName(general.name) : '미등록';
   return (
     <section
-      className={`kit-card ${styles.light} ${styles.chosen}`}
+      className={`kit-window ${styles.dark} ${styles.chosen}`}
       aria-label={`고른 월드 ${world.name}`}
       data-testid="lobby-selected-world"
     >
@@ -482,7 +482,7 @@ function MyGeneral({ general }: { general: MyGeneralInfo }) {
 // 서버 순서(끝난 월드는 최근 시작 순)를 그대로 쓴다. 승자 기록이 없는 월드는 「통일 국가 없음」으로 쓴다.
 export function PastSeasons({ worlds }: { worlds: LobbyWorld[] }) {
   return (
-    <section aria-labelledby="lobby-past" className={`kit-card ${styles.light} ${styles.past}`}>
+    <section aria-labelledby="lobby-past" className={`kit-window ${styles.dark} ${styles.past}`}>
       <h2 id="lobby-past" className={styles.heading}>
         지난 기수
       </h2>

@@ -12,6 +12,8 @@
   --hud: 66px;
   --foot: 116px;
   --window-foot: 126px;
+  /* 아래 오른쪽 묶음(찾기, 지도 단추, 축소 지도)이 쓰는 높이. 메뉴 창은 그 위에서 끝난다. */
+  --corner-h: calc(var(--mini-h) + 122px);
   --notes: 0px;
   /* 구역 패가 장수 목록 밑으로 들어가지 않게 비켜 거는 폭. */
   --notes-left: calc(var(--rail) + var(--gap));
@@ -57,14 +59,15 @@
   filter: drop-shadow(0 2px 2px rgb(20 12 6 / 55%));
 }
 
-/* ---------- 전체 메뉴 ---------- */
+/* ---------- 전체 메뉴: 장수 목록 오른쪽에서 옆으로 넓게 펴고, 아래 명령 띠와 지도 단추는 가리지 않는다 ---------- */
 .menu {
+  --menu-top: calc(var(--gap) + 74px);
   position: absolute;
-  top: calc(var(--gap) + 74px);
+  top: var(--menu-top);
   right: var(--gap);
   z-index: 9;
-  width: min(440px, calc(100vw - 24px));
-  max-height: calc(100dvh - var(--tabbar) - 110px);
+  width: min(980px, calc(100vw - var(--rail) - var(--gap) * 3));
+  max-height: calc(100dvh - var(--menu-top) - var(--corner-h));
   overflow: auto;
   user-select: text;
 }
@@ -264,7 +267,7 @@
   right: calc(var(--gap) + 8px);
   left: calc(var(--gap) + var(--rail) + 22px);
   z-index: 7;
-  max-height: calc(100dvh - 76px - var(--gap) - 8px);
+  max-height: calc(100dvh - 76px - var(--gap) - 8px - var(--page-foot, 0px));
   /* 창을 열 때 초점만 옮겨 둔 것이라 테두리를 그리지 않는다. */
   outline: none;
 }
@@ -524,7 +527,15 @@
   .page {
     top: 6px;
     left: var(--gap);
-    max-height: calc(100dvh - 12px);
+    max-height: calc(100dvh - 12px - var(--page-foot, 0px));
+  }
+  .menu {
+    --menu-top: 62px;
+    --corner-h: var(--window-foot);
+  }
+  /* 창이 화면을 다 덮으므로 연결 알림이 뜨는 동안만 창을 그만큼 줄여 아래에 자리를 낸다. */
+  .stage:has([data-testid='stage-notices'][data-brief] > *) {
+    --page-foot: 38px;
   }
   .panelHead {
     min-height: 44px;
@@ -597,7 +608,12 @@
     --stage-tools-bottom: calc(var(--tabbar) + 12px);
   }
   .menu {
-    top: calc(var(--gap) + 140px);
+    --menu-top: calc(var(--gap) + 140px);
+    --corner-h: calc(var(--tabbar) + var(--foot) + 6px);
+    width: calc(100vw - 24px);
+  }
+  .stage:has([data-testid='stage-notices'][data-brief] > *) {
+    --page-foot: 38px;
   }
   .band {
     right: 0;
@@ -667,7 +683,7 @@
     animation: sheetIn 160ms ease-out;
   }
   .page {
-    height: calc(100dvh - var(--hud) - var(--tabbar));
+    height: calc(100dvh - var(--hud) - var(--tabbar) - var(--page-foot, 0px));
   }
   .sheetFull .panel {
     height: calc(100dvh - var(--hud) - env(safe-area-inset-top, 0px) - var(--tabbar));

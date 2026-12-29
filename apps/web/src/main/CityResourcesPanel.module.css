@@ -8,6 +8,10 @@
 .panel p {
   margin: 0;
 }
+/* 창 폭을 다 쓰는 단추는 결정 단추로 보인다. 다시 확인 같은 작은 일은 글자만큼만 쓴다. */
+.panel > button {
+  justify-self: start;
+}
 .summary {
   display: flex;
   flex-wrap: wrap;

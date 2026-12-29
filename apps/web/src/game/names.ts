@@ -65,12 +65,40 @@ export function seatName(general: {
     : officerName(officerLevel, general.nationId !== null);
 }
 
-// 장수 이름 표시 (D-085). 괄호와 그 안을 뺀다. 조조(曹操) → 조조, 유도(145년생) → 유도.
+// 옛 시나리오 자료가 동명이인을 가르려고 이름 끝에 붙인 번호(순욱1, 장제3). 자료에 있는 이름만 적는다.
+// 사람이 지은 이름의 숫자(관우2)는 그 사람의 이름이므로 그대로 둔다. names.test.ts가 시나리오 자료와 맞춰 본다.
+const NUMBERED =
+  '노숙|마충|소제|순욱|양봉|양부|양조|양추|왕기|우금|유선|유표|이풍|장소|장양|장제|장포|전위|정봉|조홍|주태';
+const NUMBERED_NAME = new RegExp(`^(${NUMBERED})[1-3]$`);
+const NUMBERED_IN_TEXT = new RegExp(`(?<![가-힣])(${NUMBERED})[1-3](?!\\d)`, 'g');
+
+// 장수 이름 표시 (D-085). 괄호와 그 안, 자료의 번호 꼬리를 뺀다. 조조(曹操) → 조조, 유도(145년생) → 유도, 순욱1 → 순욱.
 export function displayName(name: string): string {
-  const stripped = name.replace(/\s*[（(][^()（）]*[)）]\s*/g, '').trim();
+  const stripped = name
+    .replace(/\s*[（(][^()（）]*[)）]\s*/g, '')
+    .trim()
+    .replace(NUMBERED_NAME, '$1');
   return stripped === '' ? name : stripped;
 }
 
-/** 서버가 만든 기록 글에서 이름 뒤의 한자와 생년 꼬리만 뺀다. 다른 괄호는 그대로 둔다. */
+/** 아직 모를 수 있는 이름. 모르면 그대로 둔다. */
+export const shownName = (name: string | undefined): string | undefined =>
+  name === undefined ? undefined : displayName(name);
+
+/** 고르는 목록에서 쓸 이름. 뺀 이름이 목록의 다른 장수와 겹치면 원래 이름을 그대로 보여 가릴 수 있게 한다 (INT-25). */
+export function distinctNames(all: readonly { name: string }[]): (name: string) => string {
+  const originals = new Map<string, string | null>();
+  for (const { name } of all) {
+    const shown = displayName(name);
+    const prior = originals.get(shown);
+    originals.set(shown, prior === undefined || prior === name ? name : null);
+  }
+  return (name) => {
+    const shown = displayName(name);
+    return originals.get(shown) === null ? name : shown;
+  };
+}
+
+/** 서버가 만든 기록 글에서 이름 뒤의 한자와 생년, 번호 꼬리만 뺀다. 다른 괄호는 그대로 둔다. */
 export const plainNames = (text: string): string =>
-  text.replace(/([가-힣])[（(](?:[\u3400-\u9fff]+|\d+년생)[)）]/gu, '$1');
+  text.replace(/([가-힣])[（(](?:[\u3400-\u9fff]+|\d+년생)[)）]/gu, '$1').replace(NUMBERED_IN_TEXT, '$1');

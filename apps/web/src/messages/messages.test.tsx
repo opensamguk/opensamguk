@@ -6,6 +6,7 @@ import { TRPCClientError, type TRPCLink } from '@trpc/client';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bodyLength, type MessageItem, type MessageScope, type NationNotice, type UnreadResponse } from './api';
+import { distinctNames } from '../game/names';
 import { clearDrafts, readDraft } from './drafts';
 import {
   mergeMessages,
@@ -51,7 +52,7 @@ vi.mock('../trpc', async (importOriginal) => {
 
 const { TRPCProvider, trpc, trpcClient } = await import('../trpc');
 const { useAuthorityWatch } = await import('./authority');
-const { MessagePanel, MessageRow, pickerName } = await import('./MessagePanel');
+const { MessagePanel, MessageRow } = await import('./MessagePanel');
 const { NationNoticeBox, NationNoticePopup } = await import('./NationNotice');
 
 const WORLD = 'w1';
@@ -914,8 +915,8 @@ describe('INT-25 메시지의 장수 얼굴과 이름', () => {
 
   it('받는 장수 고르기는 괄호를 뺀 이름이 겹칠 때만 원래 이름을 둔다', () => {
     const all = [{ name: '유도(145년생)' }, { name: '유도(170년생)' }, { name: '조조(曹操)' }];
-    expect(pickerName('조조(曹操)', all)).toBe('조조');
-    expect(pickerName('유도(145년생)', all)).toBe('유도(145년생)');
+    expect(distinctNames(all)('조조(曹操)')).toBe('조조');
+    expect(distinctNames(all)('유도(145년생)')).toBe('유도(145년생)');
   });
 });
 

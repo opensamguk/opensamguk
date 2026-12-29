@@ -44,3 +44,15 @@ describe('buildMatcher', () => {
     expect(piece.type === 'entity' && piece.entity.kind).toBe('nation');
   });
 });
+
+describe('보통 낱말과 같은 장수 이름', () => {
+  const words = buildMatcher(['장수', '장비', '이전'].map((name, id) => ({ kind: 'general' as const, name, id })));
+  const found = (text: string) => words.pieces(text).flatMap((p) => (p.type === 'entity' ? [p.text] : []));
+  it('낱말로 쓴 자리에는 얼굴을 붙이지 않는다', () => {
+    expect(found('이 장수를 맡았습니다.')).toEqual([]);
+    expect(found('장비를 샀습니다. 이전 기록')).toEqual([]);
+  });
+  it('사람에게 붙는 말이 오면 이름으로 본다', () => {
+    expect(found('장비가 이전과 싸웠습니다.')).toEqual(['장비', '이전']);
+  });
+});

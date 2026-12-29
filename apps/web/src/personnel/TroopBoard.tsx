@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import type { AppRouter } from '@opensamguk/server/router';
 import type { inferRouterInputs } from '@trpc/server';
 import { useState, type FormEvent } from 'react';
+import { displayName } from '../game/names';
 import { retryUnlessClientError } from '../game/errors';
 import { Portrait } from '../portrait/Portrait';
 import { useTRPC } from '../trpc';
@@ -61,8 +62,14 @@ export function TroopBoard({ worldId }: { worldId: string }) {
               {myTroop === troop.leaderId ? ', 내 부대' : ''}
             </h3>
             <div className={styles.controls}>
-              <Portrait id={troop.leader.portraitId} name={troop.leader.name} variant="icon" size={24} decorative />
-              <strong>{troop.leader.name}</strong>
+              <Portrait
+                id={troop.leader.portraitId}
+                name={displayName(troop.leader.name)}
+                variant="icon"
+                size={24}
+                decorative
+              />
+              <strong>{displayName(troop.leader.name)}</strong>
               <span>{troop.leader.cityName}</span>
               <span>{troop.members.length + 1}명</span>
             </div>
@@ -78,7 +85,7 @@ export function TroopBoard({ worldId }: { worldId: string }) {
               <ul>
                 {troop.members.map((member) => (
                   <li key={member.id}>
-                    {member.name}
+                    {displayName(member.name)}
                     {member.cityKey !== troop.leader.cityKey ? ` (${member.cityName ?? '도시 미상'})` : ''}
                     {canChange && actorId === troop.leaderId ? (
                       <button

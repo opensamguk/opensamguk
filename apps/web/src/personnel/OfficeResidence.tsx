@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from 'react';
 import { LOCAL_OFFICE_LEVELS, localOfficeName } from '../game/localOffices';
 import type { CityView } from '../game/types';
+import { displayName, distinctNames } from '../game/names';
 import { DisabledReason } from '../ui/DisabledReason';
 import type { OfficeNote, PersonnelBoard, PersonnelMember } from './contract';
 import { OfficeNoteText } from './OfficeNoteText';
@@ -28,7 +29,8 @@ export function CityOfficeResidences({
           const holder = officers.find((officer) => officer.officerLevel === level);
           return (
             <li key={level}>
-              {localOfficeName(level, titles)} {holder ? `${holder.name}, ${presence(holder.resident)}` : '없음'}
+              {localOfficeName(level, titles)}{' '}
+              {holder ? `${displayName(holder.name)}, ${presence(holder.resident)}` : '없음'}
             </li>
           );
         })}
@@ -36,7 +38,7 @@ export function CityOfficeResidences({
           .filter(({ officerLevel }) => officerLevel >= 5 && officerLevel <= 11)
           .map((officer) => (
             <li key={officer.generalId}>
-              {officer.officerLevel === 11 ? '참모' : '수뇌'} {officer.name}, {presence(officer.resident)}
+              {officer.officerLevel === 11 ? '참모' : '수뇌'} {displayName(officer.name)}, {presence(officer.resident)}
             </li>
           ))}
       </ul>
@@ -167,12 +169,13 @@ function LocalOfficeSlot({
   const [confirm, setConfirm] = useState(false);
   const appointButton = useRef<HTMLButtonElement>(null);
   const candidate = candidates.find(({ generalId }) => String(generalId) === chosen);
+  const optionName = distinctNames(candidates);
   const replacing = confirm && candidate && holder;
   return (
     <fieldset className={styles.officeSlot} disabled={busy}>
       <legend>{title}</legend>
       <p className={styles.officeNote}>
-        {holder ? `${holder.name}, ${presence(holder.resident === true)}` : '빈 자리'}
+        {holder ? `${displayName(holder.name)}, ${presence(holder.resident === true)}` : '빈 자리'}
         {holder?.tenureYears === undefined ? '' : `, 임관 ${holder.tenureYears}년`}
       </p>
       {note ? <OfficeNoteText note={note} /> : null}
@@ -189,7 +192,7 @@ function LocalOfficeSlot({
           <option value="">고르세요</option>
           {candidates.map((member) => (
             <option key={member.generalId} value={member.generalId}>
-              {member.name}
+              {optionName(member.name)}
               {member.tenureYears === undefined ? '' : `, 임관 ${member.tenureYears}년`}
             </option>
           ))}
@@ -197,7 +200,7 @@ function LocalOfficeSlot({
       </label>
       {replacing ? (
         <p className={styles.officeNote} role="status">
-          기존 담당자 {holder.name} 해임 후 {cityName} {title}에 {candidate.name} 임명
+          기존 담당자 {displayName(holder.name)} 해임 후 {cityName} {title}에 {displayName(candidate.name)} 임명
         </p>
       ) : null}
       <div className={styles.controls}>

@@ -332,6 +332,23 @@ export const PICTURE_SPOTS: Record<PictureName, PictureSpots> = {
   },
 };
 
+/** 옆으로 밀어 보는 좁은 화면에서 처음 설 자리(px). 바라는 자리에서 가장 가까우면서 구역 패가 가장자리에 걸려 잘리지 않는 자리다. */
+export function restingScroll(
+  want: number,
+  total: number,
+  view: number,
+  tags: PictureSpots['tags'],
+  half = 46,
+): number {
+  const end = Math.max(0, total - view);
+  const start = Math.min(end, Math.max(0, want));
+  const spots = Object.values(tags).map(([x]) => (x * total) / 100);
+  const cut = (left: number) => spots.some((x) => Math.abs(x - left) < half || Math.abs(x - left - view) < half);
+  for (let step = 0; step <= view / 2; step += 4)
+    for (const left of [start + step, start - step]) if (left >= 0 && left <= end && !cut(left)) return left;
+  return start;
+}
+
 /** 낮은 화면에서는 패가 위 띠 바로 밑으로 몰린다. 가까이 걸린 패는 위 패보다 한 줄(46px) 넘게 내려 서로 덮지 않게 한다.
     왼쪽 패는 장수 목록에 밀려 한자리에 모이므로 밀린 자리로 견준다. 값은 CSS top이고 --tag-floor는 위 띠 아래 끝이다. */
 export function tagTops(tags: PictureSpots['tags']): Record<DistrictKey, string> {

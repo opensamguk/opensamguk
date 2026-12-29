@@ -14,6 +14,7 @@ import {
 import { useQueries, useQuery } from '@tanstack/react-query';
 import type { AppRouter } from '@opensamguk/server/router';
 import type { inferRouterOutputs } from '@trpc/server';
+import { distinctNames, shownName } from '../game/names';
 import type { WorldUnits } from '../battleSim/unitChoices';
 import { DisabledReason } from '../ui/DisabledReason';
 import { argFields, buildArgs, describeArgs, requiredKeys, type ArgField } from './args';
@@ -32,7 +33,7 @@ import {
 import { UnitPicker } from './UnitPicker';
 import type { Turn } from './draft';
 import type { Check, SourceQuery } from './source';
-import { amountLimit, amountPresets, displayName, OWN_CITY_FIRST, recruitRoom, RESOURCE_ORDER } from './targets';
+import { amountLimit, amountPresets, OWN_CITY_FIRST, recruitRoom, RESOURCE_ORDER } from './targets';
 import { commandAvailability, commandDoc, requirementsText, turnsText } from './commandDoc';
 import { bandGroups, letteringSource, plaqueSource, ROLE_LABEL, type BandRole } from './commandBand';
 import { plaqueFace } from './plaqueFaces';
@@ -461,7 +462,7 @@ export function CommandPicker({
         describeArgs(built.args, {
           city: (key) => cities.find((c) => c.key === key)?.name,
           nation: (id) => nations.find((n) => n.id === id)?.name,
-          general: screenGenerals ? (id) => screenGenerals.find((g) => g.id === id)?.name : undefined,
+          general: screenGenerals ? (id) => shownName(screenGenerals.find((g) => g.id === id)?.name) : undefined,
           unit: (id) => units.name(id),
           armType: (id) => units.armTypes?.[id],
           equipment: equipmentName(equipment),
@@ -488,7 +489,8 @@ export function CommandPicker({
       return field.key === 'crewType'
         ? units.name(Number(raw))
         : field.options.find((option) => option.value === raw)?.label;
-    if (field.key === 'generalId') return screenGenerals?.find((general) => String(general.id) === raw)?.name;
+    if (field.key === 'generalId')
+      return shownName(screenGenerals?.find((general) => String(general.id) === raw)?.name);
     return raw;
   };
   const hasContentStep =
@@ -1101,12 +1103,13 @@ function ArgInput({
   const ref = inputRef as RefObject<HTMLInputElement & HTMLSelectElement> | undefined;
   let control;
   if (field.key === 'generalId' && generals) {
+    const nameOf = distinctNames(generals);
     control = (
       <select ref={ref} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown}>
         <option value="">고르세요</option>
         {generals.map((g) => (
           <option key={g.id} value={String(g.id)}>
-            {displayName(g.name)}
+            {nameOf(g.name)}
           </option>
         ))}
       </select>

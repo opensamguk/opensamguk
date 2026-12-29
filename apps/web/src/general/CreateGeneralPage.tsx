@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { displayName } from '../game/names';
 import { Portrait } from '../portrait/Portrait';
 import { useTRPC } from '../trpc';
 import { errorCode, retryUnlessClientError, serverMessage } from '../turns/apiError';
@@ -185,10 +186,11 @@ function CreateGeneral({ worldId }: { worldId: string }) {
   } else if (general) {
     body = (
       <div className={styles.done} role={creationStarted ? 'status' : undefined}>
-        <Portrait id={general.portraitId} name={general.name} variant="icon" />
+        <Portrait id={general.portraitId} name={displayName(general.name)} variant="icon" />
         <div>
           <p>
-            이 월드의 내 장수는 <strong>{general.name}</strong>입니다. 한 월드에는 장수를 하나만 만들 수 있습니다.
+            이 월드의 내 장수는 <strong>{displayName(general.name)}</strong>입니다. 한 월드에는 장수를 하나만 만들 수
+            있습니다.
           </p>
           <Link to="/w/$worldId" params={{ worldId }}>
             내 성으로

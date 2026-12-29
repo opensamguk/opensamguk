@@ -71,11 +71,11 @@ export function GeneralInfo({
     const experience = g.statExperience?.[key];
     const limit = g.statUpgradeLimit;
     return details.length > 0 || (experience !== undefined && limit !== undefined) ? (
-      <span>
+      <span className={styles.statValue}>
         <strong className={injured !== g[key] ? styles.ageWarning : undefined}>{n(applied)}</strong>
         {details.length ? <small className={styles.statNote}>{details.join(', ')}</small> : null}
         {experience === undefined || limit === undefined ? null : (
-          <small className={styles.statNote}>
+          <small className={`${styles.statNote} ${styles.growth}`}>
             <progress
               aria-label={`${{ leadership: '통솔', strength: '무력', intel: '지력' }[key]} 성장`}
               max={limit}
@@ -194,7 +194,7 @@ export function GeneralInfo({
           {
             label: '경험',
             value: progression ? (
-              <span>
+              <span className={styles.statValue}>
                 {progression.level}레벨 {progression.honorTitle}
                 <small className={styles.statNote}>{n(g.experience)} 경험</small>
                 {progression.experienceForNextLevel !== null && (
@@ -202,7 +202,6 @@ export function GeneralInfo({
                     aria-label="다음 레벨까지 경험"
                     value={progression.experienceInLevel}
                     max={progression.experienceForNextLevel}
-                    className={styles.levelProgress}
                   />
                 )}
               </span>

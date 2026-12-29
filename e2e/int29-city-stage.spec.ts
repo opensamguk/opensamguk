@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createAccount } from './account';
 import { argsScreen, bandCommand, pickerRegion } from './commandPicker';
 import { createGeneralByApi, e2eWorld, mine, mutate, newGeneralName, openFromMenu, stubPortraits } from './game';
@@ -88,4 +88,57 @@ test('성 화면이 첫 화면이고 전체 지도와 오가며 명령 띠는 �
   await openFromMenu(page, '내 예턴');
   await expect(page.getByTestId('stage-page')).toBeVisible();
   await expect(stage).toHaveAttribute('data-view', 'city');
+});
+
+// INT-32: 메뉴 창과 연결 알림은 다른 단추와 글자를 덮지 않는 자리에 선다. 화면 크기마다 자리로 잰다.
+async function expectApart(page: Page, front: Locator, others: Record<string, Locator>) {
+  const box = (await front.boundingBox())!;
+  const screenSize = page.viewportSize()!;
+  expect(box.x, '왼쪽이 화면 안').toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, '오른쪽이 화면 안').toBeLessThanOrEqual(screenSize.width);
+  expect(box.y + box.height, '아래가 화면 안').toBeLessThanOrEqual(screenSize.height);
+  for (const [name, other] of Object.entries(others)) {
+    const b = await other.first().boundingBox();
+    if (!b) throw new Error(`${name}이 화면에 없다`);
+    const apart =
+      box.x + box.width <= b.x || b.x + b.width <= box.x || box.y + box.height <= b.y || b.y + b.height <= box.y;
+    expect(apart, `${name}을 덮는다 ${JSON.stringify({ box, b })}`).toBe(true);
+  }
+}
+
+test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async ({ page }) => {
+  test.setTimeout(180_000);
+  await stubPortraits(page);
+  await createAccount(page);
+  const world = await e2eWorld(page);
+  await createGeneralByApi(page, world);
+  // 턴 진행이 늦는다는 알림을 띄운다. 알림이 가장 길 때의 자리를 본다.
+  await page.route(/world\.summary/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/"engineStale":(null|false)/g, '"engineStale":true');
+    await route.fulfill({ response, body });
+  });
+  for (const size of [
+    { width: 1440, height: 900 },
+    { width: 844, height: 390 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto(`/w/${world}`);
+    const band = page.getByTestId('stage-band').getByRole('group', { name: '명령 분류' });
+    await expect(band).toBeVisible({ timeout: 30_000 });
+    await page.locator('button[aria-controls="stage-menu"]').click();
+    await expectApart(page, page.locator('#stage-menu'), {
+      '명령 띠': band,
+      '전체 지도 단추': page.getByTestId('stage-view'),
+      '장수 목록': page.getByTestId('stage-rail'),
+    });
+    await page.goto(`/w/${world}/records`);
+    const window = page.getByTestId('stage-page');
+    await expect(window).toBeVisible();
+    const notice = page.getByTestId('stage-notices');
+    await expect(notice.locator(':scope > *').first()).toBeVisible();
+    // 휴대폰 화면에는 도시 띠가 없다.
+    const city = size.width >= 900 ? { '도시 띠': page.getByTestId('stage-city') } : {};
+    await expectApart(page, notice, { 창: window, ...city });
+  }
 });

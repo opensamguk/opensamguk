@@ -18,6 +18,28 @@
   background: var(--color-surface);
   color: var(--color-text);
 }
+/* 국가 요약 아래의 고치는 칸들. 이름표와 입력칸, 단추가 붙지 않게 한다. */
+.setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.setting label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.recruitment {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin-top: var(--space-4);
+}
+.recruitment :is(h3, p) {
+  margin: 0;
+}
 .toggle {
   justify-self: start;
   font: inherit;
@@ -32,6 +54,7 @@
 }
 .tables {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 .tags {

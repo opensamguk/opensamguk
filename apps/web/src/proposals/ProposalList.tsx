@@ -2,6 +2,7 @@
 // 받은 제안은 권한자(군주와 수뇌)가 칸을 정해 승인하거나 사유를 적어 거절한다. 보낸 제안은 진행 상태를 보고 거둘 수 있다.
 // 서버 proposals.list 응답은 contract.ts의 toProposalItem으로 바꿔 넘긴다. 조회와 답하기는 연결하는 쪽(제안함)이 한다.
 import { useState } from 'react';
+import { displayName } from '../game/names';
 import { Portrait } from '../portrait/Portrait';
 import styles from './ProposalList.module.css';
 
@@ -55,9 +56,15 @@ function ReceivedRow({
   return (
     <li className={styles.row} data-status={item.status}>
       <div className={styles.who}>
-        <Portrait id={item.proposer.portraitId} name={item.proposer.name} variant="icon" shape="round" size={44} />
+        <Portrait
+          id={item.proposer.portraitId}
+          name={displayName(item.proposer.name)}
+          variant="icon"
+          shape="round"
+          size={44}
+        />
         <p>
-          <b>{item.proposer.name}</b>
+          <b>{displayName(item.proposer.name)}</b>
           {item.proposer.officerTitle ? <small>{item.proposer.officerTitle}</small> : null}
         </p>
       </div>

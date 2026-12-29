@@ -464,7 +464,7 @@ export function NationRestrictions({ worldId, nation }: { worldId: string; natio
             {restrictions.warBlocked ? '출병 허용' : '출병 금지'}
           </button>{' '}
           <small>출병 제한 변경 {editor.warChanges}회 남음</small>
-          <div>
+          <div className={styles.setting}>
             <label>
               기밀실 최소 소속 연차
               <input

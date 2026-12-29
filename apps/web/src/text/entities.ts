@@ -22,6 +22,31 @@ export type TextPiece =
   | { type: 'number'; text: string; sign: -1 | 0 | 1 };
 
 const HANGUL = /[가-힣]/;
+// 보통 낱말과 글자가 같은 장수 이름. "이 장수를 맡았습니다"의 장수를 張繡로 읽지 않는다.
+// 장비(張飛)와 이전(李典)은 뒤에 사람에게 붙는 말이 오면 이름으로 본다. 나머지는 낱말로만 읽는다.
+// 장수 동향 줄의 주인공은 글 앞에서 따로 붙이므로(RichText의 actor) 여기 걸리지 않는다.
+const WORD_LIKE: Record<string, RegExp | null> = {
+  장비: /^(?:가|는|와|에게)(?![가-힣])/,
+  이전: /^(?:이|은|과|에게)(?![가-힣])/,
+  ...Object.fromEntries(
+    [
+      '장수',
+      '정보',
+      '부하',
+      '소유',
+      '소비',
+      '정비',
+      '정도',
+      '고정',
+      '공지',
+      '신의',
+      '정원',
+      '장막',
+      '추정',
+      '주지',
+    ].map((word) => [word, null]),
+  ),
+};
 // 한 글자 이름 뒤에 올 수 있는 조사.
 const PARTICLES = [
   '에게서',
@@ -79,6 +104,12 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
     return PARTICLES.some((p) => text.startsWith(p, end));
   };
 
+  const isName = (entity: TextEntity, text: string, end: number) => {
+    const person = entity.kind === 'general' ? WORD_LIKE[entity.name] : undefined;
+    if (person !== undefined) return person !== null && person.test(text.slice(end));
+    return entity.name.length > 1 || rightOk(text, end);
+  };
+
   return {
     pieces(text) {
       const out: TextPiece[] = [];
@@ -106,7 +137,7 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
         if (leftOk) {
           const hit = byFirst
             .get(ch)
-            ?.find((entity) => text.startsWith(entity.name, i) && (entity.name.length > 1 || rightOk(text, i + 1)));
+            ?.find((entity) => text.startsWith(entity.name, i) && isName(entity, text, i + entity.name.length));
           if (hit) {
             flush();
             out.push({ type: 'entity', text: hit.name, entity: hit });

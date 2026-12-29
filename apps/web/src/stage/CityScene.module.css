@@ -173,6 +173,10 @@
     scrollbar-width: none;
     touch-action: pan-x;
   }
+  /* 위 띠 밑에 둥근 메뉴가 한 줄 더 있다. 구역 패는 그 아래에서 시작한다. */
+  .picture {
+    --tag-floor: calc(var(--pic-h) - 100cqh + var(--hud, 0px) + 138px);
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .paint,

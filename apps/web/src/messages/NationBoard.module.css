@@ -1,0 +1,22 @@
+/* 국가 게시판 글쓰기. 이름표를 칸 위에 두고 칸 너비를 맞춘다. */
+.form fieldset {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+}
+.form label {
+  display: grid;
+  gap: var(--space-1);
+  width: 100%;
+}
+.form :is(input:not([type='file']), textarea) {
+  width: 100%;
+  box-sizing: border-box;
+}
+.form textarea {
+  min-height: 88px;
+}

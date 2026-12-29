@@ -13,6 +13,7 @@ import {
   type DistrictKey,
   type PictureName,
   type Season,
+  restingScroll,
   tagTops,
 } from './cityPictures';
 import { drawScenery, moodFilter } from './cityWeather';
@@ -119,7 +120,10 @@ export function CityScene({
   // 세로로 긴 화면에서는 성문과 시장부터 보이고, 옆으로 밀면 나머지 구역이 나온다.
   useEffect(() => {
     const scene = sceneRef.current;
-    if (scene) scene.scrollLeft = (scene.scrollWidth * spots.tags.gate[0]) / 100 - scene.clientWidth / 2;
+    if (!scene) return;
+    const { scrollWidth, clientWidth } = scene;
+    const gate = (scrollWidth * spots.tags.gate[0]) / 100 - clientWidth / 2;
+    scene.scrollLeft = restingScroll(gate, scrollWidth, clientWidth, spots.tags);
   }, [spots]);
   const counts = useMemo(() => districtCounts(land), [land]);
   const empty = land?.slots.filter((slot) => !slot.building).length;

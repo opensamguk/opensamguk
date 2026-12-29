@@ -9,7 +9,7 @@ import { treatyListBlocked } from '../diplomacy/DiplomacyPage';
 import { nationName } from '../diplomacy/TreatyCard';
 import { errorCode } from '../game/errors';
 import { formatYearMonth } from '../game/gameDate';
-import { displayName } from '../game/names';
+import { displayName, shownName } from '../game/names';
 import { NoGeneral, QueryError } from '../game/QueryState';
 import { useHome, useWorldId } from '../game/queries';
 import { CAMPAIGN_RELATIONS } from '../personnel/CampaignPanel';
@@ -82,7 +82,7 @@ export function Inbox({ worldId, hasNation, campaign }: { worldId: string; hasNa
     <div className={styles.list}>
       <OfferBox worldId={worldId} />
 
-      {hasNation ? <ProposalBox worldId={worldId} generalName={(id) => people.get(id)?.name} /> : null}
+      {hasNation ? <ProposalBox worldId={worldId} generalName={(id) => shownName(people.get(id)?.name)} /> : null}
 
       {retinue.length > 0 ? (
         <section className={styles.card} aria-labelledby="inbox-retinue">

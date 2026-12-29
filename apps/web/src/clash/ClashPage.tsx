@@ -128,8 +128,10 @@ function Choose({ onStart }: { onStart: (game: Game) => void }) {
           </footer>
         </blockquote>
       </section>
-      <section className={`kit-card ${styles.army}`} aria-labelledby="clash-army">
-        <h2 id="clash-army">우리 편</h2>
+      <section className={`kit-window ${styles.army}`} aria-labelledby="clash-army">
+        <h2 id="clash-army" className="kit-title">
+          우리 편
+        </h2>
         <div className={styles.sides}>
           {(['attack', 'defend'] as const).map((side) => {
             const { army, portraitId, title } = battle.sides[side];

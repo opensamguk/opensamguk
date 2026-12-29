@@ -15,6 +15,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
+import { displayName } from '../game/names';
 import { AdvicePanel } from '../advice/AdvicePanel';
 import { formatRemaining, useTurnCountdown } from '../game/countdown';
 import { errorCode } from '../game/errors';
@@ -391,11 +392,11 @@ export function MapStage({ children }: { children?: ReactNode }) {
     .sort((a, b) => b.n - a.n)[0]?.name;
   const cityTalkContext = {
     ruler: myNationName ?? '주공',
-    taesu: general?.name ?? '태수',
+    taesu: general ? displayName(general.name) : '태수',
     enemy: rival ?? '적',
     generals: (map.data?.generals ?? [])
       .filter((g) => g.cityKey === data?.city?.key && g.id !== general?.id)
-      .map((g) => g.name)
+      .map((g) => displayName(g.name))
       .slice(0, 8),
   };
   const ground = data ? stageArt(`band/ground/${bandRole(data.general)}.webp`) : null;
@@ -562,7 +563,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
       data-testid="map-stage"
       data-view={view}
       data-turns={turnsOpen || undefined}
-      data-window={panel !== null || turnsOpen || page !== null || district !== null || undefined}
+      data-window={menuOpen || panel !== null || turnsOpen || page !== null || district !== null || undefined}
     >
       <h1 className={styles.srOnly}>군략도</h1>
       {shownTurns ? (

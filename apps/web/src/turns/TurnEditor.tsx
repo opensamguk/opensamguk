@@ -16,6 +16,7 @@ import { emptySlotLabel } from '../policy/policyText';
 import { usePolicyQuery } from '../policy/usePolicy';
 import { fetchTreatyPage, TRADE_COMMAND_KEY } from '../diplomacy/contract';
 import { useTradeCityChoices } from '../diplomacy/tradeTargets';
+import { commandName as knownCommandName, shownName } from '../game/names';
 import { useTRPC } from '../trpc';
 import { DisabledReason } from '../ui/DisabledReason';
 import { EmptyState, ErrorState, LoadingState } from '../ui/States';
@@ -282,7 +283,7 @@ function Editor<S extends DisplaySlot>({
     commandList.some((c) => c.key === TRADE_COMMAND_KEY),
   );
   const commandName = useCallback(
-    (key: string) => commandList.find((c) => c.key === key)?.name ?? (key === 'rest' ? '휴식' : key),
+    (key: string) => commandList.find((c) => c.key === key)?.name ?? knownCommandName(key),
     [commandList],
   );
   const cities = useMemo(() => map.data?.cities ?? [], [map.data]);
@@ -491,8 +492,8 @@ function Editor<S extends DisplaySlot>({
       nation: (id: number) => nations.find((n) => n.id === id)?.name,
       // 국가 칸은 넘겨받은 장수 목록, 개인 칸은 받아 둔 등용 후보와 임관 대상에서 장수 이름을 찾는다.
       general: generals
-        ? (id: number) => generals.find((g) => g.id === id)?.name
-        : (id: number) => [...recruits.list, ...hosts.list].find((g) => g.id === id)?.name,
+        ? (id: number) => shownName(generals.find((g) => g.id === id)?.name)
+        : (id: number) => shownName([...recruits.list, ...hosts.list].find((g) => g.id === id)?.name),
       unit: units.name,
       armType: (id: number) => units.armTypes?.[id],
       equipment: equipmentName(equipment),

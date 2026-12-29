@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTRPC } from '../trpc';
 import { Portrait } from '../portrait/Portrait';
 import { BoardImage, BoardImageField } from './BoardImage';
+import styles from './NationBoard.module.css';
 
 export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; nationId: number; canWrite: boolean }) {
   const trpc = useTRPC();
@@ -130,6 +131,7 @@ export function NationBoard({ worldId, nationId, canWrite }: { worldId: string; 
       ) : null}
       {list.data && canWrite ? (
         <form
+          className={styles.form}
           onSubmit={(event) => {
             event.preventDefault();
             if (reading) return;

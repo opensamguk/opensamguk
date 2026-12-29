@@ -116,11 +116,15 @@
   color: var(--color-text-muted);
 }
 
+/* 표가 좁으면 옆으로 민다. 낱말 가운데와 단추 글자는 꺾지 않는다. */
+.table td button {
+  white-space: nowrap;
+}
 @media (min-width: 768px) {
   .responsive .table td,
   .responsive .table thead th {
     white-space: normal;
-    overflow-wrap: anywhere;
+    word-break: keep-all;
     padding-left: var(--space-1);
     padding-right: var(--space-1);
   }
@@ -130,7 +134,6 @@
   }
   .responsive .sortLabel {
     min-width: 0;
-    overflow-wrap: anywhere;
   }
   .responsive .table td span {
     white-space: normal;

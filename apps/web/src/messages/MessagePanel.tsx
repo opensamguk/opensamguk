@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { errorCode } from '../game/errors';
-import { displayName } from '../game/names';
+import { displayName, distinctNames } from '../game/names';
 import { Portrait } from '../portrait/Portrait';
 import { QueryError } from '../game/QueryState';
 import { serverMessage } from '../turns/apiError';
@@ -295,12 +295,6 @@ export function formatTime(iso: string): string {
   return date.toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
-// 받는 장수 고르기에서는 괄호를 뺀 이름이 다른 장수와 겹치면 원래 이름(괄호 포함)을 그대로 둔다 (INT-25).
-export function pickerName(name: string, all: readonly { name: string }[]): string {
-  const shown = displayName(name);
-  return all.some((other) => other.name !== name && displayName(other.name) === shown) ? name : shown;
-}
-
 interface ComposeDraft {
   body: string;
   toGeneralId: number | null;
@@ -322,6 +316,7 @@ function Compose({ worldId, scope, draftKey }: { worldId: string; scope: SendSco
   const error = send.isError ? sendFailure(send.error) : null;
   const needsRecipient = scope === 'PRIVATE' || scope === 'DIPLOMACY';
   const recipients = useRecipients(worldId, needsRecipient);
+  const labelOf = distinctNames(recipients.data?.generals ?? []);
   const fieldId = useId();
   const errorId = `${fieldId}-error`;
   const length = bodyLength(draft.body);
@@ -391,8 +386,8 @@ function Compose({ worldId, scope, draftKey }: { worldId: string; scope: SendSco
             }
           >
             <option value="">고르세요</option>
-            {recipients.data?.generals.map((general, _index, all) => {
-              const name = pickerName(general.name, all);
+            {recipients.data?.generals.map((general) => {
+              const name = labelOf(general.name);
               const roles = [];
               if (general.nation && general.officerLevel === 12) roles.push('군주');
               if (general.nation && general.officerLevel === 11) roles.push('참모');
