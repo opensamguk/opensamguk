@@ -175,8 +175,8 @@ describe('인사 직책 칸의 턴 연결', () => {
     const turn = runGeneralTurn(deepFreeze(state), actor, rest, seed, {}, resolver, { offices: {} });
     expect(calls.map((call) => call.key)).toEqual(['nation_reward', 'rest']);
     expect(calls.map((call) => call.officerLevel)).toEqual([11, 11]);
-    expect(calls[0]!.actor).toEqual({ ...actor, target: 'nation', authority: 'office' });
-    expect(calls[1]!.actor).toEqual({ ...actor, target: 'general' });
+    expect(calls[0]!.actor).toEqual({ ...actor, target: 'nation', authority: 'office', worldSeed: seed });
+    expect(calls[1]!.actor).toEqual({ ...actor, target: 'general', worldSeed: seed });
     expect(calls.map((call) => call.sample)).toEqual([
       rngFor(seed, 'nation-turn', 100, 1).next(),
       rngFor(seed, 'turn', 100, 4).next(),
@@ -189,10 +189,15 @@ describe('인사 직책 칸의 턴 연결', () => {
     state.generals[4]!.userId = null;
     state.officeTurns![1]![5]![0] = { commandKey: 'nation_assign', args: { generalId: 4, cityKey: 4 } };
     const command = { commandKey: 'trade_rice', args: { amount: 1, buy: true } };
-    expect('code' in runCommand(state, actor, command.commandKey, command.args, rngFor('before-move'))).toBe(false);
+    for (const city of Object.values(state.cities)) city.level = 8;
+    expect(
+      'code' in
+        runCommand(state, { ...actor, worldSeed: seed }, command.commandKey, command.args, rngFor('before-move')),
+    ).toBe(false);
     const turn = runGeneralTurn(deepFreeze(state), actor, command, seed, {}, undefined, { offices: {} });
     expect(turn.state.generals[4]!.cityKey).toBe(4);
-    expect(turn.result).toMatchObject({ code: 'NO_SUPPLY' });
+    // 옮긴 도시는 보급이 끊겨 상인이 없다.
+    expect(turn.result).toMatchObject({ code: 'BAD_STATE' });
     expect(turn.personnel!.logs.map((log) => log.commandKey)).toEqual(['nation_assign']);
     expect(turn.state.assignmentOffers).toBeUndefined();
   });
@@ -243,7 +248,10 @@ describe('인사 직책 칸의 턴 연결', () => {
     'NPC 군주 선택과 개인 실행은 기존 난수 이름을 따른다 (%s)',
     (npcSeed) => {
       const state = personnelWorld();
-      state.cities[3]!.nationId = 1;
+      for (const city of Object.values(state.cities)) Object.assign(city, { nationId: 1, supplied: true });
+      state.preparedTurns!.nations = {
+        1: { 12: { commandKey: 'nation_capital', args: { cityKey: 2 }, term: 2 } },
+      };
       state.officeTurns = { 1: { 12: Array.from({ length: 12 }, () => ({ commandKey: 'nation_rest', args: {} })) } };
       const npcActor = { ...actor, generalId: 1 };
       const context = { tick: 100, unitSet: testUnits };

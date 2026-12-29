@@ -9,6 +9,7 @@ import { controlClock } from './world/clock';
 import { acquireLease, releaseLease } from './lease';
 import { TurnLoop } from './turnLoop';
 import { exportReplay, replayArchive } from './replay';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw Error('전용 테스트 DB가 필요합니다.');
@@ -39,7 +40,7 @@ const { Client } = createRequire(dbRequire.resolve('@prisma/adapter-pg'))('pg') 
 };
 afterAll(async () => {
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 
@@ -64,7 +65,7 @@ it.each(['만료', '파기'] as const)(
       nation.isNpc = false;
     });
     initial.nations[0]!.rice = 8;
-    Object.assign(initial.nations[0]!, { capitalCityKey: 1, gold: 10000 });
+    Object.assign(initial.nations[0]!, { capitalCityKey: 1, gold: 10000, ...(personnel ? { level: 1 } : {}) });
     Object.assign(initial.nations[1]!, { capitalCityKey: 2, gold: 10000, rice: 10000 });
     Object.assign(initial.generals[0]!, {
       userId: personnel ? null : rulerA.id,
@@ -198,22 +199,27 @@ it.each(['만료', '파기'] as const)(
       });
       const acceptedA = await nation(1),
         acceptedB = await nation(2);
+      expect(acceptedA.diplomaticAidUntilMonth).toBe(12);
+      expect(acceptedB.diplomaticAidUntilMonth).toBeNull();
       await loop.advanceTo(10000);
-      expect(await nation(1)).toMatchObject({ gold: acceptedA.gold - 100, rice: 8 });
-      expect(await nation(2)).toMatchObject({ gold: acceptedB.gold + 100, rice: acceptedB.rice });
-      const expectedAidFailure = '조약 ' + treatyId + ' 월 원조 실패 · 쌀 20 · 지급국의 국고 부족';
+      // 1월 정산은 쌓아 둔 금을 1% 줄인 뒤에 원조를 낸다.
+      const keptA = Math.round(acceptedA.gold * 0.99),
+        keptB = Math.round(acceptedB.gold * 0.99);
+      expect(await nation(1)).toMatchObject({ gold: keptA - 100, rice: 8 });
+      expect(await nation(2)).toMatchObject({ gold: keptB + 100, rice: acceptedB.rice });
+      const expectedAidFailure = `조약 ${treatyId}번의 이달 원조 실패: 쌀 20, 주는 나라의 국고가 모자람`;
       async function expectAidFailure(tick: number) {
         for (const nationId of [1, 2]) {
           const { data } = await db.nationHistory.findUniqueOrThrow({
             where: { worldId_tick_nationId: { worldId, nationId, tick } },
           });
           const events = (data as { events: string[] }).events;
-          expect(events.filter((event) => event.includes('월 원조 실패'))).toEqual([expectedAidFailure]);
+          expect(events.filter((event) => event.includes('이달 원조 실패'))).toEqual([expectedAidFailure]);
         }
       }
       await expectAidFailure(10000);
       await loop.advanceTo(10000);
-      expect(await nation(1)).toMatchObject({ gold: acceptedA.gold - 100, rice: 8 });
+      expect(await nation(1)).toMatchObject({ gold: keptA - 100, rice: 8 });
       expect(await general(3)).toMatchObject({ nationId: 2, cityKey: 1 });
       if (personnel) {
         const broken = await queue(rulerA, 1, { kind: 'treaty.break', payload: { treatyId } }, 10000);
@@ -227,8 +233,8 @@ it.each(['만료', '파기'] as const)(
       expect(await city(4)).toMatchObject({ nationId: 2, supplied: true });
       expect(await general(3)).toMatchObject({ nationId: 2, cityKey: 2 });
       const paid = personnel ? 100 : 200;
-      expect(await nation(1)).toMatchObject({ gold: acceptedA.gold - paid, rice: 8 });
-      expect(await nation(2)).toMatchObject({ gold: acceptedB.gold + paid, rice: acceptedB.rice });
+      expect(await nation(1)).toMatchObject({ gold: keptA - paid, rice: 8 });
+      expect(await nation(2)).toMatchObject({ gold: keptB + paid, rice: acceptedB.rice });
       if (!personnel) {
         await expectAidFailure(20000);
         const where = { worldId_id: { worldId, id: Number(treatyId) } };

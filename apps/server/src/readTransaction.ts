@@ -6,6 +6,12 @@ export const readTransactionOptions = {
 } as const;
 
 // Only emit a fixed category; Prisma messages can contain SQL and connection details.
+// 두 시간 초과는 commit 전에 되돌린 요청이라 다시 보내도 된다.
+export function isRetryableTransaction(error: unknown): boolean {
+  const failure = transactionFailure(error);
+  return failure === 'maxWait' || failure === 'timeout';
+}
+
 export function transactionFailure(error: unknown): 'maxWait' | 'timeout' | 'other' | undefined {
   if (!(error instanceof Error) || !('code' in error) || error.code !== 'P2028') return undefined;
   const detail =

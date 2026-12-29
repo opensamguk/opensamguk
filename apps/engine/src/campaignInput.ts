@@ -6,6 +6,8 @@ import {
   resolverForRuleFeatures,
   unitSetSchema,
   applyRecordedInput,
+  ruleRegistry,
+  statRulesSchema,
   type RecordedInput,
   type ReplayState,
 } from '@opensamguk/rules';
@@ -65,7 +67,7 @@ export async function processCampaignQueuedInput(
               unitSet: unitSetSchema.parse(world.unitSet),
             })
           : null;
-  if (!outcome) throw new Error('휘하·부곡 입력 종류를 확인하세요.');
+  if (!outcome) throw new Error('휘하와 부곡 입력 종류를 확인하세요.');
   if (!outcome.ok) return reject(outcome.code, outcome.message);
   await persistEffects(
     tx,
@@ -85,7 +87,12 @@ export async function persistForeignCampaignInput(
   before: ReplayState,
   input: RecordedInput,
 ) {
-  const next = applyRecordedInput(before, input);
+  // 유산의 턴 시간과 능력치 초기화는 월드 시드와 능력치 규칙으로 결과를 다시 계산해 견준다.
+  const next = applyRecordedInput(before, input, ruleRegistry, {
+    seed: world.seed,
+    unitSet: unitSetSchema.parse(world.unitSet),
+    statRules: statRulesSchema.parse({ stat: world.statRules }).stat,
+  });
   await persistEffects(
     tx,
     world.id,

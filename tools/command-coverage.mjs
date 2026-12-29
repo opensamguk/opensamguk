@@ -55,7 +55,9 @@ const REGISTRY_FILES = [
   ['packages/rules/src/commands/attack.ts', 'general'],
   ['packages/rules/src/commands/personnel.ts', 'general'],
   ['packages/rules/src/commands/personal.ts', 'general'],
+  ['packages/rules/src/nationLifecycle/founding.ts', 'general'],
   ['packages/rules/src/commands/nation.ts', 'nation'],
+  ['packages/rules/src/commands/capital.ts', 'nation'],
 ];
 
 /** registry 원본 파일에서 `key:` 값만 읽는다. 결과는 vitest가 실제 `commands`와 대조한다. */
@@ -76,6 +78,7 @@ export function readRegistryKeys(root) {
 export function readExtensionRegistryKeys(root) {
   const entry = resolve(root, 'packages/rules/src/commands/ext/registry.ts');
   const support = resolve(root, 'packages/rules/src/commands/support.ts');
+  const logging = resolve(root, 'packages/rules/src/commands/logging.ts');
   const modules = new Map();
   const active = new Set();
   // 고정 의존성 zod의 스키마 생성만 신뢰한다. 임의 패키지·콜백 실행 API는 허용하지 않는다.
@@ -104,6 +107,7 @@ export function readExtensionRegistryKeys(root) {
     'max',
     'length',
     'optional',
+    'exactOptional',
     'nullable',
     'regex',
     'extend',
@@ -150,7 +154,35 @@ export function readExtensionRegistryKeys(root) {
         if (!clause) fail(file, '부작용 import는 읽을 수 없다');
         if (clause.isTypeOnly) continue;
         // 개별 type import만 있더라도 import {}가 남아 모듈을 초기화할 수 있다.
-        imports.push(statement.moduleSpecifier);
+        // 로그 함수는 명령 본문에서만 호출한다. 초기화 식에서 호출하면 기존 분석기가 거절한다.
+        const logHelpers =
+          file === support
+            ? ['logPartsToText']
+            : file === logging
+              ? ['koreanParticle', 'logDisplayName', 'logPartsToText']
+              : [];
+        const sharedLogImport =
+          ts.isStringLiteral(statement.moduleSpecifier) && statement.moduleSpecifier.text === '@opensamguk/shared';
+        // shared의 로그 함수(INT-29)는 support와 logging에서만 읽는다. 그 밖의 shared 값(성 등급, 영지 칸 등)은
+        // main의 규칙대로 shared 소스를 따라가 분석한다.
+        const LOG_HELPERS = ['koreanParticle', 'logDisplayName', 'logPartsToText'];
+        if (sharedLogImport) {
+          const named = clause.namedBindings;
+          if (clause.name || !named || !ts.isNamedImports(named))
+            fail(file, '허용된 로그 순수 함수만 shared에서 읽을 수 있다');
+          const helpers = named.elements.filter(
+            (item) => !item.isTypeOnly && LOG_HELPERS.includes((item.propertyName ?? item.name).text),
+          );
+          const values = named.elements.filter((item) => !item.isTypeOnly);
+          // support와 logging은 정해 둔 로그 함수만 읽는다. 다른 파일은 로그 함수를 직접 읽지 못한다.
+          if (
+            logHelpers.length > 0
+              ? values.some((item) => !logHelpers.includes((item.propertyName ?? item.name).text))
+              : helpers.length > 0
+          )
+            fail(file, '허용된 로그 순수 함수만 shared에서 읽을 수 있다');
+          if (logHelpers.length === 0 && values.length > 0) imports.push(statement.moduleSpecifier);
+        } else imports.push(statement.moduleSpecifier);
         if (clause.name) put(bindings, clause.name.text, fromModule(statement.moduleSpecifier, 'default'));
         const named = clause.namedBindings;
         if (named && ts.isNamespaceImport(named))
@@ -177,6 +209,15 @@ export function readExtensionRegistryKeys(root) {
         }
       } else if (ts.isExportDeclaration(statement)) {
         if (statement.isTypeOnly) continue;
+        // shared의 기록 조각 모듈(INT-29)은 support와 logging만 읽는 순수 함수 묶음이다. 그 함수의 호출은 위의 로그 함수
+        // 허용 목록이 막으므로, shared를 따라갈 때 이 모듈은 분석하지 않는다.
+        if (
+          file === resolve(root, 'packages/shared/src/index.ts') &&
+          statement.moduleSpecifier &&
+          ts.isStringLiteral(statement.moduleSpecifier) &&
+          statement.moduleSpecifier.text === './logParts'
+        )
+          continue;
         if (statement.moduleSpecifier) imports.push(statement.moduleSpecifier);
         if (statement.exportClause && ts.isNamedExports(statement.exportClause))
           for (const item of statement.exportClause.elements)
@@ -390,7 +431,7 @@ export function readExtensionRegistryKeys(root) {
       ts.isPropertyAccessExpression(node.expression) &&
       (closedMethods.has(node.expression.name.text) ||
         (node.expression.name.text === 'max' && intrinsic(file, node.expression.expression, 'Math', new Map())) ||
-        (['freeze', 'fromEntries'].includes(node.expression.name.text) &&
+        (['freeze', 'fromEntries', 'keys'].includes(node.expression.name.text) &&
           intrinsic(file, node.expression.expression, 'Object', new Map()))));
   const closedActive = new Set();
   const closedBinding = (file, name, visited, exported = false) => {
@@ -420,6 +461,8 @@ export function readExtensionRegistryKeys(root) {
       return read(node.expression);
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
     if (ts.isNumericLiteral(node)) return Number(node.text);
+    if (ts.isTemplateExpression(node))
+      return node.head.text + node.templateSpans.map((span) => `${read(span.expression)}${span.literal.text}`).join('');
     if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
     if (node.kind === ts.SyntaxKind.FalseKeyword) return false;
     if (node.kind === ts.SyntaxKind.NullKeyword) return null;
@@ -450,19 +493,26 @@ export function readExtensionRegistryKeys(root) {
       }
     }
     if (ts.isObjectLiteralExpression(node)) {
-      const entries = node.properties.map((property) => {
+      const entries = node.properties.flatMap((property) => {
+        if (ts.isSpreadAssignment(property)) {
+          const part = read(property.expression);
+          if (part === null || typeof part !== 'object' || Object.getPrototypeOf(part) !== Object.prototype)
+            fail(file, '닫힌 자료 객체 spread는 객체만 받는다');
+          return Object.entries(part);
+        }
         if (
           !ts.isPropertyAssignment(property) ||
           (!ts.isIdentifier(property.name) && !ts.isStringLiteral(property.name)) ||
           property.name.text === '__proto__'
         )
           fail(file, '닫힌 자료는 계산·메서드·접근자 없는 값 속성이어야 한다');
-        return [property.name.text, read(property.initializer)];
+        return [[property.name.text, read(property.initializer)]];
       });
       return Object.fromEntries(entries);
     }
     if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.ExclamationToken)
       return !read(node.operand);
+    if (ts.isPrefixUnaryExpression(node) && node.operator === ts.SyntaxKind.MinusToken) return -read(node.operand);
     if (ts.isBinaryExpression(node)) {
       const left = read(node.left);
       if (node.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
@@ -529,6 +579,12 @@ export function readExtensionRegistryKeys(root) {
       const method = node.expression.name.text;
       if (intrinsic(file, node.expression.expression, 'Object', scope)) {
         if (method === 'freeze') return Object.freeze(read(node.arguments[0]));
+        if (method === 'keys') {
+          const owner = read(node.arguments[0]);
+          if (owner === null || typeof owner !== 'object' || Object.getPrototypeOf(owner) !== Object.prototype)
+            fail(file, '닫힌 자료 keys는 객체만 받는다');
+          return Object.keys(owner);
+        }
         if (method === 'fromEntries') {
           const entries = read(node.arguments[0]);
           if (
@@ -602,11 +658,21 @@ export function readExtensionRegistryKeys(root) {
   // const 선언도 초기값을 실행한다. 참조하지 않은 선언까지 제한된 순수 구문인지 확인한다.
   // 함수 본문은 모듈 초기화 때 실행되지 않으므로 검사하지 않는다.
   const pureInitializer = (file, node) => {
+    // 인자 없는 빈 WeakSet은 만들 때 사용자 코드를 부르지 않는다.
+    if (
+      ts.isNewExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === 'WeakSet' &&
+      !node.arguments?.length &&
+      !moduleAt(file).bindings.has('WeakSet')
+    )
+      return;
     if (
       ts.isIdentifier(node) ||
       ts.isStringLiteral(node) ||
       numericLiteral(node) ||
       ts.isBigIntLiteral(node) ||
+      ts.isRegularExpressionLiteral(node) ||
       ts.isNoSubstitutionTemplateLiteral(node) ||
       ts.isArrowFunction(node) ||
       ts.isFunctionExpression(node) ||
@@ -628,6 +694,8 @@ export function readExtensionRegistryKeys(root) {
     }
     if (ts.isObjectLiteralExpression(node)) {
       for (const property of node.properties) {
+        // 접근자 속성은 아래에서 거부하므로 const 객체를 펼쳐도 사용자 코드가 실행되지 않는다.
+        if (ts.isSpreadAssignment(property) && ts.isIdentifier(property.expression)) continue;
         if (!property.name || ts.isComputedPropertyName(property.name))
           fail(file, '초기값의 spread·계산 속성은 읽을 수 없다');
         if (ts.isPropertyAssignment(property)) pureInitializer(file, property.initializer);
@@ -653,7 +721,7 @@ export function readExtensionRegistryKeys(root) {
       node.arguments[0].elements.every((element) => ts.isStringLiteral(element))
     )
       return;
-    fail(file, `지원하지 않는 모듈 초기값 ${ts.SyntaxKind[node.kind]}`);
+    fail(file, `지원하지 않는 모듈 초기값 ${ts.SyntaxKind[node.kind]} (${node.getText().slice(0, 160)})`);
   };
   const object = (file, node, defaultTarget) => {
     const fields = new Map();

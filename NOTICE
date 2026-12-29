@@ -109,42 +109,21 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-OpenSamguk title fonts (subset of DOSMyungjo and DOSIyagiBoldface)
+Solmoe KimDaeGeon font (title font, 솔뫼 김대건체 Medium 1.0)
 
-Source: https://github.com/hurss/fonts
-Revision: 3fc1181c6b4af095206068188c3ea966d6738add
-Files: apps/web/src/fonts/title-myungjo.woff, apps/web/src/fonts/title-iyagi.woff
-Subset to ASCII, KS X 1001 Hangul and a few Hanja by tools/fonts/build-title-fonts.py and renamed
-"OpenSamguk Myungjo" and "OpenSamguk Iyagi", because the license reserves the original font names
-for unmodified fonts. Provenance and hashes: apps/web/src/fonts/sources.json.
-
-MIT License
-
-Copyright (c) 2016-2022 Damheo Lee (이담허) (leedheo@gmail.com)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Designed by Summit Design (써밋디자인), distributed with support from Dangjin City (당진시).
+COPYRIGHT (C) SUMMITDESIGN ALL RIGHT RESERVED.
+File: apps/web/src/fonts/kim-daegeon-medium.woff (unmodified)
+License notice: https://noonnu.cc/font_page/506
+Free to use and modify for commercial and non-commercial purposes. Selling the font file itself is prohibited.
+Provenance and hash: apps/web/src/fonts/sources.json.
 
 
-DotGothic16 font
+Body fonts (unmodified npm packages)
 
-Package: @fontsource/dotgothic16 5.3.1
-Font: DotGothic16 by Fontworks Inc.
+IBM Plex Sans KR: @fontsource/ibm-plex-sans-kr 5.3.1, Copyright 2018 IBM Corp.
+Noto Serif KR: @fontsource-variable/noto-serif-kr 5.3.1, used for Hanja
+Pretendard: pretendard, used for symbols missing from the fonts above
 License: SIL Open Font License 1.1, https://openfontlicense.org
 
 
@@ -159,10 +138,37 @@ opensamguk-images/public/art/sources.json. The basemap is rendered from Natural 
 tools/map-data/build-pixel-basemap.py; inputs and hashes: apps/web/src/main/pixel-basemap.json.
 
 
-Terrain Tiles on AWS (3D map heights)
-Referenced by: tools/map-data/build-height-field.py, apps/web/src/map3d/heights/*.ts
-Source: https://registry.opendata.aws/terrain-tiles/ (terrarium PNG, zoom 6)
-For the map area (94-148 E, 15-55 N) the tiles are derived from SRTM (NASA/USGS),
-GMTED2010 (USGS/NGA) and ETOPO1 (NOAA), which are US Government public domain data.
-The generated files keep one quantized height byte per map cell; the downloaded tiles
-are not stored in this repository.
+In-game history book (사료집)
+
+Files: resources/lore/*.json
+The texts were written for this project. Facts (names, years, places, relations) were taken from the tables
+of a Romance of the Three Kingdoms XI mod; no text, photo, portrait or voice from the mod or the game is
+included. Classical sources (Records of the Three Kingdoms, Book of the Later Han, Book of Jin, Zizhi
+Tongjian) were read on Chinese Wikisource and are in the public domain. Each entry names its source.
+Details: resources/NOTICE.md.
+
+
+Historical events, relations, treasures and traits (역사 사건, 인물 관계, 보물, 특기)
+
+Files: packages/rules/src/worldEvents/historyCatalog.ts, packages/rules/src/relations/people.json,
+packages/rules/src/equipment/loreCatalog.ts and the added rows of packages/rules/src/general/*Specialty.ts
+Facts (names, birth years, dates, family and friendship ties, who owned what) were taken from the tables of a
+Romance of the Three Kingdoms XI mod and compared with the Records of the Three Kingdoms on Chinese Wikisource
+(public domain). All event texts, lines, descriptions, grades and effects were written for this project. No text,
+picture, sound or ability score from the mod or the game is included.
+
+
+Expanded map, 4th edition (큰 지도 4판)
+
+Files: resources/map/san10-expanded-hsg-layout.json, tools/map-data/build-san10-hsg-edition.ts
+Ground height, ground kind, site positions and road bends were read as facts from the map data of a Romance of
+the Three Kingdoms XI mod. The painted base map, the castle pictures and all texts were made for this project.
+No map picture, model, texture or text from the mod or the game is included.
+
+
+Generated game art (창 틀, 아이콘, 성 전경, 지도 그림, 표지)
+
+Files: opensamguk-images/public/art/ui/gold/**, art/ui/han/**, art/city/panorama/**, art/map/painted/**,
+art/title/**, art/clash/**
+Generated for this project with Codex built-in image generation from text prompts, then cut, scaled and
+recoloured. No picture from another game or site was used as input. Prompts name no game, company or artist.

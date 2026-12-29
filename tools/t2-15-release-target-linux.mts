@@ -120,7 +120,6 @@ export async function createTargetFixture(
     BIND_ADDRESS: '127.0.0.1',
     HTTP_PORT: '18080',
     HTTPS_PORT: '18443',
-    MAIL_FROM: 'fixture@metadata.invalid',
     POSTGRES_USER: 'fixture',
     POSTGRES_DB: 'fixture',
     PUBLIC_WEB_DIRECTORY: web.split('\\').join('/'),

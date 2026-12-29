@@ -65,13 +65,17 @@ jobs:
       - run: pnpm generate
       - run: pnpm db:migrate
       - run: pnpm db:init-resources
+      # 기본 시나리오와 지도, 병종은 아래 둘이 올린다. 빠지면 모의가 시작하자마자 멈춘다.
+      - run: pnpm db:init-san10
+      - run: pnpm db:init-expanded
       - name: Runner hardware
         run: node --input-type=module -e "import os from 'node:os'; console.log(JSON.stringify({node:process.version,cpu:os.cpus()[0].model,logicalCpus:os.cpus().length,memoryBytes:os.totalmem(),platform:os.platform(),arch:os.arch()}))" | tee hardware.json
-      - name: Full ten seeds and determinism
+      # 491명 월드는 한 해가 옛 94도시 월드보다 훨씬 오래 걸린다. 시드 셋은 세 해, 반복 대조는 두 해만 돌린다.
+      # 수렴 보조는 50년 뒤에 켜지므로 여기서는 켠 판과 끈 판이 같다. 옵션이 판단까지 가는지는 단위 시험이 본다(npc/convergence.test.ts).
+      - name: Three seeds and determinism
         run: |
-          pnpm sim --seeds 10 --output simulation.jsonl
-          pnpm sim --seed 1 --repeat --output simulation-repeat.jsonl
-          pnpm sim --seed 1 --repeat --convergence off --output simulation-off.jsonl
+          pnpm sim --seeds 3 --max-year 193 --output simulation.jsonl
+          pnpm sim --seed 1 --repeat --max-year 192 --output simulation-repeat.jsonl
       - name: Verify complete result set
         run: |
           python3 - <<'PY'
@@ -79,22 +83,19 @@ jobs:
           from pathlib import Path
           def rows(name):
               return [json.loads(line) for line in Path(name).read_text().splitlines()]
-          ten = rows('simulation.jsonl')
+          seeds = rows('simulation.jsonl')
           repeated = rows('simulation-repeat.jsonl')
-          off = rows('simulation-off.jsonl')
-          assert len(ten) == 10 and {row['seed'] for row in ten} == {str(i) for i in range(1, 11)}
-          assert len(repeated) == len(off) == 2
-          for row in ten + repeated + off:
-              assert row['scenario'] == '1030' and row['cities'] == 94 and row['generals'] == 491 and row['maxYear'] == 300
+          assert {row['seed'] for row in seeds} == {'1', '2', '3'} and len(seeds) == 3
+          assert len(repeated) == 2
+          for row in seeds + repeated:
+              assert row['scenario'] == 'san10-191' and row['generals'] == 491
               assert 0 < row['seconds'] <= 900 and row['turns'] > 0
               assert row['commandCounts'].get('attack', 0) > 0
-              assert row['outcome'] == '통일' and row['winner'] is not None and row['remainingNations'] == 1 or row['outcome'] == '종료연도' and row['winner'] is None and (row['finalYear'], row['finalMonth']) == (300, 12)
-          assert all(row['convergence'] for row in ten + repeated)
-          assert not any(row['convergence'] for row in off)
-          assert ten[0]['stateHash'] == repeated[0]['stateHash'] == repeated[1]['stateHash']
-          assert ten[0]['turns'] == repeated[0]['turns'] == repeated[1]['turns']
-          assert off[0]['stateHash'] == off[1]['stateHash'] and off[0]['turns'] == off[1]['turns']
-          print(json.dumps({'completedSeeds': len(ten), 'repeatOn': True, 'repeatOff': True, 'maximumSeconds': max(row['seconds'] for row in ten + repeated + off)}))
+              assert row['outcome'] == '통일' and row['winner'] is not None and row['remainingNations'] == 1 or row['outcome'] == '종료연도' and row['winner'] is None and (row['finalYear'], row['finalMonth']) == (row['maxYear'], 12)
+          assert all(row['maxYear'] == 193 for row in seeds) and all(row['maxYear'] == 192 for row in repeated)
+          assert all(row['convergence'] for row in seeds + repeated)
+          assert repeated[0]['stateHash'] == repeated[1]['stateHash'] and repeated[0]['turns'] == repeated[1]['turns']
+          print(json.dumps({'completedSeeds': len(seeds), 'repeat': True, 'maximumSeconds': max(row['seconds'] for row in seeds + repeated)}))
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}

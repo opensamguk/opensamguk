@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createDb, nextActionSequence, type Prisma } from '@opensamguk/db';
 import { emptyQueue, type WorldInit } from '@opensamguk/rules';
+import { rngFor } from '@opensamguk/shared';
 import { monthlyFixture } from '../test/monthlyFixture';
 import { TurnLoop } from './turnLoop';
 import { acquireLease, LeaseLostError, releaseLease, renewLease } from './lease';
@@ -15,6 +16,7 @@ import { controlClock } from './world/clock';
 import { readWorldState } from './world/persistence';
 import { exportReplay, replayArchive } from './replay';
 import { appendNationHistory } from './commandPersistence';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -26,7 +28,7 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await db.world.deleteMany();
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 async function create(human = false) {
@@ -92,6 +94,77 @@ async function setTurns(worldId: string, commandKey: string, idempotencyKey: str
 }
 
 describe('AC-M1-12 실제 PostgreSQL 월 경계', () => {
+  it('작위 승급과 공개 사건을 한 번 저장하고 재생한다', async () => {
+    const initial = structuredClone(template);
+    initial.nations[0]!.level = 0;
+    // 도시 규모는 운영 지도 원장과 같아야 한다.
+    initial.cities[0]!.level = 4;
+    const site = initial.operationalMap!.sites.find((entry) => entry.id === 'city:1')!;
+    if (site.kind !== 'CITY') throw Error('고정 도시가 없습니다.');
+    site.level = 4;
+    initial.cities[0]!.nationId = initial.nations[0]!.id;
+    for (const general of initial.generals) general.activeFromYear = initial.startYear + 1;
+    const { worldId } = await saveInitialWorld(db, initial, { name: '작위 승급', turnTermMinutes: 60, endYear: null });
+    await controlClock(db, worldId, 'start');
+    const lease = (await acquireLease(db, worldId))!;
+    const loop = new TurnLoop(db, lease);
+    await loop.advanceTo(20_000);
+    const first = initial.nations[0]!;
+    expect(await db.nation.findUniqueOrThrow({ where: { worldId_id: { worldId, id: first.id } } })).toMatchObject({
+      level: 2,
+    });
+    expect(await db.publicNationEvent.findMany({ where: { worldId, kind: 'promotion' } })).toMatchObject([
+      { text: `${first.name} 작위 승급: 군벌`, tick: 10_000 },
+    ]);
+    const archive = await exportReplay(db, worldId);
+    expect(replayArchive(archive, 2).map(({ stateHash }) => stateHash)).toEqual(
+      archive.months.map(({ stateHash }) => stateHash),
+    );
+  });
+
+  it('성향을 적용한 실제 세수와 인구 정산이 재생과 일치한다', async () => {
+    const initial = structuredClone(template);
+    initial.nations[0]!.philosophy = '법가';
+    for (const general of initial.generals) general.activeFromYear = initial.startYear + 1;
+    const { worldId } = await saveInitialWorld(db, initial, { name: '성향 정산', turnTermMinutes: 60, endYear: null });
+    await controlClock(db, worldId, 'start');
+    const lease = (await acquireLease(db, worldId))!;
+    const loop = new TurnLoop(db, lease);
+    await loop.advanceTo(10_000);
+    const archive = await exportReplay(db, worldId);
+    expect(replayArchive(archive, 1)[0]?.stateHash).toBe(archive.months[0]?.stateHash);
+  });
+
+  it('분기 도시 사건과 수치가 월 경계에 저장되고 이후 해제되며 재생 결과와 일치한다', async () => {
+    const initial = structuredClone(template);
+    // 새 월드처럼 도시 상태 칸 셋을 함께 채운다. 하나만 비면 저장한 값(null)과 처음 값(없음)의 해시가 갈린다.
+    for (const city of initial.cities) Object.assign(city, { state: 0, stateTerm: 0, parentCityKey: null });
+    const year = initial.startYear + 3;
+    for (let seed = 0; ; seed++) {
+      initial.seed = `city-seasonal-${seed}`;
+      // 1월에는 호황 판정이 없어 첫 난수가 첫 도시의 재난 판정이다.
+      if (rngFor(initial.seed, 'city-disaster', year, 1).next() < 0.01) break;
+    }
+    for (const general of initial.generals) general.activeFromYear = year + 1;
+    const { worldId } = await saveInitialWorld(db, initial, { name: '계절 도시', turnTermMinutes: 60, endYear: null });
+    await controlClock(db, worldId, 'start');
+    const lease = (await acquireLease(db, worldId))!;
+    const loop = new TurnLoop(db, lease);
+    for (let month = 1; month <= 37; month++) {
+      if (month % 6 === 0) await renewLease(db, lease);
+      await loop.advanceTo(month * 10_000);
+    }
+    const cities = () => db.city.findMany({ where: { worldId }, orderBy: { cityKey: 'asc' } });
+    expect([3, 4, 5, 9]).toContain((await cities())[0]?.state);
+    expect(await db.publicNationEvent.count({ where: { worldId, kind: 'disaster' } })).toBeGreaterThan(0);
+    for (let month = 38; month <= 40; month++) await loop.advanceTo(month * 10_000);
+    expect((await cities()).every(({ state }) => [0, 2, 5, 6, 7].includes(state!))).toBe(true);
+    const archive = await exportReplay(db, worldId);
+    expect(replayArchive(archive, 40).map(({ stateHash }) => stateHash)).toEqual(
+      archive.months.map(({ stateHash }) => stateHash),
+    );
+  });
+
   it('앞선 턴 → 정산 → 같은 tick 턴, 국가 기록·소유권·해시를 한 번만 저장한다', async () => {
     const { worldId, loop } = await create(true);
     expect(await loop.advanceTo(10000)).toEqual([
@@ -100,15 +173,22 @@ describe('AC-M1-12 실제 PostgreSQL 월 경계', () => {
     ]);
     const snapshot = await db.yearbookSnapshot.findFirstOrThrow({ where: { worldId } });
     expect(snapshot).toMatchObject({ tick: 10000, year: 191, month: 1, sequence: 4 });
+    const ranking = await db.rankingSnapshot.findUniqueOrThrow({ where: { worldId } });
+    const rankedNations = ranking.nations as Array<{ id: number; power: number }>;
+    expect(
+      await db.yearbookNation.findMany({ where: { worldId, tick: 10000 }, orderBy: { nationId: 'asc' } }),
+    ).toMatchObject(rankedNations.map(({ id, power }) => ({ nationId: id, power })));
     expect(await db.nationHistory.count({ where: { worldId, tick: 10000 } })).toBe(2);
     expect(await db.world.findUniqueOrThrow({ where: { id: worldId } })).toMatchObject({
       monthlyTick: 10000,
-      actionSequence: 5,
+      // 정산 바로 뒤에 부대장을 붙인 월드 사건이 한 번 더해진다.
+      actionSequence: 6,
     });
     expect(replayArchive(await exportReplay(db, worldId), 1)[0]!.stateHash).toBe(snapshot.stateHash);
     await loop.advanceTo(10000);
     expect(await db.yearbookSnapshot.count({ where: { worldId } })).toBe(1);
-    expect(await db.generalLog.count({ where: { worldId, tick: { gte: 100 } } })).toBe(2);
+    // 월 정산에서 명품을 찾은 줄(equipment.discovery)이 더해질 수 있어 예턴 줄만 센다.
+    expect(await db.generalLog.count({ where: { worldId, tick: { gte: 100 }, commandKey: 'rest' } })).toBe(2);
   });
 
   it('경계 tick에 먼저 저장한 사건과 월간 요약을 합치고 이후 사건도 보존한다', async () => {
@@ -126,9 +206,29 @@ describe('AC-M1-12 실제 PostgreSQL 월 경계', () => {
     expect((await db.nationHistory.findUniqueOrThrow({ where })).data).toEqual({
       ...nation,
       events: ['정산 전 사건', '정산 전 두 번째 사건'],
+      structuredEvents: ['정산 전 사건', '정산 전 두 번째 사건'].map((text, ordinal) => ({
+        ordinal,
+        kind: 'command',
+        visibility: 'nation',
+        text,
+        parts: null,
+        partsVersion: null,
+      })),
     });
     await db.$transaction((tx) => appendNationHistory(tx, worldId, 10000, 1, '정산 후 사건'));
-    const expected = { ...nation, events: ['정산 전 사건', '정산 전 두 번째 사건', '정산 후 사건'] };
+    const events = ['정산 전 사건', '정산 전 두 번째 사건', '정산 후 사건'];
+    const expected = {
+      ...nation,
+      events,
+      structuredEvents: events.map((text, ordinal) => ({
+        ordinal,
+        kind: 'command',
+        visibility: 'nation',
+        text,
+        parts: null,
+        partsVersion: null,
+      })),
+    };
     expect((await db.nationHistory.findUniqueOrThrow({ where })).data).toEqual(expected);
     await loop.advanceTo(10000);
     expect((await db.nationHistory.findUniqueOrThrow({ where })).data).toEqual(expected);

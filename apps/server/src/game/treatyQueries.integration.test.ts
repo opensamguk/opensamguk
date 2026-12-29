@@ -55,7 +55,9 @@ function world(patch: Partial<World> = {}): World {
   return {
     fogOfWar: false,
     runtimeOptions: null,
+    eventState: null,
     officeEffects: null,
+    cityOfficeVolunteers: null,
     id: 'world',
     name: '저장 행 단위',
     operationalMap: null,
@@ -63,6 +65,7 @@ function world(patch: Partial<World> = {}): World {
     cityResourcesState: null,
     cityRuinsState: null,
     nationStrategyState: null,
+    contestState: null,
     preparedTurnsState: null,
     nationResearchState: null,
     nationLifecycleState: null,
@@ -214,7 +217,7 @@ describe('T2-07 / AC-M2-06 조약 저장 행과 상세 투영 단위', () => {
     { endTick: 11502 },
   ])('저장 파손은 고정 내부 오류로 감춘다 (%j)', (patch) => {
     expect(() => checkTreatyRow(world(), { ...stored('ENDED'), ...patch })).toThrow(
-      '저장된 조약을 확인하지 못했습니다.',
+      '저장된 조약을 불러오지 못했습니다.',
     );
     try {
       checkTreatyRow(world(), { ...stored('ENDED'), ...patch });
@@ -225,13 +228,13 @@ describe('T2-07 / AC-M2-06 조약 저장 행과 상세 투영 단위', () => {
 
   it('worldId 외의 저장 칸을 조용히 버리지 않는다', () => {
     const row = { ...stored(), hidden: '비공개 표지' };
-    expect(() => checkTreatyRow(world(), row)).toThrow('저장된 조약을 확인하지 못했습니다.');
+    expect(() => checkTreatyRow(world(), row)).toThrow('저장된 조약을 불러오지 못했습니다.');
   });
 
   it('다른 마감 검사에 가리지 않고 월드보다 앞선 저장 id를 거부한다', () => {
     const row = stored('PROPOSED');
     expect(() => checkTreatyRow(world({ actionSequence: row.id - 1 }), row)).toThrow(
-      '저장된 조약을 확인하지 못했습니다.',
+      '저장된 조약을 불러오지 못했습니다.',
     );
   });
 
@@ -242,7 +245,7 @@ describe('T2-07 / AC-M2-06 조약 저장 행과 상세 투영 단위', () => {
   it('legacy를 opt-in으로 만들지 않고 저장 표시 불일치를 내부 오류로 낸다', () => {
     expect(() => requireTreatyWorld(world({ replayFormat: 1 }))).toThrow('조약 기능을 쓰지 않는 월드입니다.');
     expect(() => requireTreatyWorld(world({ replayFormat: 1, treatyFormat: 1 }))).toThrow(
-      '저장된 조약을 확인하지 못했습니다.',
+      '저장된 조약을 불러오지 못했습니다.',
     );
   });
 

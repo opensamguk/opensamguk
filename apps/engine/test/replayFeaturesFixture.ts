@@ -17,6 +17,8 @@ import { hashState } from '@opensamguk/shared/node';
 import * as replayModule from '../src/replay';
 import type { ReplayArchiveV2, ReplayArchiveV3 } from '../src/replay';
 import { saveInitialWorld } from '../src/world/persistence';
+import { deleteTestUsers } from './deleteTestUsers';
+import { quietContest } from './quietContest';
 import { controlClock } from '../src/world/clock';
 import { acquireLease, releaseLease, renewLease, type Lease } from '../src/lease';
 import { TurnLoop } from '../src/turnLoop';
@@ -212,6 +214,8 @@ export async function generateReplayV2EngineArchive(
       name: '형식 1 엔진 기준',
       turnTermMinutes: 60,
       endYear: initial.startYear,
+      // 입력 원장을 정확히 견주므로 대회와 상인 매물이 저절로 열리지 않게 한다.
+      featureData: quietContest(),
     }));
     await controlClock(db, worldId, 'start');
     lease = await acquireLease(db, worldId, undefined, 120000);
@@ -258,7 +262,7 @@ export async function generateReplayV2EngineArchive(
       try {
         if (worldId) await db.world.delete({ where: { id: worldId } });
       } finally {
-        if (ownsUser) await db.user.deleteMany({ where: { id: { in: [userId, lateUserId] } } });
+        if (ownsUser) await deleteTestUsers(db, [userId, lateUserId]);
       }
     }
   }

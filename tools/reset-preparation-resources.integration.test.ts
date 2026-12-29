@@ -79,7 +79,7 @@ async function capture(prepared: PreparedInitialWorld) {
       }),
     },
     publicMapSnapshot: { create: vi.fn(async () => ({})) },
-    worldExtSlice: { create: vi.fn(async () => ({})) },
+    worldExtSlice: { createMany: vi.fn(async () => ({})) },
     nation: { createMany, update: vi.fn(async () => ({})) },
     city: { createMany },
     general: { createMany },
@@ -491,18 +491,28 @@ it.each([
   'statRules',
   'unitSet',
   'operationalMap',
-  'commandMeta',
 ] as const)('World 불변 mirror %s 변조를 거부한다', async (field) => {
   const f = fixture();
   Object.assign(f.world, {
     [field]:
       field === 'startYear'
         ? 999
-        : field === 'statRules' || field === 'unitSet' || field === 'operationalMap' || field === 'commandMeta'
+        : field === 'statRules' || field === 'unitSet' || field === 'operationalMap'
           ? {}
           : 'tamper',
   });
   await reject(f, 'ORIGIN_INVALID');
+});
+it('진행하며 바뀐 등용 제의와 임관 잠금이 남아 있어도 처음 상태로 준비한다', async () => {
+  const clean = fixture(),
+    played = fixture();
+  Object.assign(played.world, {
+    commandMeta: { nextNationId: 99, offers: { 4: 1 }, lastNationRecruitmentLock: { blockedNationId: 1 } },
+  });
+  const [before, after] = await Promise.all(
+    [clean, played].map((f) => prepareWorldReset(f.db, worldId, 'new-seed', controller().signal)),
+  );
+  expect(after!.evidence).toEqual(before!.evidence);
 });
 it('동시에 재해시한 사람 소유 원본도 복사하지 않는다', async () => {
   const f = fixture(),

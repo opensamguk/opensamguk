@@ -280,7 +280,7 @@ async function verifySelection(page: Page, stack: LegalStack, mode: Mode, run: R
   const dialog = await step(run, () => reviewCreationPage(page));
   await step(run, () => expect(dialog.getByText(profile.label, { exact: true })).toBeVisible());
   await step(run, () =>
-    expect(dialog.getByText(new RegExp(`${mode.year}년 · ${mode.nations}국 · NPC 491명`))).toBeVisible(),
+    expect(dialog.getByText(new RegExp(`${mode.year}년, ${mode.nations}국, NPC 491명`))).toBeVisible(),
   );
   for (const ref of Object.values(profile.selection))
     await step(run, () => expect(dialog.getByText(ref, { exact: true })).toBeVisible());
@@ -297,7 +297,7 @@ async function verifySelection(page: Page, stack: LegalStack, mode: Mode, run: R
   ]);
   expect(response.status()).toBe(200);
   await step(run, () =>
-    expect(controls.getByRole('button', { name: '같은 요청 접수 확인', exact: true })).toBeEnabled(),
+    expect(controls.getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toBeEnabled(),
   );
   expect(writes).toHaveLength(1);
   const input = (writes[0]!.postDataJSON() as Record<string, CreateInput>)['0']!;
@@ -397,7 +397,8 @@ async function verifySelection(page: Page, stack: LegalStack, mode: Mode, run: R
   expect([200, 207]).toContain(mapResponse.status());
   const mapData = await step(run, () => data<WorldMap>(mapResponse, 'world.map'));
   expect(mapData.cities.map((city) => String(city.key)).sort()).toEqual(keys);
-  const map = page.getByTestId('world-map');
+  // 성 화면 뒤의 전체 지도가 아니라 지도 창 안의 지도를 본다(D-131).
+  const map = page.getByTestId('stage-page').getByTestId('world-map');
   await step(run, () => expect(map).toBeVisible());
   await step(run, () => expect(map.locator('g[data-city-key][data-anchor-key]')).toHaveCount(keys.length));
   expect(
@@ -414,7 +415,7 @@ async function verifySelection(page: Page, stack: LegalStack, mode: Mode, run: R
         .evaluateAll((rows) => rows.map((row) => row.getAttribute('data-anchor-key')).sort()),
     ),
   ).toEqual(keys);
-  const anchors = page.getByRole('combobox', { name: '지도 거점', exact: true });
+  const anchors = page.getByTestId('stage-page').getByRole('combobox', { name: '지도 거점', exact: true });
   await step(run, () => expect(anchors.locator('option')).toHaveCount(keys.length + 1));
   expect(
     await step(run, () =>

@@ -110,6 +110,7 @@ function josa(word: string, withFinal: string, withoutFinal: string, unknown: st
   return final === 0 || (rieulAsNone && final === 8) ? withoutFinal : withFinal;
 }
 export const iGa = (word: string) => `${word}${josa(word, '이', '가', '이(가)')}`;
+export const eulReul = (word: string) => `${word}${josa(word, '을', '를', '을(를)')}`;
 export const euro = (word: string) => `${word}${josa(word, '으로', '로', '(으)로', true)}`;
 
 export function isRespondResult(result: PersonnelResult): result is RespondResult {
@@ -137,5 +138,6 @@ export function noticeFor(
   }
   const appointed = result as AppointResult;
   const name = nameOf(appointed.generalId) ?? `장수 ${appointed.generalId}`;
+  if (kind === 'personnel.expel') return { tone: 'ok', text: `${eulReul(name)} 추방했습니다.` };
   return { tone: 'ok', text: `${name}의 직책을 ${euro(appointed.title)} 바꿨습니다.` };
 }

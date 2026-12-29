@@ -12,7 +12,7 @@ import { PORTRAIT_VARIANTS, type PortraitVariant } from './portraitUrl';
 
 const VARIANTS = Object.keys(PORTRAIT_VARIANTS) as PortraitVariant[];
 const PINNED_BASE =
-  'https://raw.githubusercontent.com/opensamguk/opensamguk-images/48163bd1ce8d54c54c94fb5484b05f9db9e50c62';
+  'https://raw.githubusercontent.com/opensamguk/opensamguk-images/515ba112d8cd0ad8d3f9b551f5b76c2e4c566fd2';
 
 beforeEach(() => {
   vi.stubEnv('MODE', 'public');
@@ -50,16 +50,16 @@ describe('공개 빌드의 portraitUrl', () => {
     expect(fresh.portraitUrl(10002, 'icon')).toBe('https://img.example.test/set/portraits/icon/10002.webp');
   });
 
-  it('범위 밖·null과 보충 8명은 null (기본 이미지)', async () => {
+  it('범위 밖과 null은 null (기본 이미지)', async () => {
     const fresh = await freshModules();
-    for (const id of [null, undefined, 10000, 11009, 11001, 11008]) {
+    for (const id of [null, undefined, 10000, 13112]) {
       for (const variant of VARIANTS) expect(fresh.portraitUrl(id, variant)).toBeNull();
     }
   });
 
   it('ID 범위와 변형·크기 계약은 그대로다', async () => {
     const fresh = await freshModules();
-    expect([fresh.PORTRAIT_ID_MIN, fresh.PORTRAIT_ID_MAX]).toEqual([10001, 11008]);
+    expect([fresh.PORTRAIT_ID_MIN, fresh.PORTRAIT_ID_MAX]).toEqual([10001, 13111]);
     expect(fresh.PORTRAIT_VARIANTS).toEqual({
       portrait: { ext: 'png', width: 148, height: 210 },
       icon: { ext: 'webp', width: 96, height: 96 },

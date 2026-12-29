@@ -1,3 +1,4 @@
+import { BALANCE } from './balance';
 import type { WorldState, WorldView } from './model/world';
 import type { InitialCity } from './world/bootstrap';
 
@@ -60,10 +61,29 @@ export function countyUndefended(world: WorldView, cityKey: number) {
   );
 }
 
-export function captureCounties(world: WorldState, parentCityKey: number) {
+// 점령한 쪽이 성벽을 바로 고쳐 쓴다. 원작처럼 큰 도시는 정한 값까지, 작은 거점은 최대치의 절반까지 되돌린다.
+export function restoreFortification(city: WorldState['cities'][number]) {
+  for (const [field, max] of [
+    ['defence', city.defenceMax],
+    ['wall', city.wallMax],
+  ] as const)
+    city[field] = city.level > 3 ? Math.min(BALANCE.CAPTURE_FORTIFICATION, max) : Math.round(max / 2);
+}
+
+// 원작처럼 점령당한 도시는 농업, 상업, 치안을 30%씩 잃는다.
+export function damageDomestic(city: WorldState['cities'][number]) {
+  for (const field of ['agriculture', 'commerce', 'security'] as const)
+    city[field] = Math.round(city[field] * BALANCE.CAPTURE_DOMESTIC_FACTOR);
+}
+
+/** 딸린 빈 현도 함께 넘긴다. 수도인 현은 넘기지 않는다. from을 주면 그 나라 것과 임자 없는 현만 넘긴다. */
+export function captureCounties(world: WorldState, parentCityKey: number, from?: number | null) {
   const parent = world.cities[parentCityKey]!;
   for (const city of Object.values(world.cities)) {
-    if (city.parentCityKey === parentCityKey && countyUndefended(world, city.cityKey)) city.nationId = parent.nationId;
+    if (city.parentCityKey !== parentCityKey || !countyUndefended(world, city.cityKey)) continue;
+    if (city.nationId !== null && world.nations[city.nationId]?.capitalCityKey === city.cityKey) continue;
+    if (from !== undefined && city.nationId !== null && city.nationId !== from) continue;
+    city.nationId = parent.nationId;
   }
 }
 

@@ -57,12 +57,14 @@ core2026 측정값을 참고합니다. 장수 880명·도시 94개를 NPC만으�
 통일했고 메모리 안 계산으로 약 470초가 걸렸습니다 (2026-08-15, Ryzen 7 9800X3D).
 
 우리 기준(AC-M1-17·18, 가정 A18)은 10개 시드 전부 오류 없이 완주, 1판 15분 이내입니다.
+이 기준은 옛 `1030` 월드에서 확인했습니다. 지금 기본인 장수 491명 월드는 300년까지 15분 안에 끝나지 않으므로 새 기준을 정하기 전까지 두 AC를 통과로 세지 않습니다.
+CI는 아래에 적은 짧은 실행만 봅니다.
 
 `pnpm sim --seeds 10`은 시드 문자열 `1`부터 `10`까지 차례로 실행합니다.
-실행 전 `DATABASE_URL`의 DB에 `pnpm generate`, `pnpm db:migrate`, `pnpm db:init-resources`를 적용합니다.
+실행 전 `DATABASE_URL`의 DB에 `pnpm generate`, `pnpm db:migrate`, `pnpm db:init-resources`, `pnpm db:init-san10`, `pnpm db:init-expanded`를 차례로 적용합니다. 기본 시나리오와 지도는 `db:init-san10`이, 병종은 `db:init-expanded`가 게시하므로 빠뜨리면 게시 자원이 없다는 오류로 멈춥니다.
 프로젝트 `.env`도 읽으며 명시한 프로세스 환경값을 우선합니다. 게시 자원 다섯 개를 한 번 읽고 연결을 닫은 뒤 메모리에서 계산합니다.
 환경 정보인 표준 오류 JSON의 `resources`에 종류·이름·판·내용 해시를 남깁니다. 자원 조회 시간은 결과의 `seconds`에 포함하지 않습니다.
-기본 리소스는 시나리오 `1030`, 지도 `che`의 94도시입니다. 종료 연도는 절대 연도 300이며
+기본 리소스는 시나리오 `san10-191`, 지도 `san10`, 병종 `expanded`입니다. 종료 연도의 기본값은 절대 연도 300이며
 그해 12월 정산까지 진행합니다. 국가가 하나여도 중립 도시가 남으면 통일로 세지 않습니다.
 모든 도시를 한 국가가 소유하면 그 장수 턴에서 멈춥니다. 종료 연도 도달과 통일은 별도로 표시합니다.
 
@@ -70,8 +72,10 @@ core2026 측정값을 참고합니다. 장수 880명·도시 94개를 NPC만으�
 pnpm sim --seeds 10 --output simulation.jsonl
 pnpm sim --seed 1 --repeat
 pnpm sim --seed 1 --repeat --convergence off
-pnpm sim --seeds 10 --scenario 1030 --max-year 300
+pnpm sim --seeds 3 --max-year 193
 ```
+
+CI의 자동 모의(`.github/workflows/simulation.yml`)는 시드 셋을 세 해, 반복 대조를 두 해 돌립니다. 수렴 보조가 켜지는 50년 뒤까지는 가지 않으므로 단위 시험이 이어서 봅니다. 명령줄에서 모의실행까지는 `tools/sim/arguments.test.ts`, 모의실행에서 규칙까지는 `apps/engine/src/simulation.test.ts`, 규칙에서 NPC 판단까지는 `packages/rules/src/npc/convergence.test.ts`, 50년 뒤 점수가 달라지는 것은 `packages/rules/src/npc/npc.test.ts`입니다. 장수 491명 월드는 한 해가 옛 94도시 월드보다 오래 걸려 300년까지 돌리면 제한 시간을 넘깁니다. 아래 T1-09 측정은 옛 `1030` 월드의 기록입니다.
 
 표준 출력은 시드당 JSON 한 줄입니다. 시드·시나리오·도시 수·초기 장수 수, 수렴 보조 여부,
 종료 연도 설정, 결과, 마지막 연월, 승자 ID와 이름(종료 연도 도달이면 `null`), 남은 국가 수,
@@ -179,6 +183,14 @@ DB 생성 권한이 없으면 해당 계정의 전용 테스트 DB를 먼저 준
 
 통합 파일은 `*.integration.test.ts`이며 `pnpm check`의 단위 테스트에서 제외합니다.
 DB가 없거나 migration·테스트가 실패하면 명령이 실패하고 skip으로 통과시키지 않습니다.
+
+### CI에서 나눠 돌리기
+
+- 통합 시험은 이름 순서가 아니라 잰 시간으로 나눕니다. 시간표는 `tools/integration-partition.ts`의 `INTEGRATION_SECONDS`에 있습니다. 40초를 넘는 파일을 새로 만들면 표에 넣습니다. 표에 없는 파일은 8초로 봅니다.
+- 화면 시험의 묶음과 담당 조각은 `tools/e2e-suites.ts`에 있습니다. 새 `playwright.*.config.ts`를 이 표에 넣지 않으면 `pnpm check`가 떨어집니다.
+- 화면 시험은 한 묶음이 떨어져도 그 조각의 나머지를 끝까지 돌립니다. 마지막에 묶음별 결과와 걸린 시간을 적습니다. 묶음마다 결과 폴더가 `test-results/<묶음 이름>`으로 나뉩니다.
+- 로컬에서 한 조각을 그대로 돌리려면 공개 빌드를 만든 뒤 `pnpm e2e:shard 1`처럼 실행합니다.
+- 모든 작업에 같은 설치 단계와 PostgreSQL 설정은 `ci.yml`에 한 번만 적고 YAML 별칭으로 부릅니다.
 
 ## 6. 독립 에이전트 참가 시험
 

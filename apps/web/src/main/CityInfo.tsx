@@ -9,12 +9,14 @@ import {
   isDetailedCity,
   isDetailedGeneral,
   type CityDetailFields,
+  type CityView,
   type MapNation,
   type GeneralView,
 } from '../game/types';
 import { crewText, missingReason, RECORD_NOTE, recordedAtText, trustText } from '../intel/view';
 import { Portrait } from '../portrait/Portrait';
 import { useTRPC } from '../trpc';
+import { HashTarget } from '../ui/HashTarget';
 import { DataTable, type Column } from '../ui/DataTable';
 import { NationBadge } from '../ui/NationBadge';
 import { OFFICER_MIN_LEVEL, type InspectionRow } from '../operations/contract';
@@ -41,12 +43,12 @@ import { LogisticsPanel } from '../city/LogisticsPanel';
 const HIDDEN_CITY = '다른 국가의 도시입니다';
 // 도시 제목 괄호 안 글자. 규모 이름을 모르면 규모 숫자를 쓴다.
 export const cityRegionTitle = (regionName: string, level: number) =>
-  `${regionName} · ${levelName(level) ?? `규모 ${level}`}`;
+  `${regionName}, ${levelName(level) ?? `규모 ${level}`}`;
 // 서버는 나 자신과 같은 국가 장수의 능력치만 준다(visibility.general). 재야끼리도 서로 보이지 않는다.
 const HIDDEN_GENERAL = '능력치는 같은 국가 장수만 보입니다';
 const GARRISON_HIDDEN = '주둔 장수는 보이지 않습니다';
 // 예턴은 감찰 자료(inspection.members)로 채운다. 서버가 직책자(직책 5 이상)에게만 준다.
-export const TURNS_OFFICER_ONLY = '예턴은 직책자에게 같은 국가 장수만 보입니다';
+export const TURNS_OFFICER_ONLY = '직책을 맡으면 같은 국가 장수의 예턴만 볼 수 있습니다';
 const n = (value: number) => value.toLocaleString('ko-KR');
 
 export function useCity(worldId: string, cityKey: number | null) {
@@ -74,7 +76,7 @@ export function CityInfo({
   nations: readonly MapNation[];
   onSelectCity?: (key: number) => void;
   showGenerals?: boolean;
-  // 메인의 요약 칸 (INT-25). 주둔 장수 표·물류는 도시 화면으로 보내고 링크만 둔다.
+  // 성 화면의 요약 판 (INT-25). 주둔 장수 표·물류는 도시 화면으로 보내고 링크만 둔다.
   summary?: boolean;
 }) {
   const city = useCity(worldId, cityKey);
@@ -139,6 +141,12 @@ export function CityInfo({
           </span>
         )}
         {data.ruin ? <Tag tone="danger">폐허 복구 {data.ruin.percent}%</Tag> : null}
+        {data.events?.map((event) => (
+          <Tag key={event.kind} tone={event.favorable ? 'info' : 'danger'}>
+            {event.name}
+            {event.monthsRemaining ? `, ${event.monthsRemaining}개월` : ''}
+          </Tag>
+        ))}
         {owner ? (
           <Link to="/w/$worldId/nation/$nationId" params={{ worldId, nationId: String(owner.id) }}>
             <NationBadge name={owner.name} color={owner.color} />
@@ -152,7 +160,7 @@ export function CityInfo({
         <p className={styles.intel} role="note" data-intel-tick={intel.tick}>
           <Tag tone="info">첩보 {recordedAtText(intel)}</Tag>
           <span>
-            장수 {n(intel.generals)}명 · 병력 {crewText(intel.crew)} · 민심 {trustText(intel.trust)}
+            장수 {n(intel.generals)}명, 병력 {crewText(intel.crew)}, 민심 {trustText(intel.trust)}
           </span>
           <span className={styles.meta}>{RECORD_NOTE}</span>
         </p>
@@ -162,13 +170,26 @@ export function CityInfo({
         </p>
       )}
       <CityStats rows={rows} />
-      {/* 태수·군사·종사는 서버가 officers로 준다(안개 월드의 타국 도시는 빠진다). */}
+      {data.incomeEstimate ? (
+        <p className={styles.meta}>
+          예상 세입: 금 {n(data.incomeEstimate.gold.amount)} ({data.incomeEstimate.gold.year}년{' '}
+          {data.incomeEstimate.gold.month}월), 쌀 {n(data.incomeEstimate.rice.amount)} ({data.incomeEstimate.rice.year}
+          년 {data.incomeEstimate.rice.month}월), 단기 금 {n(data.incomeEstimate.warIncome)}, 둔전 포함{' '}
+          {n(data.incomeEstimate.rice.wallIncome)}
+        </p>
+      ) : null}
+      {data.riceMarket && (
+        <p className={styles.facts}>
+          쌀 시세 {data.riceMarket.rate === null ? '상인 없음' : `${data.riceMarket.rate}%`}
+        </p>
+      )}
+      {/* 도시 관직은 서버가 officers로 준다(안개 월드의 타국 도시는 빠진다). */}
       {data.nationId !== null && data.kind !== 'PASS' && data.officers ? (
-        <CityOffices officers={data.officers} />
+        <CityOffices officers={data.officers} titles={data.officeTitles} />
       ) : null}
       {isDetailedCity(data) ? <CityFacts city={data} /> : null}
-      {garrisonHidden ? null : <GarrisonLine generals={data.generals} />}
-      {/* 도시 금·쌀·수비병(INT-18)은 모병·배속 명령과 함께 쓰므로 메인에도 둔다. */}
+      {garrisonHidden ? null : <GarrisonLine generals={data.generals} defense={data.defense} />}
+      {/* 도시 금·쌀·수비병(INT-18)은 모병·배속 명령과 함께 쓰므로 요약 판에도 둔다. */}
       <CityResourcesPanel worldId={worldId} cityKey={cityKey} />
       {summary ? (
         <p className={styles.links}>
@@ -184,9 +205,9 @@ export function CityInfo({
           </Link>
         </p>
       ) : (
-        <div id="logistics">
+        <HashTarget id="logistics">
           <LogisticsPanel worldId={worldId} cityKey={cityKey} />
-        </div>
+        </HashTarget>
       )}
       {data.links.length > 0 ? (
         <p className={styles.links}>
@@ -204,16 +225,22 @@ export function CityInfo({
       {/* 안개 월드의 타국 도시는 서버가 장수 목록을 비워 보낸다. 없는 것과 못 보는 것을 가른다. */}
       {showGenerals && !summary && garrisonHidden ? (
         <p className={styles.meta} data-garrison="hidden">
-          {GARRISON_HIDDEN}. 첩보로 확인합니다.
+          {GARRISON_HIDDEN}. 첩보를 보내면 알 수 있습니다.
         </p>
       ) : showGenerals && !summary ? (
-        <Garrison worldId={worldId} generals={data.generals} nations={nationById} />
+        <Garrison
+          worldId={worldId}
+          generals={data.generals}
+          nations={nationById}
+          defense={data.defense}
+          ownerId={data.nationId}
+        />
       ) : null}
     </div>
   );
 }
 
-// 연결 도시. 메인에서는 같은 화면에서 그 도시로 바꾸고, 단독 화면에서는 그 도시 주소로 간다.
+// 연결 도시. 성 화면에서는 같은 자리에서 그 도시로 바꾸고, 단독 화면에서는 그 도시 주소로 간다.
 function NeighborLink({
   worldId,
   cityKey,
@@ -390,20 +417,27 @@ function CityFacts({ city }: { city: CityDetailFields }) {
 }
 
 // 주둔 병력 요약 (원작 현재 도시의 병장(총)·90병장·60병장·적군 칸). 아군은 수치를 받은 같은 국가 장수다.
-export function GarrisonLine({ generals }: { generals: readonly GeneralView[] }) {
+type CityDefense = CityView['defense'];
+
+export function GarrisonLine({ generals, defense }: { generals: readonly GeneralView[]; defense?: CityDefense }) {
   const sum = garrisonSummary(generals);
   return (
     <p className={styles.facts} data-testid="garrison-summary">
       <span>
-        아군 지휘 병력 {n(sum.troops)} · 병력 있는 장수 {n(sum.withTroops)}명 / 아군 {n(sum.allies)}명
+        아군 지휘 병력 {n(sum.troops)}, 병력 있는 장수 {n(sum.withTroops)}명 / 아군 {n(sum.allies)}명
       </span>
       <span>
-        훈련과 사기 90 이상 {n(sum.ready90.troops)}명({n(sum.ready90.count)}장수) · 60 이상 {n(sum.ready60.troops)}명(
+        훈련과 사기 90 이상 {n(sum.ready90.troops)}명({n(sum.ready90.count)}장수), 60 이상 {n(sum.ready60.troops)}명(
         {n(sum.ready60.count)}장수)
       </span>
+      {defense ? (
+        <span title="훈련과 사기가 장수마다 정한 수비 기준에 닿은 병력입니다">
+          수비 참가 {n(defense.troops)}명(장수 {n(defense.generals.length)}명)
+        </span>
+      ) : null}
       {sum.foreign + sum.ronin > 0 ? (
         <span>
-          타국 장수 {n(sum.foreign)}명 · 재야 {n(sum.ronin)}명
+          타국 장수 {n(sum.foreign)}명, 재야 {n(sum.ronin)}명
         </span>
       ) : null}
     </p>
@@ -418,10 +452,15 @@ export function GeneralNameCell({
   general,
   injury = true,
   npc = false,
+  possessedNpc = false,
+  loreWorldId,
 }: {
   general: GeneralView;
   injury?: boolean;
   npc?: boolean;
+  possessedNpc?: boolean;
+  /** 주면 이름을 누를 때 사료집의 그 인물로 간다 (D-120). */
+  loreWorldId?: string;
 }) {
   const name = displayName(general.name);
   const isNpc = npc || general.isHuman === false;
@@ -432,7 +471,19 @@ export function GeneralNameCell({
           <Portrait id={general.portraitId} name={name} variant="thumb" className={styles.face} />
         </span>
       ) : null}
-      <span data-general-name="">{name}</span>
+      {loreWorldId ? (
+        <Link
+          to="/w/$worldId/lore"
+          params={{ worldId: loreWorldId }}
+          search={{ tab: 'people', name: general.name }}
+          className={styles.loreName}
+          title="사료집에서 보기"
+        >
+          <span data-general-name="">{name}</span>
+        </Link>
+      ) : (
+        <span data-general-name="">{name}</span>
+      )}
       {injury && isDetailedGeneral(general) && general.injury > 0 ? (
         <Tag tone="warning">부상 {general.injury}</Tag>
       ) : null}
@@ -440,6 +491,8 @@ export function GeneralNameCell({
         <Tag tone="muted" title="사람이 맡지 않은 장수입니다">
           NPC
         </Tag>
+      ) : possessedNpc ? (
+        <Tag tone="muted">맡은 NPC</Tag>
       ) : null}
     </span>
   );
@@ -449,14 +502,19 @@ function Garrison({
   worldId,
   generals,
   nations,
+  defense,
+  ownerId,
 }: {
   worldId: string;
   generals: readonly GeneralView[];
   nations: Map<number, MapNation>;
+  defense?: CityDefense;
+  ownerId: number | null;
 }) {
   // 직책자만 감찰 자료로 같은 국가 장수의 예턴 앞 5칸을 본다 (원작 현재 도시의 명령 열). 일반 장수는 열이 없다.
   const inspection = useInspectionRows(worldId);
   const names = useArgNames(worldId);
+  const defenders = new Map(defense?.generals.map(({ generalId, troops }) => [generalId, troops]));
   if (generals.length === 0) return <p className={styles.meta}>주둔 장수가 없습니다.</p>;
   const hidden = (g: GeneralView) => (isDetailedGeneral(g) ? undefined : HIDDEN_GENERAL);
   const num = (pick: (g: Extract<GeneralView, { leadership: number }>) => number | undefined) => ({
@@ -470,7 +528,9 @@ function Garrison({
       key: 'name',
       label: '장수',
       sortValue: (g) => displayName(g.name),
-      render: (g) => <GeneralNameCell general={g} npc={inspection?.get(g.id)?.isHuman === false} />,
+      render: (g) => (
+        <GeneralNameCell general={g} npc={inspection?.get(g.id)?.isHuman === false} loreWorldId={worldId} />
+      ),
     },
     {
       key: 'nation',
@@ -501,6 +561,18 @@ function Garrison({
     { key: 'crew', label: '지휘 병력', ...num((g) => ('commandedArmy' in g ? g.commandedArmy.troops : g.crew)) },
     { key: 'train', label: '평균 훈련', ...num((g) => ('commandedArmy' in g ? g.commandedArmy.train : undefined)) },
     { key: 'atmos', label: '평균 사기', ...num((g) => ('commandedArmy' in g ? g.commandedArmy.atmos : undefined)) },
+    ...(defense
+      ? [
+          {
+            key: 'defending',
+            label: '수비 참가',
+            numeric: true,
+            sortValue: (g: GeneralView) => defenders.get(g.id) ?? 0,
+            render: (g: GeneralView) =>
+              defenders.has(g.id) ? `${n(defenders.get(g.id)!)}명` : g.nationId === ownerId ? '불참' : '—',
+          },
+        ]
+      : []),
     ...(inspection
       ? [
           {
@@ -533,6 +605,7 @@ function Garrison({
         'crewType',
         'train',
         'atmos',
+        'defending',
         'turns',
       ]}
     />

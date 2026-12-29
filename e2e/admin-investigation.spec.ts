@@ -190,6 +190,8 @@ const test = base.extend<{ investigation: Journey }>({
               .toBe(1);
             await new TurnLoop(hold.db, hold.lease).advanceTo(0);
             await expect(person.page.getByRole('heading', { name: '군략도', exact: true })).toBeVisible();
+            // 게임 화면은 뒤에서 내 장수를 다시 받아 접속량을 올린다. 조사가 자료를 바꾸지 않는지 견주려면 비워 둔다.
+            await person.page.goto('about:blank');
             const general = await stack.db.general.findUniqueOrThrow({
               where: { worldId_userId: { worldId, userId: person.id } },
             });
@@ -248,7 +250,7 @@ const test = base.extend<{ investigation: Journey }>({
         if (failures.length) stack.failed = true;
         // 성공도 소유 행을 임의 삭제하지 않는다. legalStack이 연결0·OID 확인 뒤 자기 DB만 정리한다.
       }
-      if (failures.length) throw new AggregateError([...new Set(failures)], '조사 화면 본문·자기 연결 정리 실패');
+      if (failures.length) throw new AggregateError([...new Set(failures)], '조사 화면 본문, 자기 연결 정리 실패');
     },
     { timeout: 180_000 },
   ],
@@ -300,7 +302,7 @@ test('T3-06 AC-M3-05 실제 공유 기록·수동 조회·감사·두 월드 격
       await page.screenshot({ path: info.outputPath('investigation-' + width + '.png'), fullPage: true });
     }
     const cookies = (await page.context().cookies(journey.stack.origin)).map((cookie) => cookie.value);
-    expect(noSecrets(await region.innerText(), cookies), '조사 DOM에 원문·전체 해시 없음').toBe(true);
+    expect(noSecrets(await region.innerText(), cookies), '조사 DOM에 원문, 전체 해시 없음').toBe(true);
     await region.getByRole('combobox', { name: '조사할 월드', exact: true }).selectOption(journey.worlds[1]!.id);
     await expect(region.getByText('공유 묶음 2개', { exact: true })).toHaveCount(0);
     await region.getByRole('checkbox').check();
@@ -319,7 +321,7 @@ test('T3-06 AC-M3-05 실제 공유 기록·수동 조회·감사·두 월드 격
     await expect(identity).toHaveText(`${journey.people[0]!.email} ${journey.people[0]!.id}`, { useInnerText: true });
     await expect(detail.getByText('참가 장수', { exact: true })).toBeVisible();
     const privateValues = (await page.context().cookies(journey.stack.origin)).map((cookie) => cookie.value);
-    expect(noSecrets(await detail.innerText(), privateValues), '최근 로그인 DOM의 원문·전체 해시 없음').toBe(true);
+    expect(noSecrets(await detail.innerText(), privateValues), '최근 로그인 DOM의 원문, 전체 해시 없음').toBe(true);
     const beforeFailedRead = await footprint(journey.stack);
     await journey.stack.db
       .$executeRawUnsafe(`CREATE FUNCTION investigation_ui_detail_block() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
@@ -347,7 +349,7 @@ test('T3-06 AC-M3-05 실제 공유 기록·수동 조회·감사·두 월드 격
           failures.push(error);
         }
     }
-    if (failures.length) throw new AggregateError(failures, '실제 상세 감사 거부·trigger 정리 실패');
+    if (failures.length) throw new AggregateError(failures, '실제 상세 감사 거부, trigger 정리 실패');
   }));
 
 test('T3-06 AC-M3-05 일반·무인증·역할 회수는 실제 HTTP 거부이며 감사·자료가 없다', async ({ investigation: journey }) =>

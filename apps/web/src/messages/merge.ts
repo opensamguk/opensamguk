@@ -21,7 +21,7 @@ export function mergeMessages(pages: readonly (readonly MessageItem[])[]): Messa
   for (const items of pages) {
     for (const item of items) {
       const seen = byId.get(item.id);
-      byId.set(item.id, seen ? { ...item, read: seen.read || item.read } : item);
+      byId.set(item.id, seen ? { ...(seen.deletedAt ? seen : item), read: seen.read || item.read } : item);
     }
   }
   return [...byId.values()].sort(compareMessages);
@@ -79,6 +79,17 @@ export function unreadBadges(unread: UnreadResponse | undefined): UnreadBadges {
     diplomacy: unread.DIPLOMACY ?? 0,
     other: (unread.NATION ?? 0) + (unread.WORLD ?? 0),
   };
+}
+
+/** 안 읽은 서신을 소리로 읽는 글. 외교 서신은 따로 센다. 예: 안 읽음 개인 2건, 외교 3건 */
+export function unreadNote(unread: UnreadResponse | undefined): string {
+  const counts = unreadBadges(unread);
+  const parts = [
+    ['개인', counts.private],
+    ['외교', counts.diplomacy],
+    ['기타', counts.other],
+  ].filter(([, count]) => Number(count) > 0);
+  return parts.length > 0 ? `안 읽음 ${parts.map(([label, count]) => `${label} ${count}건`).join(', ')}` : '';
 }
 
 export function unreadTotal(unread: UnreadResponse | undefined): number {

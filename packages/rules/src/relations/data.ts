@@ -1,17 +1,30 @@
 import { z } from 'zod';
 import type { RuleFeatureDefinition } from '../ruleRegistry';
 import type { WorldInit } from '../world/bootstrap';
+import { findHistoricalPeople, type HistoricalPerson } from '../world/historicalPeople';
+import table from './people.json' with { type: 'json' };
 
 export const RELATIONS_FEATURE = 'relations-v1';
 
 const general = z.strictObject({ id: z.number().int().positive(), name: z.string().min(1) });
+export const RELATION_KINDS = ['kin', 'sworn', 'lord', 'spouse', 'friend', 'rival'] as const;
+export type RelationKind = (typeof RELATION_KINDS)[number];
 const pair = z.strictObject({
   a: general,
   b: general,
-  kind: z.enum(['kin', 'sworn', 'lord']),
-  ref: z.string().regex(/^[HJK][1-9][0-9]?$/),
+  kind: z.enum(RELATION_KINDS),
+  /** 혈연 가운데 부모와 자식일 때 부모 쪽이다. */
+  parent: z.enum(['a', 'b']).exactOptional(),
+  /** 혈연이면서 서로 미워하는 사이다. */
+  feud: z.literal(true).exactOptional(),
+  ref: z.string().regex(/^(?:[HJK][1-9][0-9]?|P[1-9][0-9]{0,3})$/),
 });
-const relationsSchema = z.strictObject({ version: z.literal(1), pairs: z.array(pair).max(1000) });
+const relationsSchema = z.strictObject({
+  version: z.literal(1),
+  /** 관계가 임관과 혼인에 영향을 준다. 이 표시가 없는 옛 월드는 목록만 보여 준다. */
+  effects: z.literal(true).exactOptional(),
+  pairs: z.array(pair).max(3000),
+});
 export type RelationsData = z.infer<typeof relationsSchema>;
 
 // 출처와 관계의 근거는 docs/plans/T4-42.md 4절의 같은 행 번호를 따른다.
@@ -53,23 +66,62 @@ export function readRelationsData(initial: Pick<WorldInit, 'scenarioKey' | 'gene
   return data;
 }
 
+type Row = RelationsData['pairs'][number];
+type Link = Pick<Row, 'kind' | 'feud'> & { parent?: number; ref?: string };
+
+/** 후삼국지11 인물표에서 맞춘 관계다. 부모와 자식, 형제, 부부, 의형제, 친함, 미움 차례로 먼저 적은 것이 남는다. */
+function peopleLinks(initial: Pick<WorldInit, 'generals'>, put: (a: number, b: number, link: Link) => void): void {
+  const ids = findHistoricalPeople(initial.generals, table.people as unknown as HistoricalPerson[]);
+  const each = (rows: number[][], link: (a: number) => Link) => {
+    for (const [left, right] of rows) {
+      const a = ids[left!],
+        b = ids[right!];
+      if (a !== undefined && b !== undefined && a !== b) put(a, b, link(a));
+    }
+  };
+  each(table.sworn, () => ({ kind: 'sworn' }));
+  each(table.spouse, () => ({ kind: 'spouse' }));
+  each(table.parent, (a) => ({ kind: 'kin', parent: a }));
+  each(table.sibling, () => ({ kind: 'kin' }));
+  each(table.friend, () => ({ kind: 'friend' }));
+  each(table.rival, () => ({ kind: 'rival' }));
+}
+
 export function createRelationsData(initial: Pick<WorldInit, 'scenarioKey' | 'generals'>): RelationsData {
+  const names = new Map(initial.generals.map(({ id, name }) => [id, name]));
   const counts = new Map<string, number>();
   for (const general of initial.generals) counts.set(general.name, (counts.get(general.name) ?? 0) + 1);
   const ids = new Map(
     initial.generals.filter((general) => counts.get(general.name) === 1).map(({ id, name }) => [name, id]),
   );
-  const pairs = historicalPairs
-    .flatMap(([, nameA, , nameB, kind, ref]) => {
-      const first = ids.get(nameA),
-        second = ids.get(nameB);
-      if (first === undefined || second === undefined) return [];
-      const a = first < second ? { id: first, name: nameA } : { id: second, name: nameB };
-      const b = first < second ? { id: second, name: nameB } : { id: first, name: nameA };
-      return [{ a, b, kind, ref }];
-    })
-    .sort((a, b) => a.a.id - b.a.id || a.b.id - b.b.id);
-  return readRelationsData(initial, { version: 1, pairs });
+  const links = new Map<string, { a: number; b: number; link: Link }>();
+  const put = (first: number, second: number, link: Link) => {
+    const a = Math.min(first, second),
+      b = Math.max(first, second);
+    const held = links.get(`${a}:${b}`);
+    if (!held) links.set(`${a}:${b}`, { a, b, link: { ...link } });
+    // 가족끼리 미워하는 사이는 혈연에 표시를 더한다.
+    else if (link.kind === 'rival') held.link.feud = true;
+    else if (link.parent !== undefined && held.link.kind === 'kin') held.link.parent = link.parent;
+  };
+  for (const [, nameA, , nameB, kind, ref] of historicalPairs) {
+    const first = ids.get(nameA),
+      second = ids.get(nameB);
+    if (first !== undefined && second !== undefined) put(first, second, { kind, ref });
+  }
+  peopleLinks(initial, put);
+  let serial = 0;
+  const pairs = [...links.values()]
+    .sort((left, right) => left.a - right.a || left.b - right.b)
+    .map(({ a, b, link }): Row => ({
+      a: { id: a, name: names.get(a)! },
+      b: { id: b, name: names.get(b)! },
+      kind: link.kind,
+      ...(link.parent === undefined ? {} : { parent: link.parent === a ? ('a' as const) : ('b' as const) }),
+      ...(link.feud ? { feud: true as const } : {}),
+      ref: link.ref ?? `P${++serial}`,
+    }));
+  return readRelationsData(initial, { version: 1, ...(pairs.length ? { effects: true } : {}), pairs });
 }
 
 export const relationsFeature: RuleFeatureDefinition = {

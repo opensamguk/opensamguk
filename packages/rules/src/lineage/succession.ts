@@ -1,3 +1,4 @@
+import { commandLeadership } from '../general/combatSpecialty';
 import { campaignPeople, readCampaignState, type CampaignState } from '../campaign/state';
 import { buildRetinueHierarchy, INITIAL_RENOWN_CAPACITY } from '../campaign/retinue';
 import { cloneWorld } from '../model/clone';
@@ -6,6 +7,7 @@ import { LINEAGE_EXITED_YEAR, LINEAGE_MAX } from './config';
 import { heirEligibility, lineageActive, lineageFail } from './eligibility';
 import { emptyLineagePerson } from './state';
 import { inheritEquipment } from '../equipment/succession';
+import { battleBusy } from '../tactical/world';
 
 export type SuccessionMode = 'HUMAN' | 'NPC_DEATH';
 
@@ -17,15 +19,22 @@ export function applySuccession(world: WorldView, fromId: number, toId: number, 
     from = next.generals[fromId]!,
     to = next.generals[toId]!;
   if ((mode === 'HUMAN') !== (from.userId !== null))
-    return lineageFail('NOT_OWNER', '사람의 계승에는 본인 동의가 필요합니다.');
+    return lineageFail('NOT_OWNER', '사람이 조작하는 장수는 본인이 동의해야 계승할 수 있습니다.');
+  // 전장에 가져간 도구는 전투가 끝날 때 쓴다. 그 전에 물려주면 도구가 그대로 남는다.
+  if (mode === 'HUMAN' && battleBusy(world, { generalIds: [fromId, toId] }))
+    return lineageFail('BATTLE_BUSY', '전투가 끝난 뒤에 계승할 수 있습니다.');
   if (!inheritEquipment(next, fromId, toId, mode))
-    return lineageFail('EQUIPMENT_CONFLICT', '부모와 후계자의 같은 칸 장비가 겹칩니다. 먼저 판매한 뒤 계승하세요.');
+    return lineageFail(
+      'EQUIPMENT_CONFLICT',
+      '부모와 후계자가 같은 칸에 장비를 차고 있습니다. 한쪽을 먼저 팔아야 계승할 수 있습니다.',
+    );
   const loss = { gold: 0, rice: 0, troops: 0 };
   const releasedPeople: number[] = [],
     inheritedPeople: number[] = [];
   for (const resource of ['gold', 'rice'] as const) {
     const total = from[resource] + to[resource];
-    if (mode === 'HUMAN' && total > LINEAGE_MAX) return lineageFail('HOLDER_FULL', '후계자의 금·쌀 상한을 넘습니다.');
+    if (mode === 'HUMAN' && total > LINEAGE_MAX)
+      return lineageFail('HOLDER_FULL', '물려주면 후계자의 금이나 쌀이 상한을 넘습니다.');
     to[resource] = Math.min(LINEAGE_MAX, total);
     loss[resource] = total - to[resource];
   }
@@ -82,7 +91,8 @@ export function applySuccession(world: WorldView, fromId: number, toId: number, 
               (link) => link.masterId === toId && link.personId === commanderId && link.relation === 'LIEUTENANT',
             )
           ) {
-            if (mode === 'HUMAN') return lineageFail('HEIR_CAPACITY', '부장을 같은 관계로 받아들일 수 없습니다.');
+            if (mode === 'HUMAN')
+              return lineageFail('HEIR_CAPACITY', '후계자가 부장을 지금 관계 그대로 이어받을 수 없습니다.');
             loss.troops += unit.troops;
             removed.add(unit.id);
             continue;
@@ -99,9 +109,9 @@ export function applySuccession(world: WorldView, fromId: number, toId: number, 
       const used = campaign.units
         .filter((other) => other.id !== unit.id && !removed.has(other.id) && other.commanderId === commanderId)
         .reduce((sum, other) => sum + other.troops, 0);
-      const available = Math.max(0, next.generals[commanderId]!.leadership * 100 - used);
+      const available = Math.max(0, commandLeadership(next.generals[commanderId]!) * 100 - used);
       if (unit.troops > available) {
-        if (mode === 'HUMAN') return lineageFail('HEIR_CAPACITY', '후계자의 지휘 병력 상한을 넘습니다.');
+        if (mode === 'HUMAN') return lineageFail('HEIR_CAPACITY', '물려받을 병력이 후계자의 지휘 상한을 넘습니다.');
         loss.troops += unit.troops - available;
         unit.troops = available;
       }
@@ -113,12 +123,13 @@ export function applySuccession(world: WorldView, fromId: number, toId: number, 
     campaign.revision++;
   } else if (from.crew > 0) {
     const blocked = to.crew > 0 ? 'HEIR_HAS_CREW' : from.cityKey !== to.cityKey ? 'HEIR_AWAY' : null;
-    if (blocked && mode === 'HUMAN') return lineageFail(blocked, '병력을 같은 도시의 빈 후계자에게 이전하세요.');
+    if (blocked && mode === 'HUMAN')
+      return lineageFail(blocked, '후계자가 같은 도시에 있고 거느린 병력이 없어야 병력을 물려줄 수 있습니다.');
     if (blocked) loss.troops += from.crew;
     else {
-      const capacity = to.leadership * 100;
+      const capacity = commandLeadership(to) * 100;
       if (from.crew > capacity && mode === 'HUMAN')
-        return lineageFail('HEIR_CAPACITY', '후계자의 지휘 병력 상한을 넘습니다.');
+        return lineageFail('HEIR_CAPACITY', '물려받을 병력이 후계자의 지휘 상한을 넘습니다.');
       const crew = Math.min(from.crew, capacity);
       loss.troops += from.crew - crew;
       Object.assign(to, { crew, crewType: from.crewType, train: from.train, atmos: from.atmos });
@@ -192,7 +203,7 @@ export function retireNpcWithoutHeir(world: WorldView, fromId: number, tick: num
         .filter((other) => other.id !== unit.id && other.commanderId === owner.id)
         .reduce((sum, other) => sum + other.troops, 0);
       const retained =
-        owner.cityKey === from.cityKey ? Math.min(unit.troops, Math.max(0, owner.leadership * 100 - used)) : 0;
+        owner.cityKey === from.cityKey ? Math.min(unit.troops, Math.max(0, commandLeadership(owner) * 100 - used)) : 0;
       loss.troops += unit.troops - retained;
       unit.troops = retained;
       unit.commanderId = owner.id;

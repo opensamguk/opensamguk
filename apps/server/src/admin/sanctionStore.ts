@@ -72,13 +72,13 @@ async function executeCreate(
       });
       if (prior) {
         if (prior.requestHash !== requestHash)
-          throw new TRPCError({ code: 'CONFLICT', message: '이 요청 번호는 다른 내용에 썼습니다.' });
+          throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 요청에 쓴 번호입니다.' });
         return { sanctionId: prior.sanctionId, closedSessionIds: [] as string[] };
       }
     }
     const user = requireTarget(locked);
     if (expiresAt && expiresAt.getTime() <= now)
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '만료 시각은 현재보다 뒤여야 합니다.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '만료 시각은 지금보다 뒤여야 합니다.' });
     if (user.id === actorId || user.role === 'ADMIN')
       throw new TRPCError({ code: 'FORBIDDEN', message: '관리자 계정은 제재할 수 없습니다.' });
     if (user.status !== 'ACTIVE')
@@ -145,7 +145,7 @@ async function executeLift(
     >`SELECT id FROM "Sanction" WHERE id = ${request.sanctionId} FOR UPDATE`;
     const current = rows.length ? await tx.sanction.findUnique({ where: { id: request.sanctionId } }) : null;
     if (!current || current.userId !== hint.userId || current.worldId !== hint.worldId)
-      throw new TRPCError({ code: 'CONFLICT', message: '제재 대상이 바뀌었습니다. 다시 확인하세요.' });
+      throw new TRPCError({ code: 'CONFLICT', message: '제재 대상이 바뀌었습니다. 대상을 다시 봐 주세요.' });
     const changed = current.liftedAt === null;
     if (changed)
       await tx.sanction.update({
@@ -177,12 +177,15 @@ async function executeLift(
 
 function checkExpectedActor(actorId: string, expectedUserId: string | undefined) {
   if (expectedUserId !== undefined && expectedUserId !== actorId)
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인 계정이 바뀌었습니다. 다시 확인하세요.' });
+    throw new TRPCError({
+      code: 'UNAUTHORIZED',
+      message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.',
+    });
 }
 
 function publicError(error: unknown): never {
   if (error instanceof TRPCError) throw error;
-  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '제재를 처리하지 못했습니다.' });
+  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '제재를 처리하지 못했습니다.', cause: error });
 }
 
 export async function createAdminSanction(ctx: Context, input: z.input<typeof createSanctionInput>) {

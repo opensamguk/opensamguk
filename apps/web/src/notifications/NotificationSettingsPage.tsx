@@ -2,16 +2,18 @@ import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-const messagesIconUrl = publicImageUrl('apps/web/src/art/icons/messages.png');
+const messagesIconUrl = publicImageUrl('apps/web/src/art/ui/han/letter.webp');
 import { retryUnlessClientError } from '../game/errors';
 import { errorCode, serverMessage } from '../turns/apiError';
 import { DisabledReason } from '../ui/DisabledReason';
 import { ErrorState, LoadingState } from '../ui/States';
 import { api, notificationKey, type NotificationEvent, type NotificationResponse } from './contract';
+import { BrowserPush } from './BrowserPush';
+import { OuterPage, OuterWindow } from '../layout/OuterPage';
 import styles from './NotificationSettingsPage.module.css';
 
-const SAVE_FAILED = '알림 설정을 저장하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.';
-export const GONE_TEXT = '웹훅이 더 이상 받지 않습니다. 주소를 다시 등록해 주세요.';
+const SAVE_FAILED = '알림 설정을 저장하지 못했습니다. 인터넷 연결을 살펴 주세요.';
+export const GONE_TEXT = '이 웹훅으로는 더 보낼 수 없습니다. 주소를 다시 등록해 주세요.';
 
 // 서버가 준 고정 안내 문장만 보인다(T2-20 결과 분류별 문장). 디스코드 응답·주소는 서버가 싣지 않는다.
 // 응답을 못 받았으면 화면 문장을 쓴다. 오류 객체는 콘솔·오류 보고에 남기지 않는다.
@@ -30,17 +32,21 @@ function useNotification() {
 // /settings/notifications: 계정 단위 알림 설정 (T2-21). 월드와 무관하다.
 export function NotificationSettingsPage() {
   return (
-    <main className={styles.page}>
-      {/* 먹 띠 제목 (INT-20) */}
-      <header className={styles.header}>
-        <span className={styles.brand}>오픈삼국</span>
-        <h1>알림 설정</h1>
-        <Link to="/" className={styles.back}>
+    <OuterPage
+      title="알림 설정"
+      actions={
+        <Link to="/" className="kit-button">
           로비로
         </Link>
-      </header>
-      <NotificationSettings />
-    </main>
+      }
+    >
+      <OuterWindow>
+        <NotificationSettings />
+        <div className={styles.single}>
+          <BrowserPush />
+        </div>
+      </OuterWindow>
+    </OuterPage>
   );
 }
 

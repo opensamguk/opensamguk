@@ -12,10 +12,10 @@ it.each(['nation_expand', 'nation_shrink'])(
       });
     for (const level of [0, 1, 4, 13, 5.5])
       expect(() => parseOfficeTurn(world, level, { commandKey, args: { cityKey: 10 } })).toThrow(
-        '명령과 인자를 확인하세요.',
+        '명령과 고른 값을 다시 봐 주세요.',
       );
     for (const args of [{}, { cityKey: '10' }, { cityKey: 0 }, { cityKey: 10, nationId: 2 }])
-      expect(() => parseOfficeTurn(world, 12, { commandKey, args })).toThrow('명령과 인자를 확인하세요.');
+      expect(() => parseOfficeTurn(world, 12, { commandKey, args })).toThrow('명령과 고른 값을 다시 봐 주세요.');
     expect(() => parseOfficeTurn(world, 12, { commandKey: 'upgrade_city', args: { cityKey: 10 } })).toThrow();
   },
 );

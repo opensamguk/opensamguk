@@ -134,7 +134,7 @@ mirrors=$(awk '
   {
     for (i = 2; i <= NF; i++) if ($i !~ /^priority:[0-9]+$/) { print "STOP tag " $i; failed = 1; exit }
     if ($1 ~ /^http:\/\/azure\.archive\.ubuntu\.com\/ubuntu\/?$/) { found++; next }
-    if ($1 !~ /^https?:\/\/(archive|security|us-east-2\.ec2\.archive)\.ubuntu\.com\/ubuntu\/?$/) { print "STOP host " $1; failed = 1; exit }
+    if ($1 !~ /^https?:\/\/(archive|security|(us-east-[12]|us-west-2)\.ec2\.archive)\.ubuntu\.com\/ubuntu\/?$/) { print "STOP host " $1; failed = 1; exit }
     official++
   }
   END {

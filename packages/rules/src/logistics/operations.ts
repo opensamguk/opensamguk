@@ -132,7 +132,7 @@ export function applyLogisticsInput(
     actor.userId !== context.userId ||
     actor.activeFromYear > world.startYear + Math.floor(context.tick / (12 * TICKS_PER_MONTH))
   )
-    return deny('ACTOR_INACTIVE', '활성 계정의 등장한 자기 장수만 물류를 지시할 수 있습니다.');
+    return deny('ACTOR_INACTIVE', '활동 중인 계정의 이미 등장한 장수만 물류를 지시할 수 있습니다.');
   if (
     actor.nationId === null ||
     !world.nations[actor.nationId] ||
@@ -142,7 +142,7 @@ export function applyLogisticsInput(
   )
     return deny('NO_PERMISSION', '국가 수뇌만 물류를 지시할 수 있습니다.');
   const parsed = logisticsInputSchema.safeParse(value);
-  if (!parsed.success) return deny('BAD_INPUT', '수송·창고·교역 입력을 확인하세요.');
+  if (!parsed.success) return deny('BAD_INPUT', '수송, 창고, 교역에 입력한 값을 다시 봐 주세요.');
   const original = readLogisticsState(world.logistics, world);
   if (context.tick < original.monthlyTick || context.tick >= original.monthlyTick + TICKS_PER_MONTH)
     throw new Error('물류 입력 tick과 현재 월이 다릅니다.');
@@ -169,7 +169,8 @@ export function runLogisticsAction(
   if (args.type === 'dispatch') {
     const total = logisticsTotal(args.goods),
       stock = original.cities[String(args.fromCityKey)];
-    if (total < 1 || total > config.transport.maxPerOrder) return deny('BAD_INPUT', '한 번에 보낼 수량을 확인하세요.');
+    if (total < 1 || total > config.transport.maxPerOrder)
+      return deny('BAD_INPUT', '한 번에 보낼 수 있는 수량이 아닙니다.');
     const path = findLogisticsPath(state, args.fromCityKey, args.toCityKey, nationId, config.transport.maxHops);
     if (!path) return deny('NO_ROUTE', '보급이 이어진 자기 국가 거점 사이에서만 수송할 수 있습니다.');
     if (!stock || LOGISTICS_GOODS.some((good) => stock[good] < args.goods[good]))
@@ -179,7 +180,7 @@ export function runLogisticsAction(
       original.convoys.filter((convoy) => convoy.nationId === nationId).length >= config.transport.maxActivePerNation ||
       original.nextConvoyId === CITY_RESOURCE_MAX
     )
-      return deny('LIMIT', '수송대 한도를 넘었습니다.');
+      return deny('LIMIT', '수송대가 한도까지 차서 더 보낼 수 없습니다.');
     const arriveTick =
       (Math.floor(tick / TICKS_PER_MONTH) + Math.ceil((path.length - 1) / config.transport.hopsPerMonth)) *
       TICKS_PER_MONTH;
@@ -205,7 +206,7 @@ export function runLogisticsAction(
   if (args.type === 'cancel') {
     const convoy = original.convoys.find((row) => row.id === args.convoyId);
     if (!convoy || convoy.nationId !== nationId || !owned(convoy.fromCityKey))
-      return deny('BAD_TARGET', '자기 국가 출발지로 돌릴 수 있는 수송대가 없습니다.');
+      return deny('BAD_TARGET', '출발한 자기 국가 거점으로 되돌릴 수 있는 수송대가 아닙니다.');
     receive(state, convoy, convoy.fromCityKey, 'RETURN', 0, rows);
     original.convoys = original.convoys.filter((row) => row.id !== convoy.id);
     return { ok: true as const, extra: { convoyId: convoy.id } };
@@ -216,9 +217,9 @@ export function runLogisticsAction(
   const city = original.cities[String(args.cityKey)]!,
     funds = state.cityResources.cities[String(args.cityKey)]!;
   if (args.type === 'upgrade') {
-    if (city.level >= config.capacity.maxLevel) return deny('LIMIT', '창고가 최대 등급입니다.');
+    if (city.level >= config.capacity.maxLevel) return deny('LIMIT', '창고가 이미 최대 등급입니다.');
     if (funds.gold < config.upgrade.gold || city.wood < config.upgrade.wood)
-      return deny('NO_GOODS', '창고 증축에 쓸 금·목재가 부족합니다.');
+      return deny('NO_GOODS', '창고를 증축할 금이나 목재가 부족합니다.');
     funds.gold -= config.upgrade.gold;
     city.wood -= config.upgrade.wood;
     city.level++;
@@ -234,7 +235,7 @@ export function runLogisticsAction(
       change(rows, 'city', args.cityKey, args.good, args.amount, 'TRADE');
     } else {
       if (city[args.good] < args.amount) return deny('NO_GOODS', '팔 재고가 부족합니다.');
-      if (price > BigInt(CITY_RESOURCE_MAX - funds.gold)) return deny('LIMIT', '도시 금의 저장 한도를 넘었습니다.');
+      if (price > BigInt(CITY_RESOURCE_MAX - funds.gold)) return deny('LIMIT', '팔면 도시 금이 보관 한도를 넘습니다.');
       funds.gold += Number(price);
       city[args.good] -= args.amount;
       change(rows, 'city', args.cityKey, args.good, -args.amount, 'TRADE');

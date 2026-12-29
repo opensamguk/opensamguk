@@ -14,6 +14,7 @@ function world() {
   state.nations[2]!.gold = 0;
   state.cities[1]!.connections = [4];
   state.cities[4]!.connections = [1, 2];
+  state.cities[4]!.supplied = true;
   return state;
 }
 

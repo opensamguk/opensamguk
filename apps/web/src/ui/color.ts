@@ -12,3 +12,17 @@ export function readableTextColor(hex: string): '#000000' | '#ffffff' {
   const contrastWithBlack = (luminance + 0.05) / 0.05;
   return contrastWithWhite >= contrastWithBlack ? '#ffffff' : '#000000';
 }
+
+/** 순색 세력색을 옛 물감처럼 조금 가라앉힌다. */
+export function pigment(hex: string): [number, number, number] {
+  const value = /^#?([0-9a-f]{6})$/i.exec(hex)?.[1];
+  if (!value) return [120, 110, 96];
+  const rgb = [0, 2, 4].map((at) => parseInt(value.slice(at, at + 2), 16)) as [number, number, number];
+  const gray = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11;
+  return rgb.map((part) => Math.round((part * 0.7 + gray * 0.3) * 0.88 + 12)) as [number, number, number];
+}
+/** 광물 물감으로 가라앉힌 나라 색을 CSS 값으로 돌려준다. */
+export const pigmentHex = (hex: string): string =>
+  `#${pigment(hex)
+    .map((part) => part.toString(16).padStart(2, '0'))
+    .join('')}`;

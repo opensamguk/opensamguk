@@ -426,7 +426,7 @@
       }
     },
     "initialStateHash": "1c33cb7a861357eb1e409c6da8298b78992324ea4f7333e124193ab4565e038d",
-    "resourceHash": "6ff1680f9cbfb05158c9aa70e681e6af33929ea557b20809290d983ef99cdfb5",
+    "resourceHash": "c159191c7621e817a4caef66eb544b3cd1941da13a18c4670d1640781526e5f7",
     "featureData": {
       "logistics-v1": {
         "version": 1,
@@ -924,7 +924,12 @@
           }
         ],
         "sellRateBp": 5000,
-        "tradeExperience": 10
+        "tradeExperience": 10,
+        "treatmentTool": true,
+        "moraleTool": true,
+        "rareEquipment": true,
+        "fullRareEquipment": true,
+        "rareTools": true
       },
       "stratagem-cards-v1": {
         "version": 1,
@@ -953,6 +958,52 @@
         }
       },
       "city-upgrade-v1": { "version": 1, "enabled": true },
+      "turn-commands-v1": { "version": 1, "enabled": true },
+      "contest-v1": {
+        "version": 1,
+        "config": {
+          "tournament": {
+            "startPercent": 40,
+            "rewards": [
+              { "reach": "round16", "feeTimes": 1, "experience": 25, "heritage": 10 },
+              { "reach": "quarterfinal", "feeTimes": 2, "experience": 50, "heritage": 0 },
+              { "reach": "semifinal", "feeTimes": 3, "experience": 50, "heritage": 10 },
+              { "reach": "final", "feeTimes": 6, "experience": 100, "heritage": 50 },
+              { "reach": "champion", "feeTimes": 8, "experience": 200, "heritage": 100 }
+            ],
+            "bet": { "min": 10, "max": 1000, "keepGold": 500 }
+          },
+          "nationBetting": {
+            "min": 10,
+            "max": 1000,
+            "step": 10,
+            "closeTurns": 24,
+            "schedule": [
+              { "afterYears": 1, "maxNations": null, "nations": 4, "bonus": 5000 },
+              { "afterYears": 1, "maxNations": null, "nations": 1, "bonus": 2000 },
+              { "afterYears": 3, "maxNations": 8, "nations": 1, "bonus": 1000 }
+            ]
+          },
+          "auction": {
+            "openAfterTurns": 3,
+            "amount": { "min": 100, "max": 10000 },
+            "startBidPercent": { "min": 50, "max": 200 },
+            "finishBidPercent": { "min": 110, "max": 200 },
+            "finishOverStartPercent": 110,
+            "turns": { "min": 1, "max": 24 },
+            "keep": { "gold": 0, "rice": 500 },
+            "bidKeep": 1000,
+            "neutral": {
+              "chanceBase": 5,
+              "average": { "min": 1000, "max": 20000 },
+              "divisor": 20,
+              "multiplier": { "min": 1, "max": 5 },
+              "turns": { "min": 3, "max": 12 }
+            }
+          }
+        }
+      },
+      "world-events-v1": { "version": 1, "classic": false, "crewType": 1100, "fiveStats": true },
       "office-effects": {
         "version": 1,
         "minimumAbility": 65,
@@ -972,11 +1023,11 @@
       "year": 191,
       "month": 1,
       "sequence": 2,
-      "stateHash": "b4621e48974e218cbf5a37dedab4b5b0385b30feeade5960a44d99094f8287bf",
+      "stateHash": "6e1f7e49022da71656e3e9760b2eb08a3e14df87fcec3c935e16cb9a8ffcd225",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2340, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2340, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2332, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2332, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -991,11 +1042,11 @@
       "year": 191,
       "month": 2,
       "sequence": 4,
-      "stateHash": "a9af5955ac3d3f965d6dd0d05425b9e7c42f72703f8c92a90d465ae8fc722e13",
+      "stateHash": "bee2926c7c26c62a47bd9bcdf55e83d8b2b3287b9f615c5d219c1030a192ebb3",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2380, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2380, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2364, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2364, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1010,11 +1061,11 @@
       "year": 191,
       "month": 3,
       "sequence": 6,
-      "stateHash": "8a52f78298c25e0574c8dd56ac64dfb1de76e1e4647ee0cb861f98002caa7485",
+      "stateHash": "8a32498990a3b673f534234018edfa43fb14a5ce1c68bcefd4ff8fc770b00166",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2418, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2418, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2394, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2394, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1029,11 +1080,11 @@
       "year": 191,
       "month": 4,
       "sequence": 8,
-      "stateHash": "4c9dd55af9733b57afbf1a62c0725f14dc5047871618dbdd5c4f56fefe593780",
+      "stateHash": "535760fe863b83e7ed6e3f0ee4169b2e2ffe490f308d748d8d824233e96e0ded",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2456, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2456, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2424, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2424, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1048,11 +1099,11 @@
       "year": 191,
       "month": 5,
       "sequence": 10,
-      "stateHash": "348eedb0e4642fdcdc3b0ea7cb8a45bd6c1000694368c4e82fed0ad29aaf90b7",
+      "stateHash": "d41d34ea934fee6502e564cce32b99e6618a2a6fbe1a574417fc0c4f2bde7906",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2492, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2492, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2454, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2454, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1067,11 +1118,11 @@
       "year": 191,
       "month": 6,
       "sequence": 12,
-      "stateHash": "2c1f411ee91045532b36002c5bfcb4e5530debc84255778124ea8292732ecea6",
+      "stateHash": "f1dc536e303927e27cccf5f353b0e26ee63cf8db6dcba17b96c7776df81486e9",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2528, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2528, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2484, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2484, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1086,11 +1137,11 @@
       "year": 191,
       "month": 7,
       "sequence": 14,
-      "stateHash": "0377aa5c0ab391c32ae9050b4b868aeffc88f7a98cf045622a9c55a5d821b8ec",
+      "stateHash": "cf6e22811b681b4a43dc8bb67ab6a4063cbd6f37539c59f88d482ba3f8fea32c",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2564, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2564, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2514, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2514, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1105,11 +1156,11 @@
       "year": 191,
       "month": 8,
       "sequence": 16,
-      "stateHash": "3637ed1c2922b48e44ddc17945878ab900ff148920d9f4c3167ca8d58a12da01",
+      "stateHash": "6f160de03befc6198b11fdaf66047f9c4cda787f3f7ccd00233283e233727baa",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2598, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2598, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2542, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2542, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1124,11 +1175,11 @@
       "year": 191,
       "month": 9,
       "sequence": 18,
-      "stateHash": "4e2906d06deaf0d474358941bcf46459ad16ef67d35cfec647688c0460a2298a",
+      "stateHash": "5f114c00f1008748d54ff1726613fc5a3a969efbb890c1cd55f2d95ce492624a",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2632, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2632, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2570, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2570, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1143,11 +1194,11 @@
       "year": 191,
       "month": 10,
       "sequence": 20,
-      "stateHash": "d792ccf49bbc9997f3bb5dcf4723d865cbf90cc4a2332523ba595ef8fe698743",
+      "stateHash": "6143f3815a06f63f4690cad1280d0c9d5e5473785d7c3e666a5461c8db101aac",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2666, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2666, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2598, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2598, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1162,11 +1213,11 @@
       "year": 191,
       "month": 11,
       "sequence": 22,
-      "stateHash": "aee232b160fca5aea1d6189c112c20629e82ee40db87857c9af3af503ee9cf6d",
+      "stateHash": "acb4510eca3878d781b83dab0c0eccef82e7fcd4b5eb2698867e6c3204ec8bf2",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2698, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2698, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2626, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2626, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },
@@ -1181,11 +1232,11 @@
       "year": 191,
       "month": 12,
       "sequence": 24,
-      "stateHash": "21672a41d213477f1e3474676db3f7ac64d02581d5a38ed769eec438b2a153b4",
+      "stateHash": "c143b16d854b088535469ccbd184ff6c7cba72220458931bd27e1800a07caa8a",
       "data": {
         "nations": [
-          { "nationId": 1, "cities": 2, "generals": 0, "power": 2730, "gold": 100, "rice": 200 },
-          { "nationId": 2, "cities": 2, "generals": 1, "power": 2730, "gold": 100, "rice": 200 }
+          { "nationId": 1, "cities": 2, "generals": 0, "power": 2652, "gold": 100, "rice": 200 },
+          { "nationId": 2, "cities": 2, "generals": 1, "power": 2652, "gold": 100, "rice": 200 }
         ],
         "cities": [
           { "cityKey": 1, "nationId": 1 },

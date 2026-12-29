@@ -90,7 +90,7 @@ it('T4-95 AC-P2-32 보내기 직전 다시 읽은 장수가 양식을 그린 장
   await screen.findByRole('tab', { name: '창고 증축' });
   mocks.get.mockImplementation(async () => board(11));
   await sendUpgrade();
-  await screen.findByText('장수가 바뀌었습니다. 요청을 보내지 않았습니다. 화면을 다시 확인하세요.');
+  await screen.findByText('그사이 장수가 바뀌어 요청을 보내지 않았습니다. 화면을 다시 봐 주세요.');
   expect(mocks.submit).not.toHaveBeenCalled();
   expect(readLogisticsPending(sessionStorage, key())).toBeNull();
 });
@@ -99,7 +99,7 @@ it('T4-95 AC-P2-32 새 기록은 처음 장수 id를 두고 expectedGeneralId로
   mocks.submit.mockRejectedValueOnce(new TypeError('Failed to fetch'));
   mount();
   await sendUpgrade();
-  await screen.findByText(/응답을 받지 못했습니다/);
+  await screen.findByText(/답을 받지 못했습니다/);
   const saved = readLogisticsPending(sessionStorage, key());
   expect(saved).toEqual({ requestId: saved!.requestId, generalId: 10, payload: upgrade });
   expect(mocks.submit.mock.calls[0]![0]).toEqual({
@@ -111,8 +111,8 @@ it('T4-95 AC-P2-32 새 기록은 처음 장수 id를 두고 expectedGeneralId로
   });
 
   mocks.request.mockRejectedValueOnce(refused('NOT_FOUND'));
-  fireEvent.click(screen.getByRole('button', { name: '같은 요청 상태 확인' }));
-  const resubmit = await screen.findByRole('button', { name: '같은 요청 다시 접수' });
+  fireEvent.click(screen.getByRole('button', { name: '보낸 요청 결과 보기' }));
+  const resubmit = await screen.findByRole('button', { name: '같은 요청 다시 보내기' });
   expect(screen.queryByRole('button', { name: '이전 장수 요청 기록 지우기' })).toBeNull();
   expect(readLogisticsPending(sessionStorage, key())).toEqual(saved);
 
@@ -134,7 +134,7 @@ it('T4-95 AC-P2-32 같은 장수의 미확인(404) 요청은 지우기 없이 �
   writeLogisticsPending(sessionStorage, key(), oldRequest);
   mocks.request.mockRejectedValue(refused('NOT_FOUND'));
   mount();
-  await screen.findByRole('button', { name: '같은 요청 다시 접수' });
+  await screen.findByRole('button', { name: '같은 요청 다시 보내기' });
   expect(screen.queryByRole('button', { name: '이전 장수 요청 기록 지우기' })).toBeNull();
   // 결과를 받기 전에는 새 요청 단추가 막혀 있다.
   fireEvent.click(screen.getByRole('tab', { name: '창고 증축' }));
@@ -149,13 +149,13 @@ it('T4-95 AC-P2-32 장수가 바뀐 뒤 404인 이전 장수 요청은 다시 �
   mocks.request.mockRejectedValue(refused('NOT_FOUND'));
   mount();
   const clear = await screen.findByRole('button', { name: '이전 장수 요청 기록 지우기' });
-  expect(screen.queryByRole('button', { name: '같은 요청 다시 접수' })).toBeNull();
+  expect(screen.queryByRole('button', { name: '같은 요청 다시 보내기' })).toBeNull();
   expect(readLogisticsPending(sessionStorage, key())).toEqual(oldRequest);
 
   const reads = mocks.get.mock.calls.length,
     receipts = mocks.request.mock.calls.length;
   fireEvent.click(clear);
-  await screen.findByText(/접수되지 않았고 앞으로도 처리되지 않음을 확인해 이 탭의 기록을 지웠습니다/);
+  await screen.findByText(/전해지지 않았고 앞으로도 실행되지 않습니다. 이 탭에 남은 기록은 지웠습니다/);
   expect(mocks.get).toHaveBeenCalledTimes(reads + 1);
   expect(mocks.request).toHaveBeenCalledTimes(receipts + 1);
   expect(mocks.request.mock.calls.at(-1)![0]).toEqual({ worldId: WORLD, requestId });
@@ -171,7 +171,9 @@ it('T4-95 AC-P2-32 지우기 확인 중 연결 오류나 접수 기록이 보이
   const clear = await screen.findByRole('button', { name: '이전 장수 요청 기록 지우기' });
   mocks.request.mockRejectedValueOnce(new TypeError('Failed to fetch'));
   fireEvent.click(clear);
-  await screen.findByText('이전 장수 명의 요청을 확인하지 못해 기록을 그대로 두었습니다. 다시 확인하세요.');
+  await screen.findByText(
+    '이전 장수로 보낸 요청이 어떻게 됐는지 알아내지 못해 기록을 그대로 두었습니다. 한 번 더 눌러 주세요.',
+  );
   expect(readLogisticsPending(sessionStorage, key())).toEqual(oldRequest);
 
   // 접수 기록이 있으면 지우지 않고 결과 확인을 이어 간다.

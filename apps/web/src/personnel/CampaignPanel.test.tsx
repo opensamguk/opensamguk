@@ -37,9 +37,11 @@ const base: Board = {
       politics: 55,
       charm: 55,
       renownCost: 10,
+      commanded: null,
     },
   ],
   candidates: [2],
+  staffOffices: null,
   links: [],
   offers: [],
   units: [],
@@ -69,9 +71,9 @@ function deferred<T>() {
 }
 const conflict = () =>
   TRPCClientError.from({
-    error: { message: '휘하 현황을 다시 불러오세요.', code: -32000, data: { code: 'CONFLICT' } },
+    error: { message: '그사이 휘하가 바뀌었습니다. 새로 불러와 주세요.', code: -32000, data: { code: 'CONFLICT' } },
   });
-const accountChanged = '로그인한 계정이 바뀌었습니다. 화면을 다시 확인하세요.';
+const accountChanged = '로그인한 계정이 바뀌었습니다. 화면을 다시 봐 주세요.';
 const forbidden = () =>
   TRPCClientError.from({ error: { message: accountChanged, code: -32000, data: { code: 'FORBIDDEN' } } });
 
@@ -174,7 +176,7 @@ describe('계정 교체 안내의 수명', () => {
         } else {
           act(() => view.changeAccount(nextUserId));
           await screen.findByText(accountChanged);
-          expect(screen.queryByText('요청을 처리하는 중입니다.')).toBeNull();
+          expect(screen.queryByText('요청이 아직 진행 중입니다.')).toBeNull();
           await act(async () => result.reject(forbidden()));
         }
         await screen.findByText(accountChanged);
@@ -184,11 +186,11 @@ describe('계정 교체 안내의 수명', () => {
         expect(view.mutations[0]!.input).toEqual(original);
         expect(sessionStorage.getItem(`campaign.pending:${userId}:${worldId}`)).toBeNull();
         expect(sessionStorage.getItem(`campaign.pending:${nextUserId}:${worldId}`)).toBeNull();
-        expect(screen.queryByText('요청을 처리하는 중입니다.')).toBeNull();
+        expect(screen.queryByText('요청이 아직 진행 중입니다.')).toBeNull();
 
         // 현재 계정이 새로 누른 조작만 새 UUID로 보낸다. 과거 오류 안내가 새 결과를 덮지 않는다.
         fireEvent.click(screen.getByRole('button', { name: '대상에게 제안' }));
-        await screen.findByText('휘하 현황을 다시 불러오세요.');
+        await screen.findByText('그사이 휘하가 바뀌었습니다. 새로 불러와 주세요.');
         expect(screen.queryByText(accountChanged)).toBeNull();
         expect(view.mutations).toHaveLength(2);
         expect(view.mutations[1]!.input.expectedUserId).toBe(nextUserId);
@@ -222,6 +224,66 @@ describe('계정 교체 안내의 수명', () => {
     } finally {
       await act(async () => result.reject(forbidden()));
     }
+  });
+});
+
+describe('속관 (D-119)', () => {
+  const note = { salary: '비300석', duty: '민호와 농사를 맡습니다.', source: '후한서 지 24, 백관지 1' };
+  const staffed = (holderId: number | null): Board => ({
+    ...base,
+    links: [{ masterId: 1, personId: 2, relation: 'STAFF' }],
+    staffOffices: {
+      slots: 4,
+      cityCap: 15,
+      offices: [
+        {
+          key: 'revenue',
+          title: '호조연',
+          ...note,
+          qualification: '정치 60 이상인 가신',
+          effect: '머무는 도시의 세금 수입 +2%',
+          holderId,
+          candidates: [{ personId: 2, reason: null }],
+        },
+      ],
+    },
+  });
+  it('녹봉과 맡은 일, 원전을 보이고 가신을 임명한다', async () => {
+    const view = mount(() => staffed(null));
+    const office = await screen.findByRole('article', { name: '호조연' });
+    expect(office.textContent).toContain('민호와 농사를 맡습니다. 녹봉 비300석. 후한서 지 24, 백관지 1');
+    fireEvent.change(screen.getByLabelText('호조연 임명'), { target: { value: '2' } });
+    await waitFor(() => expect(view.mutations).toHaveLength(1));
+    expect(view.mutations[0]!.input.payload).toEqual({
+      type: 'staffOffice',
+      personId: 2,
+      office: 'revenue',
+      revision: 1,
+    });
+  });
+  it('맡은 사람이 있으면 해임할 수 있다', async () => {
+    const view = mount(() => staffed(2));
+    fireEvent.click(await screen.findByRole('button', { name: '호조연 해임' }));
+    await waitFor(() => expect(view.mutations).toHaveLength(1));
+    expect(view.mutations[0]!.input.payload).toMatchObject({ type: 'staffOffice', personId: 2, office: null });
+  });
+  const moved = (): Board => {
+    const board = staffed(null);
+    const office = board.staffOffices!.offices[0]!;
+    const offices = [office, { ...office, key: 'granary' as const, title: '창조연', holderId: 2 }];
+    return { ...board, revision: 2, staffOffices: { ...board.staffOffices!, offices } };
+  };
+  it('AC-INT-32-5 해임을 누른 사이 다른 직함을 받았으면 보내지 않고 알린다', async () => {
+    const view = mount((read) => (read === 1 ? staffed(2) : moved()));
+    fireEvent.click(await screen.findByRole('button', { name: '호조연 해임' }));
+    expect(await screen.findByText(/그사이 속관이 바뀌었습니다/)).toBeTruthy();
+    expect(view.mutations).toHaveLength(0);
+  });
+  it('AC-INT-32-5 임명하려던 자리를 그사이 다른 가신이 맡았으면 보내지 않고 알린다', async () => {
+    const view = mount((read) => (read === 1 ? staffed(null) : { ...staffed(3), revision: 2 }));
+    fireEvent.change(await screen.findByLabelText('호조연 임명'), { target: { value: '2' } });
+    expect(await screen.findByText(/그사이 속관이 바뀌었습니다/)).toBeTruthy();
+    expect(view.mutations).toHaveLength(0);
   });
 });
 
@@ -292,13 +354,20 @@ describe('명시적인 새 휘하 제안 준비', () => {
     });
   });
 
+  it('AC-INT-31-2 그린 뒤 판이 바뀌었으면 방금 읽은 판으로 보낸다', async () => {
+    const view = mount((read) => (read === 1 ? armed : { ...armed, revision: armed.revision + 3 }));
+    fireEvent.change(await screen.findByLabelText('부곡 1 지휘관'), { target: { value: '2' } });
+    await waitFor(() => expect(view.mutations).toHaveLength(1));
+    expect(view.mutations[0]!.input).toMatchObject({ payload: { revision: armed.revision + 3 } });
+  });
+
   it('최신 조회가 실패하면 남아 있는 과거 data로 보내지 않는다', async () => {
     const view = mount((read) => {
       if (read === 1) return base;
       throw new Error('fresh unavailable');
     });
     fireEvent.click(await screen.findByRole('button', { name: '대상에게 제안' }));
-    await screen.findByText('현황을 확인하지 못했습니다. 다시 제안하려면 눌러주세요.');
+    await screen.findByText('현황을 불러오지 못했습니다. 다시 제안하려면 눌러 주세요.');
     expect(view.reads()).toBe(2);
     expect(view.mutations).toHaveLength(0);
   });
@@ -346,7 +415,7 @@ describe('명시적인 새 휘하 제안 준비', () => {
   it('준비 조회 뒤 CAS가 거부해도 새 요청을 자동 제출하지 않는다', async () => {
     const view = mount((read) => ({ ...base, revision: read }), { rejectMutation: true });
     fireEvent.click(await screen.findByRole('button', { name: '대상에게 제안' }));
-    await screen.findByText('휘하 현황을 다시 불러오세요.');
+    await screen.findByText('그사이 휘하가 바뀌었습니다. 새로 불러와 주세요.');
     await waitFor(() => expect(view.reads()).toBeGreaterThanOrEqual(3));
     expect(view.mutations).toHaveLength(1);
     expect(sessionStorage.getItem(`campaign.pending:${userId}:${worldId}`)).toBeNull();

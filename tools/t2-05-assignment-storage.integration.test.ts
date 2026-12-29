@@ -65,7 +65,7 @@ async function withDatabase(
   const source = testDatabaseUrl({ TEST_DATABASE_URL: process.env.TEST_DATABASE_URL });
   if (
     !['127.0.0.1', 'localhost'].includes(source.hostname) ||
-    !['5432', '5433', '5561'].includes(source.port || '5432')
+    !['5432', '5433', '5561', '5571'].includes(source.port || '5432')
   )
     throw new Error('loopback 5432 또는 5433 시험 서버가 필요합니다.');
   const name = ciGreenDatabaseName(`opensamguk_ci_green_${mode}_${randomUUID().replaceAll('-', '').slice(0, 20)}_test`);
@@ -329,11 +329,17 @@ async function verifyLogs(client: PgClient, db: ReturnType<typeof createDb>) {
     code: '23505',
     constraint: 'GeneralLog_worldId_generalId_tick_turn_key',
   });
-  await db.generalLog.create({ data: { ...log, sequence: 10 } });
-  await db.generalLog.create({ data: { ...log, sequence: 10, ordinal: 1 } });
-  await db.generalLog.create({ data: { ...log, sequence: 11 } });
-  await db.generalLog.create({ data: { ...log, generalId: 2, sequence: 10 } });
-  await db.generalLog.create({ data: { ...log, worldId: 'two', sequence: 10 } });
+  await db.generalLog.create({ data: { ...log, sequence: 10 }, select: { sequence: true, ordinal: true } });
+  await db.generalLog.create({ data: { ...log, sequence: 10, ordinal: 1 }, select: { sequence: true, ordinal: true } });
+  await db.generalLog.create({ data: { ...log, sequence: 11 }, select: { sequence: true, ordinal: true } });
+  await db.generalLog.create({
+    data: { ...log, generalId: 2, sequence: 10 },
+    select: { sequence: true, ordinal: true },
+  });
+  await db.generalLog.create({
+    data: { ...log, worldId: 'two', sequence: 10 },
+    select: { sequence: true, ordinal: true },
+  });
   await expect(insert(client, 'GeneralLog', { ...log, tick: 999, sequence: 10 })).rejects.toMatchObject({
     code: '23505',
     constraint: 'GeneralLog_worldId_generalId_sequence_ordinal_key',
@@ -375,7 +381,10 @@ async function verifyLogs(client: PgClient, db: ReturnType<typeof createDb>) {
           })
         ).count,
       ).toBe(1);
-      await tx.generalLog.create({ data: { ...log, sequence: 30, commandKey: 'offer.cancel' } });
+      await tx.generalLog.create({
+        data: { ...log, sequence: 30, commandKey: 'offer.cancel' },
+        select: { sequence: true, ordinal: true },
+      });
       throw new Error('저장 롤백 시험');
     }),
   ).rejects.toThrow('저장 롤백 시험');

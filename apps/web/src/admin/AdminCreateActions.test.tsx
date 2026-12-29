@@ -199,7 +199,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     fireEvent.click(screen.getByRole('button', { name: '새 월드 생성 준비' }));
     const scenario = await screen.findByRole('combobox', { name: '시나리오' });
     expect((scenario as HTMLSelectElement).value).toBe('san10-191');
-    const unavailable = within(screen.getByRole('note', { name: '사용할 수 없는 시나리오' }));
+    const unavailable = within(screen.getByRole('note', { name: '쓸 수 없는 시나리오' }));
     for (const id of ['san10-191', 'san10-empty']) {
       const option = within(scenario).getByRole('option', { name: id }) as HTMLOptionElement;
       expect(option.disabled).toBe(true);
@@ -263,7 +263,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     expect((screen.getByLabelText('턴 간격 (분)') as HTMLInputElement).value).toBe('120');
     fireEvent.click(screen.getByRole('button', { name: '현재 설정 검토' }));
     const confirmation = within(await screen.findByRole('dialog'));
-    expect(confirmation.getByText(/191년 · 21국 · NPC 491명/)).toBeTruthy();
+    expect(confirmation.getByText(/191년, 21국, NPC 491명/)).toBeTruthy();
     for (const ref of Object.values(value.profiles[2]!.selection)) expect(confirmation.getByText(ref)).toBeTruthy();
     await submit();
     expect(state.create.mock.calls[0]![0]).toMatchObject({
@@ -292,12 +292,12 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     expect((screen.getByLabelText('종료 연도') as HTMLInputElement).value).toBe('190');
     expect((screen.getByLabelText('종료 연도') as HTMLInputElement).min).toBe('180');
     expect(within(preset).queryByText(/san10-191/)).toBeNull();
-    expect(screen.getByText(/180년 · 0국 · NPC 491명/)).toBeTruthy();
+    expect(screen.getByText(/180년, 0국, NPC 491명/)).toBeTruthy();
     fireEvent.change(preset, { target: { value: 'san10-empty-preset' } });
     fireEvent.click(screen.getByRole('button', { name: '현재 설정 검토' }));
     const confirmation = within(await screen.findByRole('dialog'));
-    expect(confirmation.getByText(/180년 · 0국 · NPC 491명/)).toBeTruthy();
-    expect(confirmation.queryByText(/191년 · 21국/)).toBeNull();
+    expect(confirmation.getByText(/180년, 0국, NPC 491명/)).toBeTruthy();
+    expect(confirmation.queryByText(/191년, 21국/)).toBeNull();
     for (const ref of Object.values(value.profiles[1]!.selection)) expect(confirmation.getByText(ref)).toBeTruthy();
     await submit();
     const input = state.create.mock.calls[0]![0] as CreateInput;
@@ -310,7 +310,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     });
     expect(input).not.toHaveProperty('profileId');
     state.settings.mockResolvedValue(options);
-    fireEvent.click(screen.getByRole('button', { name: '같은 요청 접수 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '같은 요청 다시 보내기' }));
     await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
     expect(state.create.mock.calls[1]![0]).toBe(input);
   });
@@ -332,7 +332,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
       profiles: value.profiles.filter((profile) => profile.id !== 'san10-empty'),
     });
     fireEvent.click(screen.getByRole('button', { name: '현재 설정 검토' }));
-    await screen.findByText('현재 시나리오를 선택하세요.');
+    await screen.findByText('지금 고를 수 있는 시나리오를 선택하세요.');
     expect((screen.getByRole('combobox', { name: '시나리오' }) as HTMLSelectElement).value).toBe('');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(state.create).not.toHaveBeenCalled();
@@ -381,7 +381,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
           const seed = exactInput('textbox', '시드');
           controls.push(seed);
           const description = document.getElementById(seed.getAttribute('aria-describedby')!);
-          expect(description?.textContent).toBe('재현할 게임의 시드입니다. 비밀번호나 인증 키를 입력하지 마세요.');
+          expect(description?.textContent).toBe('게임을 재현할 때 쓰는 시드입니다. 비밀번호나 인증 키는 넣지 마세요.');
         } else expect(screen.queryByRole('textbox', { name: '시드' })).toBeNull();
         expect(new Set(document.querySelectorAll('form input, form select'))).toEqual(new Set(controls));
       }
@@ -403,7 +403,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     fireEvent.click(button);
     fireEvent.click(button);
     await waitFor(() => expect(state.create).toHaveBeenCalledTimes(1));
-    await screen.findByText('접수됨 · 생성 대기');
+    await screen.findByText('요청을 받음, 생성을 기다리는 중');
     const input = state.create.mock.calls[0]![0] as CreateInput;
     expect(input.expectedUserId).toBe(viewerId);
     expect(input).not.toHaveProperty('ruleFeatures');
@@ -418,7 +418,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     state.settings.mockResolvedValue({ ...options, revision: 'changed' });
     fireEvent.click(screen.getByRole('checkbox', { name: CONSENT }));
     fireEvent.click(screen.getByRole('button', { name: '개장 전 월드 생성 요청' }));
-    await screen.findByText('생성 설정이 바뀌었습니다. 현재 내용을 다시 확인하세요.');
+    await screen.findByText('생성 설정이 바뀌었습니다. 바뀐 내용을 다시 봐 주세요.');
     expect(state.create).not.toHaveBeenCalled();
     expect((screen.getByRole('checkbox', { name: CONSENT }) as HTMLInputElement).checked).toBe(false);
   });
@@ -428,7 +428,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     state.create.mockRejectedValueOnce(new TRPCClientError('network'));
     await submit();
     const first = state.create.mock.calls[0]![0];
-    fireEvent.click(screen.getByRole('button', { name: '같은 요청 접수 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '같은 요청 다시 보내기' }));
     await waitFor(() => expect(state.create).toHaveBeenCalledTimes(2));
     expect(state.create.mock.calls[1]![0]).toBe(first);
     await act(async () => {
@@ -452,7 +452,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     state.create.mockRejectedValue(failure('CONFLICT'));
     await submit();
     state.status.mockRejectedValue(failure('NOT_FOUND'));
-    fireEvent.click(screen.getByRole('button', { name: '요청 상태 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '요청 상태 보기' }));
     await waitFor(() => expect(state.status).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('button', { name: '생성 준비 닫기' })).toBeNull();
     expect(state.create).toHaveBeenCalledTimes(1);
@@ -464,21 +464,21 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     );
     setup();
     fireEvent.click(screen.getByRole('button', { name: '새 월드 생성 준비' }));
-    await screen.findByRole('button', { name: '요청 상태 확인' });
+    await screen.findByRole('button', { name: '요청 상태 보기' });
     expect(state.status).not.toHaveBeenCalled();
     expect(state.create).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: '같은 요청 접수 확인' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '같은 요청 다시 보내기' })).toBeNull();
     state.status.mockResolvedValue({ ...pending(requestKey), status: 'DONE', worldId });
-    fireEvent.click(screen.getByRole('button', { name: '요청 상태 확인' }));
+    fireEvent.click(screen.getByRole('button', { name: '요청 상태 보기' }));
     await waitFor(() =>
       expect(state.status).toHaveBeenCalledWith(
         { expectedUserId: viewerId, idempotencyKey: requestKey },
         expect.anything(),
       ),
     );
-    const completed = await screen.findByText('생성 완료 · 개장 전', { exact: true });
+    const completed = await screen.findByText('생성 완료, 개장 전', { exact: true });
     const uuid = screen.getByText(worldId, { exact: true });
-    expect(completed.textContent).toBe('생성 완료 · 개장 전');
+    expect(completed.textContent).toBe('생성 완료, 개장 전');
     expect(completed.contains(uuid)).toBe(false);
     expect(screen.getByRole('status').contains(completed)).toBe(true);
     expect(screen.getByRole('status').contains(uuid)).toBe(true);
@@ -490,7 +490,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     sessionStorage.setItem(`opensamguk:admin-create:v1:${viewerId}`, 'broken');
     setup();
     fireEvent.click(screen.getByRole('button', { name: '새 월드 생성 준비' }));
-    await screen.findByText('보관한 요청 정보를 읽지 못했습니다. 관리자 기록에서 접수 여부를 먼저 확인하세요.');
+    await screen.findByText('보관한 요청 정보를 읽지 못했습니다. 요청이 들어갔는지 관리자 기록에서 먼저 봐 주세요.');
     expect(screen.queryByLabelText('월드 이름')).toBeNull();
     expect(state.create).not.toHaveBeenCalled();
   });
@@ -531,7 +531,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
       window.dispatchEvent(new Event('blur'));
       finish({ ...pending(input.idempotencyKey), status: 'DONE', worldId });
     });
-    expect(screen.queryByText('생성 완료 · 개장 전')).toBeNull();
+    expect(screen.queryByText('생성 완료, 개장 전')).toBeNull();
     expect(state.create).toHaveBeenCalledTimes(1);
     expect(sessionStorage.getItem(`opensamguk:admin-create:v1:${viewerId}`)).toContain(input.idempotencyKey);
   });
@@ -545,7 +545,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
       }),
     );
     await submit();
-    const retry = screen.getByRole('button', { name: '같은 요청 접수 확인' }) as HTMLButtonElement;
+    const retry = screen.getByRole('button', { name: '같은 요청 다시 보내기' }) as HTMLButtonElement;
     expect(retry.disabled).toBe(true);
     await waitFor(() => expect(retry.disabled).toBe(false), { timeout: 2000 });
     expect(state.create).toHaveBeenCalledTimes(1);
@@ -616,10 +616,10 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
       await openForm();
       fireEvent.change(select('시나리오'), { target: { value: '1030@2' } });
       expect(select('지도').value).toBe('integration');
-      expect(screen.queryByText(/191년 · 21국/)).toBeNull();
+      expect(screen.queryByText(/191년, 21국/)).toBeNull();
       fireEvent.change(select('지도'), { target: { value: 'che@2' } });
       const confirmation = await confirm();
-      expect(confirmation.queryByText(/191년 · 21국/)).toBeNull();
+      expect(confirmation.queryByText(/191년, 21국/)).toBeNull();
       expect(confirmation.getByText('1030@2')).toBeTruthy();
       expect(confirmation.getByText('che@2')).toBeTruthy();
       expect(confirmation.getByText(/자원 판 일부 변경/)).toBeTruthy();
@@ -664,7 +664,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
       expect(select('시나리오').disabled).toBe(false);
       await screen.findByText('병종 판 목록을 읽지 못했습니다.');
       broken = false;
-      fireEvent.click(screen.getByRole('button', { name: '병종 판 목록 다시 시도' }));
+      fireEvent.click(screen.getByRole('button', { name: '병종 판 목록 다시 불러오기' }));
       await waitFor(() => expect(select('병종').disabled).toBe(false));
       expect(screen.queryByText('병종 판 목록을 읽지 못했습니다.')).toBeNull();
       expect(state.versions.mock.calls.filter(([input]) => input.kind === 'UNIT_SET')).toHaveLength(2);
@@ -784,7 +784,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
       const mismatch = '시나리오와 지도의 짝이 맞지 않습니다: 1030@2 / integration';
       for (const [message, shown] of [
         [mismatch, mismatch],
-        ['', '월드 생성 설정을 확인하세요.'],
+        ['', '월드 생성 설정을 다시 봐 주세요.'],
       ] as const) {
         state.create.mockImplementation(async (input: CreateInput) => ({
           ...pending(input.idempotencyKey),
@@ -794,7 +794,7 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
         const view = setup();
         await review();
         await submit();
-        await screen.findByText(`생성하지 않음 · ${shown}`);
+        await screen.findByText(`생성하지 않음: ${shown}`);
         expect(sessionStorage.getItem(`opensamguk:admin-create:v1:${viewerId}`)).toBeNull();
         view.unmount();
         vi.clearAllMocks();
@@ -819,8 +819,8 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
         status: 'FAILED',
         error: { code: 'RESOURCE_INVALID', message: '게시하지 않은 판입니다: che@9' },
       }));
-      fireEvent.click(screen.getByRole('button', { name: '요청 상태 확인' }));
-      await screen.findByText('생성하지 않음 · 게시하지 않은 판입니다: che@9');
+      fireEvent.click(screen.getByRole('button', { name: '요청 상태 보기' }));
+      await screen.findByText('생성하지 않음: 게시하지 않은 판입니다: che@9');
       expect(state.create).toHaveBeenCalledTimes(1);
       expect(state.create.mock.calls[0]![0]).toBe(first);
     });
@@ -833,7 +833,9 @@ describe('AC-M3-04 원생성 화면과 실제 요청 전 경계', () => {
     });
     try {
       await submit();
-      await screen.findByText('이 탭의 복구 정보를 보관하지 못했습니다. 탭을 닫기 전에 요청 번호와 결과를 확인하세요.');
+      await screen.findByText(
+        '요청을 되찾을 정보를 이 탭에 남기지 못했습니다. 탭을 닫기 전에 요청 번호와 결과를 봐 두세요.',
+      );
       expect(document.body.textContent).not.toContain('private-storage-canary');
     } finally {
       storage.mockRestore();

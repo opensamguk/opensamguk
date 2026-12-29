@@ -4,7 +4,7 @@ import { cloneWorld } from '../model/clone';
 import { LINEAGE_EXITED_YEAR } from '../lineage/config';
 import { lineageFixture } from '../lineage/testFixture';
 import { EQUIPMENT_MAX, equipmentConfigSchema } from './config';
-import { initialEquipment, readEquipmentState } from './state';
+import { initialEquipment, readEquipmentState, storedEquipmentNames } from './state';
 import { equipmentBonus } from './stats';
 import { TEST_EQUIPMENT_CONFIG } from './testFixture';
 
@@ -20,6 +20,16 @@ it('AC-P2-12 명시 config만 받아 독립된 빈 장착 상태를 만든다', 
   expect(readEquipmentState(world.equipment, world)).toEqual(world.equipment);
   expect(world.equipment!.config).not.toBe(TEST_EQUIPMENT_CONFIG);
   expect(equipmentConfigSchema.safeParse({ version: 1 }).success).toBe(false);
+});
+
+it('AC-INT-32-6 저장한 상태만으로 한 장수가 지닌 물건 이름을 읽는다', () => {
+  const equipment = initialEquipment(TEST_EQUIPMENT_CONFIG);
+  const [item] = TEST_EQUIPMENT_CONFIG.items;
+  equipment.generals = { 1: { [item!.slot]: item!.key } };
+  const stored: unknown = JSON.parse(JSON.stringify(equipment));
+  expect(storedEquipmentNames(stored, 1)).toEqual([item!.name]);
+  expect(storedEquipmentNames(stored, 2)).toEqual([]);
+  expect(() => storedEquipmentNames({ version: 1 }, 1)).toThrow();
 });
 
 it.each([

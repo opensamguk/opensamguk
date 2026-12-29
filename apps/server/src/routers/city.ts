@@ -10,10 +10,15 @@ import {
   isOfficeResident,
   readOperationalMap,
   nowTick,
+  riceMarketRate,
+  localOfficeTitle,
 } from '@opensamguk/rules';
 import { readCityScaleProjection } from '../game/cityScale';
 import { readCityIntel } from '../game/fog';
 import { cityDefense } from '../game/defenseRead';
+import { cityEvents } from '../game/cityEvents';
+import { projectCityIncome } from '../game/nationFinance';
+import { nationTenureYears } from '../game/nationTenure';
 
 export const cityRouter = router({
   get: protectedProcedure.input(worldInput.extend({ cityKey: entityKey }).strict()).query(({ ctx, input }) =>
@@ -27,6 +32,7 @@ export const cityRouter = router({
       });
       if (!city) throw new TRPCError({ code: 'NOT_FOUND', message: '도시를 찾을 수 없습니다.' });
       const garrisonHidden = fogEnabled && city.nationId !== null && viewer?.nationId !== city.nationId;
+      const tenureTick = world.result?.endedTick ?? nowTick(worldClock(world), ctx.now);
       const generals = garrisonHidden
         ? []
         : await tx.general.findMany({
@@ -47,6 +53,9 @@ export const cityRouter = router({
         activeViewer.officerLevel > 0 &&
         generals.some((resident) => resident.nationId === nationId);
       const full = alliedResidence || visibility(activeViewer).city(city);
+      const eventTick =
+        world.status === 'ENDED' ? (world.result?.endedTick ?? world.clockTick) : nowTick(worldClock(world), ctx.now);
+      const events = full || city.nationId === null ? cityEvents(city) : [];
       const adjacent =
         !garrisonHidden &&
         !full &&
@@ -55,14 +64,26 @@ export const cityRouter = router({
         (await tx.city.count({
           where: { worldId: input.worldId, nationId, cityKey: { in: city.connections } },
         })) > 0;
-      const view = !garrisonHidden ? await readView(tx, input.worldId) : undefined;
+      const marketWorld =
+        full || adjacent
+          ? await tx.world.findUniqueOrThrow({ where: { id: world.id }, select: { seed: true, monthlyTick: true } })
+          : null;
+      const showIncome =
+        full && city.nationId !== null && city.kind !== 'PASS' && city.kind !== 'FIELD' && world.status !== 'ENDED';
+      const financeNation =
+        showIncome && city.nationId !== null
+          ? await tx.nation.findUnique({
+              where: { worldId_id: { worldId: input.worldId, id: city.nationId } },
+              select: { philosophy: true, financeRates: true, capitalCityKey: true, level: true },
+            })
+          : undefined;
+      const view = !garrisonHidden || showIncome ? await readView(tx, input.worldId) : undefined;
       const units = view?.campaign?.units;
       const ruins = await readCityScaleProjection(tx, input.worldId);
       const intel =
         fogEnabled && viewer?.nationId != null && !visibility(viewer).city(city)
           ? await readCityIntel(tx, world, viewer.nationId, city.cityKey, ctx)
           : null;
-
       const officers =
         !garrisonHidden && city.nationId !== null && city.kind !== 'PASS' && city.kind !== 'FIELD'
           ? await tx.general.findMany({
@@ -83,27 +104,63 @@ export const cityRouter = router({
                 cityKey: true,
                 userId: true,
                 portraitId: true,
+                nationJoinedTick: true,
               },
             })
           : [];
+      const officeNation =
+        !garrisonHidden && city.nationId !== null && city.kind !== 'PASS' && city.kind !== 'FIELD'
+          ? await tx.nation.findUnique({
+              where: { worldId_id: { worldId: input.worldId, id: city.nationId } },
+              select: { level: true, name: true, capitalCityKey: true },
+            })
+          : null;
       return {
-        ...{
-          ...(!garrisonHidden
-            ? {
-                officers: officers.map((officer) => ({
+        ...(officeNation
+          ? {
+              // 도시와 세력에 따라 도시 관직 이름이 다르다 (D-119).
+              officeTitles: {
+                2: localOfficeTitle(2, city, officeNation),
+                3: localOfficeTitle(3, city, officeNation),
+                4: localOfficeTitle(4, city, officeNation),
+              },
+            }
+          : {}),
+        ...(!garrisonHidden
+          ? {
+              officers: officers.map((officer) => {
+                const tenureYears = nationTenureYears(officer.nationJoinedTick, tenureTick);
+                return {
                   generalId: officer.id,
                   name: officer.name,
                   officerLevel: officer.officerLevel,
                   isHuman: officer.userId !== null,
                   portraitId: officer.portraitId,
                   resident: isOfficeResident(officer, city.nationId),
-                })),
-              }
-            : {}),
-        },
+                  ...(tenureYears === undefined ? {} : { tenureYears }),
+                };
+              }),
+            }
+          : {}),
         ...cityInfo(city, activeViewer, alliedResidence, !fogEnabled || visibility(activeViewer).city(city)),
+        ...(showIncome ? { incomeEstimate: projectCityIncome(world, ctx.now, city, view, financeNation) } : {}),
+        ...(events.length ? { events } : {}),
+        ...(marketWorld
+          ? {
+              riceMarket: {
+                rate: riceMarketRate(marketWorld.seed, marketWorld.monthlyTick, {
+                  cityKey: city.cityKey,
+                  level: city.level,
+                  supplied: city.supplied,
+                  kind: city.kind === 'PASS' ? 'PASS' : 'CITY',
+                }),
+              },
+            }
+          : {}),
         ...(!garrisonHidden && city.nationId !== null && city.nationId === activeViewer?.nationId
-          ? { defense: cityDefense(city, generals, world.startYear, nowTick(worldClock(world), ctx.now), view) }
+          ? {
+              defense: cityDefense(city, generals, world.startYear, eventTick, view),
+            }
           : {}),
         region: city.region,
         regionName: cityRegionName(

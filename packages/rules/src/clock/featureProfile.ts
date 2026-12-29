@@ -1,3 +1,4 @@
+import { basicCommandsConfigSchema } from '../basicCommands/state';
 import { cityUpgradeConfigSchema } from '../cityUpgrade/state';
 import { z } from 'zod';
 import { logisticsConfigSchema } from '../logistics/state';
@@ -22,6 +23,7 @@ const legacyFeatureProfileSchema = z.strictObject({
 
   featureData: z.strictObject({
     'city-upgrade-v1': cityUpgradeConfigSchema.optional(),
+    'turn-commands-v1': basicCommandsConfigSchema.optional(),
     'logistics-v1': logisticsConfigSchema,
     'governance-v1': governanceConfigSchema,
     'lineage-v1': lineageConfigSchema,

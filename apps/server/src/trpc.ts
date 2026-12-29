@@ -4,6 +4,7 @@ import type { Prisma } from '@opensamguk/db';
 import { missingConsents } from './legal/policy';
 import { activeSanctionWhere } from './auth/sanction';
 import { RESOURCE_HTTP_LIMITS } from './resourceAdmin/httpLimits';
+import { isRetryableTransaction } from './readTransaction';
 export const PUBLIC_ERROR_REASONS = ['EMAIL_NOT_VERIFIED', 'CONSENT_REQUIRED', 'TOKEN_INVALID'] as const;
 export type PublicErrorReason = (typeof PUBLIC_ERROR_REASONS)[number];
 export class PublicReasonError extends Error {
@@ -36,13 +37,24 @@ const t = initTRPC
           error.code === 'INTERNAL_SERVER_ERROR'
             ? '요청을 처리하지 못했습니다.'
             : resourceMessageTooLarge
-              ? '요청 값을 확인하세요.'
+              ? '입력한 값을 다시 봐 주세요.'
               : shape.message,
       };
     },
   });
 export const router = t.router;
-export const publicProcedure = t.procedure;
+// 긴 턴을 기다리다 끝난 요청은 서버 고장이 아니다. 원인은 그대로 넘겨 로그의 분류를 유지한다.
+export const publicProcedure = t.procedure.use(async ({ ctx, next }) => {
+  const result = await next();
+  if (result.ok || result.error.code !== 'INTERNAL_SERVER_ERROR' || !isRetryableTransaction(result.error.cause))
+    return result;
+  ctx.reply.header('Retry-After', '5');
+  throw new TRPCError({
+    code: 'SERVICE_UNAVAILABLE',
+    message: '월드가 바빠 요청을 끝내지 못했습니다. 잠시 뒤 다시 시도하세요.',
+    cause: result.error.cause,
+  });
+});
 export const protectedProcedure = publicProcedure.use(({ ctx, next, type }) => {
   if (!ctx.user) throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인이 필요합니다.' });
   if (type === 'mutation') {

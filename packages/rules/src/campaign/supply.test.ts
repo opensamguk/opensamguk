@@ -6,6 +6,10 @@ import { emptyCampaignState } from './state';
 import { emptyCityResourcesState } from '../cityResources/state';
 import { applyMarchSupply, buildSupplyLedger, marchForce, previewMarchSupply, supplyCellCost } from './supply';
 import { campaignAttack } from './attack';
+import { createCampaignCommandResolver } from './commands';
+import { createCommandResolver } from '../commands/resolve';
+import { closeCouncil, resolveBattleTurn } from '../tactical/battle';
+import { openTacticalBattle, settleTacticalBattle } from '../tactical/world';
 import { applyEffects } from '../commands/effects';
 import { deepFreeze } from '../personnel/testFixture';
 import { buildInitialWorld } from '../world/bootstrap';
@@ -192,5 +196,115 @@ describe('AC-INT-28 R3 supply and D-098', () => {
         armyTypes: [1100],
       }),
     ).toMatchObject({ ok: false, code: 'BAD_TARGET' });
+  });
+});
+
+describe('AC-INT-31-1 자기 도시로 돌아온 부곡', () => {
+  const resolver = createCampaignCommandResolver(createCommandResolver(null));
+  const supply = {
+    feature: 'march-supply-v1' as const,
+    unit: 'SP' as const,
+    loaded: 100,
+    remaining: 50,
+    originCityKey: 1,
+  };
+  // 1과 4는 자기 도시, 3은 빈 도시다. 길은 1-2-3-4로 이어진다.
+  function away(at: number, originCityKey = 1) {
+    const world = fixture();
+    const first = world.campaign!.supplyLedger!.routes[0]!;
+    world.campaign!.supplyLedger!.routes = [
+      [1, 2],
+      [2, 1],
+      [2, 3],
+      [3, 2],
+      [3, 4],
+      [4, 3],
+    ].map(([from, to]) => ({ ...structuredClone(first), from: from!, to: to!, routeId: `route:${from}-${to}` }));
+    world.generals[1]!.cityKey = at;
+    world.campaign!.units[0]!.supply = { ...supply, originCityKey };
+    return world;
+  }
+  function run(world: ReturnType<typeof fixture>, key: string, args: unknown) {
+    const result = resolver.run(deepFreeze(world), actor, key, args, rngFor('home', key));
+    if ('code' in result) throw new Error(result.message);
+    return applyEffects(world, result.effects);
+  }
+  it('이동해서 자기 도시에 닿으면 수도가 아니어도 풀린다', () => {
+    const next = run(away(3), 'move', { cityKey: 4 });
+    expect(next.generals[1]!.cityKey).toBe(4);
+    expect(next.campaign!.units[0]).not.toHaveProperty('supply');
+  });
+  it('귀환해서 수도에 닿아도 풀린다', () => {
+    const next = run(away(3), 'return', {});
+    expect(next.generals[1]!.cityKey).toBe(1);
+    expect(next.campaign!.units[0]).not.toHaveProperty('supply');
+  });
+  it('남의 땅이나 자기 관문에 닿은 부곡은 남은 보급을 쓰며 원정을 잇는다', () => {
+    const world = away(4);
+    world.cities[3]!.nationId = 1;
+    world.cities[3]!.kind = 'PASS';
+    const next = run(world, 'move', { cityKey: 3 });
+    expect(next.generals[1]!.cityKey).toBe(3);
+    expect(next.campaign!.units[0]!.supply!.remaining).toBeLessThan(50);
+  });
+  it('예전에 묶인 채 떠나온 도시에 머문 부곡은 다음 명령에서 풀리고, 점령지는 수도와 이어졌을 때만 풀린다', () => {
+    expect(run(away(1), 'rest', {}).campaign!.units[0]).not.toHaveProperty('supply');
+    const cut = away(4);
+    expect(cut.cities[4]!.supplied).toBe(false);
+    expect(run(cut, 'rest', {}).campaign!.units[0]!.supply).toEqual(supply);
+    const joined = away(4);
+    joined.cities[4]!.supplied = true;
+    expect(run(joined, 'rest', {}).campaign!.units[0]).not.toHaveProperty('supply');
+  });
+  it('함락하지 못하는 출병을 열 번 되풀이해도 보급이 끊겨 해산하지 않는다', () => {
+    let world = fixture();
+    world.campaign!.units[0]!.troops = 3000;
+    world.cities[2]!.wall = 100_000;
+    for (let sortie = 0; sortie < 10; sortie++) {
+      expect(campaignAttack.check(world, actor, { cityKey: 2, supplyLoad: 10 })).toBeNull();
+      const result = campaignAttack.execute(world, actor, { cityKey: 2, supplyLoad: 10 }, rngFor('sortie', sortie));
+      world = applyEffects(world, result.effects) as typeof world;
+      let battle = world.campaign!.tactical!.battles.find((row) => !row.settled)!;
+      closeCouncil(battle);
+      while (battle.phase !== 'ended')
+        battle = resolveBattleTurn(
+          battle,
+          battle.units.map((unit) => ({ unitId: unit.id, action: { kind: 'hold' as const } })),
+          testUnits,
+        );
+      world.campaign!.tactical!.battles = [battle];
+      settleTacticalBattle(world, battle);
+      expect(world.campaign!.units[0]).not.toHaveProperty('supply');
+    }
+    expect(world.campaign!.units[0]!.troops).toBe(3000);
+  });
+  it('출병을 거절한 까닭을 코드와 문구로 구별한다', () => {
+    const busy = fixture();
+    busy.campaign!.units.push({
+      id: 2,
+      ownerId: 2,
+      commanderId: 2,
+      troops: 100,
+      crewType: 1100,
+      train: 100,
+      atmos: 100,
+    });
+    busy.campaign!.nextUnitId = 3;
+    // 수비 장수가 다른 거점의 전투에 묶였다.
+    const route = structuredClone(busy.campaign!.supplyLedger!.routes[0]!);
+    busy.campaign!.supplyLedger!.routes.push({ ...route, routeId: 'route:2-1', from: 2, to: 1 });
+    busy.cities[4]!.nationId = 1;
+    busy.campaign!.supplyLedger!.routes.push({ ...route, routeId: 'route:2-4', from: 2, to: 4 });
+    openTacticalBattle(busy, 90, busy.campaign!.units.slice(1), [], 4, testUnits);
+    expect(campaignAttack.check(busy, actor, { cityKey: 2 })).toMatchObject({
+      code: 'BATTLE_BUSY',
+      message: '수비 부곡이나 장수가 다른 전투를 치르고 있습니다.',
+    });
+    const lost = fixture();
+    lost.campaign!.supplyLedger!.routes = [];
+    expect(campaignAttack.check(lost, actor, { cityKey: 2 })).toMatchObject({
+      code: 'BAD_TARGET',
+      message: expect.stringContaining('행군 경로가 없습니다'),
+    });
   });
 });

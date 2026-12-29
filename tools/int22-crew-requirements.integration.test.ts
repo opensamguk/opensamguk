@@ -15,6 +15,7 @@ import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
 import { testDatabaseUrl } from './test-database';
 import { recruitmentFixtureData } from './fixtures/recruitment';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const url = testDatabaseUrl({ TEST_DATABASE_URL: process.env.TEST_DATABASE_URL });
 const db = createDb(url.href),
@@ -25,7 +26,7 @@ const now = Date.now(),
 let base: string, worldId: string, cookie: string;
 let userId: string;
 let generalId: number, actorTick: number;
-const reason = '현재 선택할 수 없는 병종입니다. 대검병 연구가 필요합니다.';
+const reason = '지금은 고를 수 없는 병종입니다. 대검병 연구가 필요합니다.';
 async function rpc(path: string, input: unknown, mutation = false) {
   const encoded = JSON.stringify(input);
   const response = await fetch(`${base}/trpc/${path}${mutation ? '' : `?input=${encodeURIComponent(encoded)}`}`, {
@@ -59,6 +60,8 @@ async function advance(tick: number, fail = false) {
 }
 beforeAll(async () => {
   const input = operationalInput();
+  // 모병비는 도시 금에서 나가므로 첫 달 세수가 모병비를 넘도록 상업을 넉넉히 둔다.
+  for (const site of input.map.sites) if (site.kind === 'CITY') site.initial.commerce = site.max.commerce = 2_000_000;
   let id: string;
   // 실제 생성 RNG에서 자기 도시·초반 offset인 계정만 고른다. 인사 원본의 NPC 소유권은 바꾸지 않는다.
   for (;;) {
@@ -104,7 +107,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 
@@ -197,7 +200,7 @@ it('경계에서 허용한 편성의 rollback·한 번 적용·12개월 DB 재�
   expect(hashState(await snapshot())).toBe(hashState(before));
   await advance(tick);
   expect((await snapshot()).state.campaign!.units).toEqual([
-    { id: 1, ownerId: generalId, commanderId: generalId, crewType: 1501, troops: 1, train: 0, atmos: 0 },
+    { id: 1, ownerId: generalId, commanderId: generalId, crewType: 1501, troops: 1, train: 70, atmos: 70 },
   ]);
   await advance(12 * TICKS_PER_MONTH);
   const after = await snapshot(),

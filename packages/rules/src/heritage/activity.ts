@@ -4,6 +4,16 @@ import { ADMIN_END_KIND } from '../clock/end';
 import { ADMIN_RESET_KIND } from '../clock/reset';
 import { ADMIN_GAME_KINDS } from '../admin/game';
 import { ADMIN_SETTING_KINDS } from '../admin/settings';
+import { HERITAGE_SPECIALTY_KIND } from './specialty';
+import { HERITAGE_STAT_RESET_KIND } from './statReset';
+import { HERITAGE_TURN_TIME_KIND } from './turnTime';
+import { HERITAGE_BENEFIT_KIND } from './benefits';
+import { TROOP_ACTION_KIND } from '../commands/ext/troop/actions';
+import { DEFENSE_STANCE_KIND } from '../battle/defenders';
+import { NPC_NATION_POLICY_KIND } from '../npc/policy';
+import { NATION_DELEGATION_KIND } from '../npc/delegation';
+import { NATION_FINANCE_KIND } from '../personnel/financeRates';
+import { NATION_RESTRICTIONS_KIND } from '../personnel/nationRestrictions';
 
 export const HERITAGE_DIRECT_INPUT_KINDS = [
   'turns.set',
@@ -11,6 +21,8 @@ export const HERITAGE_DIRECT_INPUT_KINDS = [
   'general.setPolicy',
   'personnel.appoint',
   'personnel.dismiss',
+  'personnel.expel',
+  'personnel.volunteer',
   'offer.respond',
   'treaty.propose',
   'treaty.respond',
@@ -26,6 +38,17 @@ export const HERITAGE_DIRECT_INPUT_KINDS = [
   'governance.act',
   'lineage.act',
   'stratagem-cards.act',
+  'tournament.join',
+  'tournament.auto',
+  'tournament.bet',
+  'betting.place',
+  'auction.open',
+  'auction.bid',
+  'auction.unique',
+  'affair.dropItem',
+  'affair.retreat',
+  'affair.uprise',
+  'affair.vote',
 ] as const;
 export const HERITAGE_IGNORED_INPUT_KINDS = [
   'general.active',
@@ -34,14 +57,37 @@ export const HERITAGE_IGNORED_INPUT_KINDS = [
   'system.policy.enable',
   'proposal.record',
   'battle.step',
+  DEFENSE_STANCE_KIND,
+  TROOP_ACTION_KIND,
+  HERITAGE_BENEFIT_KIND,
+  HERITAGE_SPECIALTY_KIND,
+  HERITAGE_STAT_RESET_KIND,
+  HERITAGE_TURN_TIME_KIND,
+  NPC_NATION_POLICY_KIND,
+  NATION_DELEGATION_KIND,
+  NATION_RESTRICTIONS_KIND,
+  NATION_FINANCE_KIND,
   ...ADMIN_CLOCK_KINDS,
   ADMIN_END_KIND,
   ADMIN_RESET_KIND,
   ...ADMIN_GAME_KINDS,
   ...ADMIN_SETTING_KINDS,
+  'tournament.start',
+  'tournament.cancel',
+  'contest.step',
+  'events.step',
+  'events.invade',
+  'affair.buyUnique',
+  'affair.checkOwner',
+  'affair.vacation',
+  'affair.leave',
+  'affair.portrait',
+  'affair.repick',
 ] as const;
 const directKinds = new Set<string>(HERITAGE_DIRECT_INPUT_KINDS);
 
+/** 엔진이 스스로 넣은 입력의 사용자 칸. 계정이 아니므로 활동과 유산에 세지 않는다. */
+export const ENGINE_USER_ID = '__engine__';
 export interface HeritageActivityInput {
   userId: string;
   kind: string;
@@ -58,7 +104,7 @@ export function heritageActivityMonths(
   if (!Number.isSafeInteger(endedSequence) || endedSequence < 0) throw new Error('종료 입력 순번을 확인하세요.');
   const months = new Map<string, Set<number>>();
   for (const row of inputs) {
-    if (row.status !== 'APPLIED' || !directKinds.has(row.kind)) continue;
+    if (row.status !== 'APPLIED' || !directKinds.has(row.kind) || row.userId === ENGINE_USER_ID) continue;
     if (row.sequence === null || !Number.isSafeInteger(row.sequence) || row.sequence < 0)
       throw new Error('직접 명령의 입력 순번이 없습니다.');
     if (row.sequence > endedSequence) continue;

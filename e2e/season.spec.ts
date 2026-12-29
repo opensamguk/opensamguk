@@ -13,6 +13,8 @@ import {
   stubPortraits,
   turns,
   type LeaseHold,
+  openPanel,
+  openTurns,
 } from './game';
 
 // T1-27 기수 종료 화면과 가속 표시. 실제 서버·전용 DB와 T1-26의 실제 TurnLoop 경로로 월드를 끝낸다.
@@ -148,7 +150,7 @@ async function latestLogDate(world: Awaited<ReturnType<typeof seasonWorld>>, gen
   return `${date.year}년 ${date.month}월`;
 }
 
-// 메인 개인 기록과 예턴 화면 최근 실행 결과의 줄. 첫 줄의 첫 칸이 연월이다.
+// 기록 판의 개인 기록과 예턴 화면 최근 실행 결과의 줄. 첫 줄의 첫 칸이 연월이다.
 const records = (page: Page) => page.locator('[data-main-area="general-records"] [data-record-kind="general"] li');
 const recentResults = (page: Page) => page.getByTestId('recent-results').locator('li');
 const firstDate = (lines: Locator) => lines.first().locator('span').first();
@@ -223,12 +225,14 @@ test('실시간 월드를 가속하면 두 화면이 따라오고 종료 연도�
     // 개인 기록 연월은 종료 직후, 새로고침 뒤, 예턴 화면 최근 실행 결과에서 모두 같다 (T1-27 후속).
     // 경로 이동과 새로고침은 위의 초기 탐색 1회 검사가 끝난 뒤에 한다.
     const logDate = await latestLogDate(world, generalId);
+    await openPanel(a.page, '기록');
     await expect(firstDate(records(a.page))).toHaveText(logDate);
 
     await a.page.screenshot({ path: testInfo.outputPath('season-end-year.png'), fullPage: true });
     await testInfo.attach('season-end-year', { path: testInfo.outputPath('season-end-year.png') });
     await a.page.reload();
     await expectResult(a.page, world.worldId);
+    await openPanel(a.page, '기록');
     await expect(firstDate(records(a.page))).toHaveText(logDate);
 
     const recentHead = new RegExp(`^${logDate} (실행|실패)$`);
@@ -271,13 +275,15 @@ test('정지 중에 가속으로 바꾸고 재개하면 두 화면이 따라오�
       worldId: world.worldId,
     });
     expect(map.cities.every((city) => city.nationId === result.winner!.nationId)).toBe(true);
-    for (const screen of [a, b])
-      await expect(screen.page.getByLabel('지도 범례')).toContainText(`${result.winner!.name} ${map.cities.length}`);
     await expectResult(b.page, world.worldId);
+    for (const screen of [a, b])
+      await expect((await openPanel(screen.page, '천하 형세')).getByLabel('지도 범례')).toContainText(
+        `${result.winner!.name} ${map.cities.length}`,
+      );
     await expectQuiet([a, b]);
 
     // 장수가 있는 계정의 예턴 편집은 막혀 있고 이유를 보여 준다.
-    const editor = a.page.getByTestId('turn-editor');
+    const editor = await openTurns(a.page);
     await expect(editor.getByTestId('turns-locked')).toHaveText('끝난 판이라 예턴을 바꿀 수 없습니다.');
     const save = editor.getByRole('button', { name: '저장 (사용 불가)', exact: true });
     await save.click();

@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PLAYER_PORTRAIT_MIN_ID, rngFor } from '@opensamguk/shared';
+import { isPortraitId, PLAYER_PORTRAIT_MIN_ID, rngFor } from '@opensamguk/shared';
 import { monthlyDate } from '../monthly/index';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { statRulesSchema, unitSetSchema } from '../world/resources';
@@ -9,6 +9,10 @@ import { FIVE_STAT_KEYS } from './fiveStats';
 import { knownGeneralSexSchema } from './sex';
 import { heritageBonusSchema, readHeritageAllocation } from '../heritage/allocation';
 import { HERITAGE_ERRORS } from '../heritage/constants';
+import { generalPersonalitySchema } from './personality';
+import { heritageBirthSchema, heritageBirthZone } from '../heritage/birth';
+import { candidateChoiceSchema } from '../affairs/candidateChoice';
+import { candidateTraits, type Candidate } from '../affairs/candidates';
 
 export interface CreationBonus {
   gold: number;
@@ -43,7 +47,7 @@ export const generalCreationSchema = z.strictObject({
     .transform((name) => name.normalize('NFC').trim())
     .refine(
       (name) => [...name].length >= 1 && [...name].length <= 6 && /^[가-힣\p{Script=Han}A-Za-z0-9]+$/u.test(name),
-      '이름은 한글·한자·영문·숫자로 1~6글자를 입력하세요.',
+      '이름은 한글, 한자, 영문, 숫자만 써서 1~6글자로 지어 주세요.',
     ),
   leadership: dbInt,
   strength: dbInt,
@@ -51,22 +55,28 @@ export const generalCreationSchema = z.strictObject({
   politics: dbInt.optional(),
   charm: dbInt.optional(),
   sex: knownGeneralSexSchema.optional(),
+  personality: generalPersonalitySchema.optional(),
   heritage: heritageBonusSchema.optional(),
-  portraitId: z.union([z.number().int().min(10001).max(11008), dbInt.min(PLAYER_PORTRAIT_MIN_ID)]).nullable(),
+  heritageBirth: heritageBirthSchema.optional(),
+  portraitId: z.union([z.number().refine((id) => isPortraitId(id)), dbInt.min(PLAYER_PORTRAIT_MIN_ID)]).nullable(),
+  /** 후보에서 고른 장수다. 이름, 성별, 능력치는 그 후보와 같아야 한다. */
+  candidate: candidateChoiceSchema.optional(),
 });
 export type GeneralCreation = z.infer<typeof generalCreationSchema>;
 export const CREATION_ERRORS = {
   ...HERITAGE_ERRORS,
-  BAD_NAME: '이름을 확인하세요.',
-  BAD_STATS: '능력치 합계와 범위를 확인하세요.',
-  BAD_PORTRAIT: '초상 번호를 확인하세요.',
-  BAD_SEX: '이 판의 성별 선택을 확인하세요.',
+  BAD_NAME: '쓸 수 없는 이름입니다.',
+  BAD_STATS: '능력치 합계나 범위가 맞지 않습니다.',
+  BAD_PORTRAIT: '초상을 다시 골라 주세요.',
+  BAD_SEX: '성별을 다시 골라 주세요.',
+  BAD_PERSONALITY: '이 판에서는 고를 수 없는 성격입니다.',
+  BAD_CANDIDATE: '후보가 바뀌었습니다. 새 후보에서 다시 고르세요.',
   WORLD_FULL: '이 판의 장수 정원에 닿았습니다.',
   ALREADY_EXISTS: '이미 장수가 있습니다.',
   NAME_TAKEN: '이미 사용 중인 장수 이름입니다.',
-  WORLD_CLOSED: '지금은 장수를 생성할 수 없습니다.',
+  WORLD_CLOSED: '지금은 장수를 만들 수 없습니다.',
   ENTRY_CLOSED: '지금은 새 장수를 받지 않습니다.',
-  ACTOR_INACTIVE: '장수를 생성할 수 없는 계정입니다.',
+  ACTOR_INACTIVE: '이 계정으로는 장수를 만들 수 없습니다.',
 } as const;
 export type CreationCode = keyof typeof CREATION_ERRORS;
 export function creationFailure(code: CreationCode) {
@@ -90,15 +100,20 @@ export function validateGeneralCreation(
             ? 'BAD_PORTRAIT'
             : path === 'sex'
               ? 'BAD_SEX'
-              : path === 'heritage'
-                ? 'BAD_HERITAGE'
-                : 'BAD_STATS',
+              : path === 'personality'
+                ? 'BAD_PERSONALITY'
+                : path === 'heritage' || path === 'heritageBirth'
+                  ? 'BAD_HERITAGE'
+                  : path === 'candidate'
+                    ? 'BAD_CANDIDATE'
+                    : 'BAD_STATS',
       ),
     };
   }
   if (lineage ? parsed.data.sex === undefined : Object.hasOwn(parsed.data, 'sex'))
     return { ok: false, ...creationFailure('BAD_SEX') };
-  if (!heritage && Object.hasOwn(parsed.data, 'heritage')) return { ok: false, ...creationFailure('BAD_HERITAGE') };
+  if (!heritage && (Object.hasOwn(parsed.data, 'heritage') || Object.hasOwn(parsed.data, 'heritageBirth')))
+    return { ok: false, ...creationFailure('BAD_HERITAGE') };
   const rules = statRulesSchema.parse({ stat: statRules }).stat;
   const five = rules.count === 5;
   if (
@@ -112,6 +127,9 @@ export function validateGeneralCreation(
   );
   if (stats.some((n) => n < rules.min || n > rules.max) || stats.reduce((a, b) => a + b, 0) !== rules.total)
     return { ok: false, ...creationFailure('BAD_STATS') };
+  // 후보의 능력치는 이미 정해져 있어 유산 능력치와 출생 선택을 함께 쓰지 않는다.
+  if (parsed.data.candidate && (parsed.data.heritage || parsed.data.heritageBirth))
+    return { ok: false, ...creationFailure('BAD_HERITAGE') };
   if (heritage && !readHeritageAllocation(parsed.data.heritage, rules, parsed.data).ok)
     return { ok: false, ...creationFailure('BAD_HERITAGE') };
   return { ok: true, value: parsed.data };
@@ -127,19 +145,40 @@ export function buildCreatedGeneral(input: {
   cityKeys: number[];
   unitSet: unknown;
   bonus?: CreationBonus;
+  candidate?: Candidate;
 }): InitialGeneral {
   const rng = rngFor(input.seed, 'create', input.userId);
   // 고정 소비 순서: cityKey 오름차순 후보의 도시, affinity, 턴 offset.
-  const cityKey = rng.pick([...input.cityKeys].sort((a, b) => a - b));
+  const { heritageBirth } = input.payload;
+  const randomCity = rng.pick([...input.cityKeys].sort((a, b) => a - b));
+  const cityKey = heritageBirth?.cityKey ?? randomCity;
+  if (heritageBirth?.cityKey !== undefined && !input.cityKeys.includes(cityKey))
+    throw new Error('시작 도시를 선택할 수 없습니다.');
   const affinity = rng.int(1, 150);
-  let nextTurnTick = input.monthlyTick + rng.int(0, TICKS_PER_MONTH - 1);
+  const randomOffset = rng.int(0, TICKS_PER_MONTH - 1);
+  const zone = heritageBirth?.turnZone === undefined ? undefined : heritageBirthZone(heritageBirth.turnZone);
+  const offset = zone
+    ? zone.start + Math.floor((randomOffset * (zone.end - zone.start)) / TICKS_PER_MONTH)
+    : randomOffset;
+  let nextTurnTick = input.monthlyTick + offset;
   if (nextTurnTick <= input.tick)
     nextTurnTick += (Math.floor((input.tick - nextTurnTick) / TICKS_PER_MONTH) + 1) * TICKS_PER_MONTH;
   if (nextTurnTick > 2_147_483_647 || !Number.isSafeInteger(input.id) || input.id < 1 || input.id > 2_147_483_647)
     throw new Error('장수 저장 범위를 넘었습니다.');
   // monthlyDate는 정산할 달의 끝 경계를 받는다. monthlyTick=0도 첫 달이다.
   const birthYear = monthlyDate(input.startYear, input.monthlyTick + TICKS_PER_MONTH).year - 20;
-  const { politics, charm, sex, heritage, ...payload } = input.payload;
+  const {
+    politics,
+    charm,
+    sex,
+    heritage,
+    heritageBirth: _birth,
+    candidate: _choice,
+    personality,
+    ...payload
+  } = input.payload;
+  void _birth;
+  void _choice;
   if ((politics === undefined) !== (charm === undefined)) throw new Error('5능력치 생성 값을 확인하세요.');
   const stats = { ...payload, ...(politics !== undefined && charm !== undefined ? { politics, charm } : {}) };
   if (heritage !== undefined)
@@ -162,8 +201,9 @@ export function buildCreatedGeneral(input: {
     birthYear,
     deathYear: birthYear + 80,
     activeFromYear: birthYear + 15,
-    personality: null,
-    special: null,
+    personality: personality ?? null,
+    special: heritageBirth?.specialty ?? null,
+    ...(input.candidate ? candidateTraits(input.candidate) : {}),
     gold: input.bonus?.gold ?? 1000,
     rice: input.bonus?.rice ?? 1000,
     crew: 0,

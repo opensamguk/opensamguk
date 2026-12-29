@@ -18,7 +18,7 @@ function cardFailure(world: WorldView, actor: Actor, key: string, reserve: boole
   const nationId = world.generals[actor.generalId]?.nationId;
   return nationId !== null && nationId !== undefined && state.nations[nationId]?.hand.includes(cardFor(key)!)
     ? null
-    : fail('NO_SCHEME_CARD', '이 계략 패가 없습니다.');
+    : fail('NO_SCHEME_CARD', '이 계략에 쓸 패가 없습니다.');
 }
 
 // 같은 resolver를 엔진·예턴 사전 검사·재생에서 쓴다. 기능을 켠 월드만 패를 소비한다.
@@ -50,7 +50,7 @@ export function createStratagemCardResolver(base: CommandResolver): CommandResol
         const trap = key === 'attack' ? triggerStratagemTrap(view, actor, (args as { cityKey: number }).cityKey) : null;
         const input = trap?.state ?? view;
         const result = trap?.cancelled
-          ? { ...success('함정 피해로 출병 병력이 전투하지 못해 점령에 실패했습니다.'), effects: [] }
+          ? { ...success('출병한 병력이 함정에 당해 싸우지 못했고 점령에도 실패했습니다.'), effects: [] }
           : original.execute(input, actor, args, rng);
         const state = applyEffects(input, result.effects);
         state.stratagemCards = reconcileStratagemCards(state, state.stratagemCards, actor.tick ?? 0);
@@ -70,9 +70,12 @@ export function createStratagemCardResolver(base: CommandResolver): CommandResol
   const prepare = (actor: Actor, key: string, args: unknown) => {
     const def = definition(key);
     if (!def) return { failure: fail('UNKNOWN_COMMAND', '없는 명령입니다.') };
-    if (def.target !== (actor.target ?? 'general')) return { failure: fail('BAD_ARGS', '명령 대상이 다릅니다.') };
+    if (def.target !== (actor.target ?? 'general'))
+      return { failure: fail('BAD_ARGS', '여기서는 쓸 수 없는 명령입니다.') };
     const parsed = def.args.safeParse(args);
-    return parsed.success ? { def, args: parsed.data } : { failure: fail('BAD_ARGS', '명령 인자가 잘못되었습니다.') };
+    return parsed.success
+      ? { def, args: parsed.data }
+      : { failure: fail('BAD_ARGS', '명령에 넣은 값이 맞지 않습니다.') };
   };
   return {
     get: definition,

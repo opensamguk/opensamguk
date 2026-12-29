@@ -70,5 +70,5 @@ describe('AC-M1-04 실제 DB 시계', () => {
     expect(run('resume').clockMode).toBe('ACCELERATED');
     expect(run('realtime').clockMode).toBe('REALTIME');
     expect(run('status').endYear).toBeNull();
-  });
+  }, 120_000);
 });

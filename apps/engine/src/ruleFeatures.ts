@@ -2,7 +2,43 @@ import type { PersonnelReadRow } from './worldReadRows';
 import type { Prisma } from '@opensamguk/db';
 import { processProposalRecord } from './proposalRecord';
 import {
+  CONTEST_FEATURE,
+  INVASION_KIND,
+  WORLD_EVENTS_FEATURE,
+  AFFAIR_KINDS,
+  EVENTS_STEP_KIND,
+  CONTEST_INPUT_KINDS,
   assertSlotSet,
+  DEFENSE_STANCE_FEATURE,
+  INACTIVE_REMOVAL_FEATURE,
+  TROOP_FEATURE,
+  TROOP_ACTION_KIND,
+  HERITAGE_BENEFIT_KIND,
+  HERITAGE_BENEFITS_FEATURE,
+  HERITAGE_SPECIALTY_FEATURE,
+  HERITAGE_SPECIALTY_KIND,
+  HERITAGE_TURN_TIME_KIND,
+  HERITAGE_STAT_RESET_KIND,
+  GENERAL_PROFICIENCY_FEATURE,
+  NPC_NATION_POLICY_FEATURE,
+  NATION_FINANCE_FEATURE,
+  NATION_FINANCE_KIND,
+  financeRatesInput,
+  NATION_DELEGATION_KIND,
+  nationDelegationInput,
+  CITY_OFFICE_VOLUNTEER_FEATURE,
+  NATION_RESTRICTIONS_FEATURE,
+  NATION_RESTRICTIONS_KIND,
+  NATION_RESTRICTIONS_MIN_OFFICE,
+  changeNationRestrictions,
+  nationRestrictions,
+  nationRestrictionsInput,
+  storedNationRestrictions,
+  NPC_NATION_POLICY_KIND,
+  npcNationPolicyInput,
+  BALANCE,
+  DEFENSE_STANCE_KIND,
+  defenseStanceInput,
   isPolicyKey,
   activityPayloadSchema,
   applyPersonnelInputStep,
@@ -11,6 +47,8 @@ import {
   EXPANDED_TREATY_FEATURE,
   setPolicyPayloadSchema,
   updateResidenceAnchors,
+  expelledLine,
+  toGameDate,
   recordedLineageSuccession,
   reputationInputEvents,
   RELATIONS_FEATURE,
@@ -23,6 +61,11 @@ import {
   type NationLifecycleEffects,
 } from '@opensamguk/rules';
 import type { EngineFeature, QueuedInputHandler, WorldLoadContext } from './features';
+import { processHeritagePurchase } from './heritagePurchase';
+import { PgHeritageRepository } from './heritage/repository';
+import { refundRemovedGeneralSpecialties } from './heritage/service';
+import { processTroopInput } from './troopInput';
+import { databaseNow } from './lease';
 import { loadReplayState } from './monthly';
 import { loadWorld } from './worldLoader';
 import { loadOfficeRevisions, loadOfficeState, persistOfficeState } from './personnelState';
@@ -48,8 +91,13 @@ import type { LineageMonthEffects } from '@opensamguk/rules';
 import { processStratagemCardsInput } from './stratagemCards/input';
 import { reconcileQueuedStratagemCards } from './stratagemCards/state';
 import { appendReputationEvents, loadReputationLedger, persistMonthlyReview } from './reputationState';
+
 import { persistNationLifecycleMonth } from './nationLifecycleState';
 import { processTacticalInput } from './tacticalBattle';
+import { processContestInput } from './contest/input';
+import { persistContestEffects } from './contest/state';
+import { processInvasion } from './worldEvents/invasion';
+import { processAffair } from './affairs/input';
 
 export async function loadPersonnelTurnContext(
   tx: Prisma.TransactionClient,
@@ -121,6 +169,7 @@ export async function persistQueuedPersonnelStep(
   before: ReplayState,
   input: import('@opensamguk/rules').RecordedInput,
   afterState?: WorldState,
+  cityTransfer?: import('@opensamguk/rules').CommandResult['cityTransfer'],
 ): Promise<void> {
   const state = afterState ?? (await loadWorld(tx, world.id));
   const packet = completePersonnelStep(
@@ -151,8 +200,150 @@ export async function persistQueuedPersonnelStep(
         sequence: input.sequence,
       }),
     before.campaignArmyTypes,
+    cityTransfer,
   );
 }
+const processNationRestrictions: QueuedInputHandler = async (tx, world, event, { tick }) => {
+  const reject = (code: string, message: string) => ({ status: 'REJECTED' as const, result: { code, message } });
+  if (world.status === 'ENDED') return reject('WORLD_CLOSED', '종료된 월드입니다.');
+  const input = nationRestrictionsInput.safeParse(event.payload);
+  if (!input.success) return reject('BAD_RESTRICTION', '국가 제한에서 고른 값을 다시 봐 주세요.');
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${event.userId} FOR SHARE`;
+  const user = await tx.user.findUnique({ where: { id: event.userId }, select: { status: true } });
+  if (user?.status !== 'ACTIVE') return reject('ACTOR_INACTIVE', '활성 계정이 아닙니다.');
+  const actor =
+    event.generalId === null
+      ? null
+      : await tx.general.findUnique({
+          where: { worldId_id: { worldId: world.id, id: event.generalId } },
+          select: { userId: true, officerLevel: true, nationId: true },
+        });
+  if (
+    !actor ||
+    actor.userId !== event.userId ||
+    actor.officerLevel < NATION_RESTRICTIONS_MIN_OFFICE ||
+    actor.nationId !== input.data.nationId
+  )
+    return reject('FORBIDDEN', '국가 제한은 소속국 수뇌부만 바꿀 수 있습니다.');
+  const where = { worldId_id: { worldId: world.id, id: input.data.nationId } };
+  const nation = await tx.nation.findUniqueOrThrow({ where, select: { restrictions: true } });
+  const state = nationRestrictions(storedNationRestrictions(nation.restrictions), tick);
+  const changed = changeNationRestrictions(state, input.data);
+  if (!changed) return reject('NO_WAR_CHANGES', '이번 달에는 출병 제한을 더 바꿀 수 없습니다.');
+  await tx.nation.update({ where, data: { restrictions: changed } });
+  return { status: 'APPLIED', result: changed };
+};
+
+const processNpcNationPolicy: QueuedInputHandler = async (tx, world, event) => {
+  const reject = (code: string, message: string) => ({ status: 'REJECTED' as const, result: { code, message } });
+  if (world.status === 'ENDED') return reject('WORLD_CLOSED', '종료된 월드입니다.');
+  const input = npcNationPolicyInput.safeParse(event.payload);
+  if (!input.success) return reject('BAD_NPC_POLICY', 'NPC 운영 기준에 넣은 값을 다시 봐 주세요.');
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${event.userId} FOR SHARE`;
+  const user = await tx.user.findUnique({ where: { id: event.userId }, select: { status: true } });
+  if (user?.status !== 'ACTIVE') return reject('ACTOR_INACTIVE', '활성 계정이 아닙니다.');
+  const actor =
+    event.generalId === null
+      ? null
+      : await tx.general.findUnique({
+          where: { worldId_id: { worldId: world.id, id: event.generalId } },
+          select: { userId: true, officerLevel: true, nationId: true },
+        });
+  if (
+    !actor ||
+    actor.userId !== event.userId ||
+    actor.officerLevel !== BALANCE.RULER_LEVEL ||
+    actor.nationId !== input.data.nationId
+  )
+    return reject('FORBIDDEN', 'NPC 운영 기준은 군주만 바꿀 수 있습니다.');
+  await tx.nation.update({
+    where: { worldId_id: { worldId: world.id, id: input.data.nationId } },
+    data: { npcSettings: input.data.policy },
+  });
+  return { status: 'APPLIED', result: input.data };
+};
+
+// 검증만 한다. 원장은 재생과 같은 규칙으로 바꾼 뒤 공통 후처리가 저장한다.
+const processNationDelegation: QueuedInputHandler = async (tx, world, event) => {
+  const reject = (code: string, message: string) => ({ status: 'REJECTED' as const, result: { code, message } });
+  if (world.status === 'ENDED') return reject('WORLD_CLOSED', '종료된 월드입니다.');
+  const input = nationDelegationInput.safeParse(event.payload);
+  if (!input.success) return reject('BAD_DELEGATION', '맡길 업무를 다시 골라 주세요.');
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${event.userId} FOR SHARE`;
+  const actor =
+    event.generalId === null
+      ? null
+      : await tx.general.findUnique({
+          where: { worldId_id: { worldId: world.id, id: event.generalId } },
+          select: {
+            userId: true,
+            officerLevel: true,
+            nationId: true,
+            removedAt: true,
+            user: { select: { status: true } },
+          },
+        });
+  if (actor?.user?.status !== 'ACTIVE') return reject('ACTOR_INACTIVE', '활성 계정이 아닙니다.');
+  if (
+    actor.userId !== event.userId ||
+    actor.removedAt !== null ||
+    actor.officerLevel !== BALANCE.RULER_LEVEL ||
+    actor.nationId !== input.data.nationId
+  )
+    return reject('FORBIDDEN', '업무는 군주만 맡길 수 있습니다.');
+  return { status: 'APPLIED', result: input.data };
+};
+
+const processFinanceRates: QueuedInputHandler = async (tx, world, event) => {
+  const request = financeRatesInput.safeParse(event.payload);
+  if (!request.success || world.status === 'ENDED')
+    return { status: 'REJECTED', result: { code: 'BAD_FINANCE_RATES' } };
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${event.userId} FOR SHARE`;
+  const actor =
+    event.generalId === null
+      ? null
+      : await tx.general.findUnique({
+          where: { worldId_id: { worldId: world.id, id: event.generalId } },
+          select: {
+            userId: true,
+            nationId: true,
+            officerLevel: true,
+            removedAt: true,
+            user: { select: { status: true } },
+          },
+        });
+  if (
+    !actor ||
+    actor.userId !== event.userId ||
+    actor.user?.status !== 'ACTIVE' ||
+    actor.nationId !== request.data.nationId ||
+    actor.officerLevel < 5 ||
+    actor.removedAt !== null
+  )
+    return { status: 'REJECTED', result: { code: 'FORBIDDEN' } };
+  await tx.nation.update({
+    where: { worldId_id: { worldId: world.id, id: request.data.nationId } },
+    data: { financeRates: request.data.rates },
+  });
+  return { status: 'APPLIED', result: request.data };
+};
+
+const processDefenseStance: QueuedInputHandler = async (tx, world, event) => {
+  const reject = (code: string, message: string) => ({ status: 'REJECTED' as const, result: { code, message } });
+  if (world.status === 'ENDED') return reject('WORLD_CLOSED', '종료된 월드입니다.');
+  await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${event.userId} FOR SHARE`;
+  const user = await tx.user.findUnique({ where: { id: event.userId }, select: { status: true } });
+  if (user?.status !== 'ACTIVE') return reject('ACTOR_INACTIVE', '활성 계정이 아닙니다.');
+  if (event.generalId === null) return reject('NO_GENERAL', '장수가 없습니다.');
+  const where = { worldId_id: { worldId: world.id, id: event.generalId } };
+  const general = await tx.general.findUnique({ where, select: { userId: true } });
+  if (general?.userId !== event.userId) return reject('NO_GENERAL', '내 장수가 아닙니다.');
+  const stance = defenseStanceInput.safeParse(event.payload);
+  if (!stance.success) return reject('BAD_STANCE', '수비 기준을 다시 골라 주세요.');
+  await tx.general.update({ where, data: { defenseThreshold: stance.data.threshold } });
+  return { status: 'APPLIED', result: stance.data };
+};
+
 const processPolicyInput: QueuedInputHandler = async (tx, world, event, { tick }) => {
   const reject = (code: string, message: string) => ({ status: 'REJECTED' as const, result: { code, message } });
   if (world.status === 'ENDED') return reject('WORLD_CLOSED', '종료된 월드입니다.');
@@ -166,7 +357,7 @@ const processPolicyInput: QueuedInputHandler = async (tx, world, event, { tick }
   const parsed = (event.kind === 'general.setPolicy' ? setPolicyPayloadSchema : activityPayloadSchema).safeParse(
     event.payload,
   );
-  if (!parsed.success) return reject('BAD_POLICY', '활동·기본 방침 입력이 올바르지 않습니다.');
+  if (!parsed.success) return reject('BAD_POLICY', '활동, 기본 방침 입력이 올바르지 않습니다.');
   const policy = event.kind === 'general.setPolicy' ? setPolicyPayloadSchema.parse(event.payload).policy : null;
   await tx.general.update({
     where: { worldId_id: { worldId: world.id, id: general.id } },
@@ -179,14 +370,20 @@ const processPolicyInput: QueuedInputHandler = async (tx, world, event, { tick }
   return { status: 'APPLIED', result: { ...(policy ? { policy } : {}), activeTick: tick } };
 };
 
-const processPersonnelInput: QueuedInputHandler = async (tx, world, event, { tick, sequence }) => {
+const processPersonnelInput: QueuedInputHandler = async (tx, world, event, { tick, sequence, emit }) => {
   const before = await loadReplayState(tx, world.id);
   await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${event.userId} FOR SHARE`;
   const user = await tx.user.findUnique({ where: { id: event.userId } });
   if (event.generalId === null) throw new Error('인사 입력의 장수가 없습니다.');
   await tx.$queryRaw`SELECT id FROM "General" WHERE "worldId" = ${world.id} AND id = ${event.generalId} FOR UPDATE`;
   const kind = event.kind;
-  if (kind !== 'personnel.appoint' && kind !== 'personnel.dismiss' && kind !== 'offer.respond')
+  if (
+    kind !== 'personnel.appoint' &&
+    kind !== 'personnel.dismiss' &&
+    kind !== 'personnel.expel' &&
+    kind !== 'offer.respond' &&
+    kind !== 'personnel.volunteer'
+  )
     throw new Error('인사 입력 종류를 확인하세요.');
   const outcome = applyPersonnelInputStep(
     before.state,
@@ -201,6 +398,13 @@ const processPersonnelInput: QueuedInputHandler = async (tx, world, event, { tic
     { tick, worldStatus: world.status, userActive: user?.status === 'ACTIVE' },
   );
   if (outcome.status === 'REJECTED') return outcome;
+  if (kind === 'personnel.expel' && 'generalId' in outcome.result) {
+    // 외교권은 월드 상태에 없다. 접수한 뒤 적용하기 전에 외교권을 받았을 수 있어 지금 다시 본다.
+    const { generalId } = outcome.result;
+    const nationId = before.state.generals[generalId]!.nationId!;
+    if (await tx.diplomaticDelegate.count({ where: { worldId: world.id, nationId, generalId, role: 'AMBASSADOR' } }))
+      return { status: 'REJECTED', result: { tick, code: 'BAD_STATE', message: '외교권자는 추방할 수 없습니다.' } };
+  }
   const anchors = updateResidenceAnchors({
     before: before.state,
     after: outcome.packet.state,
@@ -220,19 +424,102 @@ const processPersonnelInput: QueuedInputHandler = async (tx, world, event, { tic
     before.state,
   );
   await persistPersonnelPacket(tx, world.id, before, outcome.packet, anchors, { tick, sequence });
+  if (kind === 'personnel.expel' && 'generalId' in outcome.result) {
+    const target = before.state.generals[outcome.result.generalId]!;
+    const body = target.userId === null ? expelledLine(world.seed, tick, target.id) : null;
+    if (body) {
+      const nation = before.state.nations[target.nationId!]!;
+      const { year, month } = toGameDate(world.startYear, tick);
+      await tx.message.create({
+        data: {
+          worldId: world.id,
+          scope: 'WORLD',
+          fromParty: {
+            generalId: target.id,
+            name: target.name,
+            nation: { id: nation.id, name: nation.name, color: nation.color },
+          },
+          body,
+          sentAt: await databaseNow(tx),
+          year,
+          month,
+        },
+      });
+      emit?.({ kind: 'message.new', scope: 'WORLD', target: 'world' });
+    }
+  }
   return { status: 'APPLIED', result: outcome.result as unknown as Prisma.InputJsonValue };
 };
 
 export const builtInEngineFeatures: readonly EngineFeature[] = [
   { key: 'city-upgrade-v1' },
+  {
+    key: CONTEST_FEATURE,
+    queuedInputs: Object.fromEntries(CONTEST_INPUT_KINDS.map((kind) => [kind, processContestInput])),
+    persistMonthly: (tx, worldId, _before, _next, effects, at) => persistContestEffects(tx, worldId, effects, at),
+  },
+  {
+    key: WORLD_EVENTS_FEATURE,
+    queuedInputs: {
+      [INVASION_KIND]: processInvasion,
+      ...Object.fromEntries(Object.values(AFFAIR_KINDS).map((kind) => [kind, processAffair])),
+    },
+  },
   { key: 'construction-v1' },
   { key: 'capturable-field-v1' },
   { key: 'march-supply-v1' },
   { key: 'office-effects' },
+  { key: 'staff-offices-v1' },
+  { key: CITY_OFFICE_VOLUNTEER_FEATURE, queuedInputs: { 'personnel.volunteer': processPersonnelInput } },
   { key: 'nation-strategy-v1' },
+  { key: 'turn-commands-v1', queuedInputs: { [NATION_DELEGATION_KIND]: processNationDelegation } },
   { key: 'prepared-turns-v1' },
   { key: 'nation-research-v1' },
   { key: 'court-rank-v1' },
+  {
+    key: INACTIVE_REMOVAL_FEATURE,
+    async persistMonthly(tx, worldId, before, next, effects, { tick, sequence }) {
+      const ids = z.array(z.number().int().positive()).parse(effects);
+      if (!ids.length) return;
+      await refundRemovedGeneralSpecialties(new PgHeritageRepository(tx), worldId, before.state, next.state, ids);
+      await tx.general.updateMany({
+        where: { worldId, id: { in: ids } },
+        data: { lastActiveTick: null, lastActiveAt: null },
+      });
+      const last = await tx.generalLog.findFirst({
+        where: { worldId, sequence },
+        orderBy: { ordinal: 'desc' },
+        select: { ordinal: true },
+      });
+      await tx.generalLog.createMany({
+        data: ids.map((generalId, index) => ({
+          worldId,
+          generalId,
+          tick,
+          sequence,
+          ordinal: (last?.ordinal ?? -1) + index + 1,
+          commandKey: 'general.inactive-removal',
+          kind: 'success',
+          text: '오래 접속하지 않아 장수가 월드를 떠났습니다.',
+        })),
+      });
+    },
+  },
+  { key: NATION_RESTRICTIONS_FEATURE, queuedInputs: { [NATION_RESTRICTIONS_KIND]: processNationRestrictions } },
+  { key: NPC_NATION_POLICY_FEATURE, queuedInputs: { [NPC_NATION_POLICY_KIND]: processNpcNationPolicy } },
+  { key: NATION_FINANCE_FEATURE, queuedInputs: { [NATION_FINANCE_KIND]: processFinanceRates } },
+  { key: DEFENSE_STANCE_FEATURE, queuedInputs: { [DEFENSE_STANCE_KIND]: processDefenseStance } },
+  {
+    key: HERITAGE_SPECIALTY_FEATURE,
+    queuedInputs: {
+      [HERITAGE_SPECIALTY_KIND]: processHeritagePurchase,
+      [HERITAGE_TURN_TIME_KIND]: processHeritagePurchase,
+      [HERITAGE_STAT_RESET_KIND]: processHeritagePurchase,
+    },
+  },
+  { key: HERITAGE_BENEFITS_FEATURE, queuedInputs: { [HERITAGE_BENEFIT_KIND]: processHeritagePurchase } },
+  { key: TROOP_FEATURE, queuedInputs: { [TROOP_ACTION_KIND]: processTroopInput } },
+  { key: GENERAL_PROFICIENCY_FEATURE },
   { key: RELATIONS_FEATURE },
   { key: 'city-scale-v1' },
   {
@@ -261,7 +548,19 @@ export const builtInEngineFeatures: readonly EngineFeature[] = [
       'battle.turn': processTacticalInput,
     },
     afterQueuedInput: (tx, world, before, input) =>
-      ['city.resources', 'logistics.order', 'governance.act', 'lineage.act', 'stratagem-cards.act'].includes(input.kind)
+      [
+        ...CONTEST_INPUT_KINDS,
+        ...Object.values(AFFAIR_KINDS),
+        INVASION_KIND,
+        EVENTS_STEP_KIND,
+        'city.resources',
+        'logistics.order',
+        'governance.act',
+        'lineage.act',
+        'stratagem-cards.act',
+        // 추방은 거점을 옮기지 않고, 처리기가 휘하와 전략 원장까지 이미 저장했다.
+        'personnel.expel',
+      ].includes(input.kind)
         ? Promise.resolve()
         : persistForeignCampaignInput(tx, world, before, input),
   },
@@ -338,6 +637,7 @@ export const builtInEngineFeatures: readonly EngineFeature[] = [
     queuedInputs: {
       'personnel.appoint': processPersonnelInput,
       'personnel.dismiss': processPersonnelInput,
+      'personnel.expel': processPersonnelInput,
       'offer.respond': processPersonnelInput,
       'proposal.record': processProposalRecord,
     },

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { pnpmCli } from '../tools/node-cli';
 import { appOrigin, createAccount, e2eDatabaseUrl, newEmail, TEST_PASSWORD, withE2eDb } from './account';
-import { createGeneralByApi, e2eWorld, query } from './game';
+import { createGeneralByApi, e2eWorld, query, openFromMenu } from './game';
 import { noticeBanner, openNoticeBoard } from './lobbyNotices';
 
 // T2-04 · AC-M2-02: 로비에서 월드 목록을 보고 참가한다. 실제 서버·DB·엔진으로 돈다.
@@ -103,7 +103,7 @@ test('로그인 → 로비 → 장수 만들기 → 메인 → 로비로 돌아�
     `턴 ${listed.turnTermMinutes}분`,
     `장수 ${listed.humanGenerals}`,
     `시작 ${startDate}`,
-  ].join(' · ');
+  ].join(', ');
   await expect(target.getByText(metadata, { exact: true })).toBeVisible();
   await expect(badge(target, '진행 중')).toBeVisible();
   await expect(badge(target, '진행 중')).toHaveAttribute('data-tone', 'accent');
@@ -115,7 +115,7 @@ test('로그인 → 로비 → 장수 만들기 → 메인 → 로비로 돌아�
   const general = await createGeneralByApi(page, world);
   await page.goto(`/w/${world}`);
   await expect(page.getByRole('heading', { level: 1, name: '군략도' })).toBeVisible();
-  await page.getByRole('link', { name: '로비', exact: true }).click();
+  await openFromMenu(page, '로비');
   await expect(page).toHaveURL('/lobby');
   // 로비 카드의 내 장수 칸은 얼굴·이름·소속을 함께 보인다 (INT-25).
   const mine = target.getByRole('group', { name: '내 장수', exact: true });

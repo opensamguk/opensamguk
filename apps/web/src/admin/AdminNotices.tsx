@@ -56,7 +56,7 @@ export function AdminNotices() {
     enableBeforeUnload: command !== null,
     shouldBlockFn: ({ next }) => {
       if (['/login', '/verify-email', '/legal/agree'].includes(next.pathname)) return false;
-      setError('공지를 처리한 결과를 먼저 확인하세요. 같은 요청 다시 확인을 눌러 주세요.');
+      setError('앞서 보낸 공지의 결과부터 봐 주세요. 같은 요청 다시 확인을 누르세요.');
       return true;
     },
   });
@@ -87,7 +87,7 @@ export function AdminNotices() {
     if (command || busy.current) return;
     const id = worldId.trim();
     if (scope === 'WORLD' && !uuid.test(id)) {
-      setError('월드 UUID를 확인하세요.');
+      setError('월드 UUID를 다시 입력하세요.');
       return;
     }
     const value: Filter = scope === 'LOBBY' ? { scope } : { scope, worldId: id };
@@ -117,7 +117,7 @@ export function AdminNotices() {
       const identity = await client.auth.me.query();
       if (!active.current) return;
       if (generation !== identityGeneration.current) {
-        setError('접근 권한을 다시 확인한 뒤 같은 요청 다시 확인을 눌러 주세요.');
+        setError('접근 권한을 다시 확인한 뒤 같은 요청 다시 확인을 누르세요.');
         return;
       }
       if (identity.user?.id !== viewerId) {
@@ -157,8 +157,8 @@ export function AdminNotices() {
         setCommand(null);
         if (code === 'CONFLICT') {
           query.clear();
-          setError('다른 요청으로 공지가 바뀌었습니다. 목록을 다시 조회하세요.');
-        } else setError('공지를 처리하지 못했습니다. 입력과 공지 범위를 확인하세요.');
+          setError('그사이 공지가 바뀌었습니다. 목록을 다시 조회하세요.');
+        } else setError('공지를 처리하지 못했습니다. 입력한 내용과 공지 범위를 다시 봐 주세요.');
       } else {
         // 반영 여부를 모르면 입력과 UUID를 바꾸지 않고 같은 요청만 다시 보낸다.
         const seconds = code === 'TOO_MANY_REQUESTS' ? retryAfterSeconds(failure) : null;
@@ -169,8 +169,8 @@ export function AdminNotices() {
         }
         setError(
           code === 'TOO_MANY_REQUESTS'
-            ? '요청이 많습니다. 잠시 뒤 같은 요청 다시 확인을 눌러 주세요.'
-            : '처리 결과를 확인하지 못했습니다. 같은 요청 다시 확인을 눌러 주세요.',
+            ? '요청이 많습니다. 잠시 뒤 같은 요청 다시 확인을 누르세요.'
+            : '결과를 알 수 없습니다. 같은 요청 다시 확인을 누르세요.',
         );
       }
     } finally {
@@ -189,7 +189,9 @@ export function AdminNotices() {
         ? !editing || !confirmHide || !trimmedReason || trimmedReason.length > 200
         : !trimmedTitle || trimmedTitle.length > 200 || !trimmedBody || trimmedBody.length > 2000
     ) {
-      setError(hide ? '숨김 사유1~200자와 확인이 필요합니다.' : '제목1~200자와 본문1~2,000자를 입력하세요.');
+      setError(
+        hide ? '숨기는 사유를 1~200자로 적고 확인란에 표시하세요.' : '제목은 1~200자, 본문은 1~2,000자로 적으세요.',
+      );
       return;
     }
     const idempotencyKey = crypto.randomUUID();
@@ -218,9 +220,7 @@ export function AdminNotices() {
   return (
     <section>
       <h2>공지 관리</h2>
-      <p>
-        로비나 월드 공지를 발행하고 수정하거나 숨깁니다. 숨긴 공지와 감사 기록은 보존됩니다. 시각은 한국 시각입니다.
-      </p>
+      <p>로비나 월드에 공지를 올리고 고치거나 숨깁니다. 숨긴 공지와 감사 기록은 남습니다. 시각은 한국 시각입니다.</p>
       <form className={styles.form} onSubmit={chooseFilter}>
         <label>
           공지 범위
@@ -256,10 +256,10 @@ export function AdminNotices() {
       </form>
       {error || query.error ? <ErrorState title={error ?? query.error!} /> : null}
       {message ? <p role="status">{message}</p> : null}
-      {sending ? <LoadingState>공지를 처리하는 중입니다.</LoadingState> : null}
+      {sending ? <LoadingState>공지 요청이 아직 진행 중입니다.</LoadingState> : null}
       {command && !sending ? (
         <div role="status">
-          <p>새 요청을 만들기 전에 이전 요청의 결과를 확인하세요.</p>
+          <p>새 요청을 만들기 전에 앞 요청의 결과를 봐 주세요.</p>
           {remaining > 0 ? <p role="status">다시 확인까지 {remaining}초</p> : null}
           <button disabled={remaining > 0} onClick={() => void send(command)}>
             같은 요청 다시 확인
@@ -278,9 +278,9 @@ export function AdminNotices() {
                   <h3>{row.title ?? '제목 없는 월드 공지'}</h3>
                   <p className={styles.noticeBody}>{row.body}</p>
                   <p>
-                    <time dateTime={row.publishedAt}>{time.format(new Date(row.publishedAt))}</time> · 판{row.revision}{' '}
-                    · {row.hiddenAt ? '숨김' : '게시 중'}
-                    {row.pinned ? ' · 고정' : ''}
+                    <time dateTime={row.publishedAt}>{time.format(new Date(row.publishedAt))}</time>, 판{row.revision},{' '}
+                    {row.hiddenAt ? '숨김' : '게시 중'}
+                    {row.pinned ? ', 고정' : ''}
                   </p>
                   {row.hiddenAt ? (
                     <p>
@@ -373,7 +373,7 @@ export function AdminNotices() {
                   onChange={(event) => setConfirmHide(event.target.checked)}
                   disabled={locked}
                 />
-                일반 화면에서 숨기고 이력을 보존합니다.
+                일반 화면에서 숨기고 이력은 남깁니다.
               </label>
               <button disabled={locked || !confirmHide}>공지 숨김</button>
             </form>

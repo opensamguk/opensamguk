@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { nextActionSequence, type Prisma } from '@opensamguk/db';
 import {
   APPOINTABLE_OFFICER_LEVELS,
@@ -7,6 +6,7 @@ import {
   canExecuteCityNationCommand,
   canExecuteResearchNationCommand,
   canExecuteCityUpgradeCommand,
+  canExecuteBasicNationCommand,
   officerTitle,
   nationRank,
   type QueuedTurn,
@@ -14,6 +14,7 @@ import {
 import { TRPCError } from '@trpc/server';
 import { requireGeneral, requireWorld } from './queries';
 import { worldResolver } from './resolver';
+import { requestKey } from './requestId';
 import { requirePersonnelWorld } from './personnelAdmission';
 
 export type OfficeIdentity = { nationId: number; officerLevel: number; tenure: number };
@@ -23,11 +24,11 @@ type General = Awaited<ReturnType<typeof requireGeneral>>;
 
 function requireOfficeActor(actor: General) {
   if (actor.nationId === null || !canUseNationTurns(actor.officerLevel))
-    throw new TRPCError({ code: 'FORBIDDEN', message: '국가 예턴 권한이 없습니다.' });
+    throw new TRPCError({ code: 'FORBIDDEN', message: '국가 예턴을 다룰 권한이 없습니다.' });
   return actor.nationId;
 }
 function invalid(): never {
-  throw new TRPCError({ code: 'BAD_REQUEST', message: '명령과 인자를 확인하세요.' });
+  throw new TRPCError({ code: 'BAD_REQUEST', message: '명령과 고른 값을 다시 봐 주세요.' });
 }
 export function parseOfficeTurn(
   world: World,
@@ -44,6 +45,7 @@ export function parseOfficeTurn(
       canExecuteNationCommand(level, def.key) ||
       canExecuteCityNationCommand(world, level, def.key) ||
       canExecuteCityUpgradeCommand(world, level, def.key) ||
+      canExecuteBasicNationCommand(world, level, def.key) ||
       canExecuteResearchNationCommand(world, level, def.key)
     ) ||
     !args?.success
@@ -82,9 +84,9 @@ export async function readNationOfficeTabs(tx: Prisma.TransactionClient, worldId
   const nationId = requireOfficeActor(actor);
   const nation = await tx.nation.findUniqueOrThrow({
     where: { worldId_id: { worldId, id: nationId } },
-    select: { level: true },
+    select: { level: true, name: true },
   });
-  const rank = nationRank(nation.level);
+  const rank = nationRank(nation.level, nation.name);
   const offices = await tx.nationOffice.findMany({ where: { worldId, nationId } });
   const holders = await tx.general.findMany({
     where: { worldId, nationId },
@@ -125,6 +127,9 @@ export async function saveNationOfficeTurns(
     userId: string;
     office: OfficeIdentity;
     revision: number;
+    requestId?: string | undefined;
+    // 요청 번호와 함께 묶는 제출 내용. 요청 번호가 있을 때만 쓴다.
+    content?: unknown;
     expectedActorId?: number | undefined;
   },
   change: (old: QueuedTurn[], world: World, officerLevel: number) => QueuedTurn[],
@@ -134,7 +139,7 @@ export async function saveNationOfficeTurns(
   if (world.status === 'ENDED') throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '종료된 월드입니다.' });
   const actor = await requireGeneral(tx, world.id, input.userId, true);
   if (input.expectedActorId !== undefined && input.expectedActorId !== actor.id)
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '장수가 바뀌었습니다. 국가 예턴을 다시 확인하세요.' });
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '장수가 바뀌었습니다. 국가 예턴을 다시 봐 주세요.' });
   const nationId = requireOfficeActor(actor);
   await tx.$queryRaw`SELECT "nationId" FROM "NationOffice" WHERE "worldId" = ${world.id} AND "nationId" = ${nationId} AND "officerLevel" = ${actor.officerLevel} FOR UPDATE`;
   const where = { worldId: world.id, nationId, officerLevel: actor.officerLevel };
@@ -144,9 +149,29 @@ export async function saveNationOfficeTurns(
     input.office.officerLevel !== actor.officerLevel ||
     input.office.tenure !== (row?.tenure ?? 0)
   )
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '직책이 바뀌었습니다. 국가 예턴을 다시 불러오세요.' });
+    throw new TRPCError({
+      code: 'PRECONDITION_FAILED',
+      message: '직책이 바뀌었습니다. 국가 예턴을 새로 불러와 주세요.',
+    });
   const old = await readOfficeTurns(tx, world, nationId, actor.officerLevel);
   const current = row?.turnRevision ?? 0;
+  const key = requestKey('nationTurns.set', input.requestId, {
+    office: input.office,
+    revision: input.revision,
+    content: input.content ?? null,
+  });
+  // 응답을 잃고 다시 온 같은 요청은 다시 적용하지 않고 지금 값을 돌려준다. 장수와 직책을 잠근 뒤라 앞 요청의 commit이 보인다.
+  const previous =
+    input.requestId === undefined
+      ? null
+      : await tx.inputEvent.findUnique({
+          where: {
+            worldId_userId_idempotencyKey: { worldId: world.id, userId: input.userId, idempotencyKey: key },
+          },
+          select: { generalId: true },
+        });
+  if (previous?.generalId === actor.id)
+    return { ok: true as const, revision: current, slots: displayOfficeTurns(world, old) };
   if (current !== input.revision)
     return { ok: false as const, reason: 'STALE' as const, revision: current, slots: displayOfficeTurns(world, old) };
   if (current >= 2_147_483_647) throw new Error('직책 칸 revision 저장 범위를 넘었습니다.');
@@ -175,7 +200,7 @@ export async function saveNationOfficeTurns(
       userId: input.userId,
       generalId: actor.id,
       kind: 'nationTurns.set',
-      idempotencyKey: `nationTurns.set:${randomUUID()}`,
+      idempotencyKey: key,
       status: 'APPLIED',
       sequence: await nextActionSequence(tx, world.id),
       tick: world.clockTick,

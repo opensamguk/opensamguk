@@ -32,3 +32,13 @@ it('AC-INT-28 자료 없는 시나리오에 명시한 5능력치 판은 계속 �
     buildInitialWorld({ ...input, statRules: { stat: { total: 165, min: 15, max: 80 } } }).generals[0],
   ).not.toHaveProperty('politics');
 });
+
+it('AC-INT-32-5 새 월드에는 환약, 탁주, 명품 발견과 명품 60종이 늘 들어 있다', () => {
+  expect(providedRuleData(commandInitial(), 60)['equipment-v1']).toMatchObject({
+    treatmentTool: true,
+    moraleTool: true,
+    rareEquipment: true,
+    fullRareEquipment: true,
+    rareTools: true,
+  });
+});

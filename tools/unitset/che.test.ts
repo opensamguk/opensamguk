@@ -117,7 +117,7 @@ describe('T4-46 AC-P2-24 원작 che 병종 수치와 모집 조건', () => {
       scorch: 0,
       isChief: false,
     };
-    expect(crewTypeFailure(monster, context)?.message).toContain('호넷 마인령·케이브리스 마인령 도시');
+    expect(crewTypeFailure(monster, context)?.message).toContain('호넷 마인령, 케이브리스 마인령');
     for (const region of [1, 2, 3]) {
       const city = ludoMap.cities.find((row) => row.region === region)!;
       expect(crewTypeFailure(monster, { ...context, ownedCities: [{ ...city, cityKey: city.id }] }) === null).toBe(
@@ -380,11 +380,16 @@ it.each(['등록 명령', '부곡', '두 번째 부곡'] as const)('%s 출병에
   expect(world.campaign!.units.every(({ troops }) => troops > 0)).toBe(true);
   const command = kind === '등록 명령' ? resolverForRuleFeatures(world)!.get('attack')! : campaignAttack;
   const result = command.execute(world, actor, target, rng);
-  const rounds = result.logs[0]!.text.split('\n');
+  const rounds = result.logs.map((log) => log.text);
   const openingCount = kind === '두 번째 부곡' ? 2 : 1;
   expect(rounds.filter((text) => text.includes('성벽 선제 교전'))).toHaveLength(openingCount);
   expect(rounds.filter((text) => text.includes('성벽 교전'))).toHaveLength(1);
   expect(result.reports?.map(({ generalId }) => generalId)).toEqual([2, 3]);
   // 양쪽 성벽 선제 2, 궁병 수비 3, 보병 수비 2, 본공성 20, 도시 궁병 수비 3.
-  expect(calls).toBe(openingCount * 2 + 3 + 2 + 20 + 3);
+  const damageRolls = openingCount * 2 + 3 + 2 + 20 + 3;
+  // 필살 판정은 야전 공수 4, 도시 궁병 1, 성벽 10회다. 터진 필살마다 피해 난수가 하나 더 든다.
+  const tacticRolls = 4 + 1 + 10 + (kind === '두 번째 부곡' ? 4 : 3);
+  // 전투 뒤 부상은 야전 공수 4, 도시 궁병 1, 성벽 1회다. 선제사격만 한 교전은 굴리지 않는다.
+  const injuryRolls = 4 + 1 + 1;
+  expect(calls).toBe(damageRolls + tacticRolls + injuryRolls);
 });

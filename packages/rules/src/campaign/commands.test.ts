@@ -4,6 +4,8 @@ import { commandWorld, testUnits } from '../../test/commandFixture';
 import { createCommandResolver, createCommandResolverWithCommands, extensionCommands } from '../commands/resolve';
 import { trade } from '../commands/trade';
 import { applyEffects } from '../commands/effects';
+import { initialEquipment } from '../equipment/state';
+import { TEST_EQUIPMENT_CONFIG } from '../equipment/testFixture';
 import { deepFreeze } from '../personnel/testFixture';
 import { createCampaignCommandResolver } from './commands';
 import { emptyCampaignState } from './state';
@@ -91,16 +93,16 @@ describe('AC-INT-09 기존 명령의 부곡 실행 연결', () => {
     expect(state.generals[4]!.cityKey).toBe(1);
     expect(state.campaign!.units).toEqual(world.campaign!.units);
   });
-  it('거병의 병력 조건은 General.crew를 채우지 않고 자기 부곡으로 검사한다', () => {
+  it('거병은 병력을 요구하지 않고 자기 부곡을 그대로 데려간다', () => {
     const world = fixture();
     Object.assign(world.generals[1]!, { nationId: null, officerLevel: 0, cityKey: 3 });
     world.campaign!.units = [{ id: 1, ownerId: 1, commanderId: 1, troops: 100, crewType: 1100, train: 50, atmos: 50 }];
     world.campaign!.nextUnitId = 2;
-    const { state, result } = run(world, 'uprising', { name: '새 나라', color: '#123456' });
+    const { state, result } = run(world, 'uprising', {});
     expect(state.generals[1]!.nationId).not.toBeNull();
     expect(state.generals[1]!.crew).toBe(0);
     expect(state.campaign!.units[0]!.troops).toBe(100);
-    expect(result.logs[0]!.text).toBe('새 나라 거병');
+    expect(result.logs[0]!.text).toBe(`${world.cities[3]!.name}에서 거병했습니다.`);
   });
   it('계략은 기존 부상 RNG를 유지하며 실제 지휘 부곡에만 병력·훈련·사기 피해를 준다', () => {
     const world = fixture();
@@ -133,5 +135,19 @@ describe('AC-INT-09 기존 명령의 부곡 실행 연결', () => {
     expect(state.generals[2]!.train).toBe(world.generals[2]!.train);
     expect(state.generals[2]!.injury).toBeGreaterThan(world.generals[2]!.injury);
     expect(state.campaign!.revision).toBe(1);
+    // AC-INT-32-1 계략 도구를 써도 부곡이 같은 피해를 받고 도구는 사라진다.
+    const armed = structuredClone(world);
+    armed.equipment = initialEquipment({
+      ...TEST_EQUIPMENT_CONFIG,
+      treatmentTool: true,
+      moraleTool: true,
+      rareEquipment: true,
+      fullRareEquipment: true,
+    });
+    armed.equipment.generals['1'] = { tool: { key: 'tool_05', charges: 1 } };
+    const equipped = run(armed, 'fire_attack', { cityKey: 2 }, makeRng().rng).state;
+    expect(equipped.campaign!.units[0]).toMatchObject({ troops: 980, train: 78, atmos: 69 });
+    expect(equipped.generals[2]).toEqual(state.generals[2]);
+    expect(equipped.equipment!.generals['1']?.tool).toBeUndefined();
   });
 });

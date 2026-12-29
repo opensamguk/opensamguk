@@ -47,7 +47,7 @@ export const RESOURCE_ISSUES = {
   'scenario-city-owner-duplicate': ['도시 소유 국가가 겹칩니다', ['city', 'firstIndex']],
   'scenario-general-name-duplicate': ['장수 이름이 겹칩니다', ['name', 'firstIndex']],
   'scenario-general-nation-missing': ['장수의 소속 국가가 없습니다', ['name', 'nationId']],
-  'scenario-general-city-missing': ['장수 위치 도시가 지도에 없습니다', ['name', 'city']],
+  'scenario-general-city-missing': ['장수가 있는 도시가 지도에 없습니다', ['name', 'city']],
   'scenario-general-years': ['장수 생년이 몰년보다 늦습니다', ['name', 'birthYear', 'deathYear']],
   'scenario-diplomacy-invalid': ['외교 국가 쌍이 올바르지 않습니다', ['nationA', 'nationB']],
   'scenario-diplomacy-duplicate': ['외교 국가 쌍이 겹쳐 마지막 줄을 씁니다', ['nationA', 'nationB', 'firstIndex']],
@@ -56,11 +56,11 @@ export const RESOURCE_ISSUES = {
   'unitset-crew-id-duplicate': ['병종 ID가 겹칩니다', ['id', 'firstIndex']],
   'unitset-crew-name-duplicate': ['병종 이름이 겹칩니다', ['name', 'firstIndex']],
   'unitset-crew-arm-missing': ['병종 계열이 없습니다', ['name', 'armType']],
-  'unitset-coef-arm-missing': ['계수의 병종·계열이 없습니다', ['name', 'field', 'key']],
+  'unitset-coef-arm-missing': ['계수에 적은 병종이나 계열이 없습니다', ['name', 'field', 'key']],
   'unitset-default-missing': ['기본 병종이 없습니다', ['id']],
   'unitset-default-not-recruitable': ['기본 병종은 모병할 수 있어야 합니다', ['id']],
   'unitset-wall-missing': ['성벽 병종 1000이 없습니다', []],
-  'stat-rules-inconsistent': ['능력치 합계·최소·최대가 맞지 않습니다', ['total', 'min', 'max']],
+  'stat-rules-inconsistent': ['능력치 합계, 최소, 최대가 맞지 않습니다', ['total', 'min', 'max']],
   'portrait-id-duplicate': ['같은 초상을 쓰는 이름이 있습니다', ['id', 'firstName']],
 } as const;
 

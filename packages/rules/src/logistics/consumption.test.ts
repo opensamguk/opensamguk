@@ -8,9 +8,10 @@ import { cityNpcPreparation } from '../cityResources/npc';
 import { CITY_RESOURCE_MAX, emptyCityResourcesState } from '../cityResources/state';
 import { applyEffects } from '../commands/effects';
 import { createCommandResolver } from '../commands/resolve';
+import { recruitCost } from '../commands/statScores';
 import { cloneWorld } from '../model/clone';
 import { deepFreeze } from '../personnel/testFixture';
-import { affordableByGoods, consumeCityGoods, logisticsCommandMovements, recruitGoods } from './consumption';
+import { consumeCityGoods, logisticsCommandMovements, payCityGoods, recruitGoods } from './consumption';
 import { logisticsFeature } from './feature';
 import { assertLogisticsConserved } from './ledger';
 import { initialLogisticsState, type LogisticsConfig } from './state';
@@ -46,7 +47,7 @@ function spend(world: ReturnType<typeof fixture>, cost: { iron: number; wood: nu
   const result = consumeCityGoods(deepFreeze(world), 1, cost);
   if (!result.ok) throw new Error(result.message);
   const next = cloneWorld(world);
-  next.logistics = result.logistics;
+  payCityGoods(next, result);
   return next;
 }
 
@@ -82,24 +83,68 @@ describe('AC-P2-30 모집·건설의 실제 원자재 소비', () => {
     expect(after.logistics!.cities['1']).toMatchObject({ iron: 20, wood: 14, horses: 20 });
     expect(after.cities[1]!.trust).toBeLessThan(world.cities[1]!.trust);
   });
-  it.each(['recruit', 'conscript', 'wall', 'defence'])('%s 부족은 RNG·재고·인구·금·병력을 바꾸지 않는다', (key) => {
-    const world = fixture();
-    Object.assign(world.logistics!.cities['1']!, { iron: 0, wood: 0, horses: 0 });
-    const before = cloneWorld(world),
-      rng = createRng('failure'),
-      next = vi.spyOn(rng, 'next');
-    expect(
-      resolver.run(
-        deepFreeze(world),
-        actor,
-        key,
-        key === 'recruit' || key === 'conscript' ? { amount: 100, crewType: 1100 } : {},
-        rng,
-      ),
-    ).toMatchObject({ code: 'NO_GOODS' });
-    expect(next).not.toHaveBeenCalled();
-    expect(world).toEqual(before);
-  });
+  it.each(['recruit', 'conscript', 'wall', 'defence'])(
+    '%s에 모자란 물자는 도시 금으로 시세에 사고 재고는 음수가 되지 않는다',
+    (key) => {
+      const run = (iron: number, wood: number) => {
+        const world = fixture();
+        Object.assign(world.logistics!.cities['1']!, { iron, wood, horses: 0 });
+        const args = key === 'recruit' || key === 'conscript' ? { amount: 100, crewType: 1100 } : {};
+        const result = resolver.run(deepFreeze(world), actor, key, args, createRng('market'));
+        if ('code' in result) throw new Error(result.message);
+        return { world, after: applyEffects(world, result.effects) };
+      };
+      const stocked = run(20, 20),
+        bare = run(0, 0),
+        partial = run(1, 1);
+      const cost =
+        key === 'wall' ? config.build.wall : key === 'defence' ? config.build.defence : config.recruitPer100['1']!;
+      const spent = ({ after }: ReturnType<typeof run>) => 100_000 - after.cityResources!.cities['1']!.gold;
+      expect(spent(bare) - spent(stocked)).toBe((cost.iron + cost.wood) * 3);
+      expect(spent(partial) - spent(stocked)).toBe((Math.max(0, cost.iron - 1) + Math.max(0, cost.wood - 1)) * 3);
+      expect(bare.after.cities).toEqual(stocked.after.cities);
+      expect(bare.after.logistics).toEqual(bare.world.logistics);
+      expect(logisticsCommandMovements(bare.world, bare.after)).toEqual([]);
+      expect(partial.after.logistics!.cities['1']).toMatchObject({
+        iron: cost.iron > 0 ? 0 : 1,
+        wood: cost.wood > 0 ? 0 : 1,
+      });
+    },
+  );
+  it.each(['recruit', 'conscript', 'wall', 'defence'])(
+    '%s에 쓸 물자도 살 금도 없으면 아무것도 바꾸지 않는다',
+    (key) => {
+      const world = fixture();
+      Object.assign(world.logistics!.cities['1']!, { iron: 0, wood: 0, horses: 0 });
+      // 모병 비용은 낼 수 있지만 철까지 살 금은 없다.
+      const recruiting = key === 'recruit' || key === 'conscript';
+      if (recruiting) world.generals[1]!.gold = 0;
+      world.cityResources!.cities['1']!.gold = recruiting
+        ? recruitCost(
+            world,
+            world.generals[1]!,
+            100,
+            testUnits.crewTypes.find((row) => row.id === 1100)!.cost,
+            key === 'conscript',
+            1,
+          )
+        : 0;
+      const before = cloneWorld(world),
+        rng = createRng('failure'),
+        next = vi.spyOn(rng, 'next');
+      expect(
+        resolver.run(
+          deepFreeze(world),
+          actor,
+          key,
+          key === 'recruit' || key === 'conscript' ? { amount: 100, crewType: 1100 } : {},
+          rng,
+        ),
+      ).toMatchObject({ code: 'NO_GOODS' });
+      expect(next).not.toHaveBeenCalled();
+      expect(world).toEqual(before);
+    },
+  );
   it.each(['wall', 'defence'] as const)('%s는 기존 효과와 RNG를 유지하고 성공당 한 번 소비한다', (key) => {
     const world = fixture(),
       legacy = cloneWorld(world);
@@ -148,18 +193,35 @@ describe('AC-P2-30 모집·건설의 실제 원자재 소비', () => {
     expect(consumeCityGoods(world, 1, cost)).toMatchObject({ ok: false, code: 'NO_GOODS' });
     world.logistics!.revision = CITY_RESOURCE_MAX;
     expect(consumeCityGoods(world, 1, { iron: 1, wood: 0, horses: 0 })).toMatchObject({ ok: false, code: 'BAD_STATE' });
-  });
-  it('NPC는 원자재로 가능한 모집 수를 고르고 재고 0이면 모집하지 않는다', () => {
-    const world = fixture();
-    world.logistics!.cities['1']!.iron = 8;
-    expect(
-      cityNpcPreparation(deepFreeze(cloneWorld(world)), 1, { unitSet: testUnits }).find(
-        (choice) => choice.key === 'recruit',
-      )?.args,
-    ).toEqual({ amount: 400, crewType: 1100 });
+    // 재고를 건드리지 않고 모두 사면 변경 횟수도 늘지 않는다.
     world.logistics!.cities['1']!.iron = 0;
-    expect(cityNpcPreparation(world, 1, { unitSet: testUnits }).some((choice) => choice.key === 'recruit')).toBe(false);
-    expect(affordableByGoods({ iron: 1, wood: 5, horses: 2 }, { iron: 0, wood: 0, horses: 0 }, 199)).toBe(199);
+    expect(consumeCityGoods(world, 1, { iron: 1, wood: 0, horses: 0 })).toMatchObject({ ok: true, gold: 3 });
+  });
+  it('NPC는 재고가 없으면 물자 값까지 도시 금으로 낼 수 있는 만큼 모집한다', () => {
+    const world = fixture();
+    Object.assign(world.cities[1]!, { population: 200000, populationMax: 400000 });
+    const plan = (gold: number, iron: number, purse = 0) => {
+      world.generals[1]!.gold = purse;
+      world.cityResources!.cities['1']!.gold = gold;
+      world.logistics!.cities['1']!.iron = iron;
+      const args = cityNpcPreparation(deepFreeze(cloneWorld(world)), 1, { unitSet: testUnits }).find(
+        (choice) => choice.key === 'recruit',
+      )?.args as { amount: number; crewType: number } | undefined;
+      if (!args) return 0;
+      const result = resolver.run(deepFreeze(cloneWorld(world)), actor, 'recruit', args, createRng('npc'));
+      if ('code' in result) throw new Error(result.message);
+      return args.amount;
+    };
+    const rich = plan(100_000, 20);
+    expect(plan(100_000, 0)).toBe(rich);
+    const tight = plan(300, 900);
+    expect(tight).toBeGreaterThan(0);
+    expect(plan(300, 0)).toBeGreaterThan(0);
+    expect(plan(300, 0)).toBeLessThan(tight);
+    expect(plan(0, 900)).toBe(0);
+    // 훈련에 쓸 1,000금은 남기고 그보다 많은 개인 금만 보탠다.
+    expect(plan(300, 900, 1000)).toBe(tight);
+    expect(plan(300, 900, 1300)).toBeGreaterThan(tight);
   });
   it('두 소비를 한 차례에 합쳐도 원장과 보유량을 보존한다', () => {
     const world = fixture(),

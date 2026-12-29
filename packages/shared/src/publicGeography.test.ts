@@ -53,6 +53,32 @@ it.each(['kind', 'anchor', 'port', 'coordinate', 'canvas'] as const)(
   },
 );
 
+it('AC-INT-10 바탕 그림과 좌표계, 길의 굽이가 서로 맞는 지도만 받는다', () => {
+  const sites = [geography.sites[0]!, { ...geography.sites[0]!, id: 'city:2', anchorKey: 2 }];
+  const route = { id: 'route:1', from: 'city:1', to: 'city:2', mode: 'LAND', direction: 'BOTH', enabled: true };
+  const path = [
+    [200, 100],
+    [220, 130],
+    [200, 100],
+  ];
+  const parse = (source: string, projection: string, bent: boolean) =>
+    publicGeographySchema.safeParse({
+      ...geography,
+      basemap: { ...geography.basemap, source, projection },
+      sites,
+      routes: [bent ? { ...route, path } : route],
+    }).success;
+  const [flat, hex] = ['WGS84 plate carree', 'hsg11-hex'];
+  expect(parse('hsg11-terrain', hex, true)).toBe(true);
+  expect(parse('natural-earth-5.1.2', flat, false)).toBe(true);
+  // 바탕 그림과 좌표계가 엇갈리면 화면이 지도를 그리지 못한다.
+  expect(parse('hsg11-terrain', flat, true)).toBe(false);
+  expect(parse('natural-earth-5.1.2', hex, false)).toBe(false);
+  expect(parse('natural-earth-5.1.2', flat, true)).toBe(false);
+  // 굽이가 빠진 양방향 길은 그림 지도에서 보이지 않는다.
+  expect(parse('hsg11-terrain', hex, false)).toBe(false);
+});
+
 it.each(['id', 'anchor'] as const)('AC-INT-10 공개 사본은 중복 %s를 거부한다', (field) => {
   const duplicate = { ...geography.sites[0]!, ...(field === 'anchor' ? { id: 'city:2' } : { anchorKey: 2 }) };
   expect(publicGeographySchema.safeParse({ ...geography, sites: [...geography.sites, duplicate] }).success).toBe(false);

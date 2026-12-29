@@ -10,7 +10,7 @@ import { operationalInput } from '../packages/rules/test/operationalMapFixture';
 import { TEST_EQUIPMENT_LOGISTICS_CONFIG } from '../packages/rules/src/equipment/testFixture';
 import { governanceTestConfig } from '../packages/rules/src/governance/testFixture';
 import { lineageTestConfig } from '../packages/rules/src/lineage/testFixture';
-import { buildInitialWorld, CREATION_ERRORS, type LineageInput } from '../packages/rules/src/index';
+import { buildInitialWorld, CREATION_ERRORS, providedRuleData, type LineageInput } from '../packages/rules/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveInitialWorld, prepareInitialWorld, savePreparedInitialWorld } from '../apps/engine/src/world/persistence';
 import { controlClock } from '../apps/engine/src/world/clock';
@@ -31,6 +31,8 @@ import { initializeIntegrationResources } from './integration-resources';
 import { initializeExpandedResources } from './expanded-resources';
 import { authzCase } from '../apps/server/src/authz/case';
 import { categories } from '../apps/server/src/authz/coverage';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { holdNpcDraft } from './npc-draft-fixture';
 
 // AC-P2-32·35: 인공 4명·성인 등장 1년 설정의 실제 PG/HTTP/엔진이다.
 // 정식 시나리오 성별 자료나 491명 전체 스케줄·공개 설정·CF 증거가 아니다.
@@ -107,7 +109,7 @@ async function user(): Promise<User> {
 }
 async function world(lineage = true, peaceUntilTick = 300000, npcGenerations = false) {
   const initial = commandInitial();
-  initial.seed = `lineage-pg-${randomUUID()}`;
+  initial.seed = 'lineage-pg';
   initial.diplomacies = initial.diplomacies.map((row) => ({
     ...row,
     state: 'NON_AGGRESSION',
@@ -133,13 +135,17 @@ async function world(lineage = true, peaceUntilTick = 300000, npcGenerations = f
     config.birth.lifespan = { min: 18, max: 18 };
     config.birth.givenNames = Array.from({ length: 128 }, (_, i) => String.fromCodePoint(0xac00 + i));
   }
+  // 인재탐색과 이민족은 새 장수를 들여 혼인과 출생 한도를 먼저 쓴다. 가문만 보려고 두 기능을 끈다.
+  const features = providedRuleData(initial, 60);
+  delete features['turn-commands-v1'];
+  delete features['world-events-v1'];
   const saved = await saveInitialWorld(db, initial, {
     name: 'AC-P2-32 인공 4명',
     turnTermMinutes: 60,
     endYear: null,
     replayFormat: 3,
-
-    ...(lineage ? { featureData: { 'lineage-v1': config } } : {}),
+    exactFeatureData: true,
+    featureData: { ...features, ...(lineage ? { 'lineage-v1': config } : {}) },
   });
   worldIds.push(saved.worldId);
   await controlClock(db, saved.worldId, 'start');
@@ -375,7 +381,8 @@ describe.each([
       const archive = await exportReplay(db, id),
         replayed = replayArchive(archive, 1);
       expect(replayed).toHaveLength(1);
-      expect(replayed[0]!.stateHash).toBe(hashState(await snapshot(id)));
+      // 정산 바로 뒤에 월드 사건이 이어지므로 저장한 달의 해시와 견준다.
+      expect(replayed[0]!.stateHash).toBe(archive.months[0]!.stateHash);
       monthly = true;
     }, 180000);
     it('HTTP 관리자 초기화 뒤에도 같은 성별 판을 유지한다', async () => {
@@ -533,7 +540,7 @@ afterAll(async () => {
   try {
     await app.close();
     await db.world.deleteMany({ where: { id: { in: worldIds } } });
-    await db.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteTestUsers(db, userIds);
   } finally {
     await db.$disconnect();
   }
@@ -853,6 +860,7 @@ it('AC-P2-32 동의 계승 뒤 전임자의 대기 중인 즉위와 교역을 �
     [mom, mother],
   ] as const) {
     const idempotencyKey = randomUUID();
+    await holdNpcDraft(db, worldId, player.id, [generalId]);
     const claiming = rpc('entry.possess', { worldId, generalId, expectedUserId: player.id, idempotencyKey }, player);
     try {
       await expect.poll(() => db.inputEvent.count({ where: { worldId, idempotencyKey, status: 'PENDING' } })).toBe(1);
@@ -981,7 +989,8 @@ it('AC-P2-32 NPC 부모·자녀·손자녀 자동 계승은 연결 재개 뒤에
       .map((g) => g.id),
   ).toEqual([grandchild]);
   expect(await db.general.count({ where: { worldId: id, userId: { not: null } } })).toBe(0);
-  expect(await db.inputEvent.count({ where: { worldId: id } })).toBe(0);
+  // 대회처럼 엔진이 스스로 남기는 입력은 장수가 없다. 사람이나 장수가 낸 입력만 센다.
+  expect(await db.inputEvent.count({ where: { worldId: id, generalId: { not: null } } })).toBe(0);
   const archive = await exportReplay(db, id),
     replayed = replayArchive(archive, months);
   expect(replayed).toHaveLength(months);

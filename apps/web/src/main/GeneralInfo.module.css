@@ -5,15 +5,20 @@
 .head {
   display: flex;
   gap: var(--space-3);
-  align-items: center;
+  align-items: stretch;
 }
 .who {
   display: grid;
+  flex: 1;
+  align-content: space-between;
   gap: var(--space-1);
   min-width: 0;
 }
 .name {
-  font-size: var(--text-lg);
+  font-family: var(--font-title);
+  font-size: 30px;
+  font-weight: var(--title-weight);
+  line-height: 1.1;
 }
 .line {
   display: flex;
@@ -39,8 +44,21 @@
   font-weight: normal;
   color: var(--color-text-muted);
 }
+.ageNormal {
+  color: var(--color-success);
+}
+.ageWarning {
+  color: var(--color-warning);
+}
+.ageHigh {
+  color: var(--color-danger);
+}
+.levelProgress {
+  width: 100%;
+  accent-color: var(--color-accent);
+}
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .place,
   .line a,
   .links a {
@@ -63,7 +81,7 @@
 }
 
 /* 좁은 화면에서는 링크 줄도 손가락으로 누를 크기(44px)로 둔다 (AC-M3-08). */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .links a {
     display: inline-flex;
     align-items: center;

@@ -18,6 +18,8 @@ import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
 import type { AppRouter } from '../apps/server/src/router';
 import { testDatabaseUrl } from './test-database';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { holdNpcDraft } from './npc-draft-fixture';
 
 // AC-P2-04: 4명·고정 차례의 실제 TCP/DB/엔진 검증이다. 전체 공개 확장 판의 증거는 아니다.
 const url = testDatabaseUrl({ TEST_DATABASE_URL: process.env.TEST_DATABASE_URL });
@@ -80,7 +82,7 @@ afterAll(async () => {
     await app?.close();
     if (!failed) {
       await db.world.deleteMany({ where: { id: { in: worldIds } } });
-      await db.user.deleteMany({ where: { id: { in: userIds } } });
+      await deleteTestUsers(db, userIds);
     }
   } finally {
     await db.$disconnect();
@@ -109,7 +111,7 @@ const snapshot = (worldId: string) =>
   db.$transaction((tx) => loadReplayState(tx, worldId), { isolationLevel: 'RepeatableRead' });
 async function fixture(kind: 'nation_mobilize' | 'nation_rivalry' | 'nation_raid' = 'nation_mobilize', enabled = true) {
   const initial = commandInitial();
-  initial.seed = `nation-strategy-${randomUUID()}`;
+  initial.seed = 'nation-strategy';
   initial.statRules = { ...FIVE_STAT_RULES };
   for (const general of initial.generals)
     Object.assign(general, {
@@ -165,6 +167,7 @@ async function fixture(kind: 'nation_mobilize' | 'nation_rivalry' | 'nation_raid
     [4, adviser],
   ] as const) {
     const idempotencyKey = randomUUID();
+    await holdNpcDraft(db, worldId, actor.id, [generalId]);
     const waiting = rpc('entry.possess', { worldId, generalId, expectedUserId: actor.id, idempotencyKey }, actor, true);
     try {
       await expect
@@ -224,8 +227,14 @@ it('직책별 목록·사전 검사·저장은 세션과 직책을 검사하고 
   const staff = (await rpc('nationCommands.list', { worldId: f.worldId }, f.staff)).data!;
   expect(staff.find((row) => row.key === 'nation_mobilize')).toMatchObject({
     category: 'strategy',
+    group: 'strategy',
+    description: '자국 도시의 수비와 성벽을 최대치의 80%까지 복구합니다.',
+    cost: null,
+    requirements: expect.arrayContaining(['다시 쓸 수 있게 된 전략']),
+    turns: 1,
     cooldown: { remainingMonths: 0, availableAt: null },
   });
+  expect(staff.find((row) => row.key === 'nation_rest')?.group).toBe('rest');
   expect(staff.map((row) => row.key)).not.toContain('nation_rivalry');
   const adviser = (await rpc('nationCommands.list', { worldId: f.worldId }, f.adviser)).data!;
   expect(adviser.map((row) => row.key)).toEqual(

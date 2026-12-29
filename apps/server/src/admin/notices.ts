@@ -16,10 +16,10 @@ const validScope = (input: { scope: string; worldId?: string | undefined }) =>
 const cursor = z.strictObject({ at: z.iso.datetime(), id: z.uuid() });
 export const noticeListInput = z
   .strictObject({ ...scope, cursor: cursor.optional() })
-  .refine(validScope, { message: '공지 범위를 확인하세요.' });
+  .refine(validScope, { message: '공지 범위에 맞게 월드를 골라 주세요.' });
 export const noticeCreateInput = z
   .strictObject({ ...scope, title, body, idempotencyKey: z.uuid() })
-  .refine(validScope, { message: '공지 범위를 확인하세요.' });
+  .refine(validScope, { message: '공지 범위에 맞게 월드를 골라 주세요.' });
 const target = { id: z.uuid(), expectedRevision: z.number().int().min(0).max(2147483646), idempotencyKey: z.uuid() };
 export const noticeUpdateInput = z.strictObject({ ...target, title, body });
 export const noticeHideInput = z.strictObject({ ...target, reason: z.string().trim().min(1).max(200) });
@@ -41,7 +41,7 @@ const selection = {
 
 function publicError(error: unknown): never {
   if (error instanceof TRPCError) throw error;
-  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '공지를 처리하지 못했습니다.' });
+  throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '공지를 처리하지 못했습니다.', cause: error });
 }
 export async function listAdminNotices(ctx: Context, input: z.infer<typeof noticeListInput>) {
   try {
@@ -118,7 +118,7 @@ export async function changeAdminNotice(ctx: Context, command: Command) {
       const prior = await tx.adminNoticeRequest.findUnique({ where: { actorUserId_idempotencyKey: key } });
       if (prior) {
         if (prior.requestHash !== requestHash)
-          throw new TRPCError({ code: 'CONFLICT', message: '이 요청 번호는 다른 내용에 썼습니다.' });
+          throw new TRPCError({ code: 'CONFLICT', message: '이미 다른 요청에 쓴 번호입니다.' });
         return { id: prior.noticeId, revision: prior.revision, hidden: prior.hidden, worldId: null };
       }
       if (kind !== 'create' && !hint) throw new TRPCError({ code: 'NOT_FOUND', message: '공지를 찾을 수 없습니다.' });
@@ -137,9 +137,9 @@ export async function changeAdminNotice(ctx: Context, command: Command) {
         await tx.$queryRaw`SELECT id FROM "Notice" WHERE id=${value.id} FOR UPDATE`;
         const current = await tx.notice.findUnique({ where: { id: value.id }, select: selection });
         if (!current || current.worldId !== worldId || current.scope !== hint!.scope)
-          throw new TRPCError({ code: 'CONFLICT', message: '공지 범위가 바뀌었습니다. 다시 조회하세요.' });
+          throw new TRPCError({ code: 'CONFLICT', message: '공지 범위가 바뀌었습니다. 새로 불러와 주세요.' });
         if (current.hiddenAt !== null || current.revision !== value.expectedRevision)
-          throw new TRPCError({ code: 'CONFLICT', message: '공지가 바뀌었습니다. 다시 조회하세요.' });
+          throw new TRPCError({ code: 'CONFLICT', message: '그사이 공지가 바뀌었습니다. 새로 불러와 주세요.' });
         before = { revision: current.revision, hidden: false };
         row = await tx.notice.update({
           where: { id: value.id },

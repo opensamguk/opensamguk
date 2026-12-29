@@ -40,22 +40,28 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      # 아래 다섯 단계는 모든 작업이 같다. 여기 한 번만 적고 나머지 작업은 별칭으로 부른다.
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - name: Verify source commit
+      - &verify-source
+        name: Verify source commit
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
+      - &setup-pnpm
+        uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
         with:
           version: 10.33.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      - &setup-node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24.22.0'
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - &install
+        run: pnpm install --frozen-lockfile
       - run: pnpm check
       - run: pnpm --filter @opensamguk/web build
       - run: pnpm build:public
@@ -64,7 +70,7 @@ jobs:
   database-browser:
     name: opensamguk-database-browser
     if: always() && (github.event_name != 'workflow_dispatch' || (inputs.load_expected_sha == '' && inputs.runtime_resources_expected_sha == ''))
-    needs: [database-authz, database-engine, database-engine-long, database-e2e]
+    needs: [database-authz, database-engine, database-e2e]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -72,13 +78,11 @@ jobs:
         env:
           AUTHZ: ${{ needs.database-authz.result }}
           ENGINE: ${{ needs.database-engine.result }}
-          ENGINE_LONG: ${{ needs.database-engine-long.result }}
           E2E: ${{ needs.database-e2e.result }}
         run: |
-          echo "authz=$AUTHZ engine=$ENGINE engine-long=$ENGINE_LONG e2e=$E2E"
+          echo "authz=$AUTHZ engine=$ENGINE e2e=$E2E"
           test "$AUTHZ" = success
           test "$ENGINE" = success
-          test "$ENGINE_LONG" = success
           test "$E2E" = success
 
   database-authz-shard:
@@ -97,7 +101,7 @@ jobs:
       INTEGRATION_SUITE: api
       DATABASE_URL: postgresql://opensamguk:opensamguk@127.0.0.1:5432/opensamguk_ci_e2e_test
       TEST_DATABASE_URL: postgresql://opensamguk:opensamguk@127.0.0.1:5432/opensamguk_ci_int_test
-    services:
+    services: &postgres
       postgres:
         image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
         env:
@@ -112,22 +116,11 @@ jobs:
           --health-timeout 3s
           --health-retries 20
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - name: Verify source commit
-        env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
-        with:
-          version: 10.33.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24.22.0'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - *checkout
+      - *verify-source
+      - *setup-pnpm
+      - *setup-node
+      - *install
       - name: Bind T2-15 restore inputs
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -168,22 +161,11 @@ jobs:
         env:
           SHARDS: ${{ needs.database-authz-shard.result }}
         run: test "$SHARDS" = success
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - name: Verify source commit
-        env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
-        with:
-          version: 10.33.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24.22.0'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - *checkout
+      - *verify-source
+      - *setup-pnpm
+      - *setup-node
+      - *install
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: authz-evidence-${{ github.event.pull_request.head.sha || github.sha }}-shard-*-of-3
@@ -199,7 +181,8 @@ jobs:
     name: opensamguk-database-engine (${{ matrix.shard }}/4)
     if: github.event_name != 'workflow_dispatch' || (inputs.load_expected_sha == '' && inputs.runtime_resources_expected_sha == '')
     runs-on: ubuntu-24.04
-    # 전체가 30분 한도를 넘었다. 각 조각은 같은 개별 제한과 자기 PG를 쓴다. 491명 월 처리 시험이 늘어 네 조각으로 나눈다.
+    # 파일을 이름 순서가 아니라 잰 시간으로 고르게 나눈다(tools/integration-partition.ts INTEGRATION_SECONDS).
+    # 가장 긴 파일이 약 15분이고 설치와 준비가 2분이다.
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -211,85 +194,16 @@ jobs:
       INTEGRATION_SHARD: ${{ matrix.shard }}/4
       DATABASE_URL: postgresql://opensamguk:opensamguk@127.0.0.1:5432/opensamguk_ci_e2e_test
       TEST_DATABASE_URL: postgresql://opensamguk:opensamguk@127.0.0.1:5432/opensamguk_ci_int_test
-    services:
-      postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: opensamguk
-          POSTGRES_PASSWORD: opensamguk
-          POSTGRES_DB: opensamguk_ci_e2e_test
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U opensamguk -d opensamguk_ci_e2e_test"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 20
+    services: *postgres
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - name: Verify source commit
-        env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
-        with:
-          version: 10.33.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24.22.0'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - *checkout
+      - *verify-source
+      - *setup-pnpm
+      - *setup-node
+      - *install
       - run: pnpm test:int
         env:
           INTEGRATION_REPORT: ${{ runner.temp }}/engine-${{ matrix.shard }}.json
-
-  database-engine-long:
-    name: opensamguk-database-engine-long
-    if: github.event_name != 'workflow_dispatch' || (inputs.load_expected_sha == '' && inputs.runtime_resources_expected_sha == '')
-    runs-on: ubuntu-24.04
-    # 한 파일이 30분을 넘어 나눌 수 없는 엔진 시험만 돈다(tools/integration-partition.ts ENGINE_LONG_INTEGRATION_FILES).
-    # AC-INT-22 정식 12개월 재적재와 재생: 로컬 33분, 설치와 준비 3분.
-    timeout-minutes: 50
-    env:
-      CI: 'true'
-      INTEGRATION_SUITE: engine-long
-      DATABASE_URL: postgresql://opensamguk:opensamguk@127.0.0.1:5432/opensamguk_ci_e2e_test
-      TEST_DATABASE_URL: postgresql://opensamguk:opensamguk@127.0.0.1:5432/opensamguk_ci_int_test
-    services:
-      postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: opensamguk
-          POSTGRES_PASSWORD: opensamguk
-          POSTGRES_DB: opensamguk_ci_e2e_test
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U opensamguk -d opensamguk_ci_e2e_test"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 20
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - name: Verify source commit
-        env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
-        with:
-          version: 10.33.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24.22.0'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test:int
 
   # Each shard has its own PostgreSQL service, so shards never share a database.
   # Every spec creates its own world and accounts when missing (e2e/game.ts e2eWorld), so file order across shards does not matter.
@@ -309,37 +223,13 @@ jobs:
       DATABASE_URL: postgresql://opensamguk:opensamguk@127.0.0.1:5432/opensamguk_ci_e2e_test
       SERVER_PORT: '3001'
       APT_ARCHIVES: /home/runner/.cache/playwright-apt
-    services:
-      postgres:
-        image: postgres:18.6-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-        env:
-          POSTGRES_USER: opensamguk
-          POSTGRES_PASSWORD: opensamguk
-          POSTGRES_DB: opensamguk_ci_e2e_test
-        ports:
-          - 127.0.0.1:5432:5432
-        options: >-
-          --health-cmd "pg_isready -U opensamguk -d opensamguk_ci_e2e_test"
-          --health-interval 2s
-          --health-timeout 3s
-          --health-retries 20
+    services: *postgres
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - name: Verify source commit
-        env:
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6
-        with:
-          version: 10.33.0
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-        with:
-          node-version: '24.22.0'
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - *checkout
+      - *verify-source
+      - *setup-pnpm
+      - *setup-node
+      - *install
       - run: pnpm generate
       - run: pnpm db:migrate
       - run: pnpm db:init-resources
@@ -381,18 +271,11 @@ jobs:
         with:
           path: ~/.cache/playwright-apt
           key: ${{ steps.playwright.outputs.key }}
-      - run: pnpm e2e --shard=${{ matrix.shard }}/4 --workers=1 --reporter=line
-      - name: Check notification settings and one local trial in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:notifications
       - name: Build public assets
         run: pnpm build:public
-      - name: Check public assets in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:public --reporter=line
-      - name: Check command cards and expansion flows in Chromium
-        if: matrix.shard == 4
-        run: pnpm exec playwright test --config playwright.command-cards.config.ts --reporter=line
+      # 앞 묶음이 떨어져도 나머지를 끝까지 돌려 실패를 한 번에 보여 준다. 묶음과 조각은 tools/e2e-suites.ts에 있다.
+      - name: Run every browser suite of this shard
+        run: pnpm e2e:shard ${{ matrix.shard }}
       - name: Preserve 375px mobile acceptance evidence
         if: always() && matrix.shard == 4
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -403,46 +286,6 @@ jobs:
             test-results/**/mobile-*-375.png
           if-no-files-found: error
           retention-days: 30
-      - name: Check required email verification in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:account --reporter=line
-      - name: Check current policy and consent in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:legal --reporter=line
-      - name: Check account withdrawal in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:withdrawal --reporter=line
-      - name: Check admin sanction actions in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:sanction --reporter=line
-      - name: Check city resources in public Chromium
-        if: matrix.shard == 2
-        run: pnpm e2e:city-resources --reporter=line
-      - name: Check admin investigation in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:investigation --reporter=line
-      - name: Check admin world clock actions in Chromium
-        if: matrix.shard == 3
-        run: pnpm e2e:admin-clock --reporter=line
-      - name: Check admin world end actions in Chromium
-        if: matrix.shard == 4
-        run: pnpm e2e:admin-end --reporter=line
-      - name: Check SAN10 historic and empty maps in public Chromium
-        if: matrix.shard == 4
-        run: pnpm e2e:san10 --reporter=line
-      - name: Check campaign offer fresh reads in Chromium
-        # 491명 NPC commit을 기다리는 다섯 사례(8~12분)다. 4번 조각이 36분으로 가장 길어, 21분인 3번 조각에서 돈다.
-        if: matrix.shard == 3
-        run: pnpm e2e:campaign-offer --reporter=line
-      - name: Check admin world creation actions in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:admin-create --reporter=line
-      - name: Check SAN10 administrator creation profiles in public Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:admin-create-profile --reporter=line
-      - name: Check administrator creation resource version selection in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:admin-create-resources --reporter=line
       - name: Preserve expanded world selection screenshots
         if: always() && matrix.shard == 1
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -451,9 +294,6 @@ jobs:
           path: test-results/**/attachments/*.png
           if-no-files-found: ignore
           retention-days: 7
-      - name: Check admin world reset actions in Chromium
-        if: matrix.shard == 1
-        run: pnpm e2e:admin-reset --reporter=line
       - name: Preserve E2E failure context
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

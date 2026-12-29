@@ -3,6 +3,8 @@ import { generalSexSchema } from '../general/sex';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import { LINEAGE_EXITED_YEAR, lineageConfigSchema, lineageId, lineageQuantity } from './config';
 import type { WorldView } from '../model/world';
+import { relationSpouses } from '../relations/ties';
+import { marriageEligibility } from './eligibility';
 
 const nullableId = lineageId.nullable();
 const person = z.strictObject({
@@ -125,7 +127,7 @@ export function initialLineageState(value: unknown, world: WorldView, seed: stri
     Object.values(world.generals).some((general) => general.activeFromYear >= LINEAGE_EXITED_YEAR)
   )
     throw new Error('가문 원생성 인원과 퇴장 표지를 확인하세요.');
-  return readLineageState({
+  const state = readLineageState({
     version: 1,
     config,
     seed,
@@ -137,4 +139,17 @@ export function initialLineageState(value: unknown, world: WorldView, seed: stri
     marriages: [],
     offers: [],
   });
+  // 사서와 연의의 부부가 시작부터 한 나라에 있으면 혼인한 채로 시작한다.
+  for (const [a, b] of relationSpouses(world)) {
+    const [first, second] = [world.generals[a]!, world.generals[b]!];
+    if (first.nationId !== second.nationId || marriageEligibility({ ...world, lineage: state }, a, b, 0)) continue;
+    state.marriages.push({
+      id: state.nextMarriageId++,
+      a,
+      b,
+      householdGeneralId: first.sex === 'MALE' ? a : b,
+      sinceTick: 0,
+    });
+  }
+  return readLineageState(state);
 }

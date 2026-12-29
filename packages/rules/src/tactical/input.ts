@@ -198,7 +198,7 @@ export function applyBattleStep(
     b.result = 'defend';
     b.reason = cancel;
     recordBattleFrame(b, [{ kind: 'end', text: cancel }]);
-    settleTacticalBattle(state, b, tick);
+    settleTacticalBattle(state, b, tick, true);
     return state;
   }
   if (b.unitSetHash !== battleHash(unitSet)) throw Error('전투 병종 자원 해시가 다릅니다.');
@@ -236,7 +236,7 @@ export function applyBattleStep(
     }
     b.phase = 'ended';
     b.result = 'defend';
-    b.reason = '직접 지휘 총 시간 상한: 공격 철수';
+    b.reason = '직접 지휘할 시간이 다 되어 공격군 철수';
     recordBattleFrame(b, [{ kind: 'end', text: b.reason }]);
     settleTacticalBattle(state, b, tick);
     return state;

@@ -18,6 +18,7 @@ import { loadReplayState } from '../apps/engine/src/monthly';
 import { settlePendingBattle } from '../apps/engine/test/tacticalSettlement';
 import { CREATION_ERRORS, TICKS_PER_MONTH, commands, resolverForRuleFeatures } from '../packages/rules/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -116,11 +117,61 @@ beforeAll(async () => {
 afterAll(async () => {
   await app.close();
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 
 describe('T1-11 실제 HTTP·PostgreSQL 권한', () => {
+  it('INT-26 월드 접속량은 동시 갱신 수와 고유 장수 수를 연월별로 집계한다', async () => {
+    const { a, b, worldId, initial } = await fixture();
+    const traffic = () => request('records.traffic', { worldId });
+    expect((await traffic()).data).toEqual({ periods: [], maxRefresh: 0, maxVisitors: 0 });
+    const reads = await Promise.all(
+      [a.cookie, a.cookie, b.cookie].map((cookie) => request('home.get', { worldId }, cookie)),
+    );
+    expect(reads.every(({ code }) => code === undefined)).toBe(true);
+    expect(reads[2]!.data.refreshScore).toMatchObject({ current: 1, total: 1, grade: '안함', level: 0 });
+    await request('home.get', { worldId });
+    expect((await traffic()).data).toMatchObject({
+      periods: [{ year: initial.startYear, month: 1, refresh: 3, visitors: 2 }],
+      maxRefresh: 3,
+      maxVisitors: 2,
+    });
+    await db.world.update({
+      where: { id: worldId },
+      data: { clockAnchorAt: new Date(Date.now() - 3_600_010) },
+    });
+    const nextMonth = await request('home.get', { worldId }, a.cookie);
+    expect(nextMonth.data.refreshScore).toMatchObject({ current: 1, total: 3, grade: '안함', level: 0 });
+    const after = (await traffic()).data;
+    expect(after).toMatchObject({
+      periods: [
+        { year: initial.startYear, month: 2, refresh: 1, visitors: 1 },
+        { year: initial.startYear, month: 1, refresh: 3, visitors: 2 },
+      ],
+      maxRefresh: 3,
+      maxVisitors: 2,
+    });
+    expect(JSON.stringify(after)).not.toContain(a.id);
+    expect(JSON.stringify(after)).not.toContain(initial.generals[0]!.name);
+  });
+
+  it('장수 열전의 임관 기록에 장수 이름과 초상을 붙여 본인에게만 표시한다', async () => {
+    const { a, b, worldId, initial } = await fixture(true, (world) => {
+      world.generals[0]!.portraitId = 10001;
+    });
+    const general = initial.generals[0]!;
+    const text = '열전 시험 임관';
+    await db.generalLog.create({
+      data: { worldId, generalId: general.id, tick: 1, commandKey: 'join', kind: 'success', text },
+    });
+    const input = { worldId, scope: 'biography' };
+    expect((await request('records.activity', input, a.cookie)).data).toMatchObject({
+      items: [{ source: 'milestone', generalId: general.id, generalName: general.name, portraitId: 10001, text }],
+    });
+    expect((await request('records.activity', input, b.cookie)).data).toMatchObject({ items: [] });
+  });
+
   it('home과 mine의 공개 장수 필드는 유지하고 내부 소유권·성향·revision을 숨긴다', async () => {
     const { a, worldId } = await fixture();
     const home = await request('home.get', { worldId }, a.cookie);
@@ -158,14 +209,37 @@ describe('T1-11 실제 HTTP·PostgreSQL 권한', () => {
     ].sort();
     expect(home.code).toBeUndefined();
     expect(mine.code).toBeUndefined();
-    expect(Object.keys(home.data.general).sort()).toEqual([...fields, 'policy', 'defense', 'salaryEstimate'].sort());
+    const homeFields = [
+      'policy',
+      'defense',
+      'salaryEstimate',
+      'battleStats',
+      'combatSpecialty',
+      'domesticSpecialty',
+      'generalType',
+      'personalityEffects',
+      'progression',
+      'troop',
+      // 본인 화면에만 보이는 숙련, 능력치 성장, 상태, 유산 효과다.
+      'autoplay',
+      'battleWins',
+      'battleEquipment',
+      'battleTactics',
+      'condition',
+      'heritageBenefits',
+      'proficiency',
+      'statExperience',
+      'statUpgradeLimit',
+    ];
+    expect(Object.keys(home.data.general).sort()).toEqual([...fields, ...homeFields].sort());
     expect(Object.keys(mine.data.general).sort()).toEqual(fields);
-    const { policy, defense, salaryEstimate, ...homeGeneral } = home.data.general;
-    expect(defense).toMatchObject({ troops: expect.any(Number) });
-    expect(salaryEstimate).toMatchObject({ gold: expect.any(Number), rice: expect.any(Number) });
+    expect(home.data.general).toMatchObject({
+      ...mine.data.general,
+      policy: { key: 'none', name: '없음' },
+      defense: { troops: expect.any(Number) },
+      salaryEstimate: { gold: expect.any(Number), rice: expect.any(Number) },
+    });
     expect(mine.data.general.isHuman).toBe(true);
-    expect(policy).toEqual({ key: 'none', name: '없음' });
-    expect(homeGeneral).toEqual(mine.data.general);
     expect(mine.data).toHaveProperty('creation', null);
     expect(home.data).not.toHaveProperty('creation');
     for (const key of ['userId', 'affinity', 'turnRevision']) {
@@ -198,7 +272,7 @@ describe('T1-11 실제 HTTP·PostgreSQL 권한', () => {
       join: { nationId: 2 },
       join_random: {},
       found: { name: '새나라', color: '#112233' },
-      uprising: { name: '새나라', color: '#112233' },
+      uprising: {},
       resign: {},
       invite: { generalId: 2 },
       accept_invite: {},
@@ -376,7 +450,11 @@ describe('T1-11 생성 접수와 엔진', () => {
     const actor = await db.general.findUniqueOrThrow({ where: { worldId_userId: { worldId, userId: a.id } } });
     expect(actor.nextTurnTick).toBeGreaterThan(50000);
     expect(await db.general.count({ where: { worldId, userId: a.id } })).toBe(1);
-    const events = await db.inputEvent.findMany({ where: { worldId }, orderBy: { id: 'asc' } });
+    // 토너먼트와 경매 같은 엔진 입력은 빼고 접수한 생성만 센다.
+    const events = await db.inputEvent.findMany({
+      where: { worldId, kind: 'general.create' },
+      orderBy: { id: 'asc' },
+    });
     expect(events.map((e) => e.status)).toEqual(['APPLIED', 'REJECTED']);
     expect(events[1]!.result).toEqual({ code: 'ALREADY_EXISTS', message: CREATION_ERRORS.ALREADY_EXISTS });
     expect(replayArchive(await exportReplay(db, worldId), 5)).toHaveLength(5);
@@ -498,7 +576,7 @@ describe('T1-11 생성 접수와 엔진', () => {
       { leadership: 81 },
       { leadership: 55.5 },
       { portraitId: 10000 },
-      { portraitId: 11009 },
+      { portraitId: 13112 },
       { portraitId: '10001' },
     ])
       expect((await request('general.create', { worldId, ...payload, ...extra }, a.cookie)).code).toBe('BAD_REQUEST');
@@ -593,14 +671,14 @@ describe('T1-11 생성 접수와 엔진', () => {
 
 it('AC-M1-14 내정 8종과 휴식은 실제 예약·프로세스 재시작·월 재생을 보존한다', async () => {
   const domestic = [
-    { commandKey: 'farm', field: 'agriculture', cost: 100 },
-    { commandKey: 'commerce', field: 'commerce', cost: 100 },
-    { commandKey: 'security', field: 'security', cost: 100 },
-    { commandKey: 'settle', field: 'population', cost: 200 },
-    { commandKey: 'goodwill', field: 'trust', cost: 200 },
-    { commandKey: 'defence', field: 'defence', cost: 100 },
-    { commandKey: 'wall', field: 'wall', cost: 100 },
-    { commandKey: 'research', field: 'tech', cost: 100 },
+    { commandKey: 'farm', field: 'agriculture', cost: 20 },
+    { commandKey: 'commerce', field: 'commerce', cost: 20 },
+    { commandKey: 'security', field: 'security', cost: 20 },
+    { commandKey: 'settle', field: 'population', cost: 40 },
+    { commandKey: 'goodwill', field: 'trust', cost: 40 },
+    { commandKey: 'defence', field: 'defence', cost: 20 },
+    { commandKey: 'wall', field: 'wall', cost: 20 },
+    { commandKey: 'research', field: 'tech', cost: 20 },
   ] as const;
   const cases = [
     ...domestic.map(({ commandKey }) => ({ commandKey, accepted: true })),
@@ -612,12 +690,14 @@ it('AC-M1-14 내정 8종과 휴식은 실제 예약·프로세스 재시작·월
   const initial = commandInitial();
   initial.diplomacies = [];
   const ruler = initial.generals[0]!;
-  initial.generals = cases.map(({ accepted }, index) => ({
+  initial.generals = cases.map(({ commandKey, accepted }, index) => ({
     ...ruler,
     id: index + 1,
     name: `내정장수${index + 1}`,
     userId: actors[index]!.id,
     officerLevel: index === 0 ? 12 : 1,
+    // 휴식은 부상을 돌본다.
+    injury: commandKey === 'rest' ? 20 : 0,
     gold: accepted ? 1000 : 0,
     nextTurnTick: 100 + index,
   }));
@@ -699,8 +779,8 @@ it('AC-M1-14 내정 8종과 휴식은 실제 예약·프로세스 재시작·월
     const spec = domestic.find((row) => row.commandKey === commandKey);
     const general = committed.state.generals[id]!;
     expect(general.gold).toBe(accepted ? 1000 - (spec?.cost ?? 0) : 0);
-    if (!accepted) expect(logs[index]!.text).toContain('NO_GOLD');
-    else if (!spec) expect(general.injury).toBeLessThan(ruler.injury);
+    if (!accepted) expect(logs[index]!.code).toBe('NO_GOLD');
+    else if (!spec) expect(general.injury).toBeLessThan(20);
     else if (spec.field === 'tech') expect(committed.state.nations[1]!.tech).toBeGreaterThan(initial.nations[0]!.tech);
     else expect(committed.state.cities[1]![spec.field]).toBeGreaterThan(initial.cities[0]![spec.field]);
     expect(committed.turns[id]![0]).toMatchObject({ commandKey: 'rest' });
@@ -740,9 +820,10 @@ describe('T1-11 군사 명령 API·엔진 결합', () => {
       nationId: 2,
       cityKey: 4,
     });
+    // 다른 나라 소속이어도 받아들일 수 있어 소속이 아니라 남은 제안을 본다.
     expect((await request('turns.precheck', { worldId, ...turn }, a.cookie)).data).toMatchObject({
       ok: false,
-      code: 'BAD_STATE',
+      code: 'NO_OFFER',
     });
   });
   it.each([
@@ -783,7 +864,8 @@ describe('T1-11 군사 명령 API·엔진 결합', () => {
         initial.diplomacies = [{ nationA: 1, nationB: 2, state: 'WAR', untilTick: 0 }];
       });
       const crewType = initial.unitSet.crewTypes.find((unit) => unit.armType > 0)!.id;
-      if (accepted) await loop.advanceTo(TICKS_PER_MONTH);
+      // 출병은 4월 쌀 세입이 들어와야 군량을 싣는다.
+      if (accepted) await loop.advanceTo((commandKey === 'attack' ? 4 : 1) * TICKS_PER_MONTH);
       if (commandKey === 'attack' && accepted) {
         const preparing = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } });
         const prepare = await request(
@@ -802,7 +884,8 @@ describe('T1-11 군사 명령 API·엔진 결합', () => {
             where: { worldId, generalId: 1, tick: preparing.nextTurnTick, commandKey: 'recruit' },
           }),
         ).toMatchObject({ kind: 'success' });
-        for (const preparation of ['train', 'train', 'train', 'train', 'morale', 'morale', 'morale', 'morale']) {
+        // 모병한 병사는 훈련과 사기 70으로 시작한다.
+        for (const preparation of ['train', 'morale']) {
           const current = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } });
           expect(
             (
@@ -850,8 +933,9 @@ describe('T1-11 군사 명령 API·엔진 결합', () => {
       const log = await db.generalLog.findFirstOrThrow({
         where: { worldId, generalId: 1, tick: actor.nextTurnTick, commandKey },
       });
-      expect(log.kind).toBe(accepted ? 'success' : 'failure');
-      if (!accepted) expect(log.text).toContain(preview.data.code);
+      expect(log).toMatchObject({ commandKey, kind: accepted ? 'success' : 'failure' });
+      // 명령 불가 코드는 본문이 아니라 GeneralLog.code 열에 남는다(INT-29 기록 조각 v1).
+      if (!accepted) expect(log.code).toBe(preview.data.code);
       if (accepted && commandKey === 'attack') {
         await settlePendingBattle(db, worldId);
         expect(await db.battle.findFirstOrThrow({ where: { worldId } })).toMatchObject({
@@ -1131,7 +1215,7 @@ describe('T1-11 30칸·revision·경합·재검사', () => {
       where: { worldId, generalId: 1, tick: 100, sequence: beforeTurn.actionSequence + 1 },
     });
     expect(log).toMatchObject({ kind: 'failure', commandKey: 'farm' });
-    expect(log.text).toContain('NO_GOLD');
+    expect(log.code).toBe('NO_GOLD');
     expect(await db.inputEvent.count({ where: { worldId, kind: { not: 'general.possess' } } })).toBe(1);
   });
 });

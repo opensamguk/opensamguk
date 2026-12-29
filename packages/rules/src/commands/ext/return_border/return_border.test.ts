@@ -59,7 +59,7 @@ describe('AC-M1-14 접경귀환', () => {
     world.cities[5] = { ...world.cities[3]!, cityKey: 5, connections: [3, 4] };
     expect(resolver.precheck(world, actor, key, {})).toEqual({
       code: 'BAD_TARGET',
-      message: '3칸 안에 돌아갈 자기 국가 도시가 없습니다.',
+      message: '3칸 안에 돌아갈 자국 도시가 없습니다.',
     });
   });
 
@@ -73,7 +73,7 @@ describe('AC-M1-14 접경귀환', () => {
     world.generals[1]!.cityKey = 1;
     expect(resolver.precheck(world, actor, key, {})).toEqual({
       code: 'BAD_STATE',
-      message: '이미 자기 국가 도시에 있습니다.',
+      message: '이미 자국 도시에 있습니다.',
     });
     world.cities[1]!.nationId = null;
     world.cities[4]!.nationId = null;

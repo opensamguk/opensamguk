@@ -143,7 +143,7 @@ export function commandInitial(): WorldInit {
       experience: 0,
       dedication: 0,
       age: 31,
-      injury: 20,
+      injury: 0,
       nextTurnTick: id === 1 ? 100 : 5000,
     })),
     diplomacies: [{ nationA: 1, nationB: 2, state: 'WAR', untilTick: 0 }],
@@ -214,12 +214,13 @@ export function commandWorld() {
     atmos: 100,
   }));
   world.campaign!.nextUnitId = 4;
-  world.campaign!.supplyLedger!.routes = world.campaign!.supplyLedger!.routes.map((route) => ({
+  // 읽은 원장은 얼려 함께 쓰므로 고치지 않고 새로 만든다.
+  const routes = world.campaign!.supplyLedger!.routes.map((route) => ({
     ...route,
     segments: [
       {
         routeId: route.routeId,
-        mode: 'LAND',
+        mode: 'LAND' as const,
         cells: Array.from({ length: 12 }, (_, i) => ({
           cellId: `cell:${route.routeId}:${i}`,
           x: i * 16,
@@ -232,5 +233,6 @@ export function commandWorld() {
       },
     ],
   }));
+  world.campaign!.supplyLedger = { ...world.campaign!.supplyLedger!, routes };
   return world;
 }

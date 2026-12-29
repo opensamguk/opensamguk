@@ -17,7 +17,7 @@ import {
   formatResourceKey,
 } from '@opensamguk/rules';
 import { operationalMapSchema, validateWorldResources } from '@opensamguk/rules/resource-validation';
-import { hashState } from '@opensamguk/shared/node';
+import { errorDiagnostic, hashState } from '@opensamguk/shared/node';
 import { resourceRoot } from '@opensamguk/shared/resource-root';
 import type { Context } from '../context';
 import { requireCurrentAdmin } from './access';
@@ -54,7 +54,7 @@ export const creationRefs = [
   { kind: 'PORTRAIT_MAP', name: '191-map', version: 1 },
 ] as const;
 const presetKeys = ['regular', 'speed', 'beginner', 'hardcore'] as const;
-const identity = { id: 'integration-v01', label: '통합판 v0.1 · 191년 군웅할거' } as const;
+const identity = { id: 'integration-v01', label: '통합판 v0.1, 191년 군웅할거' } as const;
 const profileIds = ['integration-v01', 'san10-191', 'san10-empty'] as const;
 type ProfileId = keyof typeof contracts;
 type Selection = Record<keyof typeof creationSelection, string>;
@@ -72,7 +72,7 @@ const contracts = {
   },
   'san10-191': {
     id: 'san10-191',
-    label: 'SAN10 · 191년 군웅할거',
+    label: 'SAN10, 191년 군웅할거',
     selection: { ...san10Selection, scenarioKey: 'san10-191' },
     startYear: 191,
     nations: 21,
@@ -82,7 +82,7 @@ const contracts = {
   },
   'san10-empty': {
     id: 'san10-empty',
-    label: 'SAN10 · 180년 공백지',
+    label: 'SAN10, 180년 공백지',
     selection: { ...san10Selection, scenarioKey: 'san10-empty' },
     startYear: 180,
     nations: 0,
@@ -92,7 +92,7 @@ const contracts = {
   },
   'san10-191-expanded': {
     id: 'san10-191-expanded',
-    label: 'SAN10 확장 · 191년 군웅할거',
+    label: 'SAN10 확장, 191년 군웅할거',
     selection: { ...san10Selection, scenarioKey: 'san10-191@2' },
     startYear: 191,
     nations: 21,
@@ -102,7 +102,7 @@ const contracts = {
   },
   'san10-191-lifecycle': {
     id: 'san10-191-lifecycle',
-    label: 'SAN10 확장 · 선양·방랑',
+    label: 'SAN10 확장, 선양과 방랑',
     selection: { ...san10Selection, scenarioKey: 'san10-191@2' },
     startYear: 191,
     nations: 21,
@@ -112,7 +112,7 @@ const contracts = {
   },
   'san10-191-research': {
     id: 'san10-191-research',
-    label: 'SAN10 확장 · 병종 연구',
+    label: 'SAN10 확장, 병종 연구',
     selection: { ...san10Selection, scenarioKey: 'san10-191@2' },
     startYear: 191,
     nations: 21,
@@ -122,7 +122,7 @@ const contracts = {
   },
   'san10-191-border-return': {
     id: 'san10-191-border-return',
-    label: 'SAN10 확장 · 접경귀환',
+    label: 'SAN10 확장, 접경귀환',
     selection: { ...san10Selection, scenarioKey: 'san10-191@2' },
     startYear: 191,
     nations: 21,
@@ -150,9 +150,9 @@ function profileRefs(id: ProfileId) {
 }
 const reasons = {
   RULES_UNAVAILABLE: '통합판의 도시 자원 규칙을 준비하고 있습니다.',
-  RESOURCES_UNAVAILABLE: '게시된 통합판 생성 자원을 확인하지 못했습니다.',
-  PRESETS_UNAVAILABLE: '생성 프리셋을 확인하지 못했습니다.',
-  FEATURE_PROFILE_UNAVAILABLE: '확장 월드 설정을 확인하지 못했습니다.',
+  RESOURCES_UNAVAILABLE: '게시된 통합판 생성 자원을 불러오지 못했습니다.',
+  PRESETS_UNAVAILABLE: '생성 프리셋을 불러오지 못했습니다.',
+  FEATURE_PROFILE_UNAVAILABLE: '확장 월드 설정을 불러오지 못했습니다.',
 } as const;
 type Unavailable = Identity & { available: false; code: keyof typeof reasons; reason: string };
 export type CreationPreset = {
@@ -191,6 +191,8 @@ export type AvailableCreationProfile = Identity & {
 export type CreationProfile = AvailableCreationProfile | Unavailable;
 type Resource = Pick<PublishedResource, 'kind' | 'name' | 'version' | 'content' | 'contentHash'>;
 export type PresetSource = { key: string; value: unknown };
+// 화면에는 이유 코드만 준다. 막힌 원인은 서버 기록에 남길 수 있게 호출자에게 넘긴다.
+export type CreationFailureReport = (code: string, error: unknown) => void;
 function unavailable(id: ProfileId, code: keyof typeof reasons): Unavailable {
   const profile = contracts[id];
   return { id: profile.id, label: profile.label, available: false, code, reason: reasons[code] };
@@ -202,12 +204,14 @@ export function creationProfile(
   presets: readonly PresetSource[],
   registry: RuleRegistry = ruleRegistry,
   profileId: ProfileId = 'integration-v01',
+  report: CreationFailureReport = () => {},
 ): CreationProfile {
   const profile = contracts[profileId],
     refs = profileRefs(profileId);
   try {
     checkRuleFeatures(providedRuleKeys, registry);
-  } catch {
+  } catch (error) {
+    report('RULES_UNAVAILABLE', error);
     return unavailable(profileId, 'RULES_UNAVAILABLE');
   }
   let map: z.infer<typeof operationalMapSchema>, scenario: z.infer<typeof scenarioSchema>;
@@ -272,7 +276,8 @@ export function creationProfile(
       throw new Error();
     const portraits = (portraitRow!.content as { portraits?: Record<string, unknown> }).portraits;
     if (!portraits || scenario.general.some((general) => !Object.hasOwn(portraits, general[1]))) throw new Error();
-  } catch {
+  } catch (error) {
+    report('RESOURCES_UNAVAILABLE', error);
     return unavailable(profileId, 'RESOURCES_UNAVAILABLE');
   }
   const options: CreationPreset[] = [];
@@ -289,13 +294,14 @@ export function creationProfile(
         turnTermMinutes: preset.turnTermMinutes,
         descriptions: [
           `NPC 공격 성향 ${preset.npc.aggression}배`,
-          `건국 보호 ${preset.protection.foundUntilMonths}개월 · 평화 보호 ${preset.protection.peaceMonths}개월`,
+          `건국 보호 ${preset.protection.foundUntilMonths}개월, 평화 보호 ${preset.protection.peaceMonths}개월`,
           preset.boost.smallWorld ? '소규모 월드 참가 보정 적용' : '소규모 월드 참가 보정 없음',
           preset.boost.lateJoin ? `늦은 참가 보정 ${preset.boost.lateJoin.fromYear}년차부터` : '늦은 참가 보정 없음',
         ],
       });
     }
-  } catch {
+  } catch (error) {
+    report('PRESETS_UNAVAILABLE', error);
     return unavailable(profileId, 'PRESETS_UNAVAILABLE');
   }
   return {
@@ -331,10 +337,11 @@ export function expandedCreationProfile(
   data: unknown,
   registry: RuleRegistry = ruleRegistry,
   profileId: (typeof expandedProfiles)[number][0] = 'integration-v01',
+  report: CreationFailureReport = () => {},
 ): CreationProfile {
   const identity =
     profileId === 'integration-v01'
-      ? ({ id: 'integration-v01-expanded', label: '통합판 확장 · 191년 군웅할거' } as const)
+      ? ({ id: 'integration-v01-expanded', label: '통합판 확장, 191년 군웅할거' } as const)
       : { id: contracts[profileId].id, label: contracts[profileId].label };
   let profile: FeatureProfile;
   try {
@@ -351,7 +358,8 @@ export function expandedCreationProfile(
     )
       throw new Error();
     checkRuleFeatures(providedRuleKeys, registry);
-  } catch {
+  } catch (error) {
+    report('FEATURE_PROFILE_UNAVAILABLE', error);
     return {
       ...identity,
       available: false,
@@ -376,21 +384,22 @@ export const artifactSelection = {
   mapKey: artifactMap,
   unitSetKey: 'expanded',
   statRulesKey: 'five-stats',
-  portraitMapKey: 'san10-expanded-portraits',
+  // 1판은 빈 표라 얼굴이 하나도 없었다. 2판은 1,004명, 3판부터 모든 장수의 초상을 잇는다.
+  portraitMapKey: 'san10-expanded-portraits@3',
 };
 export const artifactScenarioPattern = '^san10-expanded-[a-z0-9]+$';
 export const artifactPublication = { status: 'PUBLISHED', createdBy: null, publishedBy: null } as const;
 export const artifactMapVersion = {
   kind: 'MAP',
   name: artifactMap,
-  version: { gte: 1, lte: 3 },
+  version: { gte: 1, lte: 4 },
   ...artifactPublication,
 } as const;
 const artifactRefs = [
   artifactMapVersion,
   { kind: 'UNIT_SET', name: artifactSelection.unitSetKey, version: 1 },
   { kind: 'STAT_RULES', name: artifactSelection.statRulesKey, version: 1 },
-  { kind: 'PORTRAIT_MAP', name: artifactSelection.portraitMapKey, version: 1 },
+  { kind: 'PORTRAIT_MAP', ...parseResourceKey(artifactSelection.portraitMapKey) },
 ] as const;
 
 export async function artifactCreationProfiles(
@@ -443,6 +452,8 @@ export async function artifactCreationProfiles(
     version: row.version,
     contentHash: row.contentHash,
   }));
+  // 4판은 후삼국지11 땅 위에 다시 앉힌 지도다(D-124). 관문 열한 곳과 항구 쉰세 곳이 늘었다.
+  const redrawn = edition >= 4;
   return entries.map((entry) => {
     const scenarioCategory = categories[entry.name]!;
     const isEmpty = scenarioCategory === 'empty';
@@ -462,12 +473,12 @@ export async function artifactCreationProfiles(
       startYear: entry.year,
       counts: {
         cities: edition >= 2 ? 277 : 314,
-        gates: 8,
-        ports: 0,
+        gates: redrawn ? 19 : 8,
+        ports: redrawn ? 53 : 0,
         fields: edition >= 2 ? 38 : 0,
-        anchors: edition === 3 ? 195 : edition === 2 ? 157 : 322,
-        markers: edition >= 2 ? 323 : 322,
-        roads: edition >= 2 ? 585 : 467,
+        anchors: redrawn ? 206 : edition === 3 ? 195 : edition === 2 ? 157 : 322,
+        markers: redrawn ? 387 : edition >= 2 ? 323 : 322,
+        roads: redrawn ? 520 : edition >= 2 ? 585 : 467,
         generals: entry.generals,
         nations: entry.nations,
       },
@@ -495,57 +506,72 @@ export async function artifactCreationProfiles(
   });
 }
 
+/** 지금 고를 수 있는 월드 묶음이다. 관리자 생성 화면과 사용자 신청이 같은 목록을 쓴다. */
+export async function loadCreationProfiles(
+  tx: Prisma.TransactionClient,
+  expanded: boolean,
+  report: CreationFailureReport,
+): Promise<CreationProfile[]> {
+  const selectedIds: ProfileId[] = [...profileIds];
+  if (expanded) selectedIds.push(...expandedProfiles.map(([id]) => id));
+  const refs = [
+    ...new Map(selectedIds.flatMap(profileRefs).map((ref) => [`${ref.kind}/${ref.name}/${ref.version}`, ref])).values(),
+  ];
+  const rows = await tx.gameResource.findMany({
+    where: { status: 'PUBLISHED', OR: refs.map((ref) => ({ ...ref })) },
+    select: { kind: true, name: true, version: true, content: true, contentHash: true },
+  });
+  const presets = await Promise.all(
+    [...presetKeys, 'empty'].map(async (key) => {
+      try {
+        return {
+          key,
+          value: JSON.parse(await readFile(new URL(`preset/${key}.json`, resourceRoot()), 'utf8')) as unknown,
+        };
+      } catch (error) {
+        report('PRESET_FILE_UNAVAILABLE', error);
+        return { key, value: null };
+      }
+    }),
+  );
+  const artifactProfiles = await artifactCreationProfiles(tx, presets);
+  if (artifactProfiles) return artifactProfiles;
+  const profiles = profileIds.map((id) => creationProfile(rows, presets, ruleRegistry, id, report));
+  if (expanded) {
+    for (const [id, key] of expandedProfiles) {
+      let value: unknown;
+      try {
+        value = JSON.parse(await readFile(new URL(`feature-profile/${key}.json`, resourceRoot()), 'utf8'));
+      } catch (error) {
+        report('FEATURE_PROFILE_FILE_UNAVAILABLE', error);
+        value = null;
+      }
+      profiles.push(expandedCreationProfile(rows, presets, value, ruleRegistry, id, report));
+    }
+  }
+  return profiles;
+}
+
 export async function getWorldCreationOptions(ctx: Context, input: z.infer<typeof creationOptionsInput>) {
   if (!ctx.user || ctx.user.id !== input.expectedUserId)
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인한 계정이 바뀌었습니다. 다시 확인하세요.' });
+    throw new TRPCError({
+      code: 'UNAUTHORIZED',
+      message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.',
+    });
   ctx.reply.header('Cache-Control', 'no-store');
+  const report: CreationFailureReport = (code, error) =>
+    ctx.reply.log.warn({ code, diagnostic: errorDiagnostic(error) }, '월드 생성 설정을 쓸 수 없습니다.');
   try {
     return await ctx.db.$transaction(
       async (tx) => {
         const userId = await requireCurrentAdmin(tx, ctx, false);
-        const selectedIds: ProfileId[] = [...profileIds];
-        if (input.expandedProfiles === true) selectedIds.push(...expandedProfiles.map(([id]) => id));
-        const refs = [
-          ...new Map(
-            selectedIds.flatMap(profileRefs).map((ref) => [`${ref.kind}/${ref.name}/${ref.version}`, ref]),
-          ).values(),
-        ];
-        const rows = await tx.gameResource.findMany({
-          where: { status: 'PUBLISHED', OR: refs.map((ref) => ({ ...ref })) },
-          select: { kind: true, name: true, version: true, content: true, contentHash: true },
-        });
-        const presets = await Promise.all(
-          [...presetKeys, 'empty'].map(async (key) => {
-            try {
-              return {
-                key,
-                value: JSON.parse(await readFile(new URL(`preset/${key}.json`, resourceRoot()), 'utf8')) as unknown,
-              };
-            } catch {
-              return { key, value: null };
-            }
-          }),
-        );
-        const artifactProfiles = await artifactCreationProfiles(tx, presets);
-        if (artifactProfiles) return { userId, revision: hashState(artifactProfiles), profiles: artifactProfiles };
-        const profiles = profileIds.map((id) => creationProfile(rows, presets, ruleRegistry, id));
-        if (input.expandedProfiles === true) {
-          for (const [id, key] of expandedProfiles) {
-            let value: unknown;
-            try {
-              value = JSON.parse(await readFile(new URL(`feature-profile/${key}.json`, resourceRoot()), 'utf8'));
-            } catch {
-              value = null;
-            }
-            profiles.push(expandedCreationProfile(rows, presets, value, ruleRegistry, id));
-          }
-        }
+        const profiles = await loadCreationProfiles(tx, input.expandedProfiles === true, report);
         return { userId, revision: hashState(profiles), profiles };
       },
       { isolationLevel: 'RepeatableRead' },
     );
   } catch (error) {
     if (error instanceof TRPCError) throw error;
-    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '생성 설정을 확인하지 못했습니다.' });
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '생성 설정을 불러오지 못했습니다.', cause: error });
   }
 }

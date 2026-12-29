@@ -25,14 +25,19 @@ import {
 } from './candidates';
 import { personnelKeys, usePersonnelApi, type PersonnelBoard, type PersonnelMember } from './contract';
 import { Notices } from './OfferBox';
+import { ExpelButton } from './ExpelButton';
+import { OfficeNoteText } from './OfficeNoteText';
 import { cityOfficeHolder, LocalOffices, localOfficeTarget, MemberResidence } from './OfficeResidence';
 import styles from './Personnel.module.css';
 import pageStyles from './PersonnelPage.module.css';
+import { TroopBoard } from './TroopBoard';
+import { CityOfficeVolunteers } from './CityOfficeVolunteers';
+import { DiplomaticDelegates } from './DiplomaticDelegates';
 import { usePersonnelAction } from './usePersonnelAction';
 
-const KINDS = ['personnel.appoint', 'personnel.dismiss'] as const;
-const ACTOR_CHANGED = '장수가 바뀌었습니다. 요청을 보내지 않았습니다. 화면을 다시 확인하세요.';
-const OFFICE_CHANGED = '담당 관직이 바뀌었습니다. 새 담당자를 확인하세요.';
+const KINDS = ['personnel.appoint', 'personnel.dismiss', 'personnel.expel'] as const;
+const ACTOR_CHANGED = '그사이 장수가 바뀌어 요청을 보내지 않았습니다. 화면을 다시 봐 주세요.';
+const OFFICE_CHANGED = '담당 관직이 바뀌었습니다. 새 담당자를 봐 주세요.';
 
 type DetailsState = 'ready' | 'loading' | 'error';
 
@@ -154,12 +159,20 @@ export function PersonnelPage() {
               () => sameActor(cityKey === undefined ? undefined : { cityKey, officerLevel, holderId: generalId }),
             )
           }
+          onExpel={(generalId) =>
+            void action.submit({ kind: 'personnel.expel', generalId }, `expel-${generalId}`, () => sameActor())
+          }
         />
       ) : board.isError ? (
         <LoadError error={board.error} onRetry={() => void board.refetch()} />
       ) : (
         <LoadingState />
       )}
+      {board.data ? <CityOfficeVolunteers worldId={worldId} /> : null}
+      {roster.nation ? <TroopBoard key={`troops:${board.data?.actorId ?? ''}`} worldId={worldId} /> : null}
+      {roster.nation ? (
+        <DiplomaticDelegates key={`${roster.nation.id}:${board.data?.actorId ?? ''}`} worldId={worldId} />
+      ) : null}
     </section>
   );
 }
@@ -174,6 +187,7 @@ interface BoardProps {
   busyLabel?: string;
   onAppoint: (generalId: number, officerLevel: number, cityKey?: number) => void;
   onDismiss: (generalId: number, officerLevel: number, cityKey?: number) => void;
+  onExpel?: (generalId: number) => void;
 }
 
 export function PersonnelBoardView({
@@ -184,6 +198,7 @@ export function PersonnelBoardView({
   busyLabel = '처리 중',
   onAppoint,
   onDismiss,
+  onExpel,
 }: BoardProps) {
   const labels = useMemo(() => nameLabels(board.members), [board.members]);
   const byId = useMemo(() => new Map(board.members.map((m) => [m.generalId, m])), [board.members]);
@@ -192,12 +207,56 @@ export function PersonnelBoardView({
   const [openLevel, setOpenLevel] = useState<number | null>(null);
   // 도시 칸에서 주재 도시를 고친다 (T3-09).
   const officeCities = board.officeCities;
+  const canExpel = board.expel?.ok === true && onExpel !== undefined;
   const columns = useMemo(
-    () => memberColumns(labels, details, (m) => <MemberResidence member={m} cities={officeCities ?? []} />),
-    [labels, details, officeCities],
+    () => [
+      ...memberColumns(labels, details, (m) => <MemberResidence member={m} cities={officeCities ?? []} />),
+      ...(canExpel
+        ? [
+            {
+              key: 'expel',
+              label: '추방',
+              render: (m: PersonnelMember) => (
+                <ExpelButton
+                  member={m}
+                  label={labels.get(m.generalId) ?? m.name}
+                  busy={busyTarget === null ? null : busyTarget === `expel-${m.generalId}`}
+                  busyLabel={busyLabel}
+                  onExpel={onExpel}
+                />
+              ),
+            } satisfies Column<PersonnelMember>,
+          ]
+        : []),
+    ],
+    [labels, details, officeCities, canExpel, onExpel, busyTarget, busyLabel],
   );
   return (
     <>
+      {board.topVictories?.length ? (
+        <section className={styles.section} aria-labelledby="victory-leaders">
+          <h2 id="victory-leaders">오호장군</h2>
+          <ol>
+            {board.topVictories.map((member) => (
+              <li key={member.generalId}>
+                {member.name}, 승전 {member.wins}회
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
+      {board.topStratagem?.length ? (
+        <section className={styles.section} aria-labelledby="stratagem-leaders">
+          <h2 id="stratagem-leaders">건안칠자</h2>
+          <ol>
+            {board.topStratagem.map((member) => (
+              <li key={member.generalId}>
+                {member.name}, 계략 성공 {member.successes}회
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
       <section className={styles.section} aria-labelledby="levels-title">
         <h2 id="levels-title">직책 바꾸기</h2>
         <table className={`${styles.levels} ${pageStyles.levels}`}>
@@ -217,7 +276,11 @@ export function PersonnelBoardView({
                 holderLabel={level.holderId === null ? '' : (labels.get(level.holderId) ?? `장수 ${level.holderId}`)}
                 holderDetail={level.holderId === null ? undefined : details?.get(level.holderId)}
                 appoint={board.appoint}
-                candidates={candidates}
+                candidates={
+                  level.eligibleIds
+                    ? candidates.filter(({ member }) => level.eligibleIds!.includes(member.generalId))
+                    : candidates
+                }
                 detailsState={detailsState}
                 open={openLevel === level.officerLevel}
                 onOpen={(open) => setOpenLevel(open ? level.officerLevel : null)}
@@ -298,6 +361,13 @@ function memberColumns(
     },
     { key: 'title', label: '직책', sortValue: (m) => m.officerLevel, render: (m) => m.title },
     {
+      key: 'tenureYears',
+      label: '임관',
+      numeric: true,
+      sortValue: (m) => m.tenureYears ?? null,
+      render: (m) => (m.tenureYears === undefined ? '—' : `${m.tenureYears}년`),
+    },
+    {
       key: 'city',
       label: '도시',
       sortValue: (m) => m.city.name,
@@ -330,7 +400,7 @@ function memberColumns(
     },
     {
       key: 'traits',
-      label: '성격·특기',
+      label: '성격과 특기',
       render: (m) => (
         <span className={pageStyles.traits}>
           {traitTags(detail(m)).map((trait) => (
@@ -387,7 +457,10 @@ function LevelRows({
   return (
     <>
       <tr data-level={level.officerLevel}>
-        <td>{level.title}</td>
+        <td>
+          {level.title}
+          {level.note ? <OfficeNoteText note={level.note} /> : null}
+        </td>
         <td>
           {holder === null ? (
             <span className={styles.muted}>빈 자리</span>
@@ -404,7 +477,12 @@ function LevelRows({
               </span>
               <span className={pageStyles.holderText}>
                 <span>{holderLabel}</span>
-                {typeof holder === 'object' ? <span className={pageStyles.holderCity}>{holder.city.name}</span> : null}
+                {typeof holder === 'object' ? (
+                  <span className={pageStyles.holderCity}>
+                    {holder.tenureYears === undefined ? '' : `${holder.tenureYears}년, `}
+                    {holder.city.name}
+                  </span>
+                ) : null}
               </span>
             </span>
           )}
@@ -416,7 +494,7 @@ function LevelRows({
           ) : busy !== null ? (
             <span className={styles.controls}>
               <DisabledReason
-                reason={busyLabel === '보내는 중' ? '요청을 보내는 중입니다.' : '요청을 처리하는 중입니다.'}
+                reason={busyLabel === '보내는 중' ? '요청을 보내는 중입니다.' : '요청이 아직 진행 중입니다.'}
               >
                 {level.holderId === null ? '임명' : '해임'}
               </DisabledReason>
@@ -450,7 +528,7 @@ function LevelRows({
                 <>
                   <span className={pageStyles.chosen}>
                     고른 장수 <strong>{picked.label}</strong>
-                    {picked.detail ? ` · ${statLine(picked.detail)}` : null}
+                    {picked.detail ? `, ${statLine(picked.detail)}` : null}
                   </span>
                   <button
                     type="button"
@@ -479,6 +557,7 @@ function LevelRows({
             <CandidatePicker
               id={pickerId}
               title={level.title}
+              qualification={level.qualification}
               candidates={candidates}
               chosen={picked ? picked.member.generalId : null}
               detailsState={detailsState}

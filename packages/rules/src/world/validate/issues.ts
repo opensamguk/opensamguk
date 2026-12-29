@@ -27,7 +27,7 @@ const messages = {
   'link-missing-city': '연결 대상 도시가 없습니다.',
   'link-one-way': '도시 연결이 한쪽에만 있습니다.',
   'network-split': '도시 연결망이 나뉘어 있습니다.',
-  'terrain-open': '지형의 점 수나 닫힘이 맞지 않습니다.',
+  'terrain-open': '지형의 점 수가 맞지 않거나 끝이 닫히지 않았습니다.',
   'terrain-out-of-canvas': '지형 좌표가 캔버스 밖입니다.',
   'scenario-nation-city-missing': '국가의 도시가 지도에 없습니다.',
   'scenario-map-mismatch': '시나리오가 지정한 지도와 다릅니다.',
@@ -46,7 +46,7 @@ const messages = {
   'unitset-wall-missing': '성벽 병종이 없습니다.',
   'unitset-default-not-recruitable': '기본 병종을 모병할 수 없습니다.',
   'unitset-arm-unknown': '병종의 계통 이름이 없습니다.',
-  'unitset-coef-arm-unknown': '병종 계수의 병종·계열이 없습니다.',
+  'unitset-coef-arm-unknown': '병종 계수에 적은 병종이나 계열이 없습니다.',
   'stat-rules-inconsistent': '능력치 합계와 범위가 맞지 않습니다.',
   'scenario-stat-rules-mismatch': '시나리오와 장수 생성 능력치 판이 맞지 않습니다.',
 } as const;

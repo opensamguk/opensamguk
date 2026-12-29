@@ -37,6 +37,7 @@ it('같은 전선·시드에서 내정가는 정치 내정을, 무장은 출병�
 
 it('후방 인재 담당은 매력을 쓰는 주민 선정을 고른다', () => {
   const state = world({ leadership: 40, strength: 30, intel: 55, politics: 60, charm: 90 });
+  state.diplomacies = [];
   state.cities[1]!.connections = [4];
   state.cities[4]!.connections = [1, 2];
   state.cities[4]!.supplied = true;
@@ -47,16 +48,18 @@ it('후방 인재 담당은 매력을 쓰는 주민 선정을 고른다', () => 
 it.each([0, 50, 100])('매력 %i NPC의 모병량은 실제 차감 비용 안에서 최대이며 인구·통솔을 넘지 않는다', (charm) => {
   const state = world({ leadership: 100, strength: 50, intel: 50, politics: 50, charm });
   const general = state.generals[1]!;
-  Object.assign(general, { crew: 0, gold: 1001 });
+  // 개인 금 1,000은 훈련 몫으로 남으므로 모병에는 도시 금만 쓴다.
+  Object.assign(general, { crew: 0, gold: 1000 });
+  state.campaign!.units = state.campaign!.units.filter((unit) => unit.ownerId !== 1);
   state.cityResources!.cities['1']!.gold = general.gold;
   Object.assign(state.logistics!.cities['1']!, { iron: 1000, wood: 1000, horses: 1000 });
-  state.cities[1]!.population = 1000;
+  Object.assign(state.cities[1]!, { population: 200000, populationMax: 400000 });
   const decision = chooseGeneralTurn(state, general, createRng('int15-cost'), context);
   const candidate = decision.candidates.find((row) => row.key === 'recruit')!;
   expect(candidate).toBeDefined();
   const amount = candidate.args.amount as number;
   const cost = testUnits.crewTypes.find((row) => row.id === general.crewType)!.cost;
-  expect(amount).toBe(affordableRecruits(state, general, cost, 1000));
+  expect(amount).toBe(affordableRecruits(state, general, cost, 10000));
   expect(recruitCost(state, general, amount, cost, false)).toBeLessThanOrEqual(general.gold);
   expect(recruitCost(state, general, amount + 1, cost, false)).toBeGreaterThan(general.gold);
   expect(amount).toBeLessThanOrEqual(Math.min(state.cities[1]!.population, general.leadership * 100));

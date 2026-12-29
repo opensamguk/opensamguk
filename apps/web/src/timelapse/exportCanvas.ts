@@ -1,7 +1,7 @@
 import { EXPORT_SCALE, type DrawOp, type PngDrawing } from './export';
 
 // frameDrawing의 크기와 명령을 캔버스에 옮겨 PNG로 받고 내려받게 한다. 브라우저에서만 돈다 (docs/plans/T4-37.md 2.2).
-// 글꼴은 화면과 같은 --font-sans(Pretendard)다. 글자를 그리기 전에 글꼴을 다 불러왔는지 기다린다.
+// 글꼴은 화면과 같은 --font-sans다. 글자를 그리기 전에 글꼴을 다 불러왔는지 기다린다.
 
 function fontFamily(): string {
   const value = getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim();

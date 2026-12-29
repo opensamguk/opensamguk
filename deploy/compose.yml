@@ -64,9 +64,6 @@ services:
       SERVER_PORT: '3001'
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?}
       TRUST_PROXY: '1'
-      EMAIL_VERIFICATION_REQUIRED: '1'
-      MAIL_TRANSPORT: resend
-      MAIL_FROM: ${MAIL_FROM:?}
     depends_on:
       postgres:
         condition: service_healthy

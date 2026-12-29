@@ -101,7 +101,7 @@
   padding-top: var(--space-1);
   color: var(--color-text);
 }
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .emptyList > summary {
     min-height: 44px;
   }

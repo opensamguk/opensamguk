@@ -8,6 +8,7 @@ import type { RecordedInput, ReplayState } from './replay';
 import { enableReplayPolicy } from './policy/replay';
 import { applyPersonnelRecordStep } from './personnel/inputStep';
 import { validatePersonnelRecord } from './personnel/inputs';
+import { CITY_OFFICE_VOLUNTEER_FEATURE } from './personnel/cityOfficeVolunteers';
 import { runPersonnelMonth } from './personnel/monthStep';
 import { updateResidenceAnchors } from './personnel/residence';
 import { recordedLineageSuccession } from './lineage/control';
@@ -146,7 +147,16 @@ export const personnelFeature: RuleFeatureDefinition = {
   },
   checkArchive({ inputs, end }) {
     for (const input of inputs) {
-      if (!['personnel.appoint', 'personnel.dismiss', 'offer.respond', 'nationTurns.set'].includes(input.kind))
+      if (
+        ![
+          'personnel.appoint',
+          'personnel.dismiss',
+          'personnel.expel',
+          'offer.respond',
+          'personnel.volunteer',
+          'nationTurns.set',
+        ].includes(input.kind)
+      )
         continue;
       const { tick, ...record } = input;
       const { activeTick, ...result } = record.result as Record<string, unknown>;
@@ -227,12 +237,15 @@ function applyPersonnel(replay: ReplayState, input: RecordedInput): ReplayState 
 
 export const personnelInputKinds: readonly InputKindDefinition[] = [
   { kind: 'proposal.record', feature: 'personnel', route: 'queued', apply: applyProposalRecord },
-  ...['personnel.appoint', 'personnel.dismiss', 'offer.respond'].map((kind): InputKindDefinition => ({
-    kind,
-    feature: 'personnel',
-    route: 'queued',
-    apply: applyPersonnel,
-  })),
+  ...['personnel.appoint', 'personnel.dismiss', 'personnel.expel', 'offer.respond'].map(
+    (kind): InputKindDefinition => ({
+      kind,
+      feature: 'personnel',
+      route: 'queued',
+      apply: applyPersonnel,
+    }),
+  ),
+  { kind: 'personnel.volunteer', feature: CITY_OFFICE_VOLUNTEER_FEATURE, route: 'queued', apply: applyPersonnel },
   { kind: 'nationTurns.set', feature: 'personnel', route: 'direct', directTick: true, apply: applyPersonnel },
 ];
 

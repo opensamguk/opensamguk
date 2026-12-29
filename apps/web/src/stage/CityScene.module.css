@@ -1,0 +1,182 @@
+/* 성 전경(D-123): 통짜로 칠한 그림 한 장이 화면을 채우고, 구역 이름은 처마에 건 나무패로 단다. */
+.scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  container-type: size;
+  background: #8d7a5c;
+}
+/* 그림은 3:2다. 화면을 꽉 채우되 위 띠와 아래 명령 띠에 가리는 만큼만 잘린다. */
+.picture {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  --pic-w: max(100cqw, 150cqh);
+  --pic-h: max(66.667cqw, 100cqh);
+  --tag-floor: calc(var(--pic-h) - 100cqh + var(--hud, 0px) + 58px);
+  width: var(--pic-w);
+  aspect-ratio: 3 / 2;
+  transform: translateX(-50%);
+}
+.scene[data-ready='true'] .paint {
+  opacity: 1;
+}
+.paint,
+.motion {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.paint {
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 420ms ease;
+}
+.motion {
+  pointer-events: none;
+}
+/* 이름패는 그림 속 제자리에 걸되, 위 띠와 왼쪽 장수 목록에 가리면 안쪽으로 비켜 건다. */
+.tag {
+  position: absolute;
+  left: clamp(
+    calc((var(--pic-w) - 100cqw) / 2 + 48px + var(--notes-left, 0px)),
+    var(--x),
+    calc((var(--pic-w) + 100cqw) / 2 - 50px - var(--notes, 0px))
+  );
+  display: grid;
+  justify-items: center;
+  min-width: 78px;
+  min-height: 44px;
+  padding: 0 8px;
+  font: inherit;
+  color: #f0dca2;
+  background: none;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  transform: translate(-50%, -100%);
+  transform-origin: 50% 0;
+  filter: drop-shadow(0 3px 3px rgb(25 14 6 / 45%));
+  cursor: pointer;
+  transition: transform 160ms ease;
+}
+.tag:hover {
+  transform: translate(-50%, -104%);
+}
+.tag:focus-visible {
+  outline: 3px solid #fff3d4;
+  outline-offset: 2px;
+}
+.tagName {
+  font-family: var(--font-title);
+  font-size: 20px;
+  font-weight: var(--title-weight);
+  line-height: 1.15;
+}
+.tagNote {
+  max-width: 150px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.works {
+  color: #ffb27a;
+}
+.folk {
+  position: absolute;
+  width: 7%;
+  min-width: 44px;
+  height: 7%;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  cursor: help;
+}
+.folk:focus-visible {
+  outline: 3px solid #fff3d4;
+}
+.bubble {
+  position: absolute;
+  z-index: 2;
+  width: min(290px, 60cqw);
+  padding: 9px 13px 10px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #f2e8cf;
+  text-align: left;
+  background: #19100a var(--kit-panel-bg, none) center / 320px;
+  border: 1px solid #926022;
+  box-shadow: 0 5px 14px rgb(25 14 6 / 38%);
+  transform: translate(-50%, calc(-100% - 14px));
+  cursor: pointer;
+}
+.bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -10px;
+  left: 46%;
+  border: solid transparent;
+  border-width: 10px 4px 0 9px;
+  border-top-color: #ece0c5;
+}
+.bubble b {
+  display: block;
+}
+.placard {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--foot, 0px) + 12px);
+  padding: 7px 22px 8px;
+  color: #f7ead0;
+  white-space: nowrap;
+  background: var(--kit-btn, #4a2f1c) center / 100% 100% no-repeat;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.placard strong {
+  font-family: var(--font-title);
+  font-size: 20px;
+  font-weight: var(--title-weight);
+}
+.placard span {
+  margin-left: 10px;
+  font-size: 13px;
+}
+@media (max-width: 899px), (max-height: 560px) {
+  .tag {
+    min-width: 58px;
+    padding: 6px 10px;
+  }
+  .tagName {
+    font-size: 16px;
+  }
+  .tagNote {
+    display: none;
+  }
+}
+/* 세로로 긴 화면에서는 그림이 화면보다 훨씬 넓다. 이름패를 가장자리에 몰지 않고 옆으로 밀어 둘러본다. */
+@container (max-aspect-ratio: 1 / 1) {
+  .picture {
+    left: 0;
+    transform: none;
+  }
+  .tag {
+    left: var(--x);
+  }
+}
+@media (max-width: 899px) and (orientation: portrait) {
+  .scene {
+    overflow: auto hidden;
+    scrollbar-width: none;
+    touch-action: pan-x;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paint,
+  .tag {
+    transition: none;
+  }
+}

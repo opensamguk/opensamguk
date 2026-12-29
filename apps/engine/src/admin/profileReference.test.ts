@@ -39,6 +39,14 @@ it.each(['expanded-191-v1', 'expanded-191-v3', 'expanded-191-v7'])(
     const enabledOrigin = structuredClone(disabledOrigin);
     enabledOrigin.featureData!['city-upgrade-v1'] = { version: 1, enabled: true };
     expect(matchesPinnedFeatureProfile(enabledOrigin, selection, disabledReference)).toBe(false);
+    // 새 월드의 원생성에는 프로필에 없는 추가 명령 설정이 함께 들어간다.
+    for (const source of [origin, disabledOrigin]) {
+      const created = structuredClone(source);
+      created.featureData!['turn-commands-v1'] = { version: 1, enabled: true };
+      expect(matchesPinnedFeatureProfile(created, selection, source === origin ? reference : disabledReference)).toBe(
+        true,
+      );
+    }
     const changed = structuredClone(origin);
     (changed.featureData!['lineage-v1'] as { version: number }).version = 99;
     expect(matchesPinnedFeatureProfile(changed, selection, reference)).toBe(false);

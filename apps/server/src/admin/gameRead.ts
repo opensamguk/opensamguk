@@ -60,7 +60,7 @@ async function read<T>(
     });
   } catch (error) {
     if (error instanceof TRPCError) throw error;
-    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '운영 기록을 확인하지 못했습니다.' });
+    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '운영 기록을 불러오지 못했습니다.', cause: error });
   }
 }
 export function readAdminEditor(ctx: Context, input: z.infer<typeof adminEditorInput>) {

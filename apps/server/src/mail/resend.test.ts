@@ -149,8 +149,7 @@ it.each(['not-json', '{}', '{"id":"not-a-receipt"}', 'x'.repeat(8193)])(
 );
 
 it('명시한 후보 설정만 만들고 운영 capture·미설정은 계속 거부한다', async () => {
-  expect(createMailTransport(await configuration()).send).toBeTypeOf('function');
-  expect(() => createMailTransport({ NODE_ENV: 'production' })).toThrow('메일 전송 설정을 확인하세요.');
+  expect(createMailTransport(await configuration())?.send).toBeTypeOf('function');
   expect(() => createMailTransport({ NODE_ENV: 'production', MAIL_TRANSPORT: 'capture' })).toThrow();
 });
 

@@ -8,6 +8,7 @@ import type { PrismaClient } from '@opensamguk/db';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import fastify, { type FastifyRequest } from 'fastify';
 import pino, { type DestinationStream } from 'pino';
+import { z } from 'zod';
 import { authenticate, SESSION_SECONDS } from './auth/session';
 import { hashPassword } from './auth/password';
 import { appRouter, type AppRouter } from './router';
@@ -23,6 +24,8 @@ import { bindLegalPolicy } from './legal/publish';
 import { resolveWithdrawalPolicy, type WithdrawalPolicy } from './auth/withdrawalPolicy';
 import { deviceCookieOptions, prepareLoginAudit, resolveLoginAudit, type LoginAuditOptions } from './auth/loginAudit';
 import type { DiscordWebhookTransport } from './notifications/discordWebhook';
+import type { WebPushService } from './notifications/webPush';
+import { readBoardImage } from './routers/nationBoard';
 import { resourceAdminHttpGuard } from './resourceAdmin/http';
 
 export async function buildServer(options: {
@@ -42,6 +45,7 @@ export async function buildServer(options: {
   capacityMonitor?: CapacityMonitorConfig | null;
   loginAudit?: LoginAuditOptions | null;
   notificationTransport?: DiscordWebhookTransport;
+  webPush?: WebPushService | null;
 }) {
   const requireVerifiedEmail = emailVerificationRequired(process.env, options);
   const mapConfig = publicMapConfig(process.env);
@@ -146,8 +150,10 @@ export async function buildServer(options: {
     if (!identity) return reply.code(404).send();
     const portrait = await options.db.accountPortrait.findUnique({ where: { id, user: { status: 'ACTIVE' } } });
     if (!portrait) return reply.code(404).send();
+    // 본인, 같은 나라 사람, 초상을 살피는 관리자만 본다.
     if (
       identity.user.id !== portrait.userId &&
+      !(await options.db.user.findFirst({ where: { id: identity.user.id, role: 'ADMIN' }, select: { id: true } })) &&
       !(await options.db.general.findFirst({
         where: {
           userId: portrait.userId,
@@ -160,6 +166,17 @@ export async function buildServer(options: {
     )
       return reply.code(404).send();
     return reply.type('image/png').send(Buffer.from(portrait.png));
+  });
+  // 국가 게시판에 붙인 그림이다. 그 게시판을 읽을 수 있는 장수의 주인만 받는다.
+  server.get<{ Params: { id: string } }>('/trpc/board-image/:id', async (req, reply) => {
+    reply.header('Cache-Control', 'private, no-store');
+    const now = clock();
+    const identity = await authenticate(options.db, req.cookies.sid, now, false);
+    if (!identity || !z.uuid().safeParse(req.params.id).success) return reply.code(404).send();
+    const viewer = { user: identity.user, sessionId: identity.sessionId, now };
+    const png = await readBoardImage(options.db, viewer, req.params.id);
+    if (!png) return reply.code(404).send();
+    return reply.type('image/png').send(Buffer.from(png));
   });
   registerOpsHealth(server, options.db);
   const dummyPasswordHash = await hashPassword(randomBytes(32).toString('hex'));
@@ -187,13 +204,16 @@ export async function buildServer(options: {
           dummyPasswordHash,
           ip: req.ip,
           rateLimiter,
-          accountMail: options.mailTransport ? { transport: options.mailTransport, origin: publicOrigin } : undefined,
+          publicOrigin,
+          accountMail: options.mailTransport,
           notificationTransport: options.notificationTransport,
+          webPush: options.webPush ?? null,
           emailVerificationRequired: requireVerifiedEmail,
           legalPolicy,
           legalPolicyRequired: production,
           withdrawalPolicy,
           closeSession: realtime.closeSession,
+          connectedSessions: realtime.connectedSessions,
           loginAudit: audit
             ? {
                 ipHash: audit.ipHash,

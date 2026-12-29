@@ -20,6 +20,7 @@ import { controlClock } from '../apps/engine/src/world/clock';
 import { acquireLease, renewLease, releaseLease, type Lease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { pnpmCli } from './node-cli';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AppRouter의 반환 타입만 읽는다. createCaller를 실행하지 않는다.
 type Caller = ReturnType<AppRouter['createCaller']>['treaty'];
@@ -280,7 +281,10 @@ afterEach(async () => {
     if (owned.abortedAt !== undefined) await delay(Math.max(0, owned.abortedAt + 5100 - performance.now()));
     if (owned.lease) await releaseLease(db, owned.lease);
     if (owned.worldId) await db.world.deleteMany({ where: { id: owned.worldId } });
-    await db.user.deleteMany({ where: { id: { in: owned.users.map((user) => user.id) } } });
+    await deleteTestUsers(
+      db,
+      owned.users.map((user) => user.id),
+    );
   }
 });
 afterAll(async () => {
@@ -557,6 +561,7 @@ describe('T2-07 / AC-M2-06 첫 세 조항 실제 HTTP H1~H30', () => {
         'myRecent',
         'nextCursor',
         'pending',
+        'rankedAid',
         'targets',
       ]);
       expect(first.canPropose).toEqual({ ok: true });
@@ -1012,8 +1017,9 @@ describe('T2-07 / AC-M2-06 첫 세 조항 실제 HTTP H1~H30', () => {
     const recovered = value<State>(await call('treaty.request', { requestId: sent.requestId }));
     for (const data of [sent.result, declined.result, quote, list, recovered]) privateFields(data);
     expect(Object.keys(quote).sort()).toEqual(['cost', 'problem']);
-    expect(Object.keys(list).length).toBe(6);
-    expect(Object.keys(list.items[0]!).length).toBe(20);
+    expect(Object.keys(list).length).toBe(7);
+    // 서명한 두 사람의 이름과 초상(signatories)까지 스물한 칸이다.
+    expect(Object.keys(list.items[0]!).length).toBe(21);
     for (const target of list.targets) {
       expect(Object.keys(target).sort()).toEqual(['nation', 'relation', 'relationEndAt']);
       expect(Object.keys(target.nation).sort()).toEqual(['color', 'id', 'name']);

@@ -4,7 +4,7 @@ import { commandWorld, testUnits } from '../../test/commandFixture';
 import { emptyCityResourcesState } from '../cityResources/state';
 import { applyEffects } from '../commands/effects';
 import { deepFreeze } from '../personnel/testFixture';
-import { campaignAttack } from './attack';
+import { campaignAttack, campaignDefenders } from './attack';
 import { emptyCampaignState } from './state';
 
 function fixture() {
@@ -31,13 +31,15 @@ describe('AC-P2-24 공성 부곡의 성벽선제', () => {
     const world = fixture();
     world.cities[2]!.wall = wall;
     world.generals[1]!.injury = 17;
+    // 백마는 전투 뒤 부상을 막는다. 선제 교전이 있던 부상을 바꾸지 않는지만 본다.
+    world.equipment!.generals['1'] = { horse: 'horse_07_백마' };
     world.cityResources = emptyCityResourcesState(world);
     const garrison = [{ crewType: 1100, troops: 10, train: 100, atmos: 100 }];
     world.cityResources.cities['2']!.garrison = garrison;
     const unitSet = structuredClone(testUnits);
     unitSet.crewTypes.find(({ id }) => id === world.campaign!.units[0]!.crewType)!.effects = ['wallFirst'];
     const { result, state } = run(world, { ...actor, unitSet });
-    const rounds = result.logs[0]!.text.split('\n');
+    const rounds = result.logs.map((log) => log.text);
     expect(rounds[0]!.includes('성벽 선제 교전')).toBe(wall > 0);
     expect(rounds.findIndex((text) => text.includes('성벽 교전'))).toBe(wall === 0 ? 3 : wall === 1 ? -1 : 4);
     expect(rounds.findIndex((text) => text.includes('대 도시 병종1100'))).toBe(wall === 0 ? 2 : 3);
@@ -49,6 +51,17 @@ describe('AC-P2-24 공성 부곡의 성벽선제', () => {
 });
 
 describe('AC-M2-18 부곡의 실제 출병 대상', () => {
+  it('수비 기준은 부곡 소유자 대신 현 지휘관에게서 읽는다', () => {
+    const world = fixture();
+    world.generals[2]!.defenseThreshold = 999;
+    world.generals[3]!.defenseThreshold = 40;
+    world.campaign!.links = [{ masterId: 2, personId: 3, relation: 'LIEUTENANT' }];
+    world.campaign!.units[1]!.commanderId = 3;
+    world.campaign!.units[1]!.train = 40;
+    expect(campaignDefenders(world, 100, 2).map(({ id }) => id)).toEqual([2, 3]);
+    world.campaign!.units[1]!.atmos = 39;
+    expect(campaignDefenders(world, 100, 2).map(({ id }) => id)).toEqual([3]);
+  });
   it.each([10000, 0])('수비 부곡 없이 성벽 %i를 공격해도 점령 전 국가를 반환한다', (wall) => {
     const world = fixture();
     world.campaign!.units = world.campaign!.units.filter((unit) => unit.ownerId === 1);
@@ -70,7 +83,8 @@ describe('AC-INT-09 부곡 출병·점령', () => {
       before = structuredClone(world);
     const { state, result } = run(world);
     expect(state.cities[2]!.nationId).toBe(1);
-    expect(state.cities[2]!.wall).toBe(0);
+    // 점령한 쪽이 최대치의 절반까지 바로 고쳐 쓴다.
+    expect(state.cities[2]!.wall).toBe(500);
     expect(state.generals[1]!.cityKey).toBe(2);
     expect(state.nations[2]).toBeUndefined();
     expect(state.generals[2]!.nationId).toBeNull();
@@ -159,4 +173,34 @@ describe('AC-INT-09 부곡 출병·점령', () => {
     expect(state.generals[1]!.rice).toBe(world.generals[1]!.rice - 90);
     expect(state.campaign!.revision).toBe(1);
   });
+});
+
+it('부곡이 성벽을 무너뜨려도 공성 기여가 큰 국가가 도시를 받는다', () => {
+  const world = fixture();
+  world.nations[3] = { ...world.nations[2]!, id: 3, name: '국가3', capitalCityKey: 3 };
+  world.cities[3]!.nationId = 3;
+  world.cities[2]!.conflict = { 3: 100, 99: 1000 };
+  world.cities[2]!.conflictOrder = [99, 3];
+  const { result, state } = run(world);
+  expect(state.cities[2]).toMatchObject({ nationId: 3, conflict: {}, conflictOrder: [] });
+  expect(state.generals[1]!.cityKey).toBe(1);
+  expect(result.history).toContainEqual(
+    expect.objectContaining({ nationId: 3, text: expect.stringContaining('국가3에 도시가 넘어갔습니다') }),
+  );
+});
+
+it('AC-INT-32-5 성벽이나 수비병에 병력을 잃은 출병도 잃은 부대의 주인을 남긴다', () => {
+  const world = fixture();
+  world.campaign!.units = [{ ...world.campaign!.units[0]!, troops: 20 }];
+  const guarded = structuredClone(world);
+  world.cities[2]!.wall = 10_000;
+  const acting = { ...actor, recordBattleStats: true };
+  const wall = run(world, acting);
+  expect(wall.state.campaign!.units).toEqual([]);
+  expect(wall.result).toMatchObject({ generalEngagements: [], battleLossOwnerIds: [1] });
+  guarded.cityResources = emptyCityResourcesState(guarded);
+  guarded.cityResources.cities['2']!.garrison = [{ crewType: 1100, troops: 9000, train: 100, atmos: 100 }];
+  const garrison = run(guarded, acting);
+  expect(garrison.state.campaign!.units).toEqual([]);
+  expect(garrison.result).toMatchObject({ generalEngagements: [], battleLossOwnerIds: [1] });
 });

@@ -1,29 +1,23 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CITY_LAND as SHARED_LAND, cityLandSlots } from '@opensamguk/shared';
+import { hasPublicImage } from '@opensamguk/shared/public-images';
+import type { TurnDraftState } from '../turns/useTurnDraft';
 import { kitVariables } from '../ui/kit';
 import { CastleWindow, INSIDE_BUILDINGS, insideBlock } from './CastleWindow';
-import { CITY_LAND as SHARED_LAND, cityLandSlots } from '@opensamguk/shared';
-import type { TurnDraftState } from '../turns/useTurnDraft';
-import {
-  CampScene,
-  CITY_LAND,
-  CityScene,
-  asSiteKind,
-  castleSprite,
-  cityGrade,
-  landCells,
-  type CityLand,
-  type LandBuilding,
-} from './CityScene';
-import { LotWindow, reserveInDraft } from './LotWindow';
+import { CampScene, CityScene } from './CityScene';
+import { CITY_LAND, asSiteKind, cityGrade, type CityLand, type LandBuilding } from './cityLand';
+import { DISTRICTS, PICTURE_SPOTS, districtOf, pictureOf } from './cityPictures';
+import { buildLine, loadTalk } from './cityTalk';
+import { LotPicker, reserveInDraft } from './LotWindow';
 
 afterEach(cleanup);
 
 const hrefs = (container: HTMLElement) =>
   [...container.querySelectorAll('image')].map((node) => node.getAttribute('href') ?? '');
 
-describe('성 화면 (D-106)', () => {
+describe('성 전경 (D-106, D-123)', () => {
   it('거점 종류와 규모로 경, 특, 대, 중, 소, 현과 성 없는 거점을 고른다', () => {
     expect(cityGrade('CITY', 9)).toBe('경');
     expect(cityGrade('CITY', 8)).toBe('특');
@@ -36,63 +30,115 @@ describe('성 화면 (D-106)', () => {
     expect(asSiteKind('BOGUS')).toBe('CITY');
   });
 
-  it('등급이 높을수록 성 안 자리와 성 밖 땅이 많다', () => {
-    const grades = ['경', '특', '대', '중', '소', '현'] as const;
-    const outside = grades.map((grade) => {
-      const { core, ring } = CITY_LAND[grade];
-      return landCells(core + 2 * ring, core).length;
-    });
-    expect(outside).toEqual([128, 112, 72, 60, 32, 8]);
-    expect(grades.map((grade) => CITY_LAND[grade].core ** 2)).toEqual([16, 9, 9, 4, 4, 1]);
+  it('거점 종류와 규모와 지역으로 전경 그림을 고르고 아주 큰 성은 어디서나 큰 성이다', () => {
+    expect(pictureOf('PASS', 5, 'central')).toBe('pass');
+    expect(pictureOf('PORT', 5, 'yang')).toBe('port');
+    expect(pictureOf('FIELD', 1, 'central')).toBe('field');
+    expect(pictureOf('CITY', 4, 'central')).toBe('small');
+    expect(pictureOf('CITY', 6, 'central')).toBe('mid');
+    expect(pictureOf('CITY', 6, 'ba-shu')).toBe('shu');
+    expect(pictureOf('CITY', 9, 'ba-shu')).toBe('large');
+    expect(pictureOf('CITY', 5, 'east-goguryeo')).toBe('korea');
   });
 
-  it('거점 그림 고르기는 전체 지도와 같다', () => {
-    expect(castleSprite('CITY', 9)).toMatch(/city\/scene\/castles\/city-9\.webp/);
-    expect(castleSprite('CITY', 8)).toMatch(/castles\/capital\.webp/);
+  it('그림마다 이름패, 사람, 깃발, 연기 자리가 그림 안에 있다', () => {
+    for (const spots of Object.values(PICTURE_SPOTS)) {
+      const all = [...Object.values(spots.tags), ...Object.values(spots.folk), ...spots.flags, ...spots.smoke];
+      for (const [x, y] of all) {
+        expect(x).toBeGreaterThan(0);
+        expect(x).toBeLessThan(100);
+        expect(y).toBeGreaterThan(0);
+        expect(y).toBeLessThan(100);
+      }
+      expect(Object.keys(spots.tags)).toHaveLength(DISTRICTS.length);
+    }
   });
 
-  it('슬롯 방식 전경: 서버 땅 슬롯 수만큼 받침을 놓고 성벽 안을 누르면 성 안 창을 연다', () => {
+  it('짓는 건물은 모두 구역 하나에 들어간다', () => {
+    expect(districtOf('market', 'inside')).toBe('market');
+    expect(districtOf('stable', 'outside')).toBe('camp');
+    expect(districtOf('farm', 'outside')).toBe('field');
+    expect(districtOf('new_building', 'inside')).toBe('homes');
+  });
+
+  it('구역 이름패 여섯을 걸고 누르면 그 구역을 연다', () => {
     const open = vi.fn();
-    render(<CityScene cityName="낙양" kind="CITY" level={9} onOpenCastle={open} />);
-    const scene = screen.getByRole('group', { name: /낙양 성 화면: 경 등급, 성 안 자리 16칸, 성 밖 땅 128칸/ });
-    expect(scene.getAttribute('data-slots')).toBe('144');
-    expect(scene.getAttribute('data-gates')).toBe('4');
-    fireEvent.click(screen.getByRole('button', { name: '낙양성 안 보기' }));
-    fireEvent.keyDown(screen.getByRole('button', { name: '낙양성 안 보기' }), { key: 'Enter' });
-    expect(open).toHaveBeenCalledTimes(2);
+    const land = smallLand([
+      { slotId: '-0.5,-0.5', building: 'market', remainingTurns: 0, score: 50 },
+      { slotId: '1.5,1.5', building: 'citadel', remainingTurns: 2, score: 0 },
+    ]);
+    render(<CityScene cityName="복양" kind="CITY" level={5} land={land} onOpen={open} />);
+    expect(screen.getByRole('group', { name: '복양 성 화면: 소 등급, 빈 터 34칸' })).toBeTruthy();
+    expect(screen.getAllByTestId('city-district')).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button', { name: '시장 열기, 시장' }));
+    expect(open).toHaveBeenCalledWith('market');
+    expect(screen.getByRole('button', { name: '성문 열기, 성채 공사 2달 남음' }).textContent).toContain(
+      '성채 공사 2달',
+    );
   });
 
-  it('성 없는 거점은 성벽 없이 땅만 있다', () => {
-    render(<CityScene cityName="관도" kind="FIELD" level={1} />);
-    expect(screen.queryByRole('button', { name: /성 안 보기/ })).toBeNull();
-    const scene = screen.getByTestId('city-scene');
-    expect(scene.getAttribute('data-grade')).toBe('open');
-    expect(scene.getAttribute('data-slots')).toBe('25');
-    expect(scene.getAttribute('data-gates')).toBe('0');
+  it('구역 사람을 누르면 그 자리에서 말한다', async () => {
+    render(<CityScene cityName="복양" kind="CITY" level={5} />);
+    fireEvent.click(await screen.findByRole('button', { name: '시장 사람의 말 듣기' }, { timeout: 5000 }));
+    const bubble = screen.getByTestId('city-bubble');
+    expect(bubble.textContent!.length).toBeGreaterThan(5);
+    fireEvent.click(bubble);
+    expect(screen.queryByTestId('city-bubble')).toBeNull();
   });
 
-  it('진영 화면은 들판, 진영, 병종의 8방향 그림을 그린다', () => {
-    const { container } = render(<CampScene placeName="영천" crewType={1100} />);
-    expect(hrefs(container).some((href) => href.includes('battle/objects/camp'))).toBe(true);
-    expect(hrefs(container).some((href) => href.includes('battle/units8/1100'))).toBe(true);
+  it('AC-INT-32-6 같은 건물을 두 자리에 지어도 끝난 자리마다 다 지었다고 말한다', async () => {
+    const works = (first: number, cityKey = 3) => ({
+      ...smallLand([
+        { slotId: '1.5,1.5', building: 'citadel', remainingTurns: first, score: 0 },
+        { slotId: '-1.5,-1.5', building: 'citadel', remainingTurns: 2, score: 0 },
+      ]),
+      cityKey,
+    });
+    const page = (land: CityLand) => <CityScene cityName="복양" kind="CITY" level={5} land={land} />;
+    const { rerender } = render(page(works(1)));
+    await screen.findByRole('button', { name: '시장 사람의 말 듣기' }, { timeout: 5000 });
+    const said = () => screen.queryByTestId('city-bubble')?.textContent ?? '';
+    const pack = await loadTalk('central');
+    const line = buildLine(pack, 'citadel', 'after')!.text;
+    // 다른 도시로 옮긴 것은 완공이 아니다.
+    rerender(page(works(0, 4)));
+    expect(said()).not.toContain(line);
+    rerender(page(works(1)));
+    rerender(page(works(0)));
+    expect(said()).toContain(line);
+  });
+
+  it('성 밖에 나와 있으면 진영 화면이고 구역이 없다', () => {
+    render(<CampScene placeName="영천" />);
+    expect(screen.getByRole('img', { name: '영천 진영 화면' })).toBeTruthy();
+    expect(screen.queryAllByTestId('city-district')).toHaveLength(0);
   });
 });
 
-describe('성 안 창', () => {
-  it('성 안 건물 16종을 보이고 조건이 안 맞는 건물은 이유를 단다', () => {
+describe('성 도면', () => {
+  it('재야나 남의 성이면 성 안 건물 16종을 보기만 하고 조건이 안 맞는 건물은 이유를 단다', () => {
     expect(INSIDE_BUILDINGS).toHaveLength(16);
     const grand = INSIDE_BUILDINGS.find((building) => building.name === '대시장')!;
     expect(insideBlock(grand, '소', '낙양')).toBe('대 이상');
     expect(insideBlock(grand, '대', '낙양')).toBeNull();
     const close = vi.fn();
     render(<CastleWindow cityName="낙양" grade="소" onClose={close} />);
-    expect(screen.getByRole('heading', { name: '낙양성 안 (소)' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: '낙양 성 도면' })).toBeTruthy();
     expect(screen.getByRole('img', { name: '성 안 자리 4칸, 모두 빈 터' })).toBeTruthy();
     const list = screen.getByRole('list', { name: '성 안에 지을 수 있는 건물' });
     expect(list.querySelectorAll('li')).toHaveLength(16);
     expect(screen.getByText('업 한정')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '닫기' }));
     expect(close).toHaveBeenCalled();
+  });
+
+  it('구역을 바꾸면 그 구역의 건물이 먼저 나온다', () => {
+    render(<CastleWindow cityName="복양" grade="소" district="market" land={smallLand()} onClose={() => {}} />);
+    const tabs = within(screen.getByRole('group', { name: '구역' }));
+    expect(tabs.getByRole('button', { name: '시장' }).getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(tabs.getByRole('button', { name: '성문' }));
+    const first = screen.getByRole('list', { name: '성 밖에 지을 수 있는 건물' }).querySelector('li');
+    expect(first?.textContent).toContain('성채');
   });
 });
 
@@ -132,33 +178,20 @@ describe('성 건설 정보 (D-107)', () => {
     expect(CITY_LAND).toBe(SHARED_LAND);
   });
 
-  it('성 밖에 지은 건물과 공사 중인 건물의 남은 달 수를 그린다', () => {
+  it('도면은 지은 건물과 공사 중인 건물의 남은 달 수를 그린다', () => {
     const land = smallLand([
       { slotId: '-1.5,-1.5', building: 'farm', remainingTurns: 0, score: 50 },
       { slotId: '1.5,1.5', building: 'citadel', remainingTurns: 2, score: 0 },
-      { slotId: '-0.5,-0.5', building: 'market', remainingTurns: 0, score: 50 },
     ]);
-    const lot = vi.fn();
-    const { container } = render(<CityScene cityName="복양" kind="CITY" level={5} land={land} onLot={lot} />);
-    const built = [...container.querySelectorAll('[data-testid="lot-building"]')];
-    // 성 안 시장은 성 밖 그림에 없다.
-    expect(built.map((node) => node.getAttribute('data-building'))).toEqual(['farm', 'citadel']);
-    const citadel = built.find((node) => node.getAttribute('data-building') === 'citadel')!;
-    expect(citadel.getAttribute('opacity')).toBe('0.55');
-    expect(citadel.querySelector('[data-testid="lot-remaining"]')?.textContent).toBe('2');
-    // 슬롯 그림이 있는 건물(농지)은 캔버스에 그림으로 그리고 표식 아이콘, 이름표를 겹치지 않는다.
-    expect(built[0]!.querySelector('image')).toBeNull();
-    expect(built[0]!.textContent).not.toContain('농지');
-    expect(container.querySelector('[data-testid="city-scene"]')!.getAttribute('data-style')).toBe('central');
-    expect(screen.getByText('복양 (소, 빈 터 30)')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '성 밖 1.5,1.5 성채' }));
-    expect(lot).toHaveBeenCalledWith('1.5,1.5');
-    expect(container.querySelectorAll('[data-testid="city-lots"] [role="button"]')).toHaveLength(32);
+    const { container } = render(<CastleWindow cityName="복양" grade="소" land={land} onClose={() => {}} />);
+    expect(container.querySelectorAll('[data-zone="outside"][role="button"]')).toHaveLength(32);
+    expect(container.querySelector('[data-slot="-1.5,-1.5"]')?.getAttribute('data-building')).toBe('farm');
+    expect(screen.getByRole('button', { name: '성 밖 1.5,1.5 성채, 공사 2달 남음' }).textContent).toMatch(/2$/);
   });
 
   it('빈 터 창은 성 밖 건물의 비용과 기간, 막힌 이유를 보이고 고른 건설을 넣는다', () => {
     const reserve = vi.fn(() => ({ ok: true as const, slot: 2 }));
-    render(<LotWindow land={smallLand()} slotId="-1.5,-1.5" onReserve={reserve} onClose={() => {}} />);
+    render(<LotPicker land={smallLand()} slotId="-1.5,-1.5" onReserve={reserve} />);
     const list = screen.getByRole('list', { name: '성 밖에 지을 수 있는 건물' });
     expect(list.querySelectorAll('li')).toHaveLength(3);
     expect(screen.getByText('바닷가가 아닙니다.')).toBeTruthy();
@@ -175,8 +208,8 @@ describe('성 건설 정보 (D-107)', () => {
   it('지은 자리 창은 건물 이름과 철거를 보인다', () => {
     const reserve = vi.fn(() => ({ ok: false as const, message: '예턴에 빈 칸이 없습니다.' }));
     const land = smallLand([{ slotId: '1.5,1.5', building: 'citadel', remainingTurns: 1, score: 0 }]);
-    render(<LotWindow land={land} slotId="1.5,1.5" onReserve={reserve} onClose={() => {}} />);
-    expect(screen.getByRole('heading', { name: '성 밖 성채' })).toBeTruthy();
+    render(<LotPicker land={land} slotId="1.5,1.5" onReserve={reserve} />);
+    expect(screen.getByText('성채')).toBeTruthy();
     expect(screen.getByText('공사 중, 1달 남음')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '철거 예턴에 넣기' }));
     expect(reserve).toHaveBeenCalledWith({ commandKey: 'demolish', args: { slotId: '1.5,1.5' } });
@@ -184,14 +217,14 @@ describe('성 건설 정보 (D-107)', () => {
   });
 
   it('예턴에 넣을 연결이 없으면 넣기 단추를 막는다', () => {
-    render(<LotWindow land={smallLand()} slotId="-1.5,-1.5" onClose={() => {}} />);
+    render(<LotPicker land={smallLand()} slotId="-1.5,-1.5" />);
     fireEvent.click(screen.getByRole('button', { name: /농지/ }));
     expect((screen.getByRole('button', { name: '예턴에 넣기' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('초안의 첫 빈 칸에 직접 넣은 칸으로 넣고 저장은 하지 않는다', () => {
     const rest = { commandKey: 'rest', args: {}, explicit: false };
-    const edit = vi.fn();
+    const edit = vi.fn(() => true);
     const editAndSave = vi.fn();
     const draft = {
       turns: [{ commandKey: 'train', args: {}, explicit: true }, rest, rest],
@@ -228,7 +261,7 @@ describe('성 건설 정보 (D-107)', () => {
     expect(list.querySelectorAll('li')).toHaveLength(2);
     expect(screen.getByText('대 이상 성에만 지을 수 있습니다.')).toBeTruthy();
     expect(screen.getByText('금 300, 목재 30, 2달')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^시장/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^시장\s*금/ }));
     fireEvent.click(screen.getByRole('button', { name: '예턴에 넣기' }));
     expect(reserve).toHaveBeenCalledWith({ commandKey: 'build', args: { slotId: '-0.5,0.5', building: 'market' } });
     // 지은 자리를 고르면 철거를 보인다.
@@ -237,11 +270,12 @@ describe('성 건설 정보 (D-107)', () => {
   });
 });
 
-describe('UI 키트 변수', () => {
-  it('승인 목록에 있는 키트 그림을 CSS 변수로 만든다', () => {
+describe('물건 그림', () => {
+  it('승인 목록에 있는 그림만 CSS 변수로 만든다', () => {
     const vars = kitVariables();
-    expect(vars['--kit-frame-window']).toMatch(/^url\(".*ui\/kit-a\/frame-window\.webp"\)$/);
-    expect(vars['--kit-button-primary-1']).toMatch(/states\/button-primary-1\.webp/);
-    expect(vars['--kit-table-row-2']).toMatch(/states\/table-row-2\.webp/);
+    for (const name of ['leather', 'panel-bg', 'band', 'row']) {
+      const listed = hasPublicImage(`apps/web/src/art/ui/gold/${name}.webp`);
+      expect(Boolean(vars[`--kit-${name}`])).toBe(listed);
+    }
   });
 });

@@ -1,11 +1,15 @@
-/* 첩(패널): 먹 테두리 안쪽에 금니 실선, 그림자는 흐리지 않고 계단으로 떨어뜨린다 (INT-19). */
-.panel {
-  background: var(--color-surface);
-  border: var(--frame);
-  box-shadow: var(--frame-inset), var(--shadow-step);
+/* 칸: 창 돌판에 파인 홈 (D-131). */
+.sheet {
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+.panel {
+  composes: sheet;
+  composes: paper from '../ui/kitFrame.module.css';
+  border: 1px solid rgb(196 146 66 / 34%);
+  background: rgb(8 5 3 / 42%);
+  box-shadow: inset 0 2px 6px rgb(0 0 0 / 45%);
 }
 .head {
   display: flex;
@@ -14,19 +18,14 @@
   min-height: 40px;
   padding: var(--space-2) var(--space-3) 0;
 }
-/* 제목패: 주칠 바탕의 작은 현판 */
 .title {
   margin: 0;
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 12px 5px;
+  padding: 4px 0 2px;
   font-family: var(--font-title);
-  font-size: var(--title-sm);
-  font-weight: 400;
-  line-height: 1;
-  color: var(--color-accent-text);
-  background: var(--color-accent);
-  border: var(--frame);
+  font-size: 22px;
+  font-weight: var(--title-weight);
+  line-height: 1.1;
+  color: var(--color-text);
   scroll-margin-block-start: 80px;
 }
 .title:focus-visible {
@@ -87,7 +86,8 @@
   .actions {
     flex-wrap: wrap;
   }
-
+}
+@media (max-width: 767px), (pointer: coarse) {
   .actions a,
   .actions button {
     display: inline-flex;

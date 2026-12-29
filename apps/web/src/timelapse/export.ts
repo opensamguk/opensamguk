@@ -36,7 +36,7 @@ const LEGEND_HEIGHT = 12 + LEGEND_ROWS * LEGEND_ROW_HEIGHT;
 const FOOTER_HEIGHT = 24;
 export const EXPORT_WIDTH = MAP_WIDTH;
 export const EXPORT_HEIGHT = HEADER_HEIGHT + MAP_HEIGHT + LEGEND_HEIGHT + FOOTER_HEIGHT;
-// 공백지 색. 재생 화면과 메인 지도의 값과 같다.
+// 공백지 색. 재생 화면과 월드 지도의 값과 같다.
 export const NEUTRAL = '#d6d0c4';
 export const DOT_R = 6;
 const COLORS = {
@@ -79,7 +79,7 @@ export function frameDrawing(input: {
       kind: 'text',
       x: 12,
       y: 26,
-      text: `${worldName} · ${date}`,
+      text: `${worldName}, ${date}`,
       size: 16,
       color: COLORS.text,
       align: 'left',

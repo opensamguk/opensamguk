@@ -20,7 +20,7 @@ tools/* ───────────▶ 무엇이든 (배포물에 포함�
 - 예외: `apps/web`은 `@opensamguk/server/router`에서 tRPC `AppRouter` 타입만 import합니다 (`import type`).
   값 import는 lint가 막습니다.
 - 전투 시뮬레이터 예외 하나 ([T4-34](../plans/T4-34.md)). 정확한 파일에만 열고 `tools/lint-boundaries.test.ts`가 확인합니다.
-  - E1: `apps/web/src/battleSim/compute.ts`와 `compute.test.ts`만 `@opensamguk/rules`에서 `simulateBattle`·`unitSetSchema`·`BALANCE`·`commanderBattleModifiers` 값과 타입을 import합니다. 통합판 단일 교전은 엔진과 같은 지휘관 보정을 쓰며 관련 없는 세 능력치를 채우지 않습니다.
+  - E1: `apps/web/src/battleSim/compute.ts`와 `compute.test.ts`만 `@opensamguk/rules`에서 `simulateBattle`·`unitSetSchema`·`BALANCE`·`commanderBattleModifiers`·`personalityEffects`·`combatSpecialty` 값과 타입을 import합니다. 통합판 단일 교전은 엔진과 같은 지휘관 보정을 쓰며 관련 없는 세 능력치를 채우지 않습니다.
     `compute.ts`는 Worker 파일만 import하므로 이 코드는 Worker 묶음에만 들어갑니다. 이 두 파일도 `@opensamguk/shared/node`, engine·db 값, server 값, node 내장 모듈은 막힙니다.
   - E2는 [T4-86](../plans/T4-86.md)에서 없앴습니다. 화면은 월드 병종표를 `resources.worldRules`로 받고 `resources/` JSON을 묶지 않습니다.
 - E3 (T4-76): `apps/web/src/mapEditor/**`, `apps/web/src/admin/maps/**`, `apps/web/src/admin/resources/**`는 `@opensamguk/rules/resources`의 값과 타입만 읽습니다. rules 본 경로와 다른 하위 경로, shared/node, engine·db 값, server 값, Node 내장 모듈은 막습니다. 기존 `mapEditor/{contract,validate,sketch}.test.ts` 세 시험만 고정물 읽기와 PNG 해제에 쓰는 `node:fs`·`node:zlib`를 허용합니다. 다른 시험 파일에는 이 예외를 열지 않습니다.
@@ -28,7 +28,8 @@ tools/* ───────────▶ 무엇이든 (배포물에 포함�
 
 지도 편집기 예외 E3 ([T4-76](../plans/T4-76.md)): `apps/web/src/mapEditor/**`에서 `@opensamguk/rules/resource-validation`의 값과 타입만 읽습니다. rules 본 경로와 다른 하위 경로, `shared/node`, engine·db, server 값, Node 내장 모듈과 다른 패키지의 상대 경로 import는 막습니다. 공개 하위 경로는 순수 schema·검증 함수·타입·상수만 내보냅니다. 화면의 기존 임시 검증 코드를 바꾸는 작업은 후속 담당이 맡습니다.
 
-- E4 (T4-93, AC-P2-30): `apps/web/src/city/costPreview.ts`와 그 시험만 `@opensamguk/rules/logistics-costs`의 `recruitGoods`를 읽습니다. 이 공개 파일은 zod와 타입만 import하며 모집 비용 계산 하나만 내보냅니다. 화면은 비용을 복제하지 않고 참고용 예상 소비를 보여 줍니다. 최종 인원·재고·권한 판정과 소비는 엔진이 맡습니다. rules 본 경로, 다른 하위 경로, Node 내장 모듈, shared/node, engine·db·server 값은 계속 막습니다.
+- E4 (T4-93, AC-P2-30): `apps/web/src/city/costPreview.ts`와 그 시험만 `@opensamguk/rules/logistics-costs`의 `recruitGoods`와 `missingGoodsGold`를 읽습니다. 이 공개 파일은 zod와 타입만 import하며 모집 비용과 모자란 재화를 사는 값만 셈합니다. 화면은 비용을 복제하지 않고 참고용 예상 소비를 보여 줍니다. 최종 인원·재고·권한 판정과 소비는 엔진이 맡습니다. rules 본 경로, 다른 하위 경로, Node 내장 모듈, shared/node, engine·db·server 값은 계속 막습니다.
+- E5 (INT-31, AC-INT-31-6): `apps/web/src/clash/**`는 `@opensamguk/rules/clash`의 값과 타입만 읽습니다. 연습장은 월드와 서버 없이 혼자 하는 싸움이라 화면에서 규칙을 바로 부릅니다. 월드의 싸움은 서버가 정하고 화면은 `ClashView`만 받습니다. 규칙 폴더는 zod와 shared의 시드 난수만 읽습니다. rules 본 경로와 다른 하위 경로, shared/node, engine, db, server 값은 계속 막습니다.
 
 ## 패키지별 책임
 

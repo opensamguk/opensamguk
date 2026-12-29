@@ -51,11 +51,11 @@ describe('외교 현황 표', () => {
     const cells = (row: number) => within(rows[row]!).getAllByRole('cell');
     // 조조 줄: 대각선, 원소와 교전, 유표와 불가침(끝나는 달 포함)
     expect(cells(1).map((cell) => cell.dataset.relation ?? 'self')).toEqual(['self', 'WAR', 'NON_AGGRESSION']);
-    expect(cells(1)[1]!.textContent).toBe('★조조·원소 교전');
-    expect(cells(1)[2]!.textContent).toBe('@조조·유표 불가침 (192년 4월까지)');
+    expect(cells(1)[1]!.textContent).toBe('★조조, 원소 교전');
+    expect(cells(1)[2]!.textContent).toBe('@조조, 유표 불가침 (192년 4월까지)');
     // 원소 줄: 원소에서 본 같은 쌍도 같은 값이다.
-    expect(cells(2)[0]!.textContent).toBe('★원소·조조 교전');
-    expect(cells(2)[2]!.textContent).toBe('▲원소·유표 선포 (191년 9월까지)');
+    expect(cells(2)[0]!.textContent).toBe('★원소, 조조 교전');
+    expect(cells(2)[2]!.textContent).toBe('▲원소, 유표 선포 (191년 9월까지)');
     // 우리 줄 전체와 다른 줄의 우리 칸만 칠한다.
     expect(cells(1).every((cell) => cell.dataset.own === 'true')).toBe(true);
     expect(cells(2).map((cell) => cell.dataset.own === 'true')).toEqual([true, false, false]);
@@ -69,7 +69,7 @@ describe('외교 현황 표', () => {
   it('쌍이 없는 칸은 통상으로 둔다', () => {
     render(<RelationGridView data={{ ...data, pairs: [] }} ownNationId={2} />);
     const rows = within(screen.getByTestId('relation-grid')).getAllByRole('row');
-    expect(within(rows[1]!).getAllByRole('cell')[1]!.textContent).toBe('ㆍ조조·원소 통상');
+    expect(within(rows[1]!).getAllByRole('cell')[1]!.textContent).toBe('ㆍ조조, 원소 통상');
   });
 
   it('국가가 하나뿐이면 표를 그리지 않는다', () => {

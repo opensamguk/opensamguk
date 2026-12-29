@@ -3,6 +3,7 @@ import type { ClockStatus } from '../clock/clock';
 import { HUMAN_GENERAL_LIMIT } from '../general/creationBlock';
 import { lineageActive } from '../lineage/eligibility';
 import type { WorldView } from '../model/world';
+import { isTroopLeader } from '../worldEvents/state';
 import type { RecordedInput, ReplayState } from '../replay';
 
 export const POSSESSION_KIND = 'general.possess';
@@ -35,7 +36,11 @@ export const possessionAppliedSchema = z.strictObject({
 export const possessionFailure = (code: PossessionCode) => ({ code, message: POSSESSION_ERRORS[code] });
 
 export function availableNpc(world: WorldView, generalId: number, tick: number): boolean {
-  return world.generals[generalId]?.userId === null && lineageActive(world, generalId, tick);
+  return (
+    world.generals[generalId]?.userId === null &&
+    !isTroopLeader(world, generalId) &&
+    lineageActive(world, generalId, tick)
+  );
 }
 
 export function validatePossessionRecord(input: RecordedInput): void {

@@ -21,6 +21,8 @@ import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
 import type { AppRouter } from '../apps/server/src/router';
 import { testDatabaseUrl } from './test-database';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
+import { holdNpcDraft } from './npc-draft-fixture';
 
 // AC-P2-05·06: 4명 고정 차례의 실제 HTTP·PG 경계다. 공개491명 기수 전체의 인수는 아니다.
 const url = testDatabaseUrl({ TEST_DATABASE_URL: process.env.TEST_DATABASE_URL });
@@ -86,7 +88,7 @@ afterAll(async () => {
     await app?.close();
     if (!failed) {
       await db.world.deleteMany({ where: { id: { in: worldIds } } });
-      await db.user.deleteMany({ where: { id: { in: userIds } } });
+      await deleteTestUsers(db, userIds);
     }
   } finally {
     await db.$disconnect();
@@ -105,7 +107,7 @@ const snapshot = (worldId: string) =>
   db.$transaction((tx) => loadReplayState(tx, worldId), { isolationLevel: 'RepeatableRead' });
 async function fixture(research: ResearchName = 'greatsword') {
   const initial = commandInitial();
-  initial.seed = `nation-research-${randomUUID()}`;
+  initial.seed = 'nation-research';
   initial.statRules = { ...FIVE_STAT_RULES };
   initial.unitSet.crewTypes[1]!.requirements = [{ kind: 'research', name: research }];
   for (const general of initial.generals)
@@ -118,6 +120,8 @@ async function fixture(research: ResearchName = 'greatsword') {
   Object.assign(initial.generals[2]!, { nationId: 1, cityKey: 1, officerLevel: 5 });
   Object.assign(initial.generals[3]!, { nationId: 1, cityKey: 1, officerLevel: 1 });
   initial.generals[0]!.crew = 0;
+  // 1월과 7월에 쌓아 둔 자원이 줄어도 24턴 연구비(각 100,000)가 남게 한다.
+  Object.assign(initial.nations[0]!, { gold: 300_000, rice: 300_000 });
   const logistics = logisticsConfigSchema.parse(providedRuleData(initial, 60)['logistics-v1']);
   logistics.recruitPer100 = Object.fromEntries(
     Object.keys(logistics.recruitPer100).map((key) => [key, { iron: 0, wood: 0, horses: 0 }]),
@@ -157,6 +161,7 @@ async function fixture(research: ResearchName = 'greatsword') {
     [4, member],
   ] as const) {
     const idempotencyKey = randomUUID();
+    await holdNpcDraft(db, worldId, actor.id, [generalId]);
     const waiting = rpc('entry.possess', { worldId, generalId, expectedUserId: actor.id, idempotencyKey }, actor, true);
     try {
       await expect

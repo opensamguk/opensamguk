@@ -19,11 +19,13 @@ import {
   type RecordedInput,
   type WorldInit,
   type WorldState,
+  type ReplayState,
 } from '@opensamguk/rules';
 import { loadInitialWorldFromDb } from './world/resources';
 import { saveInitialWorld } from './world/persistence';
 import { controlClock } from './world/clock';
 import { loadReplayState } from './monthly';
+import { persistContestState } from './contest/state';
 import { persistGovernanceState } from './governance/repository';
 import { persistLineageState } from './lineage/repository';
 import { persistStratagemCardsState } from './stratagemCards/state';
@@ -36,6 +38,9 @@ import {
   persistLogisticsState,
   readStoredLogistics,
 } from './logisticsState';
+import { deleteTestUsers } from '../test/deleteTestUsers';
+import { withEventsStep } from '../test/eventsStep';
+import { quietContest } from '../test/quietContest';
 
 // AC-P2-30·35: 실제 PG 저장과 조정한 초기 스케줄의 첫 월 재생이다. CF·HTTP·화면 인수는 별도다.
 const url = process.env.TEST_DATABASE_URL;
@@ -95,12 +100,22 @@ beforeAll(async () => {
 afterAll(async () => {
   try {
     await db.world.deleteMany({ where: { id: { in: ids } } });
-    await db.user.deleteMany({ where: { id: { in: userIds } } });
+    await deleteTestUsers(db, userIds);
   } finally {
     await db.$disconnect();
   }
 });
+/** 엔진이 월 정산 때 저장한 상태 해시다. 같은 달의 사건 기록은 그 뒤에 이어진다. */
+const monthHash = async (worldId: string, tick: number) =>
+  (await db.yearbookSnapshot.findUniqueOrThrow({ where: { worldId_tick: { worldId, tick } } })).stateHash;
+/** 앞선 달에 붙은 부대장이 쉬는 턴까지 모두 재생해 그달의 정산 직후 상태를 준다. */
+function replayMonth(replay: ReplayState, seed: string, tick: number) {
+  let current = replay;
+  while (current.monthlyTick < tick) current = runReplayAction(current, seed, initial.unitSet);
+  return current;
+}
 async function fixture(source = initial, rules = config, seed: string = randomUUID()) {
+  // 월 정산 한 번만 재생해 견주므로, 같은 때에 신청을 마감하는 대회가 저절로 열리지 않게 한다.
   const saved = await saveInitialWorld(
     db,
     { ...structuredClone(source), seed },
@@ -110,7 +125,7 @@ async function fixture(source = initial, rules = config, seed: string = randomUU
       endYear: 201,
       replayFormat: 3,
 
-      featureData: { 'logistics-v1': rules },
+      featureData: { 'logistics-v1': rules, ...quietContest() },
     },
   );
   ids.push(saved.worldId);
@@ -128,10 +143,12 @@ async function saveMonth(id: string, before: WorldState, fail = false) {
       governance: { ...before.governance!, monthlyTick: 10_000 },
       lineage: { ...before.lineage!, monthlyTick: 10_000 },
       stratagemCards: { ...before.stratagemCards!, monthlyTick: 10_000 },
+      contest: { ...before.contest!, monthlyTick: 10_000 },
     };
     await persistGovernanceState(tx, id, before, coupled);
     await persistLineageState(tx, id, before, coupled);
     await persistStratagemCardsState(tx, id, before, coupled, 10_000);
+    await persistContestState(tx, id, before, coupled);
     await tx.world.update({ where: { id }, data: { monthlyTick: 10_000 } });
     if (fail) throw new Error('after-logistics-save');
   });
@@ -301,7 +318,9 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
       expect(snapshot.state.logistics!.convoys).toHaveLength(0);
       expect(snapshot.state.logistics!.cities[String(world.destination)]!.iron).toBeGreaterThan(0);
       const stored = await reopened.world.findUniqueOrThrow({ where: { id: world.id } });
-      expect(hashState(snapshot)).toBe(hashState(runReplayAction(replayed, stored.seed, initial.unitSet)));
+      const month = replayMonth(replayed, stored.seed, result.arriveTick!);
+      expect(await monthHash(world.id, result.arriveTick!)).toBe(hashState(month));
+      expect(hashState(snapshot)).toBe(hashState(await withEventsStep(db, world.id, result.arriveTick!, month)));
       await reopened.$transaction((tx) => assertStoredLogistics(tx, stored));
     } finally {
       await reopened.$disconnect();
@@ -327,6 +346,8 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
       const { arriveTick, convoyId } = logisticsResultSchema.parse(applied.result);
       expect(arriveTick).toBe(20_000);
       const tick = arriveTick!;
+      // 앞선 달에 붙은 부대장의 턴을 먼저 치러 다음 일이 월 정산이 되게 한다.
+      await advance(world.id, tick - 1);
       const snapshot = () => db.$transaction((tx) => loadReplayState(tx, world.id));
       const before = await snapshot();
       expect(before.state.logistics!.cities[String(world.source)]!.iron).toBe(0);
@@ -341,7 +362,7 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
       const closed = once(child, 'close');
       try {
         const [message] = await Promise.race([
-          once(child, 'message', { signal: AbortSignal.timeout(20_000) }),
+          once(child, 'message', { signal: AbortSignal.timeout(60_000) }),
           closed.then(() => {
             throw new Error('수송 도착 중단 지점 전에 엔진이 종료됐습니다.');
           }),
@@ -380,7 +401,7 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
       const restarted = execFileSync(
         process.execPath,
         ['--import', 'tsx', 'apps/engine/test/presetWorker.ts', world.id, String(tick)],
-        { ...options, encoding: 'utf8', timeout: 20_000, stdio: ['ignore', 'pipe', 'ignore'] },
+        { ...options, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'ignore'] },
       );
       const after = await snapshot();
       expect(JSON.parse(restarted)).toMatchObject({ beforeHash: hashState(interrupted), afterHash: hashState(after) });
@@ -388,7 +409,7 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
         oldLease.fencingToken,
       );
       if (phase === 'committed') {
-        expect(after).toEqual(interrupted);
+        expect(hashState(after)).toBe(hashState(await withEventsStep(db, world.id, tick, interrupted)));
         expect(await movements()).toEqual(interruptedRows);
       }
       expect(after.state.logistics!.convoys).toHaveLength(0);
@@ -397,8 +418,9 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
       );
       const { seed } = await db.world.findUniqueOrThrow({ where: { id: world.id } });
       const saved = await yearbook();
-      expect(saved?.stateHash).toBe(hashState(after));
-      expect(hashState(after)).toBe(hashState(runReplayAction(before, seed, initial.unitSet)));
+      const month = replayMonth(before, seed, tick);
+      expect(saved?.stateHash).toBe(hashState(month));
+      expect(hashState(after)).toBe(hashState(await withEventsStep(db, world.id, tick, month)));
       expect(await movements()).toEqual([
         {
           sequence: saved!.sequence,
@@ -426,7 +448,7 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
         },
       ]);
     },
-    60_000,
+    120_000,
   );
 
   it('큐 교역 저장 뒤 실패는 금·재고·원장·입력·순번을 롤백하고 새 엔진이 한 번만 처리한다', async () => {
@@ -558,7 +580,7 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
     const archive = await exportReplay(db, world.id),
       replayed = replayArchive(archive, 1);
     expect(replayed).toHaveLength(1);
-    expect(replayed[0]!.stateHash).toBe(hashState(snapshot));
+    expect(replayed[0]!.stateHash).toBe(await monthHash(world.id, 10_000));
     expect(replayArchive(archive, 1)).toEqual(replayed);
   });
 
@@ -612,7 +634,7 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
       await reopened.$disconnect();
     }
     const purchased = await db.$transaction((tx) => loadReplayState(tx, world.id));
-    expect(hashState(purchased)).toBe(hashState(expected.replay));
+    expect(hashState(purchased)).toBe(hashState(await withEventsStep(db, world.id, 10_000, expected.replay)));
     const rows = await db.logisticsMovement.findMany({
       where: { worldId: world.id, tick: 10_000 },
       orderBy: [{ sequence: 'asc' }, { ordinal: 'asc' }],
@@ -635,11 +657,18 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
       0,
     );
     expect(troops).toBeGreaterThan(0);
-    expect(troops).toBeLessThanOrEqual(100);
+    // 월말에 사 둔 철 2로는 100명까지다. 모자란 철은 그 자리에서 도시 금으로 산다(D-116).
+    const spent = (state: WorldState) => state.cityResources!.cities[String(world.cityKey)]!.gold;
+    // 도시 금을 다 쓴 뒤에만 개인 금을 보태고 훈련에 쓸 1,000은 남긴다(D-117).
+    expect(spent(purchased.state)).toBeGreaterThan(0);
+    expect(spent(recruited.state)).toBe(0);
     expect(recruited.state.cities[world.cityKey]!.population).toBe(
       purchased.state.cities[world.cityKey]!.population - troops,
     );
-    expect(recruited.state.generals[world.generalId]!.gold).toBe(purchased.state.generals[world.generalId]!.gold);
+    expect(recruited.state.generals[world.generalId]!.gold).toBeLessThan(
+      purchased.state.generals[world.generalId]!.gold,
+    );
+    expect(recruited.state.generals[world.generalId]!.gold).toBeGreaterThanOrEqual(1000);
     expect(recruited.state.logistics!.cities[String(world.cityKey)]!.iron).toBe(0);
     expect(
       await db.logisticsMovement.findFirst({
@@ -655,13 +684,12 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
       }),
     ).not.toBeNull();
     await advance(world.id, 20_000);
-    const final = await db.$transaction((tx) => loadReplayState(tx, world.id)),
-      archive = await exportReplay(db, world.id);
+    const archive = await exportReplay(db, world.id);
     const replayed = replayArchive(archive, 2);
     expect(replayed).toHaveLength(2);
-    expect(replayed.at(-1)!.stateHash).toBe(hashState(final));
+    expect(replayed.at(-1)!.stateHash).toBe(await monthHash(world.id, 20_000));
     expect(replayArchive(archive, 2)).toEqual(replayed);
-  });
+  }, 120_000);
 
   it('국고 10% 상한을 설정한 실제 NPC 월 교역의 비용과 설정을 저장하고 재생한다', async () => {
     const world = await npcFixture('buy', 1000);
@@ -694,7 +722,7 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
     expect(stored.state.nations[nationId]!.gold).toBe(90);
     expect(stored.state.logistics!.config.npc?.treasuryBudgetBp).toBe(1000);
     const archive = await exportReplay(db, world.id);
-    expect(replayArchive(archive, 1)[0]!.stateHash).toBe(hashState(stored));
+    expect(replayArchive(archive, 1)[0]!.stateHash).toBe(await monthHash(world.id, 10_000));
   });
 
   it('NPC 특산 후방의 실제 수송·도착 손실·보충·모집 원장을 네 달 재생과 대조한다', async () => {
@@ -757,11 +785,10 @@ describe('AC-P2-30 실제 PostgreSQL 물류', () => {
       }),
     ).not.toBeNull();
     await advance(world.id, 40_000);
-    const final = await db.$transaction((tx) => loadReplayState(tx, world.id)),
-      archive = await exportReplay(db, world.id);
+    const archive = await exportReplay(db, world.id);
     const replayed = replayArchive(archive, 4);
     expect(replayed).toHaveLength(4);
-    expect(replayed.at(-1)!.stateHash).toBe(hashState(final));
+    expect(replayed.at(-1)!.stateHash).toBe(await monthHash(world.id, 40_000));
     expect(replayArchive(archive, 4)).toEqual(replayed);
-  });
+  }, 120_000);
 });

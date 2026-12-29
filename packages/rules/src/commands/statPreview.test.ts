@@ -12,7 +12,7 @@ describe('AC-INT-15 명령 미리보기', () => {
   it('상시 제공 내정 점수를 계산하고 알 수 없는 행위자·명령은 거부한다', () => {
     const state = commandWorld();
     for (const general of Object.values(state.generals)) general.crew = 0;
-    expect(commandStatPreview(state, { generalId: 1 }, 'farm', {})).toEqual({ statScore: 70, goldCost: 100 });
+    expect(commandStatPreview(state, { generalId: 1 }, 'farm', {})).toEqual({ statScore: 70, goldCost: 20 });
     expect(commandStatPreview(state, { generalId: 999 }, 'farm', {})).toBeNull();
     expect(commandStatPreview(state, { generalId: 1 }, 'rest', {})).toBeNull();
   });
@@ -113,6 +113,12 @@ describe('AC-INT-15 명령 미리보기', () => {
       const preview = commandStatPreview(state, actor, key, args)!;
       expect(preview.goldCost).toBe(10000 - outcome.state.cityResources!.cities['1']!.gold);
       expect(outcome.state.generals[1]!.gold).toBe(0);
+      expect(preview.ownGold).toBeUndefined();
+      // 도시 금이 1 모자라면 총액은 그대로이고 모자란 1만 내 금으로 낸다.
+      const short = structuredClone(state);
+      short.cityResources!.cities['1']!.gold = preview.goldCost! - 1;
+      short.generals[1]!.gold = 5;
+      expect(commandStatPreview(short, actor, key, args)).toMatchObject({ goldCost: preview.goldCost, ownGold: 1 });
       if (key === 'train') expect(preview.gain).toBe(2);
       if (key === 'morale') expect(preview.gain).toBe(1);
     }

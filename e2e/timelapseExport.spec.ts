@@ -138,7 +138,7 @@ test('E8 국가 16개와 공백지의 범례를 모두 그린 PNG는 1400×1352�
   await test.info().attach('png-text-draws', { body: JSON.stringify(drawn), contentType: 'application/json' });
   const note = '국가 이름과 색은 그 달에 기록된 값입니다. 오픈삼국';
   expect(drawn.map(({ text }) => text)).toEqual([
-    `${world.name} · ${await dateOf(world, 10_000)}`,
+    `${world.name}, ${await dateOf(world, 10_000)}`,
     ...LEGEND_NATIONS.map(({ name }) => `${name} 1`),
     '공백지 1',
     note,

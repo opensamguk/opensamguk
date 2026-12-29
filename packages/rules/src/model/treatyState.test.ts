@@ -89,6 +89,7 @@ it.each([cloneWorld, (world: WorldState) => cloneWorldWithRegistry(world, extReg
 
 it('실제 휴식 턴은 부상을 회복하고 조약을 복제해 보존한다', () => {
   const world = treatyWorld();
+  world.generals[1]!.injury = 20;
   const before = structuredClone(world);
   const turn = runGeneralTurn(world, { generalId: 1, tick: 2000 }, { commandKey: 'rest', args: {} }, 'treaty-clone');
   expect(turn.commandKey).toBe('rest');
@@ -112,6 +113,7 @@ it('실패한 실제 명령도 효과 없는 복제 경로에서 조약을 보�
 it('기본 방침의 실패 뒤 휴식도 조약과 사람 장수 연결을 보존한다', () => {
   const world = treatyWorld();
   world.generals[1]!.gold = 0;
+  world.generals[1]!.injury = 20;
   const before = structuredClone(world);
   const turn = runGeneralTurn(
     world,
@@ -122,7 +124,7 @@ it('기본 방침의 실패 뒤 휴식도 조약과 사람 장수 연결을 보�
   );
   expect(turn.commandKey).toBe('rest');
   if ('code' in turn.result) throw new Error('방침 휴식이 실패했습니다.');
-  expect(turn.result.logs[0]?.text).toBe('기본 방침 실패: 금이 부족합니다. → 휴식');
+  expect(turn.result.logs[0]?.text).toBe('기본 방침 실패: 금이 부족합니다. 대신 휴식했습니다.');
   expect(turn.state.generals[1]!.injury).toBeLessThan(world.generals[1]!.injury);
   expect(turn.state.generals[1]!.userId).toBe('human');
   expectSeparateTreaties(turn.state, world);

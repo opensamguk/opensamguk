@@ -69,16 +69,16 @@ test('INT-15 예약 화면의 비용·능력치 점수·상승량이 실제 실�
       slots: [...commands, ...Array.from({ length: 28 }, () => null)],
     });
     await page.goto(`/w/${worldId}/turns`);
-    const editor = page.getByTestId('turn-editor');
+    const editor = page.getByTestId('turn-editor').filter({ visible: true });
     const row = (slot: number) => editor.locator(`tr[data-slot="${slot}"]`);
     await expect(row(1)).toContainText('능력치 점수 90');
-    await expect(row(1)).toContainText('금 100');
+    await expect(row(1)).toContainText('금 20');
     await expect(row(2)).toContainText('금 923');
     await expect(editor.locator('tbody tr')).toHaveCount(30);
     const before = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } });
     await loop.advanceTo(actor.nextTurnTick);
     const after = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } });
-    expect(before.gold - after.gold).toBe(100);
+    expect(before.gold - after.gold).toBe(20);
     await page.reload();
     await expect(row(1)).toContainText('금 923');
     const cityGold = async () =>

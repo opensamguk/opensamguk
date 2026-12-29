@@ -19,7 +19,7 @@
 .head {
   flex: none;
   font-weight: 800;
-  color: #ffd77a;
+  color: #e3cf9f;
   white-space: nowrap;
 }
 .note {
@@ -44,7 +44,7 @@
   padding: 1px 6px;
   font-size: var(--text-xs);
   color: #1a120a;
-  background: #c9a35a;
+  background: #a98b5d;
 }
 .track {
   flex: 1;

@@ -1,51 +1,37 @@
-import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, Outlet, useLocation, useParams } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { LogoutButton } from '../auth/LogoutButton';
-import { formatRemaining, useTurnCountdown } from '../game/countdown';
-import { errorCode, isNotFound } from '../game/errors';
+import { Outlet, useLocation, useParams } from '@tanstack/react-router';
+import { useCallback, useEffect, useRef } from 'react';
+import { useTurnCountdown } from '../game/countdown';
+import { errorCode } from '../game/errors';
 import { useHome, useWorldSummary } from '../game/queries';
-import { MessageButton, MessageDrawer, RealtimeStatusText } from '../messages/MessageDock';
+import { useAuthorityWatch } from '../messages/authority';
 import { NationNoticePopup } from '../messages/NationNotice';
+import { RealtimeProvider } from '../realtime/RealtimeContext';
 import { useWorldEvents } from '../realtime/useWorldEvents';
-import { AccountLinks } from './AccountLinks';
 import { boardKeys } from './boardKeys';
 import { useUnitsAfterTurn } from './unitsAfterTurn';
-import { GameNavigation } from './GameNavigation';
 import type { WorldSummary } from '../game/types';
-import { liveRefresh, topbarStatus } from '../game/worldWatch';
+import { liveRefresh } from '../game/worldWatch';
 import { useTRPC } from '../trpc';
-import styles from './GameLayout.module.css';
-import { SanctionNotice } from '../sanction/SanctionNotice';
 import { FirstTurnGuide } from '../onboarding/FirstTurnGuide';
-import { useNarrowTable } from '../ui/useNarrowTable';
+import { MapStage } from '../stage/MapStage';
+import { pagePath } from '../stage/stageWindow';
 
-// 전용 화면 뒤에 까는 게임 바탕(성 화면 바닥). 그림이 승인 목록에 없으면 바탕색만 남는다.
-const backdropSource = 'apps/web/src/art/city/scene/ground/luoyang.webp';
-const backdropImage = hasPublicImage(backdropSource) ? `url("${publicImageUrl(backdropSource)}")` : undefined;
-
-// 핵심 조작은 메인 한 화면에서 한다 (소유자 UI 정정 2026-10-21). 메뉴의 다른 주소는 넓게 보는 보조 화면이다.
-// 위쪽 띠에는 월드 이름, 현재 연월, 다음 턴까지 남은 시간, 메뉴, 로그아웃. 메인 본문은 화면 폭을 다 쓰고,
-// 전용 화면은 게임 바탕 위 키트 창 하나에 담는다.
+// 월드 화면의 뿌리. 월드 연결(SSE), 턴이 지난 뒤의 갱신, 메시지 권한 감시처럼 화면이 바뀌어도 이어져야 하는 일만 맡는다.
+// 보이는 것은 모두 게임 화면(MapStage)이 그린다.
 export function GameLayout() {
   const { worldId } = useParams({ from: '/w/$worldId' });
   const { pathname } = useLocation();
-  const entry = pathname.replace(/\/$/, '') === `/w/${worldId}/create`;
   const summary = useWorldSummary(worldId, true);
   const home = useHome(worldId);
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   // 월드 SSE(T2-10). 알림마다 해당 query만 다시 받고, 이어질 때마다(ready) 화면 전체를 한 번 다시 받는다.
   const realtime = useWorldEvents(worldId);
-  const [messagesOpen, setMessagesOpen] = useState(false);
-  const messageButton = useRef<HTMLButtonElement>(null);
-  const closeMessages = useCallback(() => {
-    setMessagesOpen(false);
-    messageButton.current?.focus();
-  }, []);
+  // 메시지와 공지 권한은 여기서 한 번만 지켜본다.
+  useAuthorityWatch(worldId);
 
-  // 0초가 되면 내 장수·월드 요약·기록을 다시 받는다. 같은 쿼리를 쓰는 메인 칸도 함께 바뀐다.
+  // 0초가 되면 내 장수·월드 요약·기록을 다시 받는다. 같은 쿼리를 쓰는 판도 함께 바뀐다.
   // SSE가 이어져 있으면 turn.result·monthly.done이 그 일을 하므로 끊긴 동안에만 쓴다 (T1-16 임시 방식의 대체, T2-10).
   const realtimeOpen = realtime.status === 'open';
   const refresh = useCallback(() => {
@@ -55,10 +41,21 @@ export function GameLayout() {
     void queryClient.invalidateQueries({ queryKey: trpc.records.pathKey() });
   }, [queryClient, realtimeOpen, trpc, worldId]);
   const nextTurnAt = home.data?.nextTurnAt ?? null;
-  const countdown = useTurnCountdown(nextTurnAt, refresh);
+  useTurnCountdown(nextTurnAt, refresh);
   // 실시간이 끊겨도 내 턴이 실행된 것을 home.get으로 안 뒤에 부곡 목록을 다시 받는다.
   useUnitsAfterTurn(worldId, nextTurnAt);
-  const noGeneral = home.isError && errorCode(home.error) === 'NOT_FOUND';
+
+  // 장수 만들기 화면 뒤에도 성 화면이 떠 있어(D-131) 장수가 없을 때 받은 방침, 명령 목록, 예턴이 남는다.
+  // 만들었든 이어받았든 물려받았든 내 장수가 바뀐 것을 알면 모두 다시 받는다.
+  const generalId = home.isError && errorCode(home.error) === 'NOT_FOUND' ? null : (home.data?.general.id ?? undefined);
+  const known = useRef<{ worldId: string; id: number | null } | null>(null);
+  useEffect(() => {
+    if (generalId === undefined) return;
+    const before = known.current;
+    known.current = { worldId, id: generalId };
+    if (generalId !== null && before?.worldId === worldId && before.id !== generalId)
+      void queryClient.invalidateQueries();
+  }, [generalId, queryClient, worldId]);
 
   // world.summary를 새로 받을 때마다 상태·모드 전환과 가속 중 갱신을 판단한다 (worldWatch.ts).
   // 끝난 판은 위 주기 조회가 멈추므로 여기서도 더 묻지 않는다.
@@ -77,78 +74,18 @@ export function GameLayout() {
     if (plan.board) for (const queryKey of boardKeys(trpc, worldId)) void queryClient.invalidateQueries({ queryKey });
   }, [data, summary.dataUpdatedAt, queryClient, trpc, worldId]);
 
-  const worldName =
-    summary.data?.name ?? (summary.isError && isNotFound(summary.error) ? '월드를 찾을 수 없습니다' : '월드');
-  // 끝난 판은 결과에 저장한 종료 연월을 쓴다. 서버의 gameDate도 같은 값이다.
-  const shown = data?.result ?? data?.gameDate;
-  const date = shown ? `${shown.year}년 ${shown.month}월` : '연월 —';
-  const nextText = topbarStatus(data, noGeneral, countdown, formatRemaining);
-  // 좁은 화면의 위 띠는 월드·연월·다음 턴·실시간·메시지만 둔다. 계정 조작은 아래 `전체` 메뉴로 옮긴다 (T4-97 U1).
-  // 한 곳에만 그려 운영 입구 확인(AC-INT-20)을 두 번 만들지 않는다. 장수 생성 화면은 메뉴가 없으므로 위 띠에 둔다.
-  // 좁은 메인은 게임 메뉴 막대 대신 메인 하단 막대를 쓰므로 계정 조작도 메인 `메뉴` 패널이 그린다 (INT-25).
-  const narrow = useNarrowTable();
-  const accountInMenu = narrow && !entry;
-  const onMain = pathname.replace(/\/$/, '') === `/w/${worldId}`;
-  const accountLinks = (className: string | undefined) => <AccountLinks className={className} logout={accountInMenu} />;
-  // 전용 화면(메인과 장수 생성 밖의 모든 주소)은 게임 바탕 위의 큰 창 하나로 연다 (INT-29 화면 개편 초안).
-  // 아래 약 150px은 나중에 들어올 명령 띠 자리로 비워 둔다.
-  const windowed = !entry && !onMain;
-
+  // 어느 주소든 바탕은 게임 화면 하나다(D-131). 게임 화면이 아닌 주소는 그 위에 창으로 뜬다.
   return (
-    <div className={styles.shell} data-has-navigation={!entry} data-windowed={windowed ? 'true' : undefined}>
-      {windowed ? (
-        <div className={styles.backdrop} aria-hidden="true" style={{ backgroundImage: backdropImage }} />
-      ) : null}
-      <header className={`${styles.topbar} kit-bar-top`}>
-        <Link to="/lobby" className={`${styles.navLink} kit-button`} data-kind="secondary">
-          로비
-        </Link>
-        <span className={styles.world}>{worldName}</span>
-        <span className={`${styles.meta} ${styles.date}`} data-testid="game-date">
-          {date}
-        </span>
-        <span
-          className={styles.meta}
-          data-testid="next-turn"
-          data-next-turn-at={nextTurnAt ?? undefined}
-          data-clock-mode={data?.clockMode}
-          aria-live="off"
-        >
-          {nextText}
-        </span>
-        <RealtimeStatusText status={realtime.status} />
-        <MessageButton
-          ref={messageButton}
-          worldId={worldId}
-          open={messagesOpen}
-          onToggle={() => (messagesOpen ? closeMessages() : setMessagesOpen(true))}
-        />
-        {accountInMenu ? null : accountLinks(styles.account)}
-        {accountInMenu ? null : <LogoutButton className={`${styles.logout} kit-button`} />}
-      </header>
-      {!entry ? (
-        <GameNavigation
-          worldId={worldId}
-          officerLevel={home.data?.general.officerLevel ?? 0}
-          accountLinks={accountInMenu && !onMain ? accountLinks : undefined}
-        />
-      ) : null}
-      <main className={styles.content}>
-        {windowed ? (
-          <div className={`${styles.window} kit-window`}>
-            <SanctionNotice worldId={worldId} />
-            <Outlet />
-          </div>
-        ) : (
-          <>
-            <SanctionNotice worldId={worldId} />
-            <Outlet />
-          </>
-        )}
-      </main>
-      {messagesOpen ? <MessageDrawer worldId={worldId} onClose={closeMessages} /> : null}
+    <RealtimeProvider value={realtime.status}>
+      <MapStage>
+        <Outlet />
+      </MapStage>
       <NationNoticePopup worldId={worldId} />
-      <FirstTurnGuide key={worldId} worldId={worldId} show={Boolean(home.data) && onMain} />
-    </div>
+      <FirstTurnGuide
+        key={worldId}
+        worldId={worldId}
+        show={Boolean(home.data) && pagePath(pathname, worldId) === null}
+      />
+    </RealtimeProvider>
   );
 }

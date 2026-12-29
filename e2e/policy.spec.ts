@@ -6,6 +6,7 @@ import {
   closeWorldForRejection,
   expect,
   HUMAN_ID,
+  SIDE_LINE,
   HUMAN_TURN,
   myCity,
   myGeneral,
@@ -17,6 +18,8 @@ import {
   waitPendingPolicy,
   type PolicyWorld,
 } from './policyFixture';
+import { pickerRegion } from './commandPicker';
+import { openTurns, openPanel } from './game';
 
 // T2-14 · AC-M2-17 화면: 메인의 기본 방침 고르기와 30칸 편집기의 빈 칸 표시를 실제 서버·DB·엔진으로 본다.
 // policyFixture가 이 파일만의 새 _test DB와 그 DB를 쓰는 API·Vite 서버를 띄운다. 시험마다 새 계정과 새 월드를 만들고
@@ -51,7 +54,7 @@ const OPTIONS = [
 ];
 const INACTIVE_AFTER_DAYS = 14;
 const INACTIVE_TEXT =
-  '정지한 시간을 빼고 월드 시간으로 14일 넘게 들어오지 않아도 직접 넣은 명령과 휴식은 그대로 하고 빈 칸만 기본 방침대로 합니다.';
+  '14일 넘게 자리를 비워도 넣어 둔 명령과 휴식은 그대로 따릅니다. 빈 칸만 기본 방침대로 합니다. 월드가 멈춘 동안은 날수에 넣지 않습니다.';
 const REST = { commandKey: 'rest', args: {}, name: '휴식' };
 
 const policyState = (
@@ -60,17 +63,24 @@ const policyState = (
   lastRejected: { policy: string; reason: string } | null = null,
 ) => ({ current, pending, lastRejected, options: OPTIONS, inactiveAfterDays: INACTIVE_AFTER_DAYS });
 
-const editor = (page: Page) => page.getByTestId('turn-editor');
+const editor = (page: Page) => page.getByTestId('turn-editor').filter({ visible: true });
 const row = (page: Page, slot: number) => editor(page).locator(`tr[data-slot="${slot}"]`);
 const policySelect = (page: Page) => page.getByTestId('policy-bar').getByLabel('기본 방침');
 const policyStatus = (page: Page) => page.getByTestId('policy-state');
 const sentence = (page: Page) => page.getByTestId('policy-sentence');
-const policyCell = (page: Page) =>
-  page
-    .locator('[data-main-area="general"] dl > div')
-    .filter({ has: page.locator('dt', { hasText: /^기본 방침$/ }) })
-    .locator('dd');
-const records = (page: Page) => page.locator('[data-main-area="general-records"] [data-record-kind="general"] li');
+// 장수 정보와 기록은 예턴과 같은 창 자리에 하나씩 열린다 (D-131). 읽을 때 그 판을 열고, 장수 칸은 본 뒤 예턴으로 돌아온다.
+async function expectPolicyCell(page: Page, text: string) {
+  const panel = await openPanel(page, '장수');
+  await expect(
+    panel
+      .locator('dl > div')
+      .filter({ has: page.locator('dt', { hasText: /^기본 방침$/ }) })
+      .locator('dd'),
+  ).toHaveText(text);
+  await openTurns(page);
+}
+const records = (page: Page) =>
+  page.locator('[data-main-area="general-records"] [data-record-kind="general"] li').filter({ hasNotText: SIDE_LINE });
 
 // httpBatchLink라 같은 때 보낸 요청이 한 주소로 묶여 올 수 있다. 주소의 경로 목록에서 순서를 찾는다.
 const pathsOf = (url: string) => new URL(url).pathname.split('/').pop()!.split(',');
@@ -112,6 +122,7 @@ async function login(page: Page, world: PolicyWorld) {
 async function openMain(page: Page, world: PolicyWorld) {
   await login(page, world);
   await page.goto(`/w/${world.id}`);
+  await openTurns(page);
   await expect(row(page, 30)).toBeVisible();
   await expect(policySelect(page)).toBeEnabled();
 }
@@ -119,9 +130,9 @@ async function openMain(page: Page, world: PolicyWorld) {
 // 고른 칸에 직접 휴식을 넣는다. keep이면 칸 선택을 그대로 둔다.
 async function putRest(page: Page, slot: number, keep = false) {
   await row(page, slot).click();
-  await editor(page).getByLabel('명령 찾기').fill('휴식');
-  await editor(page).getByRole('radio', { name: '휴식', exact: true }).check();
-  await editor(page)
+  await pickerRegion(editor(page)).getByLabel('명령 찾기').fill('휴식');
+  await pickerRegion(editor(page)).getByRole('radio', { name: '휴식', exact: true }).check();
+  await pickerRegion(editor(page))
     .getByRole('button', { name: `${slot}번 칸에 넣기` })
     .click();
   if (!keep) await row(page, slot).click();
@@ -159,7 +170,7 @@ test('1 고른 방침은 엔진 적용으로 바로 확정되고 새로고침 �
   evidence.policyBefore = before;
   expect(before).toEqual(policyState('none'));
   await expect(policySelect(page)).toHaveValue('none');
-  await expect(policyCell(page)).toHaveText('없음');
+  await expectPolicyCell(page, '없음');
 
   const { pending, outcome } = await choosePolicyWithEngine(page, world, 'farm');
   evidence.pendingInput = pending;
@@ -167,6 +178,7 @@ test('1 고른 방침은 엔진 적용으로 바로 확정되고 새로고침 �
   expect(pending).toMatchObject({ status: 'PENDING', payload: { policy: 'farm' }, generalId: HUMAN_ID });
 
   await page.reload();
+  await openTurns(page);
   await expect(policySelect(page)).toHaveValue('farm');
   const after = await api<Json>(page, 'general.policy', world.id);
   const home = await api<{ general: { policy: Json } }>(page, 'home.get', world.id);
@@ -176,7 +188,7 @@ test('1 고른 방침은 엔진 적용으로 바로 확정되고 새로고침 �
   expect(home.general.policy).toEqual({ key: 'farm', name: '권농' });
   await expect(sentence(page)).toHaveText('빈 칸은 농지 개간을 합니다. 실패하면 휴식합니다.');
   await expect(page.getByTestId('policy-inactive')).toHaveText(INACTIVE_TEXT);
-  await expect(policyCell(page)).toHaveText('권농');
+  await expectPolicyCell(page, '권농');
   await expect(row(page, 1)).toHaveAttribute('data-empty', 'true');
   await expect(row(page, 1)).toContainText('(권농) 농지 개간');
 
@@ -211,7 +223,7 @@ test('2 엔진이 처리하기 전에는 처리 중이고 5초 뒤 pending을 �
   await expect(policyStatus(page)).toHaveText('처리 중');
   await expect(policySelect(page)).toBeDisabled();
   await expect(policySelect(page)).toHaveValue('drill');
-  await expect(sentence(page)).toHaveText('빈 칸은 휴식합니다. 처리되면 훈련으로 바뀝니다.');
+  await expect(sentence(page)).toHaveText('빈 칸은 휴식합니다. 적용되면 훈련으로 바뀝니다.');
   const outcome = await responded;
   evidence.setPolicy = outcome;
   expect(outcome).toEqual({ input: { worldId: world.id, policy: 'drill' }, data: { status: 'pending' } });
@@ -232,7 +244,7 @@ test('2 엔진이 처리하기 전에는 처리 중이고 5초 뒤 pending을 �
     },
   ]);
   await expect(policyStatus(page)).toHaveText('처리 중');
-  await expect(policyCell(page)).toHaveText('없음');
+  await expectPolicyCell(page, '없음');
   await expect(row(page, 1)).toContainText('(빈 칸) 휴식');
 
   await processInputs(world);
@@ -243,7 +255,7 @@ test('2 엔진이 처리하기 전에는 처리 중이고 5초 뒤 pending을 �
   await expect(sentence(page)).toHaveText('빈 칸은 훈련을 합니다. 이미 최대면 사기진작을 합니다. 실패하면 휴식합니다.');
   await expect(row(page, 1)).toContainText('(훈련) 훈련');
   // 확정 시점에 home.get을 다시 읽어 장수 정보 칸도 바뀐다 (계획 정정 3).
-  await expect(policyCell(page)).toHaveText('훈련');
+  await expectPolicyCell(page, '훈련');
 
   const applied = await api<Json>(page, 'general.policy', world.id);
   const inputs = await policyInputs(world);
@@ -284,6 +296,8 @@ test('3 빈 칸과 직접 넣은 휴식은 저장과 새로고침을 거쳐도 �
   expect(set.input).toEqual({
     expectedUserId: world.userId,
     expectedActorId: world.generalId,
+    // 응답을 잃고 다시 보내도 한 번만 저장하게 하는 번호다(AC-INT-31-2).
+    requestId: expect.any(String),
     worldId: world.id,
     revision: before.revision,
     slots: [{ commandKey: 'rest', args: {} }, ...Array.from({ length: 29 }, () => null)],
@@ -294,6 +308,7 @@ test('3 빈 칸과 직접 넣은 휴식은 저장과 새로고침을 거쳐도 �
   expect(setSlots.slice(1)).toEqual(Array.from({ length: 29 }, () => ({ ...REST, explicit: false })));
 
   await page.reload();
+  await openTurns(page);
   await expect(row(page, 1)).not.toHaveAttribute('data-empty', 'true');
   await expect(row(page, 1).getByRole('gridcell').nth(2)).toHaveText('휴식');
   await expect(row(page, 2)).toHaveAttribute('data-empty', 'true');
@@ -334,13 +349,14 @@ test('4 저장하지 않은 편집과 고른 칸은 방침을 바꿔도 남고 �
   await expect(editor(page).getByTestId('selection')).toHaveText('선택: 3번 칸');
   await expect(row(page, 3)).not.toHaveAttribute('data-empty', 'true');
   await expect(row(page, 4)).toContainText('(치안) 치안 강화');
-  await expect(policyCell(page)).toHaveText('치안');
+  await expectPolicyCell(page, '치안');
   const server = await api<TurnList>(page, 'turns.get', world.id);
   evidence.turnsAfterPolicy = server;
   expect(server.slots.every((slot) => !slot.explicit)).toBe(true);
 
   const other = await context.newPage();
   await other.goto(`/w/${world.id}`);
+  await openTurns(other);
   await expect(row(other, 30)).toBeVisible();
   await putRest(other, 5);
   await save(other);
@@ -350,7 +366,7 @@ test('4 저장하지 않은 편집과 고른 칸은 방침을 바꿔도 남고 �
   const stale = await staleSave;
   evidence.staleSet = stale;
   expect(stale.data).toMatchObject({ ok: false, reason: 'STALE' });
-  await expect(editor(page).getByTestId('stale-alert')).toContainText('내 편집 1건은 버리지 않고 보관했습니다.');
+  await expect(editor(page).getByTestId('stale-alert')).toContainText('내 편집 1건은 버리지 않고 남겨 두었습니다.');
   await expect(row(page, 5)).not.toHaveAttribute('data-empty', 'true');
   await expect(row(page, 3)).toHaveAttribute('data-empty', 'true');
   await expect(policySelect(page)).toHaveValue('security');
@@ -387,15 +403,30 @@ test('5 소속 장수의 빈 칸은 엔진 턴에서 권농 방침의 농지 개
   const cityAfter = await myCity(world);
   evidence.db = { logs, cityAfter, clock: await readWorld(world) };
   // 고정물이 사람 소유자를 general.possess 입력으로 붙여 시계 0에 '맡았습니다' 기록이 먼저 남는다.
-  expect(logs).toHaveLength(2);
-  expect(logs[0]).toEqual(POSSESS_LOG);
-  expect(logs[1]).toMatchObject({ tick: HUMAN_TURN, commandKey: 'farm', kind: 'success' });
-  expect(logs[1]!.text).toMatch(/^기본 방침\(권농\)으로 농지 개간\n농지 개간: \d+$/);
+  // 그 뒤 명령 줄마다 한 행이다(INT-29 기록 조각 v1).
+  expect(logs).toMatchObject([
+    POSSESS_LOG,
+    { tick: HUMAN_TURN, commandKey: 'farm', kind: 'success', text: '기본 방침(권농)으로 농지 개간' },
+    {
+      tick: HUMAN_TURN,
+      commandKey: 'farm',
+      kind: 'success',
+      text: expect.stringMatching(
+        /^농지 개간 작업으로 [\d,]+ 상승했습니다\.(?: 대성공했습니다\.| 성과가 저조했습니다\.)?$/,
+      ),
+    },
+  ]);
 
   await page.reload();
-  await expect(records(page)).toHaveCount(2);
-  await expect(records(page).first()).toContainText('기본 방침(권농)으로 농지 개간');
+  await openPanel(page, '기록');
+  await expect(records(page)).toHaveCount(3);
+  await expect(records(page).nth(0)).toContainText('기본 방침(권농)으로 농지 개간');
+  await expect(records(page).nth(1).locator('span').last()).toHaveText(
+    /^농지 개간 작업으로 [\d,]+ 상승했습니다\.(?: 대성공했습니다\.| 성과가 저조했습니다\.)?$/,
+  );
+  await expect(records(page).nth(2)).toContainText('이 장수를 맡았습니다.');
   await expect(records(page).first()).toHaveAttribute('data-log-kind', 'success');
+  await openTurns(page);
   // 1번 칸은 당겨진 직접 휴식, 나머지는 빈 칸이다.
   await expect(row(page, 1)).not.toHaveAttribute('data-empty', 'true');
   await expect(row(page, 1).getByRole('gridcell').nth(2)).toHaveText('휴식');
@@ -430,26 +461,41 @@ test('6 재야 장수의 빈 칸은 방침 명령이 실패하면 휴식하고 �
   expect(first).toContainEqual({ generalId: HUMAN_ID, tick: HUMAN_TURN, commandKey: 'rest' });
   expect(afterFirst).toEqual([
     POSSESS_LOG,
-    { tick: HUMAN_TURN, commandKey: 'rest', kind: 'success', text: '기본 방침 실패: 국가에 소속되어야 합니다. → 휴식' },
+    {
+      tick: HUMAN_TURN,
+      commandKey: 'rest',
+      kind: 'success',
+      text: '기본 방침 실패: 국가에 소속되어야 합니다. 대신 휴식했습니다.',
+    },
   ]);
 
   const second = await advance(world, general.nextTurnTick + 10_000);
-  const afterSecond = await myLogs(world);
+  // 월 정산에서 명품을 찾는 일은 확률이라 명령 기록만 본다.
+  const allLogs = await myLogs(world);
+  const afterSecond = allLogs.filter((log) => log.commandKey !== 'equipment.discovery');
   evidence.second = { executions: second, logs: afterSecond, clock: await readWorld(world) };
   expect(second).toContainEqual({ generalId: HUMAN_ID, tick: HUMAN_TURN + 10_000, commandKey: 'rest' });
   expect(afterSecond).toEqual([
     POSSESS_LOG,
-    { tick: HUMAN_TURN, commandKey: 'rest', kind: 'success', text: '기본 방침 실패: 국가에 소속되어야 합니다. → 휴식' },
-    { tick: HUMAN_TURN + 10_000, commandKey: 'rest', kind: 'success', text: '휴식' },
+    {
+      tick: HUMAN_TURN,
+      commandKey: 'rest',
+      kind: 'success',
+      text: '기본 방침 실패: 국가에 소속되어야 합니다. 대신 휴식했습니다.',
+    },
+    { tick: HUMAN_TURN + 10_000, commandKey: 'rest', kind: 'success', text: '휴식했습니다.' },
   ]);
 
   await page.reload();
+  await openPanel(page, '기록');
   // 최근 기록은 최신순이다. 직접 휴식 줄에는 기본 방침 문구가 없다.
-  await expect(records(page)).toHaveCount(3);
-  await expect(records(page).nth(0)).toContainText('휴식');
-  await expect(records(page).nth(0)).not.toContainText('기본 방침');
-  await expect(records(page).nth(1)).toContainText('기본 방침 실패: 국가에 소속되어야 합니다. → 휴식');
-  await expect(records(page).nth(2)).toContainText(POSSESS_LOG.text);
+  await expect(records(page)).toHaveCount(allLogs.length);
+  const commands = records(page).filter({ hasNotText: '명품' });
+  await expect(commands.nth(0)).toContainText('휴식');
+  await expect(commands.nth(0)).not.toContainText('기본 방침');
+  await expect(commands.nth(1)).toContainText('기본 방침 실패: 국가에 소속되어야 합니다. 대신 휴식했습니다.');
+  await expect(commands.nth(2)).toContainText(POSSESS_LOG.text);
+  await openTurns(page);
   for (const slot of [1, 2, 30]) {
     await expect(row(page, slot)).toHaveAttribute('data-empty', 'true');
     await expect(row(page, slot)).toContainText('(권농) 농지 개간');
@@ -498,7 +544,7 @@ test('7 접수된 방침을 엔진이 거절하면 이유를 문장으로 보이
   await expect(policySelect(page)).toHaveValue('none');
   await expect(policyStatus(page)).toHaveText('');
   await expect(sentence(page)).toHaveText('빈 칸은 휴식합니다.');
-  await expect(policyCell(page)).toHaveText('없음');
+  await expectPolicyCell(page, '없음');
   const rejected = await api<Json>(page, 'general.policy', world.id);
   evidence.policyRejected = rejected;
   expect(rejected).toEqual(policyState('none', null, { policy: 'farm', reason: 'WORLD_CLOSED' }));

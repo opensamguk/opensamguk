@@ -223,7 +223,7 @@ function queue(base: number, move: City, target: City): Prepared[] {
         return {
           input: { commandKey: 'recruit', args: { amount: base + i, crewType: 1100 } },
           kind: 'command',
-          text: `모병 수량 ${base + i} · 보병`,
+          text: `모병 수량 ${base + i}, 보병`,
         };
       case 1:
         return { input: { commandKey: 'train' }, kind: 'command', text: '훈련' };
@@ -273,7 +273,7 @@ function knownLabel(turn: StoredTurn, cities: City[]): Label {
   if (recruit && keys === 'amount,crewType')
     return {
       kind: 'command',
-      text: `${recruit} 수량 ${String(args.amount)} · ${UNIT_NAMES[String(args.crewType)] ?? String(args.crewType)}`,
+      text: `${recruit} 수량 ${String(args.amount)}, ${UNIT_NAMES[String(args.crewType)] ?? String(args.crewType)}`,
     };
   throw new Error(`감찰 대조표에 없는 예턴입니다: ${turn.commandKey}`);
 }
@@ -391,7 +391,7 @@ test.describe('작전판 표시', () => {
       expect(line.verdict).toBe('WEAK');
 
       await actor.page.goto(`/w/${s.world}/operations/${op.id}`);
-      await expect(actor.page.getByText('기준 병력 1,000 · 훈련 60 · 사기 60', { exact: true })).toBeVisible();
+      await expect(actor.page.getByText('기준 병력 1,000, 훈련 60, 사기 60', { exact: true })).toBeVisible();
       await expect(actor.page.getByText('준비 0 / 참여 1', { exact: true })).toBeVisible();
       const row = timelineOf(actor.page).locator(`tbody tr[data-general-id="${actor.generalId}"]`);
       await expect(row).toHaveCount(1);
@@ -400,7 +400,7 @@ test.describe('작전판 표시', () => {
       await expect(verdict.locator('[data-tone]')).toHaveText('△ 미흡');
       await expect(verdict.locator('[data-tone]')).toHaveAttribute('data-tone', 'warning');
       await expect(verdict.locator('span.num')).toHaveText(
-        `예상 병력 ${c.shown[0]} · 훈련 ${c.shown[1]} · 사기 ${c.shown[2]}`,
+        `예상 병력 ${c.shown[0]}, 훈련 ${c.shown[1]}, 사기 ${c.shown[2]}`,
       );
       // 기준 미달 값만 경고 글꼴(굵기 600)이고 나머지 둘은 보통 굵기다(OperationDetailPage.tsx:241,283-290).
       const values = verdict.locator('span.num > span');
@@ -583,17 +583,18 @@ test.describe('작전판 표시', () => {
     for (const g of snapshot) {
       const mine = prepared.find((p) => p.who.generalId === g.id);
       const labels: Label[] = mine ? mine.queue.slice(0, 5) : g.turns.map((turn) => knownLabel(turn, s.cities));
-      const header = new RegExp(`^${escapeRegExp(g.name)}(?: NPC)?$`);
+      // 이름 아래에 최근 기록을 펴는 줄이 있다.
+      const header = new RegExp(`^${escapeRegExp(g.name)}(?: NPC)?\\s*최근 기록$`);
       const line = rows.filter({ has: chief.page.locator('th[scope="row"]', { hasText: header }) });
       await expect(line).toHaveCount(1);
-      await expect(line.locator('th')).toHaveText(headText(g));
+      await expect(line.locator('th')).toHaveText(new RegExp(`^${escapeRegExp(headText(g))}\\s*최근 기록$`));
       const cells = line.locator('td');
       await expect(cells.nth(0)).toHaveText(officerText(g.officerLevel));
       await expect(cells.nth(1)).toHaveText(cityName(s.cities, g.cityKey));
       await expect(cells.nth(2)).toHaveText(g.crew.toLocaleString('ko-KR'));
       await expect(cells.nth(3)).toHaveText(String(g.train));
       await expect(cells.nth(4)).toHaveText(String(g.atmos));
-      const turns = cells.nth(5).locator('ol > li');
+      const turns = cells.nth(7).locator('ol > li');
       await expect(turns).toHaveText(labels.map((l) => l.text));
       for (const [i, l] of labels.entries()) await expect(turns.nth(i)).toHaveAttribute('data-kind', l.kind);
     }
@@ -611,7 +612,12 @@ test.describe('작전판 표시', () => {
     await foreign.page.goto(`/w/${s.world}/nation/inspection`);
     const foreignHeads = foreign.page.getByTestId('inspection-table').locator('tbody > tr > th[scope="row"]');
     await expect(foreignHeads).toHaveCount(foreignSnapshot.length);
-    const heads = (await foreignHeads.allTextContents()).map((text) => text.replace(/\s+/g, ' ').trim());
+    const heads = (await foreignHeads.allTextContents()).map((text) =>
+      text
+        .replace(/최근 기록$/, '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    );
     expect([...heads].sort()).toEqual(foreignSnapshot.map(headText).sort());
     for (const g of snapshot) {
       const shownAs = heads.filter((text) => text === g.name || text === `${g.name} NPC`).length;

@@ -8,6 +8,18 @@ export interface PersonnelReadRow {
   validSlots: boolean;
 }
 
+type CityReadRow = Prisma.CityGetPayload<Record<string, never>>;
+
+// 도시 자료만 보는 검사에는 전쟁 사상자와 공성 기여의 저장 열을 넘기지 않는다.
+export function plainCityRows(
+  cities: readonly CityReadRow[],
+): Omit<CityReadRow, 'kind' | 'warCasualties' | 'conflict' | 'conflictOrder'>[] {
+  return cities.map(({ warCasualties, conflict, conflictOrder, ...city }) => {
+    void [warCasualties, conflict, conflictOrder];
+    return city;
+  });
+}
+
 export interface WorldReadRows {
   offices: Prisma.NationOfficeGetPayload<Record<string, never>>[];
   officeTurns: Prisma.NationOfficeTurnGetPayload<Record<string, never>>[];

@@ -7,6 +7,9 @@ import { emptyCityResourcesState } from '../cityResources/state';
 import { attack } from '../commands/attack';
 import { applyEffects } from '../commands/effects';
 import { deepFreeze } from '../personnel/testFixture';
+import { personalityEffects } from '../general/personality';
+import { equipmentBattleEffects } from '../equipment/battle';
+import { battleTacticsStats } from './tactics';
 import { simulateBattle, type BattleForce } from './simulate';
 
 const paths = ['general', 'wall', 'campaign', 'campaignWall', 'garrison'] as const;
@@ -37,7 +40,21 @@ for (const enabled of [false, true]) {
       atmos: wall ? 100 : 80,
     };
     world.cities[2]!.wall = 1000;
+    const [first, second] = [world.generals[1]!, world.generals[2]!];
     const input = {
+      // 장수가 이끄는 쪽에는 장수의 능력, 부상, 성격, 장비가 함께 들어간다.
+      attackerTactics: battleTacticsStats(first),
+      attackerInjury: first.injury,
+      attackerReadiness: personalityEffects(first.personality),
+      attackerEquipment: equipmentBattleEffects(world, 1),
+      ...(wall || path === 'garrison'
+        ? {}
+        : {
+            defenderTactics: battleTacticsStats(second),
+            defenderInjury: second.injury,
+            defenderReadiness: personalityEffects(second.personality),
+            defenderEquipment: equipmentBattleEffects(world, 2),
+          }),
       attacker,
       defender,
       unitSet,

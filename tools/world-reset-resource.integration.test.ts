@@ -219,7 +219,7 @@ it('D1 접수는 현재 권한 아래 PENDING 입력·감사만 쓰고 게임은
   expect(sql[1]).toContain('"User"');
   expect(sql[2]).toContain('"Session"');
   expect(f.tx.session.findFirst.mock.calls[0]).toBeDefined();
-  expect(f.transaction).toHaveBeenCalledWith(expect.any(Function), { timeout: 30000 });
+  expect(f.transaction).toHaveBeenCalledWith(expect.any(Function));
 });
 it('D1 생략 시드와 target UUID는 첫 접수에만 고정하고 같은 키는 그대로 돌려준다', async () => {
   const f = fixture(),

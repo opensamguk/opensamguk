@@ -9,7 +9,7 @@ test('edits and round trips a campaign draft, retains invalid-file state, and pr
   page.on('pageerror', (e) => failures.push(e.message));
   await page.goto('/dev/campaign-map-editor');
   await expect(page.getByRole('heading', { name: '통합 지도 편집기', exact: true })).toBeVisible();
-  await expect(page.getByText('도시 53 · 관문 8 · 항구 6 · 전장 13 · 경로 0', { exact: true })).toBeVisible();
+  await expect(page.getByText('도시 53, 관문 8, 항구 6, 전장 13, 경로 0', { exact: true })).toBeVisible();
   await expect(page.getByTestId('route-preview')).toContainText('경로가 없습니다');
   await page.getByLabel('거점 이름', { exact: true }).fill('장안 시험');
   await page.getByLabel('X 좌표', { exact: true }).fill('250');
@@ -91,11 +91,11 @@ test('edits a water route; city deletion removes dependent port links and undo r
   await page.getByRole('combobox', { name: '편집 대상', exact: true }).selectOption('city:13');
   await page.getByRole('button', { name: '선택 삭제', exact: true }).click();
   await expect(page.getByTestId('port:13')).toHaveCount(0);
-  await expect(page.getByText('도시 52 · 관문 8 · 항구 5 · 전장 13 · 경로 0', { exact: true })).toBeVisible();
+  await expect(page.getByText('도시 52, 관문 8, 항구 5, 전장 13, 경로 0', { exact: true })).toBeVisible();
   await expect(page.getByText('52도시 초안', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: '되돌리기', exact: true }).click();
   await expect(page.getByTestId('port:13')).toBeVisible();
-  await expect(page.getByText('도시 53 · 관문 8 · 항구 6 · 전장 13 · 경로 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('도시 53, 관문 8, 항구 6, 전장 13, 경로 1', { exact: true })).toBeVisible();
 });
 
 test('renders the GIS basemap and all site kinds with the same coordinate controls', async ({ page }, testInfo) => {

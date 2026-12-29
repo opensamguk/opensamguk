@@ -1,4 +1,5 @@
 import type { Prisma } from '@opensamguk/db';
+import { courtAbilityRequirement } from '@opensamguk/rules';
 import { describe, expect, it, vi } from 'vitest';
 import { submitPersonnelRequest } from './personnelAdmission';
 
@@ -13,7 +14,7 @@ type Event = Prisma.InputEventGetPayload<Record<string, never>>;
 function fixture() {
   const world = { id: 'world', status: 'RUNNING', replayFormat: 3 };
   const actor = { id: 1, nationId: 1 as number | null, officerLevel: 12, userId: 'user' };
-  const target = { id: 3, nationId: 1, officerLevel: 1 };
+  const target = { id: 3, nationId: 1, officerLevel: 1, removedAt: null, strength: 80, intel: 80 };
   let previous: Pick<Event, 'kind' | 'payload'> | null = null;
   let pendingActivity = false;
   const tx = {
@@ -40,7 +41,7 @@ function fixture() {
   };
   const client = tx as unknown as Prisma.TransactionClient;
   const submit = (
-    kind: 'personnel.appoint' | 'personnel.dismiss' | 'offer.respond' = 'personnel.appoint',
+    kind: 'personnel.appoint' | 'personnel.dismiss' | 'personnel.expel' | 'offer.respond' = 'personnel.appoint',
     payload: unknown = { generalId: 3, officerLevel: 5 },
   ) => submitPersonnelRequest(client, { ...identity, kind, payload });
   return {
@@ -151,6 +152,20 @@ describe('인사 접수 B7 활동 경계', () => {
     expect(f.tx.inputEvent.create).not.toHaveBeenCalled();
     expect(f.tx.$executeRaw).not.toHaveBeenCalled();
   });
+  it.each([{ strength: 0 }, { removedAt: new Date(0) }])(
+    '원작의 관직 능력 기준에 못 미치거나 퇴장한 장수는 접수 없이 거부한다 (%j)',
+    async (change) => {
+      const f = fixture();
+      Object.assign(f.target, change, { intel: 0 });
+      for (const officerLevel of [5, 10, 9, 8, 7, 6])
+        if (courtAbilityRequirement(officerLevel) || f.target.removedAt)
+          await expect(f.submit('personnel.appoint', { generalId: 3, officerLevel })).rejects.toHaveProperty(
+            'code',
+            'BAD_REQUEST',
+          );
+      expect(f.tx.inputEvent.create).not.toHaveBeenCalled();
+    },
+  );
   it.each([
     { generalId: 3, officerLevel: 12 },
     { generalId: 3, officerLevel: 5, userId: 'spoof' },
@@ -217,5 +232,32 @@ describe('인사 접수 B7 활동 경계', () => {
     f.tx.$executeRaw.mockRejectedValueOnce(failure);
     await expect(f.submit()).rejects.toBe(failure);
     expect(f.tx.inputEvent.create).toHaveBeenCalledOnce();
+  });
+});
+
+describe('AC-INT-32-6 추방 접수', () => {
+  it('수뇌도 일반 장수의 추방을 접수한다', async () => {
+    const f = fixture();
+    f.actor.officerLevel = 5;
+    expect(await f.submit('personnel.expel', { generalId: 3 })).toEqual({ created: true });
+    expect(f.tx.inputEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ generalId: 1, kind: 'personnel.expel', payload: { generalId: 3 } }),
+    });
+    expectActivityInsert(f);
+  });
+  it.each([
+    ['일반 장수의 요청', { actor: { officerLevel: 1 } }, 'FORBIDDEN'],
+    ['재야의 요청', { actor: { nationId: null } }, 'FORBIDDEN'],
+    ['수뇌 대상', { target: { officerLevel: 5 } }, 'BAD_REQUEST'],
+    ['다른 나라 대상', { target: { nationId: 2 } }, 'BAD_REQUEST'],
+    ['본인', { target: { id: 1 } }, 'BAD_REQUEST'],
+    ['외교권자', { target: { diplomaticDelegate: { nationId: 1, role: 'AMBASSADOR' } } }, 'BAD_REQUEST'],
+  ] as const)('%s은 접수하지 않는다', async (_name, change, code) => {
+    const f = fixture();
+    Object.assign(f.actor, 'actor' in change ? change.actor : {});
+    Object.assign(f.target, 'target' in change ? change.target : {});
+    await expect(f.submit('personnel.expel', { generalId: 3 })).rejects.toHaveProperty('code', code);
+    expect(f.tx.inputEvent.create).not.toHaveBeenCalled();
+    expect(f.tx.$executeRaw).not.toHaveBeenCalled();
   });
 });

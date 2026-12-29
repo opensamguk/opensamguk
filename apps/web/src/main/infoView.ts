@@ -205,7 +205,7 @@ export function worldEvents(
     gained.set(city.nationId, list);
   }
   for (const [nationId, cities] of gained) {
-    const list = cities.join('·');
+    const list = cities.join(', ');
     if (nationId === null) events.push(`${josa(list, '이/가')} 공백지가 되었습니다.`);
     else events.push(`${josa(names.nation(nationId) ?? '다른 세력', '이/가')} ${josa(list, '을/를')} 차지했습니다.`);
   }
@@ -213,4 +213,4 @@ export function worldEvents(
 }
 
 // 기록·순위의 승리·점령. 순위 응답(ranking.generals)의 값을 그대로 쓴다.
-export const meritText = (row: { wins: number; captures: number }) => `승리 ${n(row.wins)} · 점령 ${n(row.captures)}`;
+export const meritText = (row: { wins: number; captures: number }) => `승리 ${n(row.wins)}, 점령 ${n(row.captures)}`;

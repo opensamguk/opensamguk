@@ -5,6 +5,21 @@ import { TICKS_PER_MONTH } from '../clock/constants';
 export const POLICY_KEYS = ['farm', 'commerce', 'security', 'defend', 'drill', 'none'] as const;
 export type PolicyKey = (typeof POLICY_KEYS)[number];
 export const INACTIVE_AFTER_DAYS = 14;
+const AUTOPLAY_UNTIL_DAYS = 28;
+
+export function playerAutoplayWindow(lastActiveTick: number, turnTermMinutes: number) {
+  const offset = (days: number) => Math.floor((days * 1440 * TICKS_PER_MONTH) / turnTermMinutes);
+  return {
+    startsAtTick: lastActiveTick + offset(INACTIVE_AFTER_DAYS) + 1,
+    expiresAtTick: lastActiveTick + offset(AUTOPLAY_UNTIL_DAYS) + 1,
+  };
+}
+
+/** 자리를 비운 장수의 차례를 대신 두는 기간인지 본다. */
+export function isAutoplayTurn(lastActiveTick: number, tick: number, turnTermMinutes: number): boolean {
+  const { startsAtTick, expiresAtTick } = playerAutoplayWindow(lastActiveTick, turnTermMinutes);
+  return tick >= startsAtTick && tick < expiresAtTick;
+}
 
 const definitions: Record<PolicyKey, { name: string; first: string; then?: string }> = {
   farm: { name: '권농', first: 'farm' },

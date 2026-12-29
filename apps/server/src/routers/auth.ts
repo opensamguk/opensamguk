@@ -1,3 +1,5 @@
+import { setTimeout as delay } from 'node:timers/promises';
+import { errorDiagnostic } from '@opensamguk/shared/node';
 import { TRPCError } from '@trpc/server';
 import { z } from 'zod';
 import type { Context } from '../context';
@@ -7,7 +9,7 @@ import { hasGlobalSanction } from '../auth/sanction';
 import { publicProcedure, router } from '../trpc';
 import type { LimitRule, RateLimitDecision } from '../security/rateLimit';
 import { notifySessionClosed } from '@opensamguk/db';
-import { queueLoginActivity } from '../game/policy';
+import { recordLoginActivity } from '../game/policy';
 import { newAccountToken } from '../auth/accountToken';
 import { accountMail } from '../mail/templates';
 import { missingConsents } from '../legal/policy';
@@ -28,6 +30,8 @@ const signupInput = credentials.extend({
   email: credentials.shape.email.refine((email) => !isWithdrawalTombstoneEmail(email)),
   consents: z.strictObject({ terms: z.string().min(1).max(64), privacy: z.string().min(1).max(64) }).optional(),
 });
+// 턴이 월드를 잡고 있으면 활동 기록을 기다리지 않고 답한다. 기록은 뒤에서 이어진다.
+const LOGIN_ACTIVITY_WAIT_MS = 1000;
 const loginFailure = () => new TRPCError({ code: 'UNAUTHORIZED', message: '이메일 또는 비밀번호가 맞지 않습니다' });
 function setCookie(ctx: Context, token: string) {
   ctx.reply.setCookie('sid', token, {
@@ -52,14 +56,16 @@ export const authRouter = router({
           ? input.consents?.terms !== policy.terms.version || input.consents?.privacy !== policy.privacy.version
           : input.consents !== undefined
       )
-        throw new TRPCError({ code: 'BAD_REQUEST', message: '현재 약관 판을 확인하세요.' });
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '약관이 바뀌었습니다. 새 약관을 읽어 주세요.' });
       enforce(
         ctx,
         ctx.rateLimiter.consume([{ namespace: 'auth.signup.ip', key: ctx.ip, limit: 10, windowMs: 3_600_000 }]),
       );
       const passwordHash = await hashPassword(input.password);
       const session = newSession(ctx.now);
-      const verification = ctx.accountMail ? newAccountToken('VERIFY_EMAIL', ctx.now) : null;
+      // 인증을 요구하지 않는 서버는 가입 메일을 보내지 않는다 (D-130).
+      const verification =
+        ctx.accountMail && ctx.emailVerificationRequired ? newAccountToken('VERIFY_EMAIL', ctx.now) : null;
       try {
         const user = await ctx.db.$transaction(async (tx) => {
           const user = await tx.user.create({
@@ -107,9 +113,7 @@ export const authRouter = router({
         }
         if (verification && ctx.accountMail) {
           try {
-            await ctx.accountMail.transport.send(
-              accountMail(user.email, 'VERIFY_EMAIL', ctx.accountMail.origin, verification.token),
-            );
+            await ctx.accountMail.send(accountMail(user.email, 'VERIFY_EMAIL', ctx.publicOrigin, verification.token));
           } catch {
             ctx.reply.log.warn('가입 인증 메일 발송 실패');
           }
@@ -186,7 +190,6 @@ export const authRouter = router({
             await tx.session.deleteMany({ where: { id: ctx.sessionId } });
           }
           await tx.session.create({ data: { id: session.id, userId: user.id, expiresAt: session.expiresAt } });
-          await queueLoginActivity(tx, user.id);
           if (
             ctx.loginAudit &&
             !(await writeLoginAudit(
@@ -210,6 +213,14 @@ export const authRouter = router({
         ctx.closeSession?.(ctx.sessionId);
         await notifySessionClosed(ctx.db, ctx.sessionId, () => ctx.reply.log.warn('실시간 알림 전송 실패'));
       }
+      const activity = recordLoginActivity(ctx.db, user.id, (error, worldId) =>
+        ctx.reply.log.warn({ worldId, diagnostic: errorDiagnostic(error) }, '로그인 활동 기록 실패'),
+      );
+      const waiting = new AbortController();
+      await Promise.race([
+        activity.finally(() => waiting.abort()),
+        delay(LOGIN_ACTIVITY_WAIT_MS, undefined, { signal: waiting.signal }).catch(() => undefined),
+      ]);
       return { user: { id: user.id, email: user.email } };
     }),
   logout: publicProcedure

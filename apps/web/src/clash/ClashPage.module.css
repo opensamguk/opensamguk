@@ -1,0 +1,867 @@
+/* 전투 연습장 (INT-31). 넓은 화면은 전장을 크게 두고 전법은 아래에 펼친다. */
+/* 고르기 */
+.choose {
+  width: min(1240px, 100% - 24px);
+  margin: var(--space-4) auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.choose h2,
+.choose h3 {
+  margin: 0;
+  font-size: var(--text-xl);
+}
+.choose h3 {
+  font-size: var(--text-lg);
+}
+.lead {
+  margin: var(--space-3) 0;
+  line-height: 1.7;
+  max-width: 62ch;
+}
+.battles,
+.sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.battle,
+.side {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+}
+.battle {
+  display: grid;
+  gap: 4px;
+  align-content: start;
+  padding: var(--space-3);
+  background: #21120c;
+  border: 2px solid #6b4a2c;
+  line-height: 1.6;
+}
+.battle strong {
+  font-size: var(--text-xl);
+}
+.battle small {
+  color: #cdb78f;
+  font-size: var(--text-sm);
+}
+.battle[aria-pressed='true'] {
+  border-color: #e2b65a;
+  background: #5a1d13;
+}
+.kind {
+  color: #e2b65a;
+  font-weight: 700;
+}
+.source {
+  margin: var(--space-4) 0 0;
+  line-height: 1.7;
+}
+.source p {
+  margin: 0 0 var(--space-2);
+}
+.source p[lang] {
+  font-size: var(--text-lg);
+  color: #ffe9bd;
+}
+.source footer {
+  color: #cdb78f;
+  font-size: var(--text-sm);
+}
+.army {
+  display: grid;
+  gap: var(--space-3);
+}
+.army p {
+  margin: 0;
+  line-height: 1.6;
+}
+.side {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  padding: var(--space-2);
+  background: transparent;
+  border: 2px solid #b79a6a;
+}
+.side span {
+  display: grid;
+}
+.side[aria-pressed='true'] {
+  border-color: #ecc878;
+  background: #84280f;
+  box-shadow: inset 0 -4px 0 #ecc878;
+}
+.duties {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+.duties li {
+  display: grid;
+  grid-template-columns: auto 1fr 104px;
+  gap: var(--space-2);
+  align-items: center;
+}
+.duties label {
+  display: grid;
+}
+.duties small {
+  font-size: var(--text-sm);
+}
+.duties select {
+  font: inherit;
+  min-height: 44px;
+  background: #0d0805;
+  color: #f6f4e8;
+  border: 1px solid #806038;
+}
+.levels {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.levels legend {
+  float: left;
+  font-weight: 700;
+  margin-right: var(--space-4);
+}
+.levels label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+}
+
+/* 초상은 글줄에 맞추는 여백이 있어 칸 안에서는 뺀다. */
+.side > :first-child,
+.duties li > :first-child,
+.force > :first-child,
+.aides li > :first-child,
+.versus figure > :first-child,
+.praised li > :first-child,
+.counsel li > :first-child {
+  margin: 0;
+  flex: none;
+}
+
+/* 싸움(D-122): 전장이 화면을 채운다. 위에는 양군 띠, 양옆에는 부장, 아래에는 전법 패만 띄운다. */
+.fight {
+  /* 좁은 카드에서도 낱말 가운데서 줄을 바꾸지 않는다. */
+  word-break: keep-all;
+  position: relative;
+  flex: 1;
+  min-height: 560px;
+  overflow: hidden;
+}
+.field {
+  position: absolute;
+  inset: 0;
+}
+.stage,
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.stage canvas {
+  object-fit: cover;
+  object-position: 50% 46%;
+}
+.caption {
+  position: absolute;
+  top: 128px;
+  left: 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  width: min(760px, 92%);
+  text-align: center;
+  font-family: var(--font-title);
+  font-size: clamp(22px, 2.6vw, 34px);
+  font-weight: var(--title-weight);
+  color: #fff3d6;
+  text-shadow:
+    0 2px 0 #000,
+    0 0 12px #000;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.caption[data-on='true'] {
+  opacity: 1;
+}
+
+/* 양군 띠 */
+.banner {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 236px 1fr;
+  width: min(1080px, 100% - 20px);
+  background: #1f1b17 var(--kit-relief) 0 0 / 420px;
+  background-blend-mode: overlay;
+  border: 1px solid #a8752f;
+  box-shadow:
+    inset 0 0 0 1px #120b06,
+    inset 0 0 0 2px rgb(224 178 96 / 32%),
+    0 4px 14px rgb(0 0 0 / 55%);
+}
+.force {
+  --bar: #c2432c;
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+}
+.force[data-side='defend'] {
+  --bar: #3f7fb5;
+  flex-direction: row-reverse;
+}
+.leader {
+  flex: none;
+  border-inline: 1px solid #a8752f;
+}
+.numbers {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 14px;
+}
+.force h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 26px;
+  font-weight: var(--title-weight);
+  line-height: 1.1;
+}
+.force[data-side='defend'] h2 {
+  flex-direction: row-reverse;
+}
+.force h2 b {
+  margin-left: auto;
+  font-family: var(--font-sans);
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.force[data-side='defend'] h2 b {
+  margin: 0 auto 0 0;
+}
+.force small {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  color: #cdb78f;
+}
+.force[data-mine] small {
+  color: #f7d98d;
+}
+.meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #cdb78f;
+}
+.force[data-side='defend'] .meter {
+  flex-direction: row-reverse;
+}
+.meter i {
+  display: flex;
+  flex: 1;
+  height: 8px;
+  background: #070402;
+  box-shadow: inset 0 0 0 1px #56402b;
+}
+.meter[data-kind='troops'] i {
+  height: 14px;
+}
+/* 병력 숫자는 이름 옆에 크게 있다. 화면 읽기에만 남긴다. */
+.meter[data-kind='troops'] span {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+/* 양쪽 막대는 가운데에서 바깥으로 줄어든다. */
+.force[data-side='attack'] .meter i {
+  justify-content: flex-end;
+}
+.meter b {
+  display: block;
+  height: 100%;
+  background: linear-gradient(rgb(255 255 255 / 22%), transparent 60%) var(--bar);
+  transition: width 0.5s;
+}
+.meter[data-kind='morale'] b {
+  background: #d2a94e;
+}
+.progress {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  text-align: center;
+  background: rgb(0 0 0 / 35%);
+  border-inline: 1px solid rgb(196 146 66 / 45%);
+}
+.progress strong {
+  font-family: var(--font-title);
+  font-size: 22px;
+  font-weight: var(--title-weight);
+  line-height: 1;
+  color: #f7d98d;
+}
+.progress ol {
+  display: flex;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.progress li {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 20px;
+  padding: 0 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #a8936c;
+  background: #0d0805;
+  box-sizing: border-box;
+}
+.progress li[aria-current] {
+  color: #fff3d6;
+  background: #93301a;
+}
+.progress li[data-mark='win'] {
+  color: #2a1606;
+  background: #e2b65a;
+}
+.progress li[data-mark='lose'] {
+  color: #d9d4cb;
+  background: #4a4642;
+}
+.progress p {
+  margin: 0;
+  font-size: 12px;
+}
+.front {
+  width: 100%;
+  height: 6px;
+  background: #3f7fb5;
+}
+.front i {
+  display: block;
+  height: 100%;
+  background: #c2432c;
+  border-right: 4px solid #ffdf94;
+  box-sizing: border-box;
+  transition: width 0.8s;
+}
+
+/* 양옆 부장 */
+.wing {
+  position: absolute;
+  top: 124px;
+  z-index: 1;
+  display: grid;
+  gap: 5px;
+}
+.wing[data-side='attack'] {
+  left: 10px;
+}
+.wing[data-side='defend'] {
+  right: 10px;
+  justify-items: end;
+}
+.aides {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.aides li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 146px;
+  font-size: 14px;
+  line-height: 1.3;
+  background: linear-gradient(90deg, rgb(18 11 6 / 92%), rgb(18 11 6 / 45%));
+  border: 1px solid rgb(168 117 47 / 75%);
+}
+.wing[data-side='defend'] li:has(> :nth-child(2)) {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.aides li > span:last-child {
+  display: grid;
+}
+.aides small {
+  font-size: 12px;
+  color: #f0d48a;
+}
+.aides li[data-wounded='true'] {
+  filter: grayscale(1) brightness(0.7);
+}
+.signatures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 146px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.signatures li {
+  padding: 1px 7px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.6;
+  color: #ffeac0;
+  background: #7a2413;
+  border: 1px solid #d9a24a;
+}
+.signatures li[data-used='true'] {
+  color: #9c8b70;
+  background: #1b130e;
+  border-color: #5d4a35;
+  text-decoration: line-through;
+}
+
+/* 아래: 진언과 전법 패 */
+.table {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  padding: 40px 12px 10px;
+  background: linear-gradient(transparent, rgb(12 7 3 / 72%) 42%, rgb(12 7 3 / 90%));
+  pointer-events: none;
+}
+.table > * {
+  pointer-events: auto;
+}
+.table header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 18px;
+}
+.table h2 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 24px;
+  font-weight: var(--title-weight);
+}
+.table header p {
+  margin: 0;
+}
+.quiet {
+  margin: 0;
+  text-align: center;
+  color: #cdb78f;
+}
+.counsel,
+.hand {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.counsel {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.counsel li {
+  display: flex;
+  flex: 0 1 360px;
+  gap: 9px;
+  align-items: center;
+  padding-right: 12px;
+  background: rgb(18 11 6 / 88%);
+  border: 1px solid #a8752f;
+}
+.counsel p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.counsel strong {
+  display: block;
+  font-size: 14px;
+  color: #ffd98a;
+}
+.hand {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.hand li {
+  display: grid;
+  flex: 0 1 178px;
+  min-width: 0;
+}
+.move {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 11px 9px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  text-align: left;
+  color: #e6d9bb;
+  background: linear-gradient(#3b2514, #190f08);
+  border: 1px solid #a8752f;
+  box-shadow:
+    inset 0 0 0 1px #120a05,
+    0 3px 8px rgb(0 0 0 / 50%);
+  cursor: pointer;
+  transition: translate 120ms;
+}
+.hand li[data-signature] .move {
+  background: linear-gradient(#7a2a14, #3a130a);
+  border-color: #e2b65a;
+}
+.move:hover:not(:disabled) {
+  border-color: #ffe3a0;
+  translate: 0 -6px;
+}
+.move:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.7) brightness(0.72);
+}
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.head strong {
+  font-family: var(--font-title);
+  font-size: 23px;
+  font-weight: var(--title-weight);
+  line-height: 1.15;
+  color: #fff3d6;
+}
+.head em {
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  color: #cdb78f;
+}
+.head em[data-grade='strong'] {
+  color: #b9e07c;
+}
+.head em[data-grade='weak'] {
+  color: #ff9d86;
+}
+.move small {
+  font-size: 12px;
+  color: #cdb78f;
+}
+.why {
+  color: #ffd98a;
+}
+.who {
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+  color: #f0d48a;
+}
+.who b {
+  padding: 0 6px;
+  color: #fff3d6;
+  background: #93301a;
+}
+.history {
+  justify-self: center;
+  max-width: 900px;
+  font-size: 13px;
+}
+.history summary {
+  min-height: 24px;
+  text-align: center;
+  cursor: pointer;
+}
+.history ol {
+  max-height: 160px;
+  margin: 6px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  line-height: 1.7;
+}
+
+/* 싸우는 동안은 패를 걷어 전장을 다 보인다. */
+.table[data-playing] :is(.hand, .counsel) {
+  display: none;
+}
+
+/* 결과 창: 큰 붓글씨 승패와 양쪽 장수 */
+.end {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  overflow: auto;
+  background: rgb(8 4 2 / 62%);
+}
+.result {
+  width: min(720px, 100%);
+  text-align: center;
+  line-height: 1.6;
+  box-sizing: border-box;
+}
+.result h2 {
+  margin: 0;
+  font-family: var(--font-title);
+  font-size: 88px;
+  font-weight: var(--title-weight);
+  line-height: 1;
+  color: #ffd873;
+  text-shadow:
+    0 3px 0 #5a1d0c,
+    0 0 26px rgb(255 150 50 / 55%);
+  outline: none;
+}
+.result[data-won='false'] h2 {
+  color: #c9c3b8;
+  text-shadow:
+    0 3px 0 #1d1a17,
+    0 0 20px rgb(0 0 0 / 80%);
+}
+.versus {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px;
+  margin: 12px 0;
+  padding: 16px 20px;
+  background:
+    radial-gradient(70% 90% at 50% 100%, rgb(226 122 44 / 75%), transparent),
+    linear-gradient(#5a2a1a, #a85a2a 70%, #4a2a16 71%, #2a180d);
+}
+.versus figure {
+  display: flex;
+  gap: 14px;
+  align-items: flex-end;
+  margin: 0;
+  text-align: left;
+}
+.versus figure[data-side='defend'] {
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.versus figure[data-lost] > :first-child {
+  filter: grayscale(1) brightness(0.7);
+}
+.versus figcaption {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  font-size: 13px;
+}
+.versus strong {
+  font-family: var(--font-title);
+  font-size: 32px;
+  font-weight: var(--title-weight);
+  line-height: 1.1;
+}
+.versus b {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+.versus i {
+  height: 10px;
+  background: linear-gradient(#e2b65a, #e2b65a) 0 0 / var(--v) 100% no-repeat #0b0705;
+}
+.versus figure[data-side='defend'] i {
+  background-position: 100% 0;
+}
+.result p {
+  margin: 0;
+}
+.reason {
+  font-size: 17px;
+  font-weight: 600;
+}
+.praised {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 18px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.praised li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.again {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 1000px) {
+  .choose {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* 낮은 가로 화면(휴대폰): 패의 설명을 접고 이름과 형세만 남긴다. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .fight {
+    min-height: 300px;
+  }
+  .banner {
+    zoom: 0.62;
+  }
+  .wing {
+    top: 104px;
+    zoom: 0.72;
+  }
+  .caption {
+    top: 74px;
+  }
+  .counsel {
+    display: none;
+  }
+  .hand li {
+    flex-basis: 128px;
+  }
+  .move {
+    padding: 5px 8px;
+  }
+  .move > span:not(.head, .who),
+  .move small {
+    display: none;
+  }
+  .head strong {
+    font-size: 18px;
+  }
+  .result {
+    zoom: 0.62;
+  }
+}
+/* 좁은 세로 창: 전장 아래로 패를 내려 쌓는다. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .fight {
+    overflow: visible;
+  }
+  .field {
+    position: relative;
+    height: 62vw;
+    min-height: 330px;
+    overflow: hidden;
+  }
+  .banner {
+    grid-template-columns: 1fr 1fr;
+  }
+  .banner .force h2 {
+    flex-wrap: wrap;
+    font-size: 19px;
+  }
+  .force h2 b {
+    font-size: 17px;
+  }
+  .force small {
+    display: none;
+  }
+  .leader {
+    zoom: 0.7;
+  }
+  .numbers {
+    padding: 4px 8px;
+  }
+  .progress {
+    grid-column: 1 / -1;
+    order: 3;
+    border: 0;
+    border-top: 1px solid rgb(196 146 66 / 45%);
+  }
+  .wing {
+    top: auto;
+    bottom: 6px;
+  }
+  .wing .aides li {
+    width: auto;
+  }
+  .wing .aides li > span:last-child,
+  .signatures {
+    display: none;
+  }
+  .caption {
+    top: auto;
+    bottom: 60px;
+  }
+  .table {
+    position: static;
+    padding-top: 10px;
+    background: none;
+  }
+  .counsel {
+    flex-direction: column;
+  }
+  .counsel li {
+    flex-basis: auto;
+  }
+  .hand {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .result h2 {
+    font-size: 64px;
+  }
+  .versus {
+    gap: 10px;
+    padding: 10px;
+  }
+  .versus figure,
+  .versus figure[data-side='defend'] {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+}
+@media (max-width: 480px) {
+  .battles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

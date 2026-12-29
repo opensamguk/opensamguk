@@ -31,18 +31,30 @@
 .neighbor {
   font: inherit;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-bottom: 2px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface-muted);
   color: var(--color-text);
   text-decoration: none;
   cursor: pointer;
 }
+.loreName {
+  color: inherit;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .loreName {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 .neighbor:hover {
   border-color: var(--color-border-strong);
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .neighbor,
   .title a,
   .links a {
@@ -56,7 +68,7 @@
 }
 
 /* 좁은 화면에서는 링크 줄도 손가락으로 누를 크기(44px)로 둔다 (AC-M3-08). */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .links a {
     display: inline-flex;
     align-items: center;
@@ -92,13 +104,13 @@
 
 /* 도시 수치의 개발 정도 구간 (INT-25). 막대 색과 글자를 함께 쓴다. 글자색은 바탕 대비 4.5:1 이상인 상태 색이다. */
 .stats .fillLow {
-  background: var(--color-danger);
+  background: linear-gradient(#ef7c5c, #a8341f);
 }
 .stats .fillMid {
-  background: var(--color-warning);
+  background: linear-gradient(#f2d488, #c08e36);
 }
 .stats .fillHigh {
-  background: var(--color-success);
+  background: linear-gradient(#a6d06a, #568a2a);
 }
 .bandCell {
   padding-left: var(--space-2);

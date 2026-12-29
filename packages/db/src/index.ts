@@ -9,9 +9,11 @@ export {
   type GameResourceRef,
   type PublishedResource,
 } from './gameResources';
-export { nextActionSequence } from './inputEvents';
-export { enqueueNotifications, type NotificationEntry } from './notificationOutbox';
+export { lastAppliedInput, nextActionSequence } from './inputEvents';
+export { enqueueNotifications, notificationSubscribers, type NotificationEntry } from './notificationOutbox';
 export { readWorldExtRows, writeWorldExtChanges } from './worldExt';
+export { isDatabaseUnavailable } from './unavailable';
+export { RESOURCE_TRANSACTION, TURN_TRANSACTION, WORLD_WAIT_TIMEOUT_MS } from './transactionLimits';
 export { assertStorableJson, type StorableJson } from './storableJson';
 export {
   notifyActivityOnCommit,

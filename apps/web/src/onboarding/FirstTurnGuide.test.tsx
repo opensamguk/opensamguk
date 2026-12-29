@@ -20,7 +20,7 @@ describe('첫 턴 안내', () => {
   it('장수가 있는 메인에서 처음 한 번 띄우고 닫으면 이 월드에서는 다시 띄우지 않는다', () => {
     const first = render(<FirstTurnGuide worldId="w1" show />);
     expect(dialog()?.getAttribute('aria-modal')).toBe('true');
-    expect(title()).toBe('지도에서 내 도시를 찾으세요');
+    expect(title()).toBe('전체 지도에서 이웃을 살피세요');
     expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2 }));
     fireEvent.click(screen.getByRole('button', { name: '안내 닫기' }));
     expect(dialog()).toBeNull();
@@ -48,7 +48,7 @@ describe('첫 턴 안내', () => {
     expect(screen.queryByRole('button', { name: '이전' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     expect(title()).toBe('예턴에 첫 명령을 넣으세요');
-    expect(screen.getByText(/예턴은 30칸입니다/)).toBeTruthy();
+    expect(screen.getByText(/예턴은 30칸이고/)).toBeTruthy();
     expect(document.querySelector('[aria-current="step"]')?.textContent).toContain('예턴 넣기');
     fireEvent.click(screen.getByRole('button', { name: '다음' }));
     expect(title()).toBe('저장해야 명령이 실행됩니다');

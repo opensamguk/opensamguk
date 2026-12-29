@@ -5,6 +5,7 @@ import { saveInitialWorld, type InitialWorldOptions } from '../src/world/persist
 import { processInputs } from '../src/inputs';
 import { loadReplayState } from '../src/monthly';
 import { loadOfficeState, persistOfficeState } from '../src/personnelState';
+import { quietContest } from './quietContest';
 
 export async function attachFixtureOwners(db: PrismaClient, worldId: string, owners: { id: number; userId: string }[]) {
   await db.$transaction(
@@ -96,7 +97,8 @@ export async function saveFixtureWorld(db: PrismaClient, source: WorldInit, opti
   initial.generals.forEach((general) => {
     general.userId = null;
   });
-  const saved = await saveInitialWorld(db, initial, options);
+  const featureData = { ...quietContest(), ...options.featureData };
+  const saved = await saveInitialWorld(db, initial, { ...options, featureData });
   try {
     await attachFixtureOwners(db, saved.worldId, owners);
   } catch (error) {

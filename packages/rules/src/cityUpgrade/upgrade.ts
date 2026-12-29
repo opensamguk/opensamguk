@@ -3,7 +3,7 @@
 import { buildingSpec, type BuildingKey, LAND_FIELDS } from '../construction/catalog';
 import { applyLandScore, sumLandCity } from '../construction/land';
 import { cityGrade, cityLandSlots } from '@opensamguk/shared';
-import { BALANCE } from '../balance';
+import { developmentCost, DEVELOPMENT_FACTORS } from '../commands/developmentCost';
 import type { Actor, Failure } from '../commands/types';
 import type { WorldView, WorldState } from '../model/world';
 import type { QueuedTurn } from '../replay';
@@ -14,10 +14,15 @@ import { CITY_CHANGING_COMMANDS } from '../commands/movement';
 export const CITY_UPGRADE_RULES = Object.freeze({
   turns: 5,
   baseGold: 0, // 원작 reservedTurnCommands의 DEFAULT_BASE_GOLD.
-  cost: BALANCE.DEVEL_COST * 500 + 60000,
-  refund: BALANCE.DEVEL_COST * 500 + 30000,
+  extraCost: 60000,
+  extraRefund: 30000,
   increase: { population: 100000, agriculture: 2000, commerce: 2000, security: 2000, defence: 2000, wall: 2000 },
 });
+/** 증축비와 감축 환급금. 개발비가 오르는 만큼 함께 오른다. */
+export function cityUpgradeGold(world: Pick<WorldView, 'startYear'>, tick: number) {
+  const base = developmentCost(world, tick) * DEVELOPMENT_FACTORS.cityUpgrade;
+  return { cost: base + CITY_UPGRADE_RULES.extraCost, refund: base + CITY_UPGRADE_RULES.extraRefund };
+}
 export type CityResize = { cityKey: number; fromLevel: number; nextLevel: number };
 export function canExecuteCityUpgradeCommand(_view: object, level: number, key: string) {
   return Number.isInteger(level) && level >= 5 && level <= 12 && ['nation_expand', 'nation_shrink'].includes(key);
@@ -47,7 +52,8 @@ export function shiftCityLandTurns<T extends QueuedTurn>(queue: T[], change: Cit
 }
 export function cityUpgradeInfo(world: WorldView, cityKey: number, actor: Actor) {
   const city = world.cities[cityKey],
-    upgrade = world.campaign?.cityUpgrade;
+    upgrade = world.campaign?.cityUpgrade,
+    gold = cityUpgradeGold(world, actor.tick ?? 0);
   const general = world.generals[actor.generalId];
   const isChief =
     !!general &&
@@ -72,13 +78,13 @@ export function cityUpgradeInfo(world: WorldView, cityKey: number, actor: Actor)
         demolished.push({ slotId: row.slotId, building: row.building });
   }
   const common = (): Failure | null => {
-    if (!upgrade?.enabled) return { code: 'COMMAND_DISABLED', message: '이 월드는 증축과 감축을 쓰지 않습니다.' };
+    if (!upgrade?.enabled) return { code: 'COMMAND_DISABLED', message: '이 월드에서는 증축과 감축을 할 수 없습니다.' };
     if (!general || general.removedAt !== undefined) return { code: 'NO_ACTOR', message: '행동할 장수가 없습니다.' };
     if (!nation) return { code: 'NOT_NATION', message: '국가에 소속되어야 합니다.' };
     if (!isChief) return { code: 'NOT_RULER', message: '수뇌만 증축과 감축을 할 수 있습니다.' };
     if (!eligible) return { code: 'BAD_TARGET', message: '증축하거나 감축할 수 없는 거점입니다.' };
     if (city!.nationId !== nationId)
-      return { code: 'NOT_OWN_CITY', message: '자기 국가 도시만 증축하거나 감축할 수 있습니다.' };
+      return { code: 'NOT_OWN_CITY', message: '자국 도시만 증축하거나 감축할 수 있습니다.' };
     if (!city!.supplied) return { code: 'NO_SUPPLY', message: '보급이 끊긴 도시입니다.' };
     if (world.cityRuins?.cities.some((row) => row.cityKey === cityKey))
       return { code: 'BAD_STATE', message: '폐허를 복구한 뒤 증축하거나 감축할 수 있습니다.' };
@@ -87,17 +93,17 @@ export function cityUpgradeInfo(world: WorldView, cityKey: number, actor: Actor)
   let expandFailure = common(),
     shrinkFailure = common();
   if (!expandFailure && nextLevel === null) expandFailure = { code: 'AT_MAX', message: '더 이상 증축할 수 없습니다.' };
-  if (!expandFailure && nation!.gold < CITY_UPGRADE_RULES.baseGold + CITY_UPGRADE_RULES.cost)
-    expandFailure = { code: 'NO_GOLD', message: '증축할 국고 금이 부족합니다.' };
+  if (!expandFailure && nation!.gold < CITY_UPGRADE_RULES.baseGold + gold.cost)
+    expandFailure = { code: 'NO_GOLD', message: '증축하기에는 국고의 금이 부족합니다.' };
   if (
     !expandFailure &&
     CITY_SCALE_FIELDS.some((field) => city![`${field}Max`] + CITY_UPGRADE_RULES.increase[field] > 2_147_483_647)
   )
-    expandFailure = { code: 'BAD_STATE', message: '증축 최대치가 저장 범위를 벗어납니다.' };
+    expandFailure = { code: 'BAD_STATE', message: '더 증축하면 도시 최대치가 한도를 넘습니다.' };
   if (!shrinkFailure && previousLevel === null)
-    shrinkFailure = { code: 'BAD_TARGET', message: '지도 원래 규모보다 작게 감축할 수 없습니다.' };
-  if (!shrinkFailure && nation!.gold + CITY_UPGRADE_RULES.refund > 2_147_483_647)
-    shrinkFailure = { code: 'BAD_STATE', message: '감축 환급금이 저장 범위를 벗어납니다.' };
+    shrinkFailure = { code: 'BAD_TARGET', message: '지도의 원래 규모보다 작게 감축할 수 없습니다.' };
+  if (!shrinkFailure && nation!.gold + gold.refund > 2_147_483_647)
+    shrinkFailure = { code: 'BAD_STATE', message: '감축하고 돌려받을 금이 국고 한도를 넘습니다.' };
   const preparing = Object.entries(world.preparedTurns?.nations[city?.nationId ?? 0] ?? {}).flatMap(
     ([level, record]) => {
       const args = record.args;
@@ -124,14 +130,14 @@ export function cityUpgradeInfo(world: WorldView, cityKey: number, actor: Actor)
     expand: {
       nextLevel,
       nextGrade: nextLevel === null ? null : cityGrade('CITY', nextLevel),
-      cost: CITY_UPGRADE_RULES.cost,
+      cost: gold.cost,
       canStart: expandFailure === null,
       failure: expandFailure,
     },
     shrink: {
       previousLevel,
       previousGrade: previousLevel === null ? null : cityGrade('CITY', previousLevel),
-      refund: CITY_UPGRADE_RULES.refund,
+      refund: gold.refund,
       canStart: shrinkFailure === null,
       failure: shrinkFailure,
       demolished,

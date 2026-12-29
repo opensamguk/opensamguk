@@ -108,8 +108,9 @@
   padding: 0 var(--space-1);
   border: var(--frame);
   border-radius: var(--radius);
-  font-family: var(--font-pixel);
-  font-weight: 400;
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
   color: var(--color-ink);
 }
 .rankBadge[data-tone='gold'] {
@@ -157,6 +158,12 @@
   cursor: pointer;
 }
 
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
 .mobileSort {
   display: flex;
   flex-wrap: wrap;
@@ -179,14 +186,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+@media (min-width: 768px) and (max-width: 1100px) {
+  .table th,
+  .table td {
+    padding-inline: var(--space-1);
+  }
+}
 @media (max-width: 767px) {
   .head {
     flex-wrap: wrap;
   }
+
   .wrap {
     align-items: stretch;
     padding: var(--space-2);
   }
+
   .table th,
   .table td {
     white-space: normal;
@@ -194,9 +209,16 @@
     vertical-align: top;
     padding: var(--space-1);
   }
+
   .table td span {
     white-space: normal;
   }
+
+  .tabs {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
   .sortButton,
   .jump {
     min-height: 44px;
@@ -204,8 +226,10 @@
     box-sizing: border-box;
     padding: var(--space-1) var(--space-2);
   }
-  .tabs {
-    flex-wrap: wrap;
+
+  .choices > button {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .tab {

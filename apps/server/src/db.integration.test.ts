@@ -26,12 +26,21 @@ it('AC-M1-05/06: 30 default write transactions survive more than the default 2s 
   expect(await db.user.count({ where: { email: { startsWith: emailPrefix } } })).toBe(30);
 });
 
-it('AC-M1-05/06: the default execution timeout remains 5s and rolls writes back', async () => {
+it('AC-INT-31-2 기본 제한은 Prisma 기본 5초보다 길고, 제한을 넘긴 쓰기는 되돌린다', async () => {
+  const kept = `${emailPrefix}kept@example.com`;
+  await db.$transaction(async (tx) => {
+    await tx.user.create({ data: { email: kept, passwordHash: 'unused' } });
+    await tx.$queryRaw`SELECT 1::int AS value FROM pg_sleep(5.2)`;
+  });
+  expect(await db.user.count({ where: { email: kept } })).toBe(1);
   await expect(
-    db.$transaction(async (tx) => {
-      await tx.user.create({ data: { email: `${emailPrefix}rollback@example.com`, passwordHash: 'unused' } });
-      await tx.$queryRaw`SELECT 1::int AS value FROM pg_sleep(5.2)`;
-    }),
+    db.$transaction(
+      async (tx) => {
+        await tx.user.create({ data: { email: `${emailPrefix}rollback@example.com`, passwordHash: 'unused' } });
+        await tx.$queryRaw`SELECT 1::int AS value FROM pg_sleep(5.2)`;
+      },
+      { timeout: 5_000 },
+    ),
   ).rejects.toMatchObject({ code: 'P2028', message: expect.stringContaining('5000 ms') });
   expect(await db.user.findUnique({ where: { email: `${emailPrefix}rollback@example.com` } })).toBeNull();
 });

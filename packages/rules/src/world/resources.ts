@@ -1,3 +1,4 @@
+import { isPortraitId } from '@opensamguk/shared';
 import { z } from 'zod';
 import { fiveStatsSchema } from '../general/fiveStats';
 import { MAX_STARTING_NPC_STAT, startingNpcStatLimit } from './initialNpcStats';
@@ -7,7 +8,10 @@ const natural = z.number().int().nonnegative();
 const positive = z.number().int().positive();
 const name = z.string().min(1);
 export const portraitMapSchema = z.object({
-  portraits: z.record(name, z.number().int().min(10001).max(11008)),
+  portraits: z.record(
+    name,
+    z.number().refine((id) => isPortraitId(id), '그림이 없는 초상 번호입니다.'),
+  ),
 });
 export const cityValues = z.object({
   population: natural,
@@ -45,7 +49,7 @@ const statRulesValueSchema = z
       value.min <= value.max &&
       value.total >= (value.count ?? 3) * value.min &&
       value.total <= (value.count ?? 3) * value.max,
-    '능력치 합계·최소·최대가 맞지 않습니다.',
+    '능력치 합계, 최소, 최대가 맞지 않습니다.',
   );
 
 export const scenarioIdentitySchema = z.object({

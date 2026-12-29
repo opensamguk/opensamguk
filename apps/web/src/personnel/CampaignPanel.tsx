@@ -8,6 +8,7 @@ import { errorCode, serverMessage } from '../turns/apiError';
 import { Portrait } from '../portrait/Portrait';
 import { ErrorState, LoadingState } from '../ui/States';
 import styles from './CampaignPanel.module.css';
+import { OfficeNoteText } from './OfficeNoteText';
 
 type Inputs = inferRouterInputs<AppRouter>['campaign'];
 type Board = inferRouterOutputs<AppRouter>['campaign']['get'];
@@ -121,7 +122,7 @@ function CampaignBoard({
       result.status === 'rejected'
         ? result.result.message
         : result.kind === 'campaign.relationship' && result.result.accepted === false
-          ? `상대가 거절했습니다.${result.result.cost ? ` 서약 비용 금${result.result.cost}을 썼습니다.` : ''}`
+          ? `상대가 거절했습니다.${result.result.cost ? ` 서약 비용 금 ${result.result.cost}을 썼습니다.` : ''}`
           : '처리했습니다.',
     );
     remember(storageKey, null);
@@ -149,7 +150,7 @@ function CampaignBoard({
         queryKey: trpc.campaign.request.queryKey({ worldId, requestId: action.requestId }),
       });
     } catch (error) {
-      setNotice(serverMessage(error) ?? '접수 여부를 확인하지 못했습니다. 같은 요청을 다시 보내도 됩니다.');
+      setNotice(serverMessage(error) ?? '요청이 들어갔는지 알 수 없습니다. 같은 요청을 다시 보내도 됩니다.');
       if (['BAD_REQUEST', 'FORBIDDEN', 'CONFLICT', 'PRECONDITION_FAILED'].includes(errorCode(error) ?? '')) {
         remember(storageKey, null);
         setPending(null);
@@ -163,8 +164,9 @@ function CampaignBoard({
   // 같은 계정이어도 보내지 않는다. 제안은 대상·비용도 다시 확인한다.
   async function prepare(action: Action) {
     if (preparation.current || pending || sending.current) return;
-    const actorId = board.data?.actorId;
-    if (actorId === undefined) return;
+    const seen = board.data;
+    if (!seen) return;
+    const { actorId } = seen;
     onAction();
     preparation.current = true;
     setPreparing(true);
@@ -173,11 +175,26 @@ function CampaignBoard({
       const fresh = (await board.refetch({ cancelRefetch: true, throwOnError: true })).data;
       if (!alive.current) return;
       if (!fresh || fresh.actorId !== actorId || client.getQueryData(trpc.auth.me.queryKey())?.user?.id !== userId) {
-        setNotice('장수나 로그인한 계정이 바뀌었습니다. 화면을 다시 확인하세요.');
+        setNotice('장수나 로그인한 계정이 바뀌었습니다. 화면을 다시 봐 주세요.');
+        return;
+      }
+      if (
+        action.kind === 'campaign.relationship' &&
+        action.payload.type === 'staffOffice' &&
+        !staffOfficeKept(seen, fresh, action.payload)
+      ) {
+        setNotice('그사이 속관이 바뀌었습니다. 지금 맡은 사람을 보고 다시 골라 주세요.');
         return;
       }
       if (action.kind !== 'campaign.relationship' || action.payload.type !== 'offer') {
-        await send({ ...action, requestId: crypto.randomUUID() });
+        // 그린 뒤에 판이 바뀌었을 수 있다. 대상은 번호로 정해져 있으므로 방금 읽은 판으로 보낸다.
+        const requestId = crypto.randomUUID();
+        const { revision } = fresh;
+        await send(
+          action.kind === 'campaign.relationship'
+            ? { ...action, requestId, payload: { ...action.payload, revision } }
+            : { ...action, requestId, payload: { ...action.payload, revision } },
+        );
         return;
       }
       const payload = action.payload;
@@ -193,7 +210,7 @@ function CampaignBoard({
               (attempt) => attempt.personId === payload.targetId && attempt.month >= fresh.npcPledge.month,
             )))
       ) {
-        setNotice('제안할 현황이 바뀌었습니다. 대상과 비용을 다시 확인하세요.');
+        setNotice('제안하려던 내용이 그사이 바뀌었습니다. 대상과 비용을 다시 봐 주세요.');
         return;
       }
       // 계정 기대값은 send가 최상위에 붙인다. 저장한 pending의 UUID와 내부 payload는 바꾸지 않는다.
@@ -203,7 +220,7 @@ function CampaignBoard({
         payload: { ...payload, revision: fresh.revision },
       });
     } catch (error) {
-      if (alive.current) setNotice(serverMessage(error) ?? '현황을 확인하지 못했습니다. 다시 제안하려면 눌러주세요.');
+      if (alive.current) setNotice(serverMessage(error) ?? '현황을 불러오지 못했습니다. 다시 제안하려면 눌러 주세요.');
     } finally {
       preparation.current = false;
       if (alive.current) setPreparing(false);
@@ -216,15 +233,15 @@ function CampaignBoard({
   return (
     <section className={styles.panel} aria-labelledby="campaign-title">
       <h2 id="campaign-title" tabIndex={-1}>
-        개인 휘하·부곡
+        개인 휘하와 부곡
       </h2>
       {accountChanged || notice ? (
-        <p role="status">{accountChanged ? '로그인한 계정이 바뀌었습니다. 화면을 다시 확인하세요.' : notice}</p>
+        <p role="status">{accountChanged ? '로그인한 계정이 바뀌었습니다. 화면을 다시 봐 주세요.' : notice}</p>
       ) : null}
-      {preparing && !pending ? <p role="status">제안할 현황을 확인하는 중입니다.</p> : null}
+      {preparing && !pending ? <p role="status">제안할 현황을 불러오는 중입니다.</p> : null}
       {pending ? (
         <div role="status">
-          {request.data?.status === 'pending' ? '요청을 처리하는 중입니다.' : '요청 접수를 확인하는 중입니다.'}
+          {request.data?.status === 'pending' ? '요청이 아직 진행 중입니다.' : '요청이 들어갔는지 알아보는 중입니다.'}
           {request.isError && !relationship.isPending && !unit.isPending ? (
             <button type="button" onClick={() => void send(pending)}>
               같은 요청 다시 보내기
@@ -251,6 +268,17 @@ function CampaignBoard({
       )}
     </section>
   );
+}
+
+// 속관 자리와 장수가 화면에서 본 그대로인지. 해임은 장수 번호만 보내므로, 그사이 다른 직함을 받았으면 그 직함이 사라진다.
+function staffOfficeKept(seen: Board, fresh: Board, payload: { personId: number; office: string | null }) {
+  const seats = (board: Board) => {
+    const offices = board.staffOffices?.offices ?? [];
+    const held = offices.find((office) => office.holderId === payload.personId)?.key ?? null;
+    const target = payload.office ?? held;
+    return [held, offices.find((office) => office.key === target)?.holderId ?? null];
+  };
+  return JSON.stringify(seats(seen)) === JSON.stringify(seats(fresh));
 }
 
 type Action =
@@ -287,13 +315,13 @@ function CampaignControls({
   return (
     <div className={styles.sections}>
       <p>
-        직속 명망 {board.renownUsed}/{board.renownCapacity}. 사람은 본인이 수락합니다. 개인 예턴은 각자 30칸을
-        예약합니다.
+        직속 명망 {board.renownUsed}/{board.renownCapacity}. 사람 장수는 본인이 수락해야 합니다. 개인 예턴은 각자 30칸을
+        씁니다.
       </p>
       <p>
-        소유 부곡 {board.units.length}개 · 총 병력{' '}
-        {board.units.reduce((sum, unit) => sum + unit.troops, 0).toLocaleString('ko-KR')}명 · 금{' '}
-        {board.resources.gold.toLocaleString('ko-KR')} · 쌀 {board.resources.rice.toLocaleString('ko-KR')}
+        소유 부곡 {board.units.length}개, 총 병력{' '}
+        {board.units.reduce((sum, unit) => sum + unit.troops, 0).toLocaleString('ko-KR')}명, 금{' '}
+        {board.resources.gold.toLocaleString('ko-KR')}, 쌀 {board.resources.rice.toLocaleString('ko-KR')}
       </p>
       <section>
         <h3>받은 휘하 제안</h3>
@@ -323,7 +351,7 @@ function CampaignControls({
           .filter((offer) => offer.masterId === board.actorId)
           .map((offer) => (
             <p key={offer.id}>
-              {names.get(offer.personId)}에게 {relations[offer.relation]} 제안 ·{' '}
+              {names.get(offer.personId)}에게 {relations[offer.relation]} 제안,{' '}
               {{ PENDING: '응답 대기', ACCEPTED: '수락', REJECTED: '거절', CANCELLED: '취소' }[offer.status]}
             </p>
           ))}
@@ -349,13 +377,16 @@ function CampaignControls({
           <p>직속 관계가 없습니다.</p>
         )}
       </section>
+      {board.staffOffices ? (
+        <StaffOffices board={board} offices={board.staffOffices} disabled={disabled} rel={rel} />
+      ) : null}
       <section>
         <h3>휘하 영입</h3>
         <p>
-          같은 거점의 동국이나 재야 장수에게 제안합니다. NPC 서약은 금{board.npcPledge.cost}, 호응{' '}
+          같은 거점에 있는 같은 나라 장수나 재야 장수에게 제안합니다. NPC 서약은 금{board.npcPledge.cost}, 호응{' '}
           {board.npcPledge.chance}
-          %이며 거절에도 비용을 씁니다. 같은 대상은 장수별로 게임 월 1회만 시도합니다. 사람 장수에게는 비용과 확률을
-          적용하지 않습니다.
+          %이고 거절당해도 비용을 씁니다. 같은 대상에게는 장수마다 게임 월 1회만 시도합니다. 사람 장수에게는 비용과
+          확률을 적용하지 않습니다.
         </p>
         <label>
           제안할 관계{' '}
@@ -393,7 +424,7 @@ function CampaignControls({
                 />
                 <div>
                   <span>
-                    {displayName(person.name)} · {person.isHuman ? '사람' : 'NPC'} · 명망{person.renownCost}
+                    {displayName(person.name)}, {person.isHuman ? '사람' : 'NPC'}, 명망{person.renownCost}
                   </span>
                   <small>
                     통솔{person.leadership} 무력{person.strength} 지력{person.intel}
@@ -408,7 +439,7 @@ function CampaignControls({
                       : capacity
                         ? '명망 수용량 부족'
                         : noGold
-                          ? `서약 금${board.npcPledge.cost} 부족`
+                          ? `서약 금 ${board.npcPledge.cost} 부족`
                           : `${displayName(person.name)}에게 제안`}
                   </button>
                 </div>
@@ -416,21 +447,21 @@ function CampaignControls({
             );
           })}
         </div>
-        {!board.candidates.length ? <p>현재 제안할 장수가 없습니다. 출사 후 같은 거점에서 확인하세요.</p> : null}
+        {!board.candidates.length ? <p>지금 제안할 장수가 없습니다. 출사한 뒤 같은 거점에서 다시 찾아보세요.</p> : null}
       </section>
       <section>
         <h3>부곡 편성과 지휘</h3>
         <p>
-          모병, 징병, 도시 배속으로 새 부곡을 만듭니다. 병력이 0이 되면 부곡이 사라집니다. 병력은 실제 지휘관의
-          통솔×100까지입니다. 여러 부곡을 합산합니다. 군량은 소유자의 쌀에서만 씁니다.
+          모병, 징병, 도시 배속으로 새 부곡을 만듭니다. 병력이 0이 되면 부곡이 사라집니다. 실제 지휘관이 거느리는 병력은
+          부곡을 모두 합쳐 통솔×100까지입니다. 군량은 소유자의 쌀에서만 씁니다.
         </p>
         {board.units.map((row) => (
           <article className={styles.unit} key={row.id}>
             <h4>
-              부곡 {row.id} · {board.armyTypes.find((type) => type.id === row.crewType)?.name}
+              부곡 {row.id}, {board.armyTypes.find((type) => type.id === row.crewType)?.name}
             </h4>
             <p>
-              병력 {row.troops} · 훈련 {row.train} · 사기 {row.atmos} · 지휘관 {names.get(row.commanderId)} · 거점{' '}
+              병력 {row.troops}, 훈련 {row.train}, 사기 {row.atmos}, 지휘관 {names.get(row.commanderId)}, 거점{' '}
               {row.cityKey}
             </p>
             <label>
@@ -452,7 +483,7 @@ function CampaignControls({
                 ) : null}
                 {board.commanders.map((commander) => (
                   <option key={commander.id} value={commander.id}>
-                    {names.get(commander.id)} · {commander.commanded}/{commander.capacity}
+                    {names.get(commander.id)}, {commander.commanded}/{commander.capacity}
                   </option>
                 ))}
               </select>
@@ -461,5 +492,93 @@ function CampaignControls({
         ))}
       </section>
     </div>
+  );
+}
+
+// 자리를 맡은 장수가 가신에게 주는 직함 (D-119).
+function StaffOffices({
+  board,
+  offices,
+  disabled,
+  rel,
+}: {
+  board: Board;
+  offices: NonNullable<Board['staffOffices']>;
+  disabled: boolean;
+  rel: (payload: Inputs['relationship']['payload']) => void;
+}) {
+  const nameOf = (id: number) => displayName(board.people.find((person) => person.id === id)?.name ?? `장수 ${id}`);
+  const used = offices.offices.filter((office) => office.holderId !== null).length;
+  return (
+    <section aria-labelledby="staff-offices-title">
+      <h3 id="staff-offices-title">속관</h3>
+      {offices.slots === 0 ? (
+        <p>군주, 수뇌, 태수처럼 자리를 맡으면 가신을 속관으로 임명합니다.</p>
+      ) : (
+        <>
+          <p>
+            속관 {used}/{offices.slots}명. 가신에게 직함을 줍니다. 도시 효과는 관직 효과와 더해 도시마다{' '}
+            {offices.cityCap}
+            %까지 오릅니다. 자리에서 물러나면 직함도 사라집니다.
+          </p>
+          {offices.offices.map((office) => (
+            <article key={office.key} className={styles.unit} aria-label={office.title}>
+              <h4>{office.title}</h4>
+              <OfficeNoteText note={office} />
+              <p>
+                {office.effect}. {office.qualification}
+              </p>
+              <div className={styles.row}>
+                <label>
+                  {office.title} 임명{' '}
+                  <select
+                    disabled={disabled || office.candidates.length === 0}
+                    value={office.holderId ?? ''}
+                    onChange={(event) =>
+                      rel({
+                        type: 'staffOffice',
+                        personId: Number(event.target.value),
+                        office: office.key,
+                        revision: board.revision,
+                      })
+                    }
+                  >
+                    <option value="" disabled>
+                      {office.candidates.length === 0 ? '가신이 없습니다' : '빈 자리'}
+                    </option>
+                    {office.candidates.map(({ personId, reason }) => (
+                      <option
+                        key={personId}
+                        value={personId}
+                        disabled={reason !== null && personId !== office.holderId}
+                      >
+                        {nameOf(personId)}
+                        {reason === null || personId === office.holderId ? '' : ` (${reason})`}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {office.holderId === null ? null : (
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    onClick={() =>
+                      rel({
+                        type: 'staffOffice',
+                        personId: office.holderId!,
+                        office: null,
+                        revision: board.revision,
+                      })
+                    }
+                  >
+                    {office.title} 해임
+                  </button>
+                )}
+              </div>
+            </article>
+          ))}
+        </>
+      )}
+    </section>
   );
 }

@@ -42,7 +42,7 @@ async function publishSecondVersion(stack: LegalStack, kind: 'SCENARIO' | 'MAP' 
       status: 'PUBLISHED',
       content: source.content as never,
       contentHash: source.contentHash,
-      source: `${source.source} · T4-90 시험용 2판 복사`,
+      source: `${source.source}, T4-90 시험용 2판 복사`,
       publishedAt: new Date(),
     },
   });
@@ -105,12 +105,12 @@ test('T4-90 게시한 2판 시나리오·지도를 화면에서 따로 골라 �
   await scenario.selectOption('integration191@2');
   await map.selectOption('integration@2');
   // 칸을 바꾸면 기본 프로필의 연도·수치 요약을 보이지 않는다.
-  await expect(controls.getByText(/191년 · 21국/)).toHaveCount(0);
+  await expect(controls.getByText(/191년, 21국/)).toHaveCount(0);
   const dialog = await reviewCreationPage(page);
   await expect(dialog.getByText('integration191@2', { exact: true })).toBeVisible();
   await expect(dialog.getByText('integration@2', { exact: true })).toBeVisible();
   await expect(dialog.getByText(/자원 판 일부 변경/)).toBeVisible();
-  await expect(dialog.getByText(/191년 · 21국/)).toHaveCount(0);
+  await expect(dialog.getByText(/191년, 21국/)).toHaveCount(0);
   expect(writes).toHaveLength(0);
   expect(await db.worldCreateRequest.count({ where: { requestedBy: actor.id } })).toBe(0);
 
@@ -188,13 +188,13 @@ test('T4-90 짝이 맞지 않는 시나리오·지도는 서버 FAILED 메시지
   // 화면은 서버 응답의 error.message를 그대로 보인다.
   const [status] = await Promise.all([
     page.waitForResponse((item) => sanctionCalls(item.request(), 'admin.world.createStatus'), { timeout: 10_000 }),
-    page.getByRole('button', { name: '요청 상태 확인', exact: true }).click(),
+    page.getByRole('button', { name: '요청 상태 보기', exact: true }).click(),
   ]);
   const reply = await statusReply(status);
   expect(reply?.status).toBe('FAILED');
   expect(reply?.error?.code).toBe(result.errorCode);
   expect(reply?.error?.message.length).toBeGreaterThan(0);
-  await expect(page.getByText(`생성하지 않음 · ${reply!.error!.message}`, { exact: true })).toBeVisible();
+  await expect(page.getByText(`생성하지 않음: ${reply!.error!.message}`, { exact: true })).toBeVisible();
   expect(writes).toHaveLength(1);
 });
 
@@ -209,7 +209,7 @@ test('T4-90 통합판 확장의 병종 판을 바꿔도 서버가 묶음 기능�
   await controls.getByLabel('병종 자원 판', { exact: true }).selectOption('basic@2');
   const dialog = await reviewCreationPage(page);
   await dialog.getByRole('button', { name: '개장 전 월드 생성 요청', exact: true }).click();
-  await expect(page.getByText('접수됨 · 생성 대기', { exact: true })).toBeVisible();
+  await expect(page.getByText('요청을 받음, 생성을 기다리는 중', { exact: true })).toBeVisible();
   const result = await applyCreation(legalStack, actor.id);
   expect(result.intent).toMatchObject({
     featureProfileKey: 'expanded-191-v3',

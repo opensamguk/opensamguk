@@ -259,7 +259,7 @@ describe('보내기 직전 장수 확인 (T4-95)', () => {
     expect(actRequest).not.toHaveBeenCalled();
     expect(hook.result.current.busy).toBe(false);
     expect(hook.result.current.notices).toEqual([
-      { tone: 'error', text: '지금 장수를 확인하지 못했습니다. 요청을 보내지 않았습니다.' },
+      { tone: 'error', text: '지금 장수를 확인하지 못해 요청을 보내지 않았습니다.' },
     ]);
   });
 

@@ -9,6 +9,7 @@ import {
 } from '@opensamguk/rules';
 import { loadWorld } from '../worldLoader';
 import { loadReplayState } from '../monthly';
+import { persistExt } from '../extState';
 import { persistEffects } from '../persist';
 import { databaseNow } from '../lease';
 import type { LineageRepository } from './port';
@@ -42,6 +43,7 @@ export class PgLineageRepository implements LineageRepository {
   }
   async save(worldId: string, before: WorldState, next: WorldState, at: { tick: number; sequence: number }) {
     await persistEffects(this.tx, worldId, next, [{ kind: 'world', state: next }], at, before);
+    await persistExt(this.tx, worldId, before.ext, next.ext);
     await appendLineageHistory(this.tx, worldId, before, next, at);
   }
   async saveControl(
@@ -147,6 +149,7 @@ export async function persistLineageMonth(
       data: {
         ...general,
         worldId,
+        ...(general.nationId === null ? {} : { nationJoinedTick: at.tick }),
         turnRevision: 0,
         defaultPolicy: 'none',
         lastActiveTick: null,
@@ -177,7 +180,12 @@ async function appendLineageHistory(
   next: WorldView,
   at: { tick: number; sequence: number },
 ) {
-  let ordinal = 0;
+  const last = await tx.generalLog.findFirst({
+    where: { worldId, sequence: at.sequence },
+    orderBy: { ordinal: 'desc' },
+    select: { ordinal: true },
+  });
+  let ordinal = (last?.ordinal ?? -1) + 1;
   for (const event of lineagePublicEvents(before, next)) {
     for (const generalId of event.generalIds)
       await tx.generalLog.create({

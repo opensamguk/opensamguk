@@ -145,6 +145,22 @@ describe('T4-02 등록된 확장 명령 대조', () => {
     visit(join(commandRoot, '../personnel/permissions.ts'));
     return files;
   };
+  it.each(['direct', 'unknown', 'initializer'] as const)('INT-29 shared 로그 함수의 %s 우회는 거절한다', (kind) => {
+    const files = {
+      ...actualSupport(),
+      'ext/registry.ts': "import { success } from '../support'; export const extensionCommands = [];",
+    };
+    if (kind === 'direct')
+      files['ext/registry.ts'] =
+        "import { logPartsToText } from '@opensamguk/shared'; export const extensionCommands = [];";
+    if (kind === 'unknown') {
+      files['ext/registry.ts'] = "import { textPart } from '../logging'; export const extensionCommands = [];";
+      files['logging.ts'] = files['logging.ts']!.replace('koreanParticle,', 'unknownHelper,');
+    }
+    if (kind === 'initializer') files['support.ts'] += '\nconst hidden = logPartsToText([]);';
+    fixture(files, (dir) => expect(() => readExtensionRegistryKeys(dir)).toThrow());
+  });
+
   const importWithTsx = (dir: string, expression: string) => {
     const file = pathToFileURL(join(dir, 'packages/rules/src/commands/ext/registry.ts')).href;
     const runtime = spawnSync(
@@ -169,7 +185,9 @@ describe('T4-02 등록된 확장 명령 대조', () => {
       'attack.ts',
       'personnel.ts',
       'personal.ts',
+      '../nationLifecycle/founding.ts',
       'nation.ts',
+      'capital.ts',
     ]) {
       const path = join(dir, 'packages/rules/src/commands', file);
       mkdirSync(dirname(path), { recursive: true });
@@ -192,7 +210,14 @@ describe('T4-02 등록된 확장 명령 대조', () => {
         '../clock/truce.ts',
         '../clock/constants.ts',
         '../general/fiveStats.ts',
+        '../general/domesticSpecialty.ts',
         '../equipment/stats.ts',
+        '../equipment/config.ts',
+        '../equipment/rareCatalog.ts',
+        '../equipment/morale.ts',
+        'effects.ts',
+        '../general/condition.ts',
+        '../personnel/nationPhilosophy.ts',
       ].map((file) => [
         file,
         readFileSync(join(root, 'packages/rules/src/commands', file), 'utf8').replaceAll('\r\n', '\n'),
@@ -375,6 +400,8 @@ describe('T4-02 등록된 확장 명령 대조', () => {
     ['블록 콜백', 'const t = Object.freeze(roles.map(role => { list.push(hidden); return role; }));'],
     ['접근자', 'const t = Object.freeze([{get keys() { list.push(hidden); return []; }}].flatMap(role => role.keys));'],
     ['계산 속성', 'const t = Object.freeze({[list.push(hidden)]:1});'],
+    ['keys 인자 실행', 'const t = Object.freeze(Object.keys({a:list.push(hidden)}));'],
+    ['객체 spread 실행', 'const t = Object.freeze({...{a:list.push(hidden)}});'],
     ['모르는 Object 함수', 'const t = Object.freeze(Object.assign(list,{1:hidden}));'],
     ['모르는 내장 콜백', 'const t = Object.freeze(Array.from(roles,() => list.push(hidden)));'],
     [

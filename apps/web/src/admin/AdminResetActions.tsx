@@ -116,7 +116,7 @@ export function AdminResetActions({
     enableBeforeUnload: blocked,
     shouldBlockFn: ({ next }) => {
       if (['/login', '/verify-email', '/legal/agree'].includes(next.pathname)) return false;
-      setError('초기화 요청 결과를 먼저 확인하세요.');
+      setError('앞서 보낸 초기화 요청의 결과부터 봐 주세요.');
       return true;
     },
   });
@@ -135,7 +135,7 @@ export function AdminResetActions({
     clearDraft();
     setOpen(false);
     onClear();
-    setError('현재 계정과 관리자 권한을 다시 확인하세요. 접수한 초기화 요청은 철회되지 않습니다.');
+    setError('지금 계정과 관리자 권한을 다시 봐 주세요. 이미 들어간 초기화 요청은 취소되지 않습니다.');
     void router.invalidate();
   }
   function close() {
@@ -170,7 +170,7 @@ export function AdminResetActions({
       await Promise.race([work(controller.signal, own), deadline]);
     } catch {
       if (mounted.current && generation.current === own)
-        setError('확인 기한을 넘겼습니다. 접수 여부가 불명확하면 같은 요청의 결과만 조회하세요.');
+        setError('제시간에 답을 받지 못했습니다. 요청이 들어갔는지 모르면 같은 요청의 결과만 보세요.');
     } finally {
       clearTimeout(timer);
       if (active.current === controller) active.current = null;
@@ -232,7 +232,7 @@ export function AdminResetActions({
           setRefreshed(latest ?? null);
           setName('');
           setChecked(false);
-          setError('현재 상태에서는 초기화할 수 없습니다. 월드를 다시 조회하세요.');
+          setError('지금 상태에서는 초기화할 수 없습니다. 월드를 다시 조회하세요.');
           return;
         }
         setRefreshed(latest);
@@ -254,20 +254,20 @@ export function AdminResetActions({
       setRetryAt(seconds === null ? null : Date.now() + seconds * 1000);
       setError(
         seconds === null
-          ? '요청이 많습니다. 결과를 조회하세요. 재접수 대기 시간을 확인하지 못했습니다.'
-          : '요청 한도로 접수하지 못했습니다. 남은 시간이 지난 뒤 같은 요청을 수동 접수하세요.',
+          ? '요청이 많습니다. 결과를 먼저 보세요. 언제 다시 보낼 수 있는지는 알 수 없습니다.'
+          : '요청이 너무 많아 보내지 못했습니다. 남은 시간이 지나면 같은 요청을 직접 다시 보내세요.',
       );
       return;
     }
     if (write && attempted && code && ['BAD_REQUEST', 'CONFLICT', 'NOT_FOUND'].includes(code)) {
       setPhase('notAccepted');
-      setError('이 내용으로 접수하지 못했습니다. 닫은 뒤 월드를 다시 조회하고 확인하세요.');
+      setError('이 내용으로는 보내지 못했습니다. 닫은 뒤 월드를 다시 조회하세요.');
       return;
     }
     setError(
       !attempted
-        ? '계정과 월드 상태를 확인하지 못해 보내지 않았습니다. 다시 확인하세요.'
-        : '결과를 확인하지 못했습니다. 같은 요청 번호로 수동 조회하세요. 조회에 실패해도 미접수를 뜻하지 않습니다.',
+        ? '계정과 월드 상태를 알 수 없어 보내지 않았습니다. 다시 확인해 주세요.'
+        : '결과를 알 수 없습니다. 같은 요청의 결과를 직접 열어 보세요. 결과가 나오지 않아도 요청이 안 들어갔다는 뜻은 아닙니다.',
     );
   }
   async function recover() {
@@ -305,7 +305,7 @@ export function AdminResetActions({
               setOpen(false);
               onClear();
             }
-            setError('월드 상태가 달라졌습니다. 새 내용을 확인하고 이름을 다시 입력하세요.');
+            setError('월드 상태가 달라졌습니다. 새 내용을 보고 이름을 다시 입력하세요.');
             return;
           }
         } else if (!(await identify(signal, own))) return;
@@ -342,7 +342,7 @@ export function AdminResetActions({
           return;
         }
         if (!ownResetReply(result, value)) {
-          setError('응답의 계정, 월드, 요청 번호가 다릅니다. 현재 요청의 결과를 다시 조회하세요.');
+          setError('돌아온 답의 계정, 월드, 요청 번호가 다릅니다. 지금 요청의 결과를 다시 보세요.');
           return;
         }
         setReply(result);
@@ -375,7 +375,7 @@ export function AdminResetActions({
       {!fresh ? (
         <>
           <p>
-            현재 계정과 관리자 권한을 확인한 뒤 이어가세요. 이미 접수된 초기화 요청은 로그아웃해도 철회되지 않습니다.
+            이어가려면 지금 계정과 관리자 권한을 확인하세요. 이미 들어간 초기화 요청은 로그아웃해도 취소되지 않습니다.
           </p>
           <button type="button" disabled={sending || disabled} onClick={() => void recover()}>
             초기화 계정과 권한 다시 확인
@@ -399,12 +399,12 @@ export function AdminResetActions({
             <option value="">먼저 월드를 조회하고 선택하세요</option>
             {worlds?.map((item) => (
               <option key={item.id} value={item.id}>
-                {item.name} · {states[item.status]} · {item.id}
+                {item.name}, {states[item.status]}, {item.id}
               </option>
             ))}
           </select>
           {world && !canReset(world) ? (
-            <p>원생성 형식3의 일시정지 월드만 초기화할 수 있습니다. 필요한 시계 조치는 따로 확인하세요.</p>
+            <p>처음부터 형식 3으로 만든 일시정지 월드만 초기화할 수 있습니다. 시계 조치가 필요하면 따로 하세요.</p>
           ) : null}
           <button
             ref={opener}
@@ -435,17 +435,19 @@ export function AdminResetActions({
               </p>
               <p>사유 {command.input.reason}</p>
               <p>
-                선택 시드 <code>{command.input.seed ?? '서버가 최초 접수 때 한 번 확정'}</code>
+                선택 시드 <code>{command.input.seed ?? '요청이 처음 들어올 때 서버가 한 번 정함'}</code>
               </p>
               <p>
                 요청 번호 <code>{command.input.idempotencyKey}</code>
               </p>
-              <p>접수한 요청은 취소할 수 없습니다. 원본 월드와 기존 기록을 보존하고 새 월드를 만듭니다.</p>
-              {phase === 'unknown' ? <p role="status">접수 여부 미확정 · 같은 요청의 결과를 수동 조회하세요.</p> : null}
-              {reply?.status === 'PENDING' ? <p role="status">접수됨 · 엔진 처리 대기</p> : null}
+              <p>한번 들어간 요청은 취소할 수 없습니다. 원본 월드와 기존 기록은 남기고 새 월드를 만듭니다.</p>
+              {phase === 'unknown' ? (
+                <p role="status">요청이 들어갔는지 알 수 없음, 같은 요청의 결과를 직접 열어 보세요.</p>
+              ) : null}
+              {reply?.status === 'PENDING' ? <p role="status">요청을 받음, 엔진 적용을 기다리는 중</p> : null}
               {reply?.status === 'APPLIED' && reply.result && 'after' in reply.result ? (
                 <div role="status">
-                  <p>초기화 적용 완료 · 원본 종료 · 새 월드 개장 전</p>
+                  <p>초기화 적용 완료, 원본 종료, 새 월드 개장 전</p>
                   <p>
                     적용 시각 (한국){' '}
                     <time dateTime={reply.result.at} title={reply.result.at}>
@@ -453,9 +455,9 @@ export function AdminResetActions({
                     </time>
                   </p>
                   <p>
-                    tick {reply.tick} · sequence {reply.sequence} · 시계 revision {reply.result.after.revision}
+                    tick {reply.tick}, sequence {reply.sequence}, 시계 revision {reply.result.after.revision}
                   </p>
-                  <p>새 월드는 개장 전(PREOPEN) 상태로 만들었습니다. 시작 조치는 별도로 확인하세요.</p>
+                  <p>새 월드는 개장 전(PREOPEN) 상태입니다. 시작은 따로 해야 합니다.</p>
                   <p>사람 장수와 소속, 30칸 예약은 복사하지 않았습니다.</p>
                   <p>
                     확정 시드 <code>{reply.result.effectiveSeed}</code>
@@ -466,16 +468,16 @@ export function AdminResetActions({
                 </div>
               ) : null}
               {reply?.status === 'REJECTED' && reply.result && 'code' in reply.result ? (
-                <p role="status">적용하지 않음 · {resetRejections[reply.result.code]}</p>
+                <p role="status">적용하지 않음: {resetRejections[reply.result.code]}</p>
               ) : null}
               {(phase !== 'terminal' && phase !== 'notAccepted') || !reply ? (
                 <button type="button" disabled={sending || remaining > 0} onClick={() => void send(command, false)}>
-                  초기화 요청 결과 조회
+                  초기화 요청 결과 보기
                 </button>
               ) : null}
               {phase === 'limited' && retryAt !== null ? (
                 <button type="button" disabled={sending || remaining > 0} onClick={() => void send(command, true)}>
-                  같은 초기화 요청 수동 접수
+                  같은 초기화 요청 다시 보내기
                 </button>
               ) : null}
               {!blocked ? (
@@ -491,19 +493,21 @@ export function AdminResetActions({
                 월드 UUID <code>{world.id}</code>
               </p>
               <p>
-                {states[world.status]} · 시계 revision {world.clockRevision} · 사람 장수 {world.humanGenerals}명
+                {states[world.status]}, 시계 revision {world.clockRevision}, 사람 장수 {world.humanGenerals}명
               </p>
               <p>
-                초기화는 되돌릴 수 없습니다. 원본은 종료하고 원래 생성 자료로 새 개장 전 월드를 만듭니다. 원본 기록은
-                보존하며 사람 장수와 소속, 30칸 예약은 복사하지 않습니다.
+                초기화는 되돌릴 수 없습니다. 원본을 종료하고 원래 생성 자료로 개장 전 월드를 새로 만듭니다. 원본 기록은
+                남지만 사람 장수와 소속, 30칸 예약은 새 월드로 복사하지 않습니다.
               </p>
               {world.humanGenerals > 0 ? (
                 <p>
                   <strong>사람 장수가 있는 운영 월드의 초기화에는 소유자 승인이 필요합니다.</strong>
                 </p>
               ) : null}
-              <p>아래 확인은 소유자의 승인을 대신하거나 승인 기록을 만들지 않습니다. 사유에 개인정보를 적지 마세요.</p>
-              <label htmlFor="reset-name">현재 월드 이름 그대로 입력</label>
+              <p>
+                아래 확인란은 소유자의 승인을 대신하지 않고 승인 기록도 만들지 않습니다. 사유에 개인정보를 적지 마세요.
+              </p>
+              <label htmlFor="reset-name">지금 월드 이름을 그대로 입력</label>
               <input
                 id="reset-name"
                 autoComplete="off"
@@ -525,7 +529,7 @@ export function AdminResetActions({
                   setChecked(false);
                 }}
               />
-              <label htmlFor="reset-seed">새 시드 (선택, 비우면 서버가 한 번 확정)</label>
+              <label htmlFor="reset-seed">새 시드 (선택, 비우면 서버가 한 번 정함)</label>
               <input
                 id="reset-seed"
                 autoComplete="off"
@@ -537,8 +541,8 @@ export function AdminResetActions({
                 }}
               />
               <p>
-                시드는 입력한 공백과 대소문자를 그대로 씁니다. 미확정이거나 처리 대기인 요청에서는 바꾸거나 새 번호로
-                접수하지 마세요.
+                시드는 공백과 대소문자까지 입력한 그대로 씁니다. 결과를 모르거나 기다리는 동안에는 시드를 바꾸거나 새
+                번호로 보내지 마세요.
               </p>
               <label htmlFor="reset-confirm">
                 <input
@@ -560,7 +564,7 @@ export function AdminResetActions({
           ) : null
         ) : null}
         {sending ? <p role="status">현재 계정과 권한, 초기화 요청을 확인하고 있습니다…</p> : null}
-        {remaining > 0 ? <p role="status">{remaining}초 뒤에 같은 요청을 수동 접수하세요.</p> : null}
+        {remaining > 0 ? <p role="status">{remaining}초 뒤에 같은 요청을 다시 보내세요.</p> : null}
         {error && fresh ? <p role="alert">{error}</p> : null}
       </dialog>
       {sending && !open ? <p role="status">현재 계정과 권한, 월드를 확인하고 있습니다…</p> : null}

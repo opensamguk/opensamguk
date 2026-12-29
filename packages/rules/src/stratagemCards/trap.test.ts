@@ -112,7 +112,7 @@ it.each([false, true])('AC-P2-23 함정 뒤 전투 병력이 없으면 비용·�
   const state = applyEffects(cloneWorld(world), result.effects);
   expect(result.battleAwards).toBeUndefined();
   expect(result.reports).toBeUndefined();
-  expect(result.logs.some((log) => log.text.includes('점령에 실패'))).toBe(true);
+  expect(result.logs.some((log) => log.text.includes('점령에도 실패'))).toBe(true);
   expect(state.cities).toEqual(before.cities);
   expect(state.generals[1]!.rice).toBe(before.generals[1]!.rice);
   expect(state.generals[2]).toEqual(before.generals[2]);

@@ -13,7 +13,6 @@ export function tacticalMap(
   const source = route.segments.flatMap((s) => s.cells.map((c) => ({ ...c, mode: s.mode })));
   if (route.to !== target) source.reverse();
   const distinct = source.filter((c, i) => source.findIndex((v) => v.cellId === c.cellId) === i).slice(-64);
-  if (distinct.length < 3) throw Error('전장 배치 공간이 부족합니다.');
   const grid = (c: { x: number; y: number }) => ({ x: Math.round(c.x / 16), y: Math.round(c.y / 16) });
   const minX = Math.min(...distinct.map((c) => grid(c).x)),
     minY = Math.min(...distinct.map((c) => grid(c).y));

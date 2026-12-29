@@ -12,11 +12,12 @@ import { monthlyFixture } from '../apps/engine/test/monthlyFixture';
 import { saveFixtureWorld as saveInitialWorld, attachFixtureOwners } from '../e2e/worldFixture';
 import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
-import { CREATION_ERRORS, nationRank, officerTitle, toGameDate } from '../packages/rules/src/index';
+import { CREATION_ERRORS, memberTitle, nationRank, toGameDate } from '../packages/rules/src/index';
 import { loadPreset } from '../apps/engine/src/world/resources';
 import { prepareSeasonWorld, finishSeasonWorld } from '../apps/engine/test/seasonFixture';
 import { ciGreenDatabaseName, testDatabaseUrl } from './test-database';
 import { confirmDisconnectedDatabase } from './test-db-close';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -184,7 +185,7 @@ afterEach(async () => {
   await Promise.allSettled(fixturePreparations);
   await db.notice.deleteMany({ where: { id: { in: notices.splice(0) } } });
   await db.world.deleteMany({ where: { id: { in: worlds.splice(0) } } });
-  await db.user.deleteMany({ where: { id: { in: users.splice(0) } } });
+  await deleteTestUsers(db, users.splice(0));
 });
 afterAll(async () => {
   const errors: unknown[] = [];
@@ -326,7 +327,7 @@ describe('T2-03 실제 로비 HTTP·PostgreSQL', () => {
                 nationColor: initial.nations[0]!.color,
                 portraitId: general.portraitId ?? null,
                 cityName: initial.cities.find((city) => city.cityKey === general.cityKey)!.name,
-                officerTitle: officerTitle(general.officerLevel),
+                officerTitle: memberTitle(general.officerLevel),
                 courtTitle:
                   nationRank(initial.nations[0]!.level)?.offices.find(
                     (office) => office.officerLevel === general.officerLevel,
@@ -424,15 +425,20 @@ describe('T2-03 실제 로비 HTTP·PostgreSQL', () => {
     expect(result.data!.find((row) => row.id === worldId)!.presetName).toBe('정규');
     expect(result.data!.find((row) => row.id === legacy.worldId)!.presetName).toBeNull();
     await db.world.update({ where: { id: worldId }, data: { preset: { name: '' } } });
-    expect((await call('lobby.worlds')).code).toBe('INTERNAL_SERVER_ERROR');
+    // AC-INT-31-2: 깨진 월드만 알 수 없음이고 나머지 목록은 그대로 나온다.
+    const broken = await call<Row[]>('lobby.worlds');
+    expect(broken.data!.find((row) => row.id === worldId)!.status).toBe('UNKNOWN');
+    expect(broken.data!.find((row) => row.id === legacy.worldId)!.status).toBe('RUNNING');
   });
 
-  it('없는 시나리오의 키와 경로를 HTTP 오류에서 숨긴다', async () => {
+  it('없는 시나리오를 쓰는 월드만 알 수 없음으로 주고 키와 경로를 숨긴다', async () => {
     const { worldId } = await fixture();
     await db.world.update({ where: { id: worldId }, data: { scenarioKey: 'scenario_191' } });
-    const result = await call('lobby.worlds');
-    expect(result.code).toBe('INTERNAL_SERVER_ERROR');
-    expect(result.message).toBe('요청을 처리하지 못했습니다.');
+    const other = await fixture();
+    const result = await call<Row[]>('lobby.worlds');
+    expect(result.status).toBe(200);
+    expect(result.data!.find((row) => row.id === worldId)).toMatchObject({ status: 'UNKNOWN', hasGeneral: false });
+    expect(result.data!.find((row) => row.id === other.worldId)!.status).not.toBe('UNKNOWN');
     expect(result.text).not.toMatch(/scenario_191|resources|ENOENT/);
   });
 
@@ -586,6 +592,65 @@ describe('T2-03 실제 로비 HTTP·PostgreSQL', () => {
         const own = result.data!.find((row) => row.id === worldId)!.myGeneral;
         if (category === 'success') expect(own).toMatchObject({ id: 1 });
         else expect(own).toBeNull();
+      }),
+    );
+  }
+  for (const category of ['success', 'unauthenticated', 'sanctioned', 'invalidInput'] as const) {
+    it(
+      `lobby.hallOfFame 권한 ${category}`,
+      authzCase('lobby.hallOfFame', category, async () => {
+        const user = await identity();
+        if (category === 'sanctioned') await db.user.update({ where: { id: user.id }, data: { status: 'SANCTIONED' } });
+        const { worldId } = await fixture('ENDED');
+        const { worldId: liveId } = await fixture('RUNNING');
+        for (const id of [worldId, liveId]) {
+          await db.worldResult.create({
+            data: {
+              worldId: id,
+              reason: 'END_YEAR',
+              endedYear: 191,
+              endedMonth: 12,
+              endedTick: 10000,
+              endedSequence: 1,
+              remainingNations: 2,
+              finalStateHash: 'hall-of-fame-test',
+              endedAt: new Date(),
+            },
+          });
+          await db.seasonGeneral.create({
+            data: {
+              worldId: id,
+              generalId: 1,
+              userId: user.id,
+              name: '기록 장수',
+              officerLevel: 1,
+              dedication: 1,
+              experience: 2,
+              wins: id === liveId ? 500 : 3,
+              captures: 4,
+            },
+          });
+        }
+        const cookie = category === 'unauthenticated' ? undefined : user.cookie;
+        const result = await call<{ worldId: string; value: number }[]>(
+          'lobby.hallOfFame',
+          category === 'invalidInput' ? { userId: user.id } : { by: 'merit' },
+          cookie,
+        );
+        if (category === 'invalidInput') {
+          expect(result.code).toBe('BAD_REQUEST');
+          return;
+        }
+        expect(result.status).toBe(200);
+        expect(result.data).toEqual([expect.objectContaining({ worldId, value: 7, rank: 1 })]);
+        expect(result.data?.[0]).not.toHaveProperty('userId');
+        expect((await call('lobby.hallOfFame', { worldId, by: 'experience' }, cookie)).data).toEqual([
+          expect.objectContaining({ worldId, value: 2, rank: 1 }),
+        ]);
+        const winner = (result.data?.[0] as { scenarioTitle?: string } | undefined)?.scenarioTitle;
+        expect(winner).toEqual(expect.any(String));
+        expect((await call('lobby.hallOfFame', { scenarioTitle: winner }, cookie)).data).toEqual(result.data);
+        expect((await call('lobby.hallOfFame', { scenarioTitle: '없는 시나리오' }, cookie)).data).toEqual([]);
       }),
     );
   }

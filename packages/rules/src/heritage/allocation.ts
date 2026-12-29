@@ -14,8 +14,8 @@ export const heritageBonusSchema = z
     charm: bonus,
   })
   .refine((value) => {
-    const cost = Object.values(value).reduce<number>((sum, amount) => sum + (amount ?? 0), 0);
-    return cost >= 1 && cost <= HERITAGE_V1.perGeneral;
+    const points = Object.values(value).reduce<number>((sum, amount) => sum + (amount ?? 0), 0);
+    return points >= 1 && points <= HERITAGE_V1.perGeneral;
   });
 export type HeritageBonus = z.infer<typeof heritageBonusSchema>;
 
@@ -23,13 +23,15 @@ export function readHeritageAllocation(
   value: unknown,
   rules: Pick<StatRules, 'count' | 'max'>,
   base: Partial<Record<HeritageStat, number | undefined>>,
-): { ok: true; bonus: HeritageBonus; cost: number } | { ok: false; code: 'BAD_HERITAGE'; message: string } {
-  if (value === undefined) return { ok: true, bonus: {}, cost: 0 };
+):
+  | { ok: true; bonus: HeritageBonus; points: number; cost: number }
+  | { ok: false; code: 'BAD_HERITAGE'; message: string } {
+  if (value === undefined) return { ok: true, bonus: {}, points: 0, cost: 0 };
   const invalid = { ok: false as const, code: 'BAD_HERITAGE' as const, message: HERITAGE_ERRORS.BAD_HERITAGE };
   const parsed = heritageBonusSchema.safeParse(value);
   if (!parsed.success) return invalid;
   const normalized: HeritageBonus = {};
-  let cost = 0;
+  let points = 0;
   for (const key of FIVE_STAT_KEYS) {
     const amount = parsed.data[key];
     if (amount === undefined) continue;
@@ -37,7 +39,7 @@ export function readHeritageAllocation(
     const stat = base[key];
     if (stat === undefined || !Number.isSafeInteger(stat) || stat + amount > rules.max) return invalid;
     normalized[key] = amount;
-    cost += amount;
+    points += amount;
   }
-  return { ok: true, bonus: normalized, cost };
+  return { ok: true, bonus: normalized, points, cost: points * HERITAGE_V1.statCost };
 }

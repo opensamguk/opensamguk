@@ -1,43 +1,46 @@
-/* 디자인 토큰. 한지 군략도 (INT-19, D-041): 원작 정보량은 그대로 두고 한지·먹·주칠로 옷을 바꾼다.
+/* 디자인 토큰(INT-29, D-122). 짙은 가죽 바탕에 놋쇠와 미색 글자, 주홍 단추. 밝은 화면과 어두운 화면을 나누지 않는다.
    국가색은 토큰이 아니라 데이터에서 온다. */
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
 
-  --color-bg: #e5d9bd;
-  --color-surface: #f4ecd8;
-  --color-surface-muted: #efe5cc;
-  --color-surface-raised: #fbf4e4;
-  --color-text: #221d17;
-  --color-text-muted: #5a5044;
-  --color-border: #cdbf9e;
-  --color-border-strong: #221d17;
-  --color-accent: #9b2c1f;
-  --color-accent-text: #fbf4e4;
-  --color-gold: #a8822f;
-  --color-ink: #221d17;
-  --color-banner: #221d17;
-  --color-banner-text: #f4ecd8;
-  --color-banner-gold: #d9b45a;
-  --color-rail: #2c261f;
-  --color-rail-text: #e5d9bd;
+  --color-bg: #1c130c;
+  --color-surface: #23170c;
+  --color-surface-muted: #1f150c;
+  --color-surface-raised: #331f0f;
+  --color-text: #f2e8cf;
+  --color-text-muted: #c8b48a;
+  --color-border: #5c3c18;
+  --color-border-strong: #926022;
+  --color-accent: #f0b45e;
+  --color-accent-text: #2a1606;
+  --color-accent-fill: #a5341a;
+  --color-accent-fill-text: #fff4d6;
+  --color-gold: #ecc878;
+  --color-ink: #110a05;
+  --color-banner: #110a05;
+  --color-banner-text: #f2e8cf;
+  --color-banner-gold: #ecc878;
+  --color-rail: #1c130c;
+  --color-rail-text: #f2e8cf;
   --color-sea: #2b4a6b;
 
-  --color-success: #2f6e5e;
-  --color-danger: #9b2c1f;
-  --color-warning: #8a5a00;
-  --color-info: #263552;
+  --color-success: #9ccf72;
+  --color-danger: #ff9a80;
+  --color-warning: #ecc05a;
+  --color-info: #a4c0f0;
 
-  /* 화면 글꼴: Noto Serif KR(OFL, 굵기 200~900 명조). 글꼴에 없는 기호의 대체는 Pretendard가 맡는다. */
-  --font-sans: 'Noto Serif KR Variable', 'Pretendard Variable', Pretendard, system-ui, serif;
-  /* 비트맵 글꼴이라 16px 배수(16·32·48)에서만 또렷하다. */
-  --font-title: 'OpenSamguk Myungjo', 'Pretendard Variable', serif;
-  --font-display: 'OpenSamguk Iyagi', 'OpenSamguk Myungjo', serif;
-  --font-pixel: 'DotGothic16', ui-monospace, monospace;
-  /* 줄 안 그림 요소(아이콘, 얼굴, 칩)를 맞출 한글 글자의 가운데 높이(기준선 위). Noto Serif KR 한글은
-     기준선 위 0.86em부터 아래 0.11em까지라 가운데가 0.375em이다(2026-11-15 실측).
+  /* 화면 글꼴: IBM Plex Sans KR(OFL, 굵기 400, 500, 700). 이 글꼴에 없는 한자는 Noto Serif KR이, 기호는 Pretendard가 맡는다. */
+  --font-sans: 'IBM Plex Sans KR', 'Noto Serif KR Variable', 'Pretendard Variable', Pretendard, system-ui, sans-serif;
+  /* 제목은 솔뫼 김대건체(D-114). 제목 글꼴을 바꿀 때는 이 두 줄과 fonts.css만 고친다. */
+  --font-title: 'Solmoe KimDaeGeon', 'Noto Serif KR Variable', var(--font-sans);
+  --title-weight: 700;
+  /* 연월과 순위 같은 큰 숫자. 자릿수가 바뀌어도 흔들리지 않게 쓰는 곳에서 tabular-nums를 함께 준다. */
+  --font-number: var(--font-sans);
+  /* 줄 안 그림 요소(아이콘, 얼굴, 칩)를 맞출 한글 글자의 가운데 높이(기준선 위). IBM Plex Sans KR 한글은
+     기준선 위 0.77em부터 아래 0.16em까지라 가운데가 0.305em이다(2026-12-25 실측).
      줄 안 그림 요소는 모두 vertical-align: calc(var(--glyph-mid) - 높이 / 2)로 이 높이에 가운데를 맞추고,
      margin-block: min(0px, calc((1em - 높이) / 2))로 글자보다 큰 만큼을 줄 상자에서 뺀다. */
-  --glyph-mid: 0.375em;
+  --glyph-mid: 0.305em;
 
   --text-xs: 12px;
   --text-sm: 13px;
@@ -46,7 +49,7 @@
   --text-xl: 20px;
   --text-2xl: 24px;
   --text-3xl: 32px;
-  --title-sm: 16px;
+  --title-sm: 18px;
   --title-md: 32px;
   --title-lg: 48px;
 
@@ -57,38 +60,13 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  /* 도트 화풍이라 모서리를 둥글리지 않는다. */
+  /* 모서리는 둥글리지 않는다. */
   --radius: 0;
-  --frame: 2px solid var(--color-ink);
-  --frame-inset: inset 0 0 0 3px var(--color-surface), inset 0 0 0 4px var(--color-gold);
-  --shadow-step: 4px 4px 0 rgb(34 29 23 / 30%);
-  --shadow-button: 2px 2px 0 var(--color-ink);
+  /* 겹줄 금테는 창 하나에만 두고 나머지는 가는 줄이다 (D-122). */
+  --frame: 1px solid var(--color-border);
+  --frame-inset: 0 0 transparent;
+  --shadow-step: 0 1px 4px rgb(0 0 0 / 45%);
+  --shadow-button: 0 1px 2px rgb(0 0 0 / 50%);
   --row-height: 28px;
   --topbar-height: 56px;
-  --sidebar-width: 76px;
-}
-
-/* 다크 모드는 밤 군막: 먹 바탕에 한지 글자. */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-bg: #15171c;
-    --color-surface: #1f2229;
-    --color-surface-muted: #1a1c22;
-    --color-surface-raised: #262a32;
-    --color-text: #ece3cf;
-    --color-text-muted: #b3a994;
-    --color-border: #3a3b40;
-    --color-border-strong: #8c7b5a;
-    --color-accent: #f07a6a;
-    --color-accent-text: #15171c;
-    --color-gold: #c9a24a;
-    --color-ink: #0c0d10;
-    --color-banner: #0c0d10;
-    --color-rail: #111317;
-
-    --color-success: #6cc59a;
-    --color-danger: #f07a6a;
-    --color-warning: #e6b04a;
-    --color-info: #8fb0e8;
-  }
 }

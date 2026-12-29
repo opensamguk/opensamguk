@@ -90,7 +90,7 @@ const TABS = [
 
 function readOnlyReason(board: LineageBoard): string {
   if (board.status !== 'RUNNING') return '진행 중인 월드가 아니라 가문 정보는 볼 수만 있습니다.';
-  if (board.settling) return '월 정산 중이라 지금은 볼 수만 있습니다. 정산이 끝나면 다시 요청하세요.';
+  if (board.settling) return '월 정산 중이라 지금은 볼 수만 있습니다. 정산이 끝난 뒤에 보내세요.';
   if (!board.view.mine) return '장수가 있어야 가문 요청을 보낼 수 있습니다.';
   if (!board.view.mine.active) return '등장한 장수만 가문 요청을 보낼 수 있습니다.';
   return '이 월드의 이용이 제한된 동안에는 볼 수만 있습니다.';
@@ -122,11 +122,11 @@ function LineageBoardView({ worldId }: { worldId: string }) {
   const clock = summary.data;
   const when: When = (tick) => (clock ? formatYearMonth(personalLogDate(tick, clock)) : '—');
   const lock = !state
-    ? '가문 정보를 확인하는 중입니다.'
+    ? '가문 정보를 불러오는 중입니다.'
     : state.pending
-      ? '앞 가문 요청의 결과를 기다리는 중입니다. 상태를 확인한 뒤 보내세요.'
+      ? '앞서 보낸 가문 요청의 결과가 나온 뒤에 보내세요.'
       : board.stale
-        ? '보이는 값이 오래됐을 수 있습니다. 새로 확인한 뒤 보내세요.'
+        ? '지금 보이는 값이 옛것일 수 있습니다. 새로 확인을 누른 뒤 보내세요.'
         : !board.canSubmit
           ? readOnlyReason(state.board)
           : null;
@@ -167,10 +167,10 @@ function LineageBoardView({ worldId }: { worldId: string }) {
       ) : null}
       {!state || !view ? (
         board.busy ? (
-          <LoadingState>가문 정보를 확인하는 중</LoadingState>
+          <LoadingState>가문 정보를 불러오는 중</LoadingState>
         ) : (
           <div className={base.row}>
-            {board.retryWait ? <p role="status">{board.retryWait}초 뒤에 다시 확인하세요.</p> : null}
+            {board.retryWait ? <p role="status">{board.retryWait}초 뒤에 다시 눌러 주세요.</p> : null}
             <button
               type="button"
               className={base.secondary}
@@ -186,7 +186,7 @@ function LineageBoardView({ worldId }: { worldId: string }) {
           {board.stale ? (
             <div className={base.row}>
               <p className={base.note}>
-                보이는 값이 오래됐을 수 있습니다. 새로 확인하기 전에는 새 요청을 보내지 않습니다.
+                지금 보이는 값이 옛것일 수 있습니다. 새로 확인하기 전에는 새 요청을 보내지 않습니다.
               </p>
               <button type="button" className={base.secondary} disabled={board.busy} onClick={() => void board.load()}>
                 새로 확인
@@ -196,31 +196,31 @@ function LineageBoardView({ worldId }: { worldId: string }) {
           {state.pending ? (
             <div className={base.status} role="status" aria-live="polite">
               <p>
-                <strong>요청 처리 대기</strong> · {describeAction(view, state.pending.payload)}
+                <strong>결과 기다리는 중</strong>: {describeAction(view, state.pending.payload)}
               </p>
               <p className={base.note}>
                 {!board.unconfirmed
-                  ? '접수한 요청을 처리하고 있습니다. 결과가 나올 때까지 다른 가문 요청은 기다려 주세요.'
+                  ? '요청이 들어갔습니다. 결과가 나온 뒤에 다른 가문 요청을 보낼 수 있습니다.'
                   : oldActor
-                    ? '이 요청의 접수 기록을 찾지 못했습니다. 장수가 이미 바뀌어 이전 장수 명의 요청은 앞으로도 처리되지 않습니다. 기록 지우기를 누르면 지금 장수와 접수 기록을 한 번 더 확인하고 이 탭의 기록만 지웁니다. 다시 보내지 않습니다.'
-                    : '이 요청의 접수 기록을 아직 찾지 못했습니다. 보내던 요청이 늦게 접수될 수도 있습니다. 다시 접수해도 같은 요청은 한 번만 처리됩니다. 결과를 받기 전에는 새 요청을 만들지 않습니다.'}
+                    ? '이 요청이 전해진 기록이 없습니다. 장수가 이미 바뀌어 앞으로도 실행되지 않습니다. 기록 지우기를 누르면 지금 장수와 전해진 기록을 한 번 더 살핀 뒤 이 탭의 기록만 지웁니다. 다시 보내지는 않습니다.'
+                    : '이 요청이 전해진 기록을 아직 찾지 못했습니다. 늦게 전해질 수도 있습니다. 다시 보내도 같은 요청은 한 번만 실행됩니다. 결과를 받기 전에는 새 요청을 만들지 않습니다.'}
               </p>
               {oldActor ? (
                 <p className={base.note}>
-                  이 요청은 이전 장수({personName(view, state.pending.generalId)}) 명의로 보냈습니다. 같은 번호로 결과만
-                  확인합니다.
+                  이 요청은 이전 장수({personName(view, state.pending.generalId)}) 이름으로 보냈습니다. 같은 번호로
+                  결과만 볼 수 있습니다.
                 </p>
               ) : null}
               {board.unconfirmed && !oldActor && !board.canSubmit ? (
-                <p className={base.note}>지금은 다시 접수할 수 없습니다. 상태만 확인하세요.</p>
+                <p className={base.note}>지금은 다시 보낼 수 없고 결과만 볼 수 있습니다.</p>
               ) : null}
               <div className={base.row}>
                 <button type="button" className={base.secondary} disabled={board.busy} onClick={board.recheck}>
-                  같은 요청 상태 확인
+                  보낸 요청 결과 보기
                 </button>
                 {board.unconfirmed && !oldActor && board.canSubmit ? (
                   <button type="button" className={base.secondary} disabled={board.busy} onClick={board.resubmit}>
-                    같은 요청 다시 접수
+                    같은 요청 다시 보내기
                   </button>
                 ) : null}
                 {board.unconfirmed && oldActor ? (
@@ -291,7 +291,7 @@ function Body({ ctx, tab, setTab }: { ctx: Ctx; tab: LineageTab; setTab: (tab: L
               <>
                 {' '}
                 <span className={base.count}>{formatCount(received)}</span>
-                <span className={base.srOnly}>건 응답 대기</span>
+                <span className={base.srOnly}>건이 답을 기다림</span>
               </>
             ) : null}
             {key === 'succession' && ctx.mine?.claim ? (
@@ -323,7 +323,7 @@ function Body({ ctx, tab, setTab }: { ctx: Ctx; tab: LineageTab; setTab: (tab: L
   );
 }
 
-// 사용할 수 있으면 실제 단추, 막혀 있으면 점선 단추(누르면 이유)를 그린다.
+// 사용할 수 있으면 실제 단추, 막혀 있으면 못 쓰는 단추(누르면 이유)를 그린다.
 function Action({
   ctx,
   label,
@@ -338,7 +338,7 @@ function Action({
   tone?: 'primary' | 'secondary' | 'danger';
 }) {
   const why = ctx.lock ?? reason;
-  if (why || !payload) return <DisabledReason reason={why ?? '입력을 확인하세요.'}>{label}</DisabledReason>;
+  if (why || !payload) return <DisabledReason reason={why ?? '입력한 값을 다시 봐 주세요.'}>{label}</DisabledReason>;
   return (
     <button type="button" className={base[tone]} disabled={ctx.busy} onClick={(event) => ctx.ask(payload, event)}>
       {label}
@@ -384,7 +384,7 @@ function Person({ ctx, id }: { ctx: Ctx; id: number }) {
         <>
           {age === null ? null : <span className={base.note}>{age}세</span>}
           {nation ? <NationBadge name={nation.name} color={nation.color} /> : <Tag tone="muted">재야</Tag>}
-          {person.active ? null : <Tag tone="muted">미등장{debut === null ? '' : ` · ${debut}년 등장`}</Tag>}
+          {person.active ? null : <Tag tone="muted">미등장{debut === null ? '' : `, ${debut}년 등장`}</Tag>}
         </>
       )}
       {id === view.actorId ? <Tag tone="info">나</Tag> : null}
@@ -399,7 +399,7 @@ function Person({ ctx, id }: { ctx: Ctx; id: number }) {
 function Household({ ctx, id }: { ctx: Ctx; id: number }) {
   return (
     <p className={styles.household}>
-      <strong>가주 문구</strong> · 자녀는 출생 때 가주(제안한 장수 {personName(ctx.view, id)})의 국가와 도시를 따르고
+      <strong>가주 문구</strong>: 자녀는 출생 때 가주(제안한 장수 {personName(ctx.view, id)})의 국가와 도시를 따르고
       가주의 성씨를 잇습니다. 가주는 성별과 관계없이 제안한 쪽입니다.
     </p>
   );
@@ -407,7 +407,7 @@ function Household({ ctx, id }: { ctx: Ctx; id: number }) {
 
 function Hud({ ctx }: { ctx: Ctx }) {
   const { view, mine, goto } = ctx;
-  if (!mine) return <p className={base.note}>장수가 있어야 내 가문을 봅니다. 아래 공개 가계는 볼 수 있습니다.</p>;
+  if (!mine) return <p className={base.note}>내 가문은 장수가 있어야 보입니다. 아래 공개 가계는 볼 수 있습니다.</p>;
   const me = personOf(view, mine.generalId);
   const where = me ? [personOffice(me), personCity(view, me)].filter((part) => part !== null) : [];
   const spouses = marriagesOf(view, mine.generalId);
@@ -419,7 +419,7 @@ function Hud({ ctx }: { ctx: Ctx }) {
         <dd>
           <Person ctx={ctx} id={mine.generalId} />
         </dd>
-        {where.length ? <dd className={base.note}>{where.join(' · ')}</dd> : null}
+        {where.length ? <dd className={base.note}>{where.join(', ')}</dd> : null}
       </div>
       <div>
         <dt>배우자</dt>
@@ -537,7 +537,7 @@ function FamilyTab({ ctx }: { ctx: Ctx }) {
         있습니다.
       </p>
       <details className={base.disc} onToggle={(event) => setShowAll(event.currentTarget.open)}>
-        <summary>전체 가계 (공개) · 가문 {formatCount(tops.length)}개</summary>
+        <summary>전체 가계 (공개), 가문 {formatCount(tops.length)}개</summary>
         {showAll ? (
           <div className={base.discBody}>
             {tops.length ? (
@@ -565,7 +565,7 @@ function FamilyTab({ ctx }: { ctx: Ctx }) {
             값입니다. 바뀌지 않습니다.
           </li>
           <li>
-            <SexTag sex="UNKNOWN" /> 출처가 성별을 밝히지 않은 시나리오 인물입니다. 이름, 초상, 직책으로 추정하지 않으며
+            <SexTag sex="UNKNOWN" /> 출처에 성별이 나오지 않은 시나리오 인물입니다. 이름, 초상, 직책으로 짐작하지 않으며
             혼인할 수 없습니다.
           </li>
           <li>나이, 사망, 계승, 후계자, 군주 청구는 성별을 보지 않습니다.</li>
@@ -594,7 +594,7 @@ function MarriageTab({ ctx }: { ctx: Ctx }) {
             <p key={row.id}>
               <Person ctx={ctx} id={spouseOf(row, mine.generalId)} />{' '}
               <span className={base.note}>
-                {when(row.sinceTick)}부터 · 가주 {personName(view, row.householdGeneralId)}
+                {when(row.sinceTick)}부터, 가주 {personName(view, row.householdGeneralId)}
                 {row.householdGeneralId === mine.generalId ? '(나)' : ''}
               </span>
             </p>
@@ -608,8 +608,8 @@ function MarriageTab({ ctx }: { ctx: Ctx }) {
         지금 혼인할 수 있는 장수 <span className={base.note}>{formatCount(ok.length)}명</span>
       </h4>
       <p className={styles.household}>
-        <strong>가주</strong> · 제안을 보낸 장수가 가주가 됩니다. 성별과 관계없습니다. 자녀는 출생 때 가주의 국가와
-        도시를 따르고 가주의 성씨를 잇습니다. 가주가 되려면 먼저 제안하세요.
+        <strong>가주</strong>: 먼저 제안한 장수가 가주가 됩니다. 성별은 상관없습니다. 자녀는 태어날 때 가주의 국가와
+        도시를 따르고 가주의 성씨를 잇습니다.
       </p>
       {ok.length ? (
         <div className={base.cards}>
@@ -647,7 +647,7 @@ function MarriageTab({ ctx }: { ctx: Ctx }) {
             ))}
           </ul>
           <details className={base.disc}>
-            <summary>사유와 함께 보기 · {formatCount(no.length)}명</summary>
+            <summary>사유와 함께 보기, {formatCount(no.length)}명</summary>
             <ul className={styles.rows} aria-label="지금은 안 되는 장수">
               {no.map((row) => (
                 <li key={row.id}>
@@ -662,7 +662,7 @@ function MarriageTab({ ctx }: { ctx: Ctx }) {
           </details>
         </>
       ) : null}
-      <p className={base.note}>혼인은 남녀 짝만 됩니다. 처리할 때 다시 판정합니다.</p>
+      <p className={base.note}>혼인은 남녀 짝만 됩니다. 조건은 처리할 때 다시 봅니다.</p>
     </>
   );
 }
@@ -684,7 +684,7 @@ function OfferCard({ ctx, offer, received }: { ctx: Ctx; offer: LineageOffer; re
         <dt>가주</dt>
         <dd>
           {personName(view, offer.householdGeneralId)}
-          {offer.householdGeneralId === view.actorId ? ' (나)' : ''} · 제안한 쪽
+          {offer.householdGeneralId === view.actorId ? ' (나)' : ''}, 제안한 쪽
         </dd>
         {city === null ? null : (
           <>
@@ -707,7 +707,7 @@ function OfferCard({ ctx, offer, received }: { ctx: Ctx; offer: LineageOffer; re
           />
         </div>
       ) : (
-        <p className={base.note}>상대가 직접 수락해야 성립합니다. 기한이 지나면 지워집니다.</p>
+        <p className={base.note}>상대가 직접 수락해야 혼인합니다. 기한이 지나면 지워집니다.</p>
       )}
     </article>
   );
@@ -721,7 +721,7 @@ function OffersTab({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <h4 id={ctx.anchor('offers')} tabIndex={-1} className={styles.anchor}>
-        받은 제안 · {formatCount(received.length)}건
+        받은 제안, {formatCount(received.length)}건
       </h4>
       {received.length ? (
         <div className={base.cards}>
@@ -730,9 +730,9 @@ function OffersTab({ ctx }: { ctx: Ctx }) {
           ))}
         </div>
       ) : (
-        <p className={base.note}>응답할 혼인 제안이 없습니다.</p>
+        <p className={base.note}>답할 혼인 제안이 없습니다.</p>
       )}
-      <h4>보낸 제안 · {formatCount(sent.length)}건</h4>
+      <h4>보낸 제안, {formatCount(sent.length)}건</h4>
       {sent.length ? (
         <div className={base.cards}>
           {sent.map((row) => (
@@ -740,11 +740,11 @@ function OffersTab({ ctx }: { ctx: Ctx }) {
           ))}
         </div>
       ) : (
-        <p className={base.note}>응답을 기다리는 보낸 제안이 없습니다.</p>
+        <p className={base.note}>보낸 제안 가운데 답을 기다리는 것이 없습니다.</p>
       )}
       <p className={base.note}>
-        제안 내용은 두 당사자만 봅니다. 사람이 받은 제안은 자동으로 수락되지 않습니다. 상대가 먼저 보낸 제안이 있으면
-        반대 방향 제안은 만들 수 없고 그 제안에 응답해야 합니다.
+        제안 내용은 두 사람만 봅니다. 사람이 받은 제안은 직접 수락해야 합니다. 상대가 먼저 보낸 제안이 있으면 새로
+        제안할 수 없고 그 제안에 답해야 합니다.
       </p>
     </>
   );
@@ -786,7 +786,7 @@ function SuccessionTab({ ctx }: { ctx: Ctx }) {
             {claimNation ? <NationBadge name={claimNation.name} color={claimNation.color} /> : null} 군주 공석
           </h4>
           <p>
-            군주 자리가 비었습니다. 사람 장수는 자동으로 즉위하지 않습니다. 원하면 직접 청구하세요. 지금 직책은{' '}
+            군주 자리가 비었습니다. 사람 장수는 저절로 군주가 되지 않으니 원하면 직접 청구하세요. 지금 직책은{' '}
             {officerName(mine.claim.currentOfficerLevel)}입니다.
           </p>
           <div className={base.row}>
@@ -857,9 +857,11 @@ function SuccessionTab({ ctx }: { ctx: Ctx }) {
         {heir !== null ? (
           <article className={`${base.card} ${base.mine}`}>
             <h4 id={ctx.anchor('preview')} tabIndex={-1} className={styles.anchor}>
-              계승 미리보기 · {personName(view, mine.generalId)} → {personName(view, heir)}
+              계승 미리보기, {personName(view, mine.generalId)} → {personName(view, heir)}
             </h4>
-            <p className={base.note}>나만 봅니다. 확정하면 이 내용 그대로만 계승되고 처리 때 다르면 거부됩니다.</p>
+            <p className={base.note}>
+              나만 봅니다. 확정하면 이 내용 그대로만 계승됩니다. 처리할 때 달라져 있으면 거부됩니다.
+            </p>
             {mine.previewFailure ? (
               <ul className={base.reasons} aria-label="지금 계승할 수 없는 이유">
                 <li>
@@ -902,7 +904,7 @@ function HistoryTab({ ctx }: { ctx: Ctx }) {
         key: `born:${person.id}`,
         tick: person.bornTick,
         kind: '출생',
-        text: `${displayName(person.name)} 출생 · 가주 ${name(person.parents[0]!)}, 다른 부모 ${name(person.parents[1]!)}`,
+        text: `${displayName(person.name)} 출생, 가주 ${name(person.parents[0]!)}, 다른 부모 ${name(person.parents[1]!)}`,
       });
     if (person.exit)
       rows.push({
@@ -911,8 +913,8 @@ function HistoryTab({ ctx }: { ctx: Ctx }) {
         kind: person.exit.cause === 'DIED' ? '사망' : '계승',
         text:
           person.exit.cause === 'DIED'
-            ? `${displayName(person.name)} 사망${person.successorId !== null ? ` · ${name(person.successorId)}이(가) 이음` : ''}`
-            : `${displayName(person.name)} 은퇴 · ${person.successorId !== null ? name(person.successorId) : '후계자'}이(가) 이음`,
+            ? `${displayName(person.name)} 사망${person.successorId !== null ? `, ${name(person.successorId)}이(가) 이음` : ''}`
+            : `${displayName(person.name)} 은퇴, ${person.successorId !== null ? name(person.successorId) : '후계자'}이(가) 이음`,
       });
   }
   for (const row of view.marriages)
@@ -920,7 +922,7 @@ function HistoryTab({ ctx }: { ctx: Ctx }) {
       key: `marriage:${row.id}`,
       tick: row.sinceTick,
       kind: '혼인',
-      text: `${name(row.a)}·${name(row.b)} 혼인 · 가주 ${name(row.householdGeneralId)}`,
+      text: `${name(row.a)}, ${name(row.b)} 혼인, 가주 ${name(row.householdGeneralId)}`,
     });
   rows.sort((a, b) => b.tick - a.tick || a.key.localeCompare(b.key));
   const columns: Column<HistoryRow>[] = [
@@ -954,10 +956,10 @@ function confirmText(
   payload: LineageInput,
   when: When,
 ): Pick<Confirm, 'title' | 'ok' | 'danger' | 'lines' | 'ack'> {
-  const recheck = '처리할 때 조건을 다시 판정합니다. 그사이 바뀌면 거부됩니다.';
+  const recheck = '조건은 처리할 때 다시 봅니다. 그사이 바뀌면 거부됩니다.';
   const me = view.actorId === null ? '내 장수' : personName(view, view.actorId);
   const household = (id: number) =>
-    `가주 문구 · 자녀는 출생 때 가주(제안한 장수 ${personName(view, id)})의 국가와 도시를 따르고 가주의 성씨를 잇습니다. 가주는 성별과 관계없이 제안한 쪽입니다.`;
+    `가주 문구, 자녀는 출생 때 가주(제안한 장수 ${personName(view, id)})의 국가와 도시를 따르고 가주의 성씨를 잇습니다. 가주는 성별과 관계없이 제안한 쪽입니다.`;
   switch (payload.type) {
     case 'marriage.propose':
       return {
@@ -989,9 +991,9 @@ function confirmText(
         danger: false,
         ack: null,
         lines: [
-          `제안한 장수: ${personName(view, offer.fromId)} · 기한 ${when(offer.expiresTick)}`,
+          `제안한 장수: ${personName(view, offer.fromId)}, 기한 ${when(offer.expiresTick)}`,
           household(offer.householdGeneralId),
-          ...(city === null ? [] : [`가주의 지금 도시: ${city} · 출생 때 가주가 있는 도시로 다시 정합니다.`]),
+          ...(city === null ? [] : [`가주의 지금 도시: ${city}, 출생 때 가주가 있는 도시로 다시 정합니다.`]),
           '수락이 곧 이 문구에 대한 동의입니다. 처리할 때 자격을 다시 판정하고 맞으면 바로 혼인합니다.',
         ],
       };
@@ -1012,18 +1014,18 @@ function confirmText(
             ack: null,
             lines: [
               `후계자: ${personName(view, payload.heirGeneralId)}`,
-              '지정해도 바로 계승되지 않습니다. 계승은 미리보기를 확인한 뒤 직접 확정해야 일어납니다.',
+              '지정해도 바로 계승되지 않습니다. 계승은 미리보기를 보고 직접 확정해야 합니다.',
               '지정은 나만 봅니다. 언제든 바꾸거나 해제할 수 있습니다.',
             ],
           };
     case 'succession.confirm':
       return {
-        title: `계승 확정 · ${me} → ${personName(view, payload.heirGeneralId)}`,
+        title: `계승 확정, ${me} → ${personName(view, payload.heirGeneralId)}`,
         ok: '계승 확정 보내기',
         danger: true,
         ack: `${me}은(는) 은퇴하고 되돌릴 수 없음을 확인했습니다.`,
         lines: [
-          '아래 미리보기가 그대로 보내는 내용입니다. 처리할 때 결과가 조금이라도 다르면 계승하지 않습니다.',
+          '아래 미리보기 내용을 그대로 보냅니다. 처리할 때 조금이라도 다르면 계승하지 않습니다.',
           <PreviewList key="preview" view={view} preview={payload.expected} />,
         ],
       };
@@ -1040,7 +1042,7 @@ function confirmText(
           `${nation}이(가) 사람 국가로 바뀝니다. 이후 조약 자동 응답이 멈춥니다.`,
           '국가 예턴의 군주 칸이 내 칸이 됩니다.',
           '금, 쌀, 병력, 휘하는 바뀌지 않습니다.',
-          '같은 국가의 다른 사람 장수도 청구할 수 있습니다. 먼저 처리된 청구 하나만 적용되고 월 정산이 NPC로 먼저 채우면 이 청구는 거부됩니다.',
+          '같은 국가의 다른 사람 장수도 청구할 수 있습니다. 먼저 처리된 청구만 적용되고 월 정산에서 NPC가 먼저 자리를 채우면 이 청구는 거부됩니다.',
         ],
       };
     }

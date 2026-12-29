@@ -33,7 +33,7 @@ describe('INT-26 AC-INT-26 명령 도움말', () => {
       commandDoc({ ...base, description: '농업을 높입니다.', cost: '', requirements: ['자기 도시', ' '], turns: 1 }),
     ).toEqual({ description: '농업을 높입니다.', cost: null, requirements: ['자기 도시'], turns: 1 });
     expect(commandDoc(base)).toEqual({ description: null, cost: null, requirements: [], turns: null });
-    expect(requirementsText(['자기 도시', '금 50'])).toBe('조건: 자기 도시 · 금 50');
+    expect(requirementsText(['자기 도시', '금 50'])).toBe('조건: 자기 도시, 금 50');
     expect(requirementsText([])).toBeNull();
     expect(turnsText(2)).toBe('소요 2턴');
     expect(turnsText(null)).toBeNull();

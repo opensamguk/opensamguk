@@ -1,5 +1,5 @@
 import type { TagTone } from '../ui/Tag';
-import type { LobbyWorld } from './contract';
+import type { LobbyWorld, UnreadWorld } from './contract';
 
 // 로비 카드에 쓰는 글자와 버튼 고르기. 기준은 docs/plans/T2-04.md 화면 절.
 
@@ -41,10 +41,16 @@ export function myGeneralText(general: LobbyWorld['myGeneral']): string {
 }
 
 // 진행 중 카드와 지난 기수 목록으로 나눈다. 각 묶음 안의 순서는 서버 순서 그대로다.
-export function splitWorlds(worlds: readonly LobbyWorld[]): { live: LobbyWorld[]; ended: LobbyWorld[] } {
+export function splitWorlds(worlds: readonly (LobbyWorld | UnreadWorld)[]): {
+  live: LobbyWorld[];
+  ended: LobbyWorld[];
+  unread: UnreadWorld[];
+} {
+  const known = worlds.filter((world): world is LobbyWorld => world.status !== 'UNKNOWN');
   return {
-    live: worlds.filter((world) => world.status !== 'ENDED'),
-    ended: worlds.filter((world) => world.status === 'ENDED'),
+    live: known.filter((world) => world.status !== 'ENDED'),
+    ended: known.filter((world) => world.status === 'ENDED'),
+    unread: worlds.filter((world): world is UnreadWorld => world.status === 'UNKNOWN'),
   };
 }
 

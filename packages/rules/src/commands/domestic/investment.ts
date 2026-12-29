@@ -1,11 +1,19 @@
+import { commandLog } from '../support';
+import { actPart, numPart, textPart } from '../logging';
 import { z } from 'zod';
+import { philosophyDomestic } from '../../personnel/nationPhilosophy';
+import { toGameDate } from '../../clock/clock';
+import { researchEra } from '../../nationResearch/era';
 import { BALANCE } from '../../balance';
 import type { WorldView } from '../../model/world';
 import type { Actor, CommandDef, Failure } from '../types';
 import type { CityField, Effect } from '../effects';
 import { applyModifiers, collectModifiers, collectModifiersWith, type ModifierProvider } from '../../modifiers';
+import { domesticSpecialtyFor } from '../../general/domesticSpecialty';
+import { developmentCost } from '../developmentCost';
 import { domesticStatScore } from '../statScores';
-import { checkCityGoods, consumeCityGoods } from '../../logistics/consumption';
+import { rareEquipmentTools } from '../../equipment/config';
+import { checkCityGoods, consumeCityGoods, payCityGoods } from '../../logistics/consumption';
 import { cloneWorld } from '../../model/clone';
 
 type Spec = {
@@ -65,8 +73,21 @@ export function makeInvestmentWithProviders(spec: Spec, providers: readonly Modi
   );
 }
 
+export function domesticInvestmentCost(
+  view: WorldView,
+  general: WorldView['generals'][number],
+  spec: Spec,
+  tick: number,
+) {
+  const base = developmentCost(view, tick) * (spec.costFactor ?? 1);
+  const philosophy = philosophyDomestic(view, general.nationId, spec.key).cost;
+  const specialty = domesticSpecialtyFor(general, spec.key)?.cost ?? 1;
+  return philosophy === 1 && specialty === 1 ? base : Math.round(base * philosophy * specialty);
+}
+
 function makeInvestmentWithCollector(spec: Spec, collect: typeof collectModifiers): CommandDef {
-  const cost = BALANCE.DEVEL_COST * (spec.costFactor ?? 1);
+  const cost = (view: WorldView, actor: Actor) =>
+    domesticInvestmentCost(view, view.generals[actor.generalId]!, spec, actor.tick ?? 0);
   const construction = spec.field === 'wall' || spec.field === 'defence' ? spec.field : null;
   function check(view: WorldView, actor: Actor): Failure | null {
     const general = view.generals[actor.generalId];
@@ -78,9 +99,9 @@ function makeInvestmentWithCollector(spec: Spec, collect: typeof collectModifier
       return { code: 'NOT_OWN_CITY', message: '자기 국가 도시에서만 가능합니다.' };
     if (city.kind === 'FIELD') return { code: 'BAD_TARGET', message: '전장에서는 내정을 할 수 없습니다.' };
     if (city.kind === 'PASS' && spec.field !== 'defence' && spec.field !== 'wall')
-      return { code: 'BAD_TARGET', message: '관문에서는 수비와 성벽을 보강할 수 있습니다.' };
+      return { code: 'BAD_TARGET', message: '관문에서는 수비와 성벽만 보강할 수 있습니다.' };
     if (!city.supplied) return { code: 'NO_SUPPLY', message: '보급이 끊긴 도시입니다.' };
-    if (general.gold < cost) return { code: 'NO_GOLD', message: '금이 부족합니다.' };
+    if (general.gold < cost(view, actor)) return { code: 'NO_GOLD', message: '금이 부족합니다.' };
     const value = spec.field === 'tech' ? nation.tech : city[spec.field];
     const max =
       spec.field === 'tech' ? BALANCE.MAX_TECH : spec.field === 'trust' ? BALANCE.MAX_TRUST : city[`${spec.field}Max`];
@@ -110,25 +131,40 @@ function makeInvestmentWithCollector(spec: Spec, collect: typeof collectModifier
         const spent = consumeCityGoods(view, city.cityKey, view.logistics.config.build[construction]);
         if (!spent.ok) throw new Error(spent.message);
         const state = cloneWorld(view);
-        state.logistics = spent.logistics;
+        payCityGoods(state, spent);
         material = [{ kind: 'world', state }];
       }
       // Replay order: base score, critical roll, then a multiplier only for a critical.
       let score =
         ((domesticStatScore(view, general, spec.key, spec.stat) * city.trust) / 100) * (0.8 + rng.next() * 0.4);
+      const trait = domesticSpecialtyFor(general, spec.key);
       const critical = rng.next();
-      if (critical < 0.1) score *= 2.2 + rng.next() * 0.8;
-      else if (critical < 0.2) score *= 0.2 + rng.next() * 0.2;
+      const tool = rareEquipmentTools.tool_08;
+      const toolBonus = view.equipment?.generals[general.id]?.tool?.key === tool.key ? tool.domesticSuccess : 0;
+      const success =
+        0.1 + (trait?.successBonus ?? 0) + (general.heritageBenefits?.domesticSuccess ?? 0) / 100 + toolBonus;
+      const failureChance = 0.1 - (general.heritageBenefits?.domesticFailure ?? 0) / 100;
+      const failureThreshold = general.heritageBenefits
+        ? success + failureChance
+        : 0.2 + (trait?.successBonus ?? 0) + toolBonus;
+      if (critical < success) score *= 2.2 + rng.next() * 0.8;
+      else if (critical < failureThreshold) score *= 0.2 + rng.next() * 0.2;
+      if (trait) score *= trait.score;
       if (isFront(view, city.cityKey)) score *= BALANCE.FRONT_FACTOR;
       score = applyModifiers(score, collect(view, general.id, { stage: 'domestic.score', commandKey: spec.key }), {
         min: 0,
       });
+      score *= philosophyDomestic(view, general.nationId, spec.key).score;
       const points = Math.round(score);
       // 인구·민심의 단위만 바꾼다. 경험·공헌은 기존 점수로 계산한다.
       const thresholds = view.presetRules?.boost.smallWorld;
       const humanCount = thresholds ? Object.values(view.generals).filter((g) => g.userId !== null).length : 0;
       const multiplier = thresholds?.find((row) => humanCount < row.below)?.multiplier ?? 1;
-      const cityScore = score * (spec.effectFactor ?? 1) * multiplier;
+      const delayedResearch =
+        spec.field === 'tech' &&
+        view.nations[general.nationId!]!.tech >=
+          researchEra(view.startYear, toGameDate(view.startYear, actor.tick ?? 0).year).threshold;
+      const cityScore = score * (spec.effectFactor ?? 1) * multiplier * (delayedResearch ? 0.25 : 1);
       const change = spec.field === 'trust' ? cityScore : Math.round(cityScore);
       const effect: Effect =
         spec.field === 'tech'
@@ -138,11 +174,27 @@ function makeInvestmentWithCollector(spec: Spec, collect: typeof collectModifier
         effects: [
           ...material,
           effect,
-          { kind: 'general', id: general.id, field: 'gold', op: 'add', value: -cost },
+          { kind: 'general', id: general.id, field: 'gold', op: 'add', value: -cost(view, actor) },
           { kind: 'general', id: general.id, field: 'experience', op: 'add', value: Math.round(score * 0.7) },
           { kind: 'general', id: general.id, field: 'dedication', op: 'add', value: points },
         ],
-        logs: [{ kind: 'success', text: `${spec.name}: ${spec.field === 'trust' ? change.toFixed(1) : change}` }],
+        logs: [
+          commandLog([
+            actPart(spec.key, spec.name),
+            textPart(' 작업으로 '),
+            numPart(change, spec.field === 'trust' ? 1 : 0),
+            textPart(' 상승했습니다.'),
+            ...(critical < failureThreshold
+              ? [
+                  {
+                    t: 'tone' as const,
+                    v: critical < success ? ('good' as const) : ('bad' as const),
+                    parts: [textPart(critical < success ? ' 대성공했습니다.' : ' 성과가 저조했습니다.')],
+                  },
+                ]
+              : []),
+          ]),
+        ],
       };
     },
   };

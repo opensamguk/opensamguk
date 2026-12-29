@@ -35,7 +35,7 @@ export async function readPublishedResources(
   const byKey = new Map<string, PublishedResource>(rows.map((row) => [resourceKey(row), row]));
   const missing = refs.filter((ref) => !byKey.has(resourceKey(ref))).map(resourceKey);
   if (missing.length) {
-    throw new Error(`게시 자원이 없습니다: ${missing.join(', ')}. pnpm db:init-resources로 초기화하세요.`);
+    throw new Error(`게시 자원이 없습니다: ${missing.join(', ')}. pnpm db:init-san10으로 초기화하세요.`);
   }
   for (const row of rows) {
     if (hashState(row.content) !== row.contentHash) {

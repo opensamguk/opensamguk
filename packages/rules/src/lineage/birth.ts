@@ -17,18 +17,18 @@ export type LineageResources = {
 export function lineageBirthEligibility(world: WorldView, marriageId: number, tick: number) {
   const state = world.lineage,
     marriage = state?.marriages.find((row) => row.id === marriageId);
-  if (!state || !marriage) return lineageFail('BAD_MARRIAGE', '현재 혼인을 확인하세요.');
+  if (!state || !marriage) return lineageFail('BAD_MARRIAGE', '지금 이어지고 있는 혼인이 아닙니다.');
   if (![marriage.a, marriage.b].every((id) => lineageActive(world, id, tick)))
-    return lineageFail('BAD_TARGET', '생존한 부모 둘이 필요합니다.');
+    return lineageFail('BAD_TARGET', '부모가 둘 다 살아 있어야 합니다.');
   const a = world.generals[marriage.a]!,
     b = world.generals[marriage.b]!;
   if (!a.sex || !b.sex || a.sex === 'UNKNOWN' || b.sex === 'UNKNOWN' || a.sex === b.sex)
-    return lineageFail('SEX_PAIR', '자료가 확인된 남녀 부모가 필요합니다.');
+    return lineageFail('SEX_PAIR', '부모의 성별 자료가 남녀로 확인되어야 합니다.');
   const { minParentAge, maxParentAge } = state.config.birth;
   if (
     [a.id, b.id].some((id) => lineageAge(world, id, tick) < minParentAge || lineageAge(world, id, tick) > maxParentAge)
   )
-    return lineageFail('AGE', '출생을 위한 부모 나이 조건에 맞지 않습니다.');
+    return lineageFail('AGE', '부모의 나이가 출생 조건에 맞지 않습니다.');
   return null;
 }
 
@@ -44,10 +44,10 @@ export function generateLineageChild(world: WorldView, marriageId: number, tick:
   const generals = Object.values(world.generals);
   const id = Math.max(0, ...generals.map((general) => general.id)) + 1;
   if (generals.length >= state.config.limits.maxGenerals || id > LINEAGE_MAX)
-    return lineageFail('LIMIT', '가문 인원·장수 번호 상한에 닿았습니다.');
+    return lineageFail('LIMIT', '가문 인원, 장수 번호 상한에 닿았습니다.');
   const { year } = monthlyDate(world.startYear, tick);
   if (year > LINEAGE_MAX - Math.max(config.lifespan.max, config.comingOfAgeYears))
-    return lineageFail('LIMIT', '장수의 등장·수명 연도 상한에 닿았습니다.');
+    return lineageFail('LIMIT', '장수의 등장, 수명 연도 상한에 닿았습니다.');
   const five = resources.statRules.count === 5;
   assertGeneralStatProfile(host, five);
   assertGeneralStatProfile(other, five);
@@ -79,7 +79,7 @@ export function generateLineageChild(world: WorldView, marriageId: number, tick:
       break;
     }
   }
-  if (name === undefined) return lineageFail('NAME_EXHAUSTED', '사용할 수 있는 자녀 이름 후보가 없습니다.');
+  if (name === undefined) return lineageFail('NAME_EXHAUSTED', '자녀에게 지어 줄 이름이 남아 있지 않습니다.');
   const sex = rngFor(state.seed, 'lineage-child-sex', id).int(0, 9999) < config.femaleBp ? 'FEMALE' : 'MALE';
   const general: InitialGeneral = {
     id,

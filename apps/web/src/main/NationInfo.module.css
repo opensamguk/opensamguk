@@ -7,7 +7,9 @@
   align-items: center;
   justify-content: space-between;
   padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius);
+  /* 나라 색은 왼쪽에서 번지다 사라진다. 자료의 순색을 그대로 깔지 않는다. */
+  background: linear-gradient(90deg, var(--nation), transparent 78%);
+  border-bottom: 2px solid var(--nation);
 }
 .more {
   font-size: var(--text-xs);
@@ -21,7 +23,8 @@
   font: inherit;
   font-size: var(--text-sm);
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border-strong);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   background: transparent;
   color: var(--color-text);
@@ -55,7 +58,8 @@
     flex-wrap: wrap;
     gap: var(--space-2);
   }
-
+}
+@media (max-width: 767px), (pointer: coarse) {
   .more,
   .toggle,
   .links a {
@@ -95,7 +99,7 @@
 }
 
 /* 좁은 화면에서는 링크 줄도 손가락으로 누를 크기(44px)로 둔다 (AC-M3-08). */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .links a {
     display: inline-flex;
     align-items: center;
@@ -110,7 +114,8 @@
   font-variant-numeric: tabular-nums;
   color: var(--color-accent);
   background: none;
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-bottom: 2px solid var(--color-border);
   border-radius: var(--radius);
   padding: 0 var(--space-1);
   cursor: pointer;
@@ -124,7 +129,7 @@
   gap: var(--space-2);
   margin-top: var(--space-2);
   padding: var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 0;
   border-radius: var(--radius);
   background: var(--color-surface-raised);
   min-width: 0;
@@ -163,4 +168,14 @@
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
+}
+/* 전략 목록은 길어서 값처럼 오른쪽에 붙이지 않고 두세 줄로 나눠 읽는다. */
+.strategy ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 2px var(--space-3);
+  margin: var(--space-1) 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
 }

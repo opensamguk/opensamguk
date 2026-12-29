@@ -1,0 +1,51 @@
+/* 그림 지도(D-124). 글자와 길 색은 어느 테마에서나 같은 그림 위에 놓이므로 테마 색을 쓰지 않는다. */
+.road {
+  stroke: #dcc48f;
+}
+.roadEdge {
+  stroke: #4d3b20;
+}
+.water {
+  stroke: #dfeee6;
+}
+.shade {
+  fill: #1f1a0e;
+  opacity: 0.28;
+}
+.dot {
+  stroke: #2b2316;
+  stroke-width: 0.9;
+}
+.field {
+  stroke: #3a2a18;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.pole {
+  stroke: #2e2215;
+  stroke-width: 1.3;
+}
+.cloth {
+  stroke: rgb(30 20 10 / 55%);
+  stroke-width: 0.7;
+}
+.cut {
+  stroke: #9b2c1f;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+.name {
+  fill: #fbf4e0;
+  stroke: #251b0f;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-weight: 600;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+}
+.capital {
+  fill: #ffe3a1;
+  font-weight: 700;
+}

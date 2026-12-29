@@ -15,7 +15,10 @@ export const creationVersionsInput = z.strictObject({
 
 export async function getWorldCreationVersions(ctx: Context, input: z.infer<typeof creationVersionsInput>) {
   if (!ctx.user || ctx.user.id !== input.expectedUserId)
-    throw new TRPCError({ code: 'UNAUTHORIZED', message: '로그인한 계정이 바뀌었습니다. 다시 확인하세요.' });
+    throw new TRPCError({
+      code: 'UNAUTHORIZED',
+      message: '로그인한 계정이 바뀌었습니다. 지금 계정이 맞는지 봐 주세요.',
+    });
   ctx.reply.header('Cache-Control', 'no-store');
   try {
     return await ctx.db.$transaction(
@@ -48,6 +51,10 @@ export async function getWorldCreationVersions(ctx: Context, input: z.infer<type
     );
   } catch (error) {
     if (error instanceof TRPCError) throw error;
-    throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '게시된 생성 자원을 확인하지 못했습니다.' });
+    throw new TRPCError({
+      code: 'INTERNAL_SERVER_ERROR',
+      message: '게시된 생성 자원을 불러오지 못했습니다.',
+      cause: error,
+    });
   }
 }

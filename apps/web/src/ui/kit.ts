@@ -1,48 +1,25 @@
-// 쇼케이스 UI 키트 그림(INT-29). 승인 목록의 그림 주소를 CSS 변수로 :root에 올려 두고,
-// 전역 키트 클래스(styles/kit.css)가 그 변수로 아홉 조각 틀과 상태 그림을 그린다.
-// 여러 상태가 붙은 키트 A 그림은 상태마다 자른 그림(ui/kit-a/states/<이름>-<번호>.webp)을 쓴다.
-// 상태 번호: 단추 0 기본, 1 올림, 2 누름, 3 불가. 탭 0 고름, 1 안 고름. 표 줄 0 짝, 1 홀, 2 고름.
-// 입력칸 0 기본, 1 초점, 2 오류, 3 불가. 라디오와 확인칸 0 빈 칸, 1 찬 칸, 2 불가.
+// 화면 부품 그림(INT-29, D-122). 틀은 하나다: 새긴 돌판, 구리 뇌문 테, 밤색 단추와 주홍 결정 단추.
+// 승인 목록의 그림 주소를 CSS 변수로 :root에 올리고 styles/kit.css가 그 변수로 그린다.
 import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 
-const A = (name: string) => `apps/web/src/art/ui/kit-a/${name}.webp`;
-const S = (name: string, state: number) => `apps/web/src/art/ui/kit-a/states/${name}-${state}.webp`;
+const gold = (name: string) => `apps/web/src/art/ui/gold/${name}.webp`;
+const stone = (name: string) => `apps/web/src/art/ui/stone/${name}.webp`;
+const han = (name: string) => `apps/web/src/art/ui/han/${name}.webp`;
 
 /** CSS 변수 이름(앞의 --kit- 뺀 것)과 그림 경로. */
 export const KIT_IMAGES: ReadonlyArray<readonly [string, string]> = [
-  ...[
-    'frame-window',
-    'frame-list-general',
-    'frame-list-city',
-    'frame-list-nation',
-    'frame-list-paper',
-    'frame-card',
-    'frame-notice',
-    'frame-speech',
-    'frame-tooltip',
-    'drawer',
-    'bar-top',
-    'bar-bottom',
-    'divider',
-    'gauge-track',
-    'select-list',
-  ].map((name) => [name, A(name)] as const),
-  ...(['button-primary', 'button-secondary', 'button-danger', 'button-accent', 'button-round'] as const).flatMap(
-    (name) => [0, 1, 2, 3].map((state) => [`${name}-${state}`, S(name, state)] as const),
+  // 창: 새긴 돌판과 구리 뇌문 테. 돌판은 회색 한 장이고 색은 CSS가 일의 종류에 맞춰 입힌다(D-131).
+  ...['relief', 'fret'].map((name) => [name, stone(name)] as const),
+  ...['band', 'btn', 'btn-ver', 'btn-off', 'tab', 'tab-on', 'rule', 'row', 'row-on'].map(
+    (name) => [name, gold(name)] as const,
   ),
-  ...(['input-text', 'select'] as const).flatMap((name) =>
-    [0, 1, 2, 3].map((state) => [`${name}-${state}`, S(name, state)] as const),
-  ),
-  ...(['tab-horizontal', 'tab-vertical', 'title-ornament'] as const).flatMap((name) =>
-    [0, 1].map((state) => [`${name}-${state}`, S(name, state)] as const),
-  ),
-  ...[0, 1, 2].map((state) => [`table-row-${state}`, S('table-row', state)] as const),
-  ...(['radio', 'checkbox'] as const).flatMap((name) =>
-    [0, 1, 2].map((state) => [`${name}-${state}`, S(name, state)] as const),
-  ),
-  ...[0, 1, 2, 3].map((state) => [`gauge-fill-${state}`, S('gauge-fill', state)] as const),
-  ['table-head', A('table-head')],
+  ...['letter', 'rice', 'coins', 'seal'].map((name) => [name, han(name)] as const),
 ];
+
+/** 메뉴와 부품에 쓰는 물건 그림. 승인 목록에 없으면 undefined라 이름만 보인다. */
+export function hanImage(name: string): string | undefined {
+  return hasPublicImage(han(name)) ? publicImageUrl(han(name)) : undefined;
+}
 
 /** 승인 목록에 있는 키트 그림만 CSS 변수로 만든다. 없는 그림은 변수를 두지 않아 CSS 대체 색이 보인다. */
 export function kitVariables(): Record<string, string> {

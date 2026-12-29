@@ -7,14 +7,10 @@
   white-space: nowrap;
 }
 .inline b {
-  color: #ffd77a;
+  color: #e3cf9f;
 }
 .inline [data-empty] {
   color: #bfa98a;
-}
-.note {
-  color: #bfa98a;
-  font-size: var(--text-sm);
 }
 .list {
   display: grid;

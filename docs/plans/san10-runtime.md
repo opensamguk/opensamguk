@@ -57,4 +57,6 @@
 
 데이터 checkout을 고정한 다음 `pnpm exec tsx tools/init-san10-expanded-resources.ts <데이터 디렉터리> <manifest SHA-256>`로 검증·등록한다. 등록은 한 트랜잭션에서 처리한다. 같은 자원은 다시 쓸 수 있고 내용이 다른 기존 판은 거부한다. 이전 자원은 기존 월드와 재생에서 쓰며 새 월드 생성 목록에서는 확정판만 사용한다.
 
+2026-12-27부터 새 월드는 4판을 쓴다(D-124). 4판은 3판 자료 디렉터리에서 `pnpm exec tsx tools/map-data/build-san10-hsg-edition.ts <3판 디렉터리> <새 디렉터리>`로 만들고 같은 등록 명령을 쓴다. 이 문서를 쓸 때의 4판 manifest SHA-256은 `3f0cd7930af575b6a644daae0b1f6ba5277ca6bf9863c3b881e2e23964ca3b4a`다. 1판부터 3판까지 등록한 DB에 이어서 넣어도 된다.
+
 초기화한 DB에는 같은 명령 끝에 `--bootstrap-sql`을 붙여 SQL을 출력할 수 있다. 스키마가 있는 DB에서 `psql -v ON_ERROR_STOP=1`로 실행하면 확정 지도·시나리오·초상 대응과 필요한 병종·능력치 판을 한 트랜잭션에 등록한다. 같은 판과 다른 내용이 저장돼 있으면 트랜잭션이 실패한다.

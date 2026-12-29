@@ -1,0 +1,592 @@
+/* 지도 위에 떠 있는 게임 화면 틀(D-122). 판은 가장자리에만 두고, 테는 모두 같은 놋쇠 겹줄이다.
+   자리(왼쪽 위, 위 가운데, 오른쪽 위)는 여기서, 화면 전체의 치수(--gap, --rail)는 MapStage.module.css가 정한다. */
+.status,
+.city,
+.rail {
+  --line: #a8752f;
+  --lit: #f0d48a;
+  color: #f2e8cf;
+}
+.glyph {
+  flex: none;
+  object-fit: contain;
+}
+
+/* ---------- 나라 도장 ---------- */
+.seal {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--size);
+  height: var(--size);
+  font-family: var(--font-title);
+  font-size: calc(var(--size) * 0.72);
+  line-height: 1;
+  color: #fff6df;
+  background: var(--seal);
+  border: 1px solid #f0d9a0;
+  box-shadow:
+    inset 0 0 0 1px rgb(0 0 0 / 35%),
+    0 1px 3px rgb(0 0 0 / 60%);
+  box-sizing: border-box;
+}
+
+/* ---------- 왼쪽 위 상태 띠 ---------- */
+.status {
+  position: absolute;
+  top: var(--gap);
+  left: var(--gap);
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: var(--rail);
+  height: 56px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  background: #241f1a var(--kit-relief) 0 0 / 420px;
+  background-blend-mode: overlay;
+  border: 1px solid var(--line);
+  box-shadow:
+    inset 0 0 0 1px #120b06,
+    0 3px 10px rgb(0 0 0 / 50%);
+}
+.me {
+  font-size: 13px;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border: 1px solid #e8cf96;
+  vertical-align: -1px;
+}
+.purse {
+  display: grid;
+  gap: 1px;
+}
+.purse > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 15px;
+  line-height: 22px;
+}
+.purse b,
+.cell b {
+  font-variant-numeric: tabular-nums;
+}
+.date {
+  display: grid;
+  gap: 2px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: #cbb88f;
+  white-space: nowrap;
+}
+.date strong {
+  font-family: var(--font-title);
+  font-size: 20px;
+  font-weight: var(--title-weight);
+  color: #f2e8cf;
+}
+.date [data-testid='next-turn'] {
+  color: #f7d98d;
+  font-variant-numeric: tabular-nums;
+}
+/* 연결 상태는 점 하나로 두고 글자는 화면 읽기에만 남긴다. 끊기면 화면 위에 따로 알린다. */
+.date [data-testid='realtime-status'] {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  overflow: hidden;
+  width: 8px;
+  height: 8px;
+  font-size: 0;
+}
+
+/* ---------- 왼쪽 장수 목록 ---------- */
+.rail {
+  position: absolute;
+  top: calc(var(--gap) + 64px);
+  left: var(--gap);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: var(--rail);
+  max-height: calc(100% - var(--gap) - 64px - var(--log) - 24px);
+}
+.generals {
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  list-style: none;
+  background: #150d07;
+  border: 1px solid var(--line);
+  box-shadow: 0 3px 10px rgb(0 0 0 / 50%);
+  scrollbar-width: thin;
+  scrollbar-color: #a8752f #150d07;
+}
+.general {
+  display: flex;
+  background: linear-gradient(90deg, #2a1b0f, #160e08 70%);
+}
+.general + .general {
+  border-top: 1px solid rgb(196 146 66 / 45%);
+}
+.general[data-on='true'] {
+  background: linear-gradient(90deg, #84421a, #54270f 75%);
+  box-shadow: inset 0 0 0 1px var(--lit);
+}
+.faceButton {
+  flex: none;
+  padding: 0;
+  line-height: 0;
+  background: #0d0805;
+  border: 0;
+  border-right: 1px solid rgb(196 146 66 / 55%);
+  cursor: pointer;
+}
+.faceButton:hover {
+  filter: brightness(1.18);
+}
+.generalBody {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 9px 6px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.generalBody:hover {
+  background: rgb(255 210 130 / 8%);
+}
+.generalName {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.generalName strong {
+  overflow: hidden;
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: var(--title-weight);
+  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.general[data-mine] .generalName strong {
+  font-size: 24px;
+}
+.generalName > span {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.generalSeat {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.generalDoing {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+  color: #cbb88f;
+}
+.generalDoing > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.generalDoing b {
+  color: #f7efdb;
+}
+.generalDoing time {
+  flex: none;
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #f7d98d;
+}
+.stats {
+  display: flex;
+  gap: 7px;
+}
+.stat {
+  position: relative;
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  padding-bottom: 4px;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #cbb88f;
+}
+.stat b {
+  color: #f2e8cf;
+  font-variant-numeric: tabular-nums;
+}
+.stat i,
+.cell i {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: #050302;
+}
+.stat i::before,
+.cell i::before {
+  content: '';
+  display: block;
+  width: var(--v);
+  height: 100%;
+  background: var(--bar, #d2a94e);
+}
+.stat[data-stat='strength'] {
+  --bar: #cf5a3c;
+}
+.stat[data-stat='intel'] {
+  --bar: #5fa3cf;
+}
+.stat[data-stat='leadership'] {
+  --bar: #dba23c;
+}
+.stat[data-stat='politics'] {
+  --bar: #6bb87b;
+}
+.stat[data-stat='charm'] {
+  --bar: #c07ab4;
+}
+
+/* ---------- 오른쪽 위 둥근 메뉴 ---------- */
+.medals {
+  position: absolute;
+  top: var(--gap);
+  right: var(--gap);
+  z-index: 6;
+  display: flex;
+  gap: 9px;
+}
+.medal,
+.quickItem,
+.quickFace {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: 0;
+  font: inherit;
+  color: #f2e8cf;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.medalFace {
+  display: grid;
+  place-items: center;
+  width: var(--medal, 48px);
+  height: var(--medal, 48px);
+  background:
+    radial-gradient(circle at 50% 30%, #6a4420, #2a180b 72%) padding-box,
+    linear-gradient(150deg, #ffe9ae, #a2701f 48%, #5e3c10 62%, #ecc97a) border-box;
+  border: 3px solid transparent;
+  border-radius: 50%;
+  box-shadow:
+    inset 0 0 0 1px #150c05,
+    0 3px 7px rgb(0 0 0 / 60%);
+}
+.medal:hover .medalFace,
+.quickItem:hover .medalFace {
+  filter: brightness(1.2);
+}
+.medal:active .medalFace,
+.quickItem:active .medalFace {
+  transform: scale(0.95);
+}
+.medalLabel {
+  z-index: 1;
+  min-width: 40px;
+  margin-top: -9px;
+  padding: 1px 6px 2px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+  color: #f7edd2;
+  background: #150c06;
+  border: 1px solid #a8752f;
+  box-shadow: 0 2px 4px rgb(0 0 0 / 50%);
+}
+.medal:is([aria-pressed='true'], [aria-expanded='true']) .medalLabel {
+  color: #fff4d6;
+  background: #93301a;
+  border-color: #f0cc7c;
+}
+.badge {
+  position: absolute;
+  top: -4px;
+  right: -3px;
+  z-index: 2;
+  min-width: 19px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 19px;
+  text-align: center;
+  color: #fff;
+  background: #b8301c;
+  border: 1px solid #ffd9a0;
+  border-radius: 10px;
+  box-sizing: border-box;
+}
+.badge[data-urgent] {
+  color: #2a1606;
+  background: #f0c04a;
+}
+
+/* ---------- 위 가운데 성 띠 ---------- */
+.city {
+  position: absolute;
+  top: var(--gap);
+  left: calc(var(--gap) + var(--rail) + 10px);
+  right: calc(var(--gap) + 294px);
+  z-index: 5;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.city > * {
+  pointer-events: auto;
+}
+.cityBar {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  height: 48px;
+  padding: 0 6px 0 10px;
+  overflow: hidden;
+  font: inherit;
+  color: inherit;
+  background: linear-gradient(90deg, rgb(18 11 6 / 78%), rgb(18 11 6 / 92%) 20% 80%, rgb(18 11 6 / 78%));
+  border: 0;
+  border-block: 1px solid rgb(214 166 84 / 70%);
+  box-sizing: border-box;
+  cursor: pointer;
+}
+.cityBar:hover {
+  background: rgb(46 27 13 / 94%);
+}
+.cityName {
+  padding: 0 14px 0 9px;
+  font-family: var(--font-title);
+  font-size: 25px;
+  font-weight: var(--title-weight);
+  white-space: nowrap;
+}
+.cityName small {
+  margin-left: 5px;
+  font-size: 14px;
+  color: #dcb968;
+}
+.cell {
+  position: relative;
+  display: grid;
+  flex: none;
+  min-width: 52px;
+  padding: 0 9px 5px;
+  font-size: 11px;
+  line-height: 1.35;
+  text-align: left;
+  color: #cbb88f;
+  border-left: 1px solid rgb(196 146 66 / 34%);
+}
+.cell b {
+  font-size: 15px;
+  color: #f7efdb;
+}
+.cell i {
+  inset: auto 9px 0;
+}
+.condition {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffd79a;
+}
+@media (max-width: 1500px) {
+  .cell:nth-of-type(n + 8) {
+    display: none;
+  }
+}
+@media (max-width: 1360px) {
+  .cell {
+    min-width: 0;
+    padding-inline: 7px;
+  }
+  .cell i {
+    inset-inline: 7px;
+  }
+  .cell b {
+    font-size: 13px;
+  }
+  .cityName {
+    padding-right: 9px;
+    font-size: 22px;
+  }
+}
+@media (max-width: 1240px) {
+  .condition {
+    display: none;
+  }
+}
+@media (max-width: 1060px) {
+  .cell:nth-of-type(n + 5) {
+    display: none;
+  }
+}
+
+/* ---------- 둥글게 뜨는 자주 쓰는 명령 ---------- */
+.quick {
+  position: absolute;
+  top: 46%;
+  left: calc(50% + var(--rail) / 2);
+  z-index: 4;
+  width: 0;
+  height: 0;
+}
+.quickFace,
+.quickItem {
+  position: absolute;
+  translate: -50% -50%;
+}
+.quickFace :global(span[data-variant]) {
+  border: 3px solid #e2b867;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #150c05,
+    0 4px 14px rgb(0 0 0 / 65%);
+}
+.quickItem {
+  --medal: 66px;
+  --turn: calc(-90deg + var(--i) * 72deg);
+  left: calc(cos(var(--turn)) * 128px);
+  top: calc(sin(var(--turn)) * 116px);
+  animation: quickOut 190ms cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards;
+  animation-delay: calc(var(--i) * 22ms);
+}
+.quick .medalLabel {
+  font-family: var(--font-title);
+  font-size: 18px;
+  font-weight: var(--title-weight);
+}
+@keyframes quickOut {
+  from {
+    top: 0;
+    left: 0;
+    opacity: 0;
+  }
+}
+
+/* ---------- 낮은 가로 화면(휴대폰) ---------- */
+@media (orientation: landscape) and (max-height: 560px) {
+  .status {
+    height: 44px;
+    gap: 8px;
+    padding: 0 8px;
+  }
+  .generalSeat {
+    display: none;
+  }
+  .date {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .purse > span {
+    font-size: 12px;
+    line-height: 17px;
+  }
+  .date strong {
+    font-size: 14px;
+  }
+  .rail {
+    top: calc(var(--gap) + 50px);
+    max-height: calc(100% - var(--gap) - 58px);
+  }
+  .stat:nth-child(n + 4) {
+    display: none;
+  }
+  .generalBody {
+    padding: 2px 6px 4px;
+    gap: 2px;
+  }
+  .general[data-mine] .generalName strong {
+    font-size: 17px;
+  }
+  .faceButton :global(span[data-variant]) {
+    zoom: 0.62;
+  }
+  .medals {
+    gap: 5px;
+  }
+  .medal {
+    --medal: 44px;
+  }
+  .medalLabel {
+    font-size: 11px;
+  }
+  .city {
+    display: none;
+  }
+  .quick {
+    zoom: 0.72;
+  }
+}
+
+/* ---------- 좁은 세로 창 ---------- */
+@media (max-width: 899px) and (orientation: portrait) {
+  .status {
+    right: var(--gap);
+    width: auto;
+    gap: 8px;
+  }
+  .purse,
+  .rail,
+  .city {
+    display: none;
+  }
+  .medals {
+    top: calc(var(--gap) + 64px);
+  }
+  .quick {
+    left: 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quickItem {
+    animation: none;
+  }
+}

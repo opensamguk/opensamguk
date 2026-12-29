@@ -38,7 +38,7 @@ export function policySentence(option: PolicyOption | undefined): string {
 
 // 장기 미접속 안내 (U63-1·U63-2). 미접속이어도 실행은 바뀌지 않으므로 내 활동 시각이나 남은 날 수는 적지 않는다.
 export function inactiveSentence(policy: PolicyResponse): string {
-  return `정지한 시간을 빼고 월드 시간으로 ${policy.inactiveAfterDays}일 넘게 들어오지 않아도 직접 넣은 명령과 휴식은 그대로 하고 빈 칸만 기본 방침대로 합니다.`;
+  return `${policy.inactiveAfterDays}일 넘게 자리를 비워도 넣어 둔 명령과 휴식은 그대로 따릅니다. 빈 칸만 기본 방침대로 합니다. 월드가 멈춘 동안은 날수에 넣지 않습니다.`;
 }
 
 // 엔진의 방침 입력 거절 코드(apps/engine/src/inputs.ts)를 엔진 문장으로 옮긴다. 코드는 화면에 그대로 보이지 않는다.
@@ -46,7 +46,7 @@ const REJECTION_TEXT: Record<string, string> = {
   WORLD_CLOSED: '종료된 월드입니다.',
   ACTOR_INACTIVE: '활성 계정이 아닙니다.',
   NO_GENERAL: '내 장수가 아닙니다.',
-  BAD_POLICY: '활동과 기본 방침 입력이 올바르지 않습니다.',
+  BAD_POLICY: '활동이나 기본 방침 값이 올바르지 않습니다.',
 };
 
 // 거절 안내 한 줄. 모르는 코드면 일반 실패 문장만 둔다.

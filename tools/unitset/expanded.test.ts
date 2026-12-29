@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { operationalMapSchema } from '../../packages/rules/src/world/map/operational';
+import { CORPS_SIGNATURES, REGIONAL_CREWS, TALENT_SIGNATURES } from '../../packages/rules/src/clash/signature';
 import { buildExpandedUnitSet } from './expanded';
 import { crewTypeFailure, type CrewContext } from '../../packages/rules/src/world/crewRequirements';
 
@@ -75,8 +76,16 @@ it('창극 계열과 차병의 ID 우선 예외를 함께 보존하고 회피는
   expect(expanded.crewTypes.filter((row) => row.effects?.includes('avoid')).map((row) => row.id)).toEqual([
     1103, 1201, 91200, 1305,
   ]);
-  expect(unit(1106).info.join(' ')).toContain('창작');
-  expect(unit(1110).info.join(' ')).toContain('三國志');
+});
+
+it('AC-INT-31-9 병종마다 어떤 부대인지와 무엇을 잘하는지를 한두 문장으로 적는다', () => {
+  const texts = expanded.crewTypes.map((row) => row.info.join(' '));
+  expect(new Set(texts).size).toBe(expanded.crewTypes.length);
+  for (const row of expanded.crewTypes) {
+    expect(row.info, row.name).toHaveLength(2);
+    for (const line of row.info) expect(line, row.name).toMatch(/^[가-힣 ,.]+니다\.$/);
+    expect(row.info.join(' '), row.name).not.toMatch(/사료|창작|원작|편성/);
+  }
 });
 
 it('거점 이름이 없거나 모호하면 임의 대응하지 않고 생성을 중단한다', () => {
@@ -92,4 +101,12 @@ it('원본에 새 병종이 생겨도 조건을 빼먹은 채 게시하지 않�
   const unknown = structuredClone(source);
   unknown.crewTypes.push({ ...unknown.crewTypes.find((row: { id: number }) => row.id === 1100), id: 1199 });
   expect(() => buildExpandedUnitSet(unknown, map)).toThrow('승인된 병종 조건이 없습니다: 1199');
+});
+
+it('AC-INT-31-7: 성벽을 뺀 병종마다 전법이 하나씩 있고, 지역 병종 목록이 모집 조건과 같다', () => {
+  const crews = expanded.crewTypes.filter((row) => row.armType !== 0);
+  expect(Object.keys(CORPS_SIGNATURES).map(Number).sort()).toEqual(crews.map((row) => row.id).sort());
+  const local = crews.filter((row) => row.requirements?.some(({ kind }) => kind === 'cities' || kind === 'regions'));
+  expect([...REGIONAL_CREWS].sort()).toEqual(local.map((row) => row.id).sort());
+  expect(Object.keys(TALENT_SIGNATURES)).toHaveLength(26);
 });

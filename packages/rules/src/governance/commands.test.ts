@@ -2,6 +2,7 @@ import { rngFor } from '@opensamguk/shared';
 import { describe, expect, it } from 'vitest';
 import { testUnits } from '../../test/commandFixture';
 import { createCommandResolver, createCommandResolverWithCommands, extensionCommands } from '../commands/resolve';
+import { basicNationCommands } from '../basicCommands/nation';
 import { nationStrategyCommands } from '../nationStrategy/commands';
 import type { Actor } from '../commands/types';
 import { createCampaignCommandResolver } from '../campaign/commands';
@@ -9,6 +10,7 @@ import { deepFreeze } from '../personnel/testFixture';
 import { createGovernanceCommandResolver, GOVERNANCE_HOSTILE_COMMANDS, governanceHostilityFailure } from './commands';
 import { governanceFixture, vassal } from './testFixture';
 
+const strategies = [...nationStrategyCommands, ...basicNationCommands];
 const base = createCommandResolver({ general: ['fire_attack', 'sabotage', 'incite', 'plunder'], nation: [] });
 function fixture() {
   const world = governanceFixture();
@@ -18,23 +20,21 @@ function fixture() {
 }
 describe('AC-P2-31 봉신 계열의 모든 명령 소비 경계', () => {
   it.each(GOVERNANCE_HOSTILE_COMMANDS)('%s를 조회 정의·목록·사전 판정·실행에서 모두 차단한다', (key) => {
-    const selectedBase =
-      key === 'nation_raid'
-        ? createCommandResolverWithCommands({ general: [], nation: ['nation_raid'] }, [
-            ...extensionCommands,
-            ...nationStrategyCommands,
-          ])
-        : base;
+    const selectedBase = strategies.some((command) => command.key === key)
+      ? createCommandResolverWithCommands({ general: [], nation: [key] }, [...extensionCommands, ...strategies])
+      : base;
     const world = deepFreeze(fixture()),
       resolver = createGovernanceCommandResolver(selectedBase);
-    const nationTarget = key === 'nation_declare' || key === 'nation_raid';
+    const nationTarget = ['nation_declare', 'nation_raid', 'nation_tit_for_tat'].includes(key);
     const actor: Actor = {
       generalId: 1,
-      target: nationTarget ? 'nation' : 'general',
+      target: key.startsWith('nation_') ? 'nation' : 'general',
       tick: 0,
       unitSet: testUnits,
     };
-    const args = nationTarget ? { nationId: 2 } : { cityKey: 2 };
+    const args = nationTarget
+      ? { nationId: 2, ...(key === 'nation_tit_for_tat' ? { strategy: 'nation_raid' } : {}) }
+      : { cityKey: 2 };
     const def = resolver.get(key)!;
     expect(def).toBeDefined();
     expect(def.check(world, actor, args)?.code).toBe('VASSAL_BOUND');

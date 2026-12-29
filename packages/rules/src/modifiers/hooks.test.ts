@@ -59,7 +59,7 @@ describe('T4-18 내정 삽입', () => {
     const result = makeInvestmentWithProviders(farm, [provider]).execute(view, { generalId: 1 }, {}, rng.rng);
     expect(result.effects).toEqual([
       { kind: 'city', id: 1, field: 'agriculture', op: 'add', value: points },
-      { kind: 'general', id: 1, field: 'gold', op: 'add', value: -100 },
+      { kind: 'general', id: 1, field: 'gold', op: 'add', value: -20 },
       { kind: 'general', id: 1, field: 'experience', op: 'add', value: experience },
       { kind: 'general', id: 1, field: 'dedication', op: 'add', value: points },
     ]);
@@ -258,10 +258,11 @@ describe('T4-18 출병 전달', () => {
       [1, { stage: 'battle.taken', commandKey: 'attack' }, 0],
       [2, { stage: 'battle.dealt', commandKey: 'attack' }, 0],
       [2, { stage: 'battle.taken', commandKey: 'attack' }, 0],
-      [1, { stage: 'battle.dealt', commandKey: 'attack' }, 2],
-      [1, { stage: 'battle.taken', commandKey: 'attack' }, 2],
+      // 장수전이 피해 둘에 필살 판정과 전투 뒤 부상 판정까지 난수를 일곱 번 쓴 다음이다.
+      [1, { stage: 'battle.dealt', commandKey: 'attack' }, 7],
+      [1, { stage: 'battle.taken', commandKey: 'attack' }, 7],
     ]);
-    expect(rng.calls()).toBe(4);
+    expect(rng.calls()).toBe(11);
     expect(view).toEqual(before);
     const unmodified = applyEffects(
       cloneWorld(view),

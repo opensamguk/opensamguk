@@ -1,20 +1,26 @@
-// 지도 바탕 게임 화면 (INT-29, D-093). 전체 군략도를 화면 바탕에 깔고 그 위에 게임 화면 틀을 얹는다.
-// 사용자 2026-11-14: "UI를 일종의 게임처럼 만들자. 웹사이트가 아닌. 모바일 버전은 모바일 게임을 플레이하는 것 같이."
-// - 위 HUD: 나라 인장, 내 장수 초상 틀(맨 앞), 날짜와 다음 턴 원형 시계, 자원(금·쌀·병력), 아이콘 단추
-// - 데스크톱: 왼쪽 아이콘 독(장수·도시·국가·기록)이 왼쪽 판을 열고, 오른쪽 판은 내 예턴이다.
-// - 모바일: 지도 전체 화면, 아래 탭 막대, 판은 아래에서 끌어올리는 서랍(반쯤·끝까지)이다.
-// 보이는 정보는 메인과 같고(devsam 동등성) 겉모습과 다루는 방식만 게임처럼 바꾼다. 주소 ?ui=map일 때만 연다.
-// D-106(사용자 2026-11-15 "전자로."): 첫 화면은 내 성 화면이다. 성 화면(성 밖이면 진영 화면)에만 맨 아래 명령 띠가 있고,
-// 전체 지도는 보기만 한다(예턴은 아래 띠에서 보기만). 왼쪽 위는 도식 축소 지도(D-101).
-import { Link, useNavigate, useSearch } from '@tanstack/react-router';
+// 지도 바탕 게임 화면(INT-29, D-093, D-122). 성 전경이나 전체 지도가 화면을 가득 채우고 판은 가장자리에만 뜬다.
+// - 왼쪽 위: 상태 띠와 장수 목록. 얼굴을 누르면 그 장수가 있는 곳으로 간다. 그 아래 '예턴'이 왼쪽 서랍을 연다.
+// - 위 가운데: 지금 보는 성. 오른쪽 위: 둥근 메뉴 다섯(장수, 휘하, 국가, 전체, 서신). 나머지 메뉴는 '전체'에 접는다.
+// - 왼쪽 아래: 기록. 오른쪽 아래: 전체 지도와 형세 단추, 축소 지도. 가운데 아래: 직위별 명령 띠(성 화면만).
+// 게임 화면은 이것 하나다(D-131). D-106: 첫 화면은 내 성이고, 전체 지도에서는 예턴을 보기만 한다.
+import { Link, useLocation, useNavigate, useSearch } from '@tanstack/react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { AdvicePanel } from '../advice/AdvicePanel';
 import { formatRemaining, useTurnCountdown } from '../game/countdown';
 import { errorCode } from '../game/errors';
-import { displayName, officerName } from '../game/names';
 import { NoGeneral, QueryError } from '../game/QueryState';
 import { useHome, useWorldId, useWorldMap, useWorldSummary } from '../game/queries';
+import { topbarStatus } from '../game/worldWatch';
 import { useEquipment } from '../equipment/useEquipment';
 import { bureauName } from '../governance/governanceModel';
 import { AccountLinks } from '../layout/AccountLinks';
@@ -23,46 +29,65 @@ import { GeneralInfo } from '../main/GeneralInfo';
 import { MainRecords } from '../main/MainRecords';
 import { RealmPanel } from './RealmPanel';
 import { NationInfo } from '../main/NationInfo';
-import { WorldMap } from '../main/WorldMap';
+import { SeasonResult } from '../main/SeasonResult';
+import { MapLegend, WorldMap } from '../main/WorldMap';
 import { useAuthority } from '../messages/authority';
-import { unreadTotal } from '../messages/merge';
+import { unreadBadges, unreadNote, unreadTotal } from '../messages/merge';
 import { useUnread } from '../messages/queries';
-import { MainMenu } from '../pages/MainPage';
 import { CampaignPanel } from '../personnel/CampaignPanel';
 import { RetinueOrdersPanel } from '../personnel/RetinueOrdersPanel';
 import { PolicyBar } from '../policy/PolicyBar';
-import { Portrait } from '../portrait/Portrait';
-import { TurnEditor } from '../turns/TurnEditor';
+import { useRealtimeStatus } from '../realtime/RealtimeContext';
+import { TurnEditor, type TurnEditorStatus } from '../turns/TurnEditor';
+import { turnStatusBadge, turnStatusText } from '../turns/turnStatus';
 import { useTRPC } from '../trpc';
 import { EmptyState, LoadingState } from '../ui/States';
-import { StageIcon, type StageIconName } from '../ui/GameIcon';
+import { StageIcon } from '../ui/GameIcon';
+import { hanImage } from '../ui/kit';
 import { SchematicMap } from '../main/SchematicMap';
 import { cityConditions, seasonOf } from './cityConditions';
-import { CampScene, CityScene, asSiteKind, cityGrade } from './CityScene';
+import { asSiteKind, cityGrade, stageArt } from './cityLand';
+import { CampScene, CityScene } from './CityScene';
+import type { DistrictKey } from './cityPictures';
 import { CastleWindow } from './CastleWindow';
-import { DraftBridge, LotWindow, reserveInDraft, type LandTurn } from './LotWindow';
+import { DraftBridge, reserveInDraft, type LandTurn } from './LotWindow';
 import { reserveScale, type ScaleCommand } from './nationScale';
 import { usePersonnelApi } from '../personnel/contract';
 import type { TurnDraftState } from '../turns/useTurnDraft';
 import { TurnPeek } from './TurnPeek';
-import { CityCard, GeneralCard, LogCard, TurnsCard } from './StageCards';
+import { LogCard } from './StageCards';
+import { CityStrip, GeneralRail, Medals, QuickCommands, StatusStrip, type RailGeneral } from './StageHud';
+import { useInboxCount } from '../inbox/useInboxCount';
+import { bandRole } from '../turns/commandBand';
+import { SanctionNotice } from '../sanction/SanctionNotice';
+import { editsTurns, pagePath, pageTone, type WindowTone } from './stageWindow';
+import { StageMenu } from './StageMenu';
+import { StageNotices } from './StageNotices';
 import { useStageSound } from './stageSound';
+import { WorldProgress } from './WorldProgress';
 import styles from './MapStage.module.css';
 
-type Panel = 'realm' | 'general' | 'retinue' | 'city' | 'nation' | 'records';
-const PANELS: ReadonlyArray<{ key: Panel; label: string; title: string; icon: StageIconName }> = [
+type Panel = 'season' | 'realm' | 'general' | 'retinue' | 'city' | 'nation' | 'records';
+const PANELS: ReadonlyArray<{ key: Panel; label: string; title: string; icon: string; tone: WindowTone }> = [
+  // 끝난 판의 결과(T1-27). 끝난 월드에서만 연다.
+  { key: 'season', label: '결과', title: '기수 결과', icon: 'icon-records', tone: 'info' },
   // 천하 형세: 전체 지도 모드의 판(세력 견주기). INT-29 모드 나누기.
-  { key: 'realm', label: '형세', title: '천하 형세', icon: 'realm' },
-  { key: 'general', label: '장수', title: '내 장수', icon: 'general' },
-  // 내 장수가 연 부(府): 휘하·부곡과 장수 지시(INT-29 남은 것 "휘하·부곡 목록"). 전용 화면(/campaign)과 같은 부품을 쓴다.
+  { key: 'realm', label: '형세', title: '천하 형세', icon: 'icon-ranking', tone: 'info' },
+  { key: 'general', label: '장수', title: '내 장수', icon: 'icon-affairs', tone: 'self' },
+  // 내 장수가 연 부(府): 휘하와 부곡과 장수 지시(INT-29 남은 것 "휘하와 부곡 목록"). 전용 화면(/campaign)과 같은 부품을 쓴다.
   // 이름은 직위·관직에 따라 대장군부·표기장군부·승상부 등, 부를 열지 않는 장수는 휘하다(bureauName).
-  { key: 'retinue', label: '휘하', title: '휘하', icon: 'troops' },
-  { key: 'city', label: '도시', title: '도시', icon: 'city' },
-  { key: 'nation', label: '국가', title: '국가', icon: 'nation' },
-  { key: 'records', label: '기록', title: '기록', icon: 'records' },
+  { key: 'retinue', label: '휘하', title: '휘하', icon: 'icon-retinue', tone: 'self' },
+  { key: 'city', label: '도시', title: '도시', icon: 'icon-inspection', tone: 'info' },
+  { key: 'nation', label: '국가', title: '국가', icon: 'icon-nation', tone: 'realm' },
+  { key: 'records', label: '기록', title: '기록', icon: 'icon-records', tone: 'info' },
 ];
 
-const n = (value: number) => value.toLocaleString('ko-KR');
+/** 메뉴 그림(D-122). 그림이 없으면 이름만 보인다. */
+function Thing({ name, size = 40 }: { name: string; size?: number }) {
+  const src = hanImage(name);
+  return src ? <img src={src} alt="" width={size} height={size} className={styles.thing} /> : null;
+}
+
 // 좁은 세로 창만 아래 서랍을 쓴다. 휴대폰·태블릿은 가로로 플레이한다(사용자 2026-11-15 "휴대폰 가로모드로", "A안 양손 서랍").
 const NARROW = '(max-width: 899px) and (orientation: portrait)';
 const matches = (query: string) => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true;
@@ -81,32 +106,73 @@ function useNarrow() {
   return narrow;
 }
 
-export function MapStage() {
+// Esc를 누른 자리가 글을 쓰는 칸인지. 창을 바로 닫으면 쓰던 글이 사라질 수 있다.
+const TYPING =
+  'textarea, select, [contenteditable="true"], input:not([type="radio"], [type="checkbox"], [type="button"])';
+
+/** children은 지금 주소의 화면이다. 게임 화면 주소면 아무것도 그리지 않는다. */
+export function MapStage({ children }: { children?: ReactNode }) {
   const worldId = useWorldId();
-  const { city: selected } = useSearch({ from: '/w/$worldId/' });
+  const { hash, pathname } = useLocation();
+  // 게임 화면이 아닌 주소(외교, 기록 따위)는 성 위에 창으로 뜬다. 창이 떠 있는 동안 고른 도시는 그대로 기억한다.
+  const page = pagePath(pathname, worldId);
+  const search: { city?: number } = useSearch({ strict: false });
+  const lastCity = useRef<number | undefined>(undefined);
+  // 창 주소로 바로 들어왔으면(새로고침) 그 주소가 실어 온 도시부터 기억한다.
+  if (page === null) lastCity.current = search.city;
+  else lastCity.current ??= search.city;
+  const selected = lastCity.current;
   const navigate = useNavigate({ from: '/w/$worldId/' });
+  // 게임 화면으로 돌아간다. 고른 도시가 있으면 주소에 남긴다.
+  const goTo = useCallback(
+    (key: number | undefined, replace = true) =>
+      void navigate({
+        to: '/w/$worldId',
+        params: { worldId },
+        search: key === undefined ? {} : { city: key },
+        replace,
+        resetScroll: false,
+      }),
+    [navigate, worldId],
+  );
+  const leavePage = useCallback(() => {
+    if (page !== null) goTo(lastCity.current, false);
+  }, [goTo, page]);
   const summary = useWorldSummary(worldId);
-  const home = useHome(worldId);
+  // 열어 둔 동안 1분마다 다시 받아 접속 장수를 갱신한다.
+  const home = useHome(worldId, true);
   const map = useWorldMap(worldId);
   const trpc = useTRPC();
   // 휘하 판 이름(조정 직위·장군 관직이면 그 부). 황실 자료를 못 읽으면 휘하.
   const governance = useQuery({ ...trpc.governance.get.queryOptions({ worldId }), retry: false });
-  const bureau = bureauName(governance.data);
+  const bureau = bureauName(governance.data, home.data?.general.courtTitle);
   const labelOf = (item: (typeof PANELS)[number]) => (item.key === 'retinue' ? bureau : item.label);
   const titleOf = (item: (typeof PANELS)[number]) => (item.key === 'retinue' ? bureau : item.title);
   const equipment = useEquipment(worldId, home.data?.general.id);
   const authority = useAuthority(worldId);
   const unread = useUnread(worldId);
-  const unreadCount = unreadTotal(authority.ready ? unread.data : undefined);
+  const inbox = useInboxCount(worldId);
+  const unreadCounts = authority.ready ? unread.data : undefined;
   const sound = useStageSound();
   const narrow = useNarrow();
 
-  // 데스크톱은 장수 판과 예턴 판을 연 채로, 모바일은 모두 닫은 채로 시작해 지도를 먼저 보인다.
-  // 성 화면은 늘 보이는 작은 판(카드)을 두고 큰 판은 닫은 채로 연다(완성 그림 04).
+  // 큰 판은 모두 닫고 연다. 늘 보이는 것은 가장자리의 작은 판뿐이다. 끝난 판이면 결과를 먼저 보인다.
   const [panel, setPanel] = useState<Panel | null>(null);
+  const ended = summary.data?.status === 'ENDED';
+  useEffect(() => {
+    if (ended) setPanel((open) => open ?? 'season');
+  }, [ended]);
+  // 도시 판이 보일 성을 따로 정했을 때의 번호. 없으면 지도에서 고른 성을 보인다.
+  const [infoCity, setInfoCity] = useState<number | null>(null);
+  // 다른 화면의 '예턴' 메뉴는 #main-commands로 온다. 예턴 서랍을 연 채 시작한다.
   const [turnsOpen, setTurnsOpen] = useState(false);
+  const [turnStatus, setTurnStatus] = useState<TurnEditorStatus | null>(null);
+  const turnStatusId = useId();
+  const realtime = useRealtimeStatus();
   const [menuOpen, setMenuOpen] = useState(false);
   const [sheetFull, setSheetFull] = useState(false);
+  // 성 도면(D-123): 구역 나무패를 누르면 연다. 건설과 철거는 예턴 편집기와 같은 초안에 넣는다(D-107).
+  const [district, setDistrict] = useState<DistrictKey | null>(null);
   // 성 화면(첫 화면)과 전체 지도(D-106). 전체 지도로 가면 천하 형세 판을 연다.
   const [view, setView] = useState<'city' | 'overview'>('city');
   const switchView = useCallback(
@@ -114,64 +180,115 @@ export function MapStage() {
       sound.play('tap');
       setView(next);
       // 전체 지도는 지도를 보는 화면이라 판을 모두 닫고 연다(사용자 2026-11-15 "전체지도가 안보인다?"). 판은 왼쪽 단추로 다시 연다.
+      setDistrict(null);
       if (next === 'overview') {
         setPanel(null);
         setTurnsOpen(false);
       }
+      leavePage();
     },
-    [sound],
+    [leavePage, sound],
   );
-  // 성 안 창(D-106): 가운데 성을 누르면 연다.
-  const [castleOpen, setCastleOpen] = useState(false);
-  // 성 밖 자리 창(D-107): 누른 자리 ID. 건설과 철거는 예턴 편집기와 같은 초안에 넣는다.
-  const [lot, setLot] = useState<string | null>(null);
   const draftRef = useRef<TurnDraftState | null>(null);
   // 명령 띠 자리(성 화면 맨 아래). 자리가 생긴 뒤 예턴 편집기가 띠를 이리로 옮겨 그린다.
   const [bandSlot, setBandSlot] = useState<HTMLDivElement | null>(null);
+  const [focusBand, setFocusBand] = useState(false);
+  useEffect(() => {
+    if (!focusBand || !bandSlot) return;
+    const frame = requestAnimationFrame(() => {
+      bandSlot.querySelector<HTMLElement>('button:not([disabled])')?.focus();
+      setFocusBand(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusBand, bandSlot]);
+  // 내 장수를 고르면 자주 쓰는 명령이 화면 위에 둥글게 뜬다. 고른 명령은 명령 띠가 이어받는다.
+  const [quick, setQuick] = useState(false);
+  const [pick, setPick] = useState<{ key: string; seq: number } | null>(null);
+  // 얼굴을 누르면 지도가 그 장수에게 날아간다. seq는 같은 곳을 다시 눌러도 다시 날게 한다.
+  const [fly, setFly] = useState<{ key: number; seq: number } | null>(null);
   const drag = useRef<number | null>(null);
+  // 창 자리는 하나라 주소로 창이 열리면 열려 있던 판은 닫는다. 주소 끝표(#main-commands)로 오면 예턴을 연다.
+  useEffect(() => {
+    if (page !== null) {
+      setPanel(null);
+      setTurnsOpen(false);
+      setMenuOpen(false);
+      setDistrict(null);
+      setQuick(false);
+      if (editsTurns(page)) setView('city');
+    } else if (hash === 'main-commands' || hash === 'main-records' || hash === 'overview') {
+      setTurnsOpen(hash === 'main-commands');
+      setPanel(hash === 'main-records' ? 'records' : null);
+      setDistrict(null);
+      if (hash !== 'overview') return;
+      // 도시 창의 '지도에서 보기'. 전체 지도를 열고 그 도시로 간다.
+      setView('overview');
+      const key = lastCity.current;
+      if (key !== undefined) setFly((old) => ({ key, seq: (old?.seq ?? 0) + 1 }));
+    }
+  }, [hash, page, pathname]);
 
-  // 모바일 서랍은 한 번에 하나만 연다.
+  // 창 자리는 하나다. 정보 창과 예턴 창이 같은 자리를 쓰고 한 번에 하나만 열린다. 나머지 판은 움직이지 않는다.
   const openPanel = useCallback(
-    (key: Panel | null) => {
-      const next = key === null || panel === key ? null : key;
+    (key: Panel | null, cityKey?: number | null) => {
+      const next = key === null || (panel === key && (cityKey === undefined || cityKey === infoCity)) ? null : key;
       sound.play(next ? 'open' : 'close');
       setPanel(next);
-      if (narrow && next !== null) setTurnsOpen(false);
+      setInfoCity(cityKey ?? null);
+      if (next !== null) {
+        setTurnsOpen(false);
+        setDistrict(null);
+      }
       setSheetFull(false);
+      leavePage();
     },
-    [narrow, panel, sound],
+    [infoCity, leavePage, panel, sound],
   );
+  // 빠른 명령을 바로 저장하지 못했다. 까닭과 고를 칸이 보이도록 예턴 판을 연다. 전체 지도에서는 편집기가 안 보이니 성으로 간다.
+  const showTurns = useCallback(() => {
+    setView('city');
+    setTurnsOpen(true);
+    setPanel(null);
+    setDistrict(null);
+  }, []);
   const toggleTurns = useCallback(() => {
     sound.play(turnsOpen ? 'close' : 'open');
     setTurnsOpen(!turnsOpen);
-    if (narrow) setPanel(null);
+    setPanel(null);
+    setDistrict(null);
     setSheetFull(false);
-  }, [narrow, sound, turnsOpen]);
+    leavePage();
+  }, [leavePage, sound, turnsOpen]);
   // 증축, 감축(INT-30, D-109)은 국가 예턴 연속 다섯 칸에 넣는다. 넣은 뒤 국가 예턴과 성 정보를 다시 읽는다.
   const personnelApi = usePersonnelApi();
   const queryClient = useQueryClient();
   const reserveScaleHere = useCallback(
     async (command: ScaleCommand) => {
       const cityKey = home.data?.land?.cityKey;
-      if (cityKey === undefined) return { ok: false as const, message: '이 도시 정보를 아직 받지 못했습니다.' };
+      if (cityKey === undefined) return { ok: false as const, message: '이 도시 정보를 아직 불러오지 못했습니다.' };
       const result = await reserveScale(personnelApi, worldId, command, cityKey);
       if (result.ok) void queryClient.invalidateQueries();
       return result;
     },
     [home.data?.land?.cityKey, personnelApi, queryClient, worldId],
   );
+  // 성 도면에서 넣은 칸. 도면을 닫고 예턴 창을 열어 그 칸에 초점을 둔다. 저장은 창의 [저장]으로 한다.
+  const turnsRef = useRef<HTMLElement>(null);
+  const [landed, setLanded] = useState<{ slot: number } | null>(null);
   const reserveLand = useCallback(
     (turn: LandTurn) => {
       const result = reserveInDraft(draftRef.current, turn);
-      // 넣은 칸이 보이도록 예턴 판을 연다. 저장은 판의 [저장]으로 한다.
-      if (result.ok && !turnsOpen) {
-        setTurnsOpen(true);
-        if (narrow) setPanel(null);
+      if (result.ok) {
+        showTurns();
+        setLanded({ slot: result.slot });
       }
       return result;
     },
-    [narrow, turnsOpen],
+    [showTurns],
   );
+  useEffect(() => {
+    if (landed) turnsRef.current?.querySelector<HTMLElement>(`tr[data-slot="${landed.slot + 1}"]`)?.focus();
+  }, [landed]);
   const closeSheet = useCallback(() => {
     sound.play('close');
     if (narrow) {
@@ -181,31 +298,46 @@ export function MapStage() {
     setSheetFull(false);
   }, [narrow, sound]);
 
-  // 폭이 모바일로 줄면 서랍이 둘 다 열려 있지 않게 한다.
+  // 전용 화면을 열면(주소로 바로 들어와도) 초점이 그 창으로 가고, 닫으면 연 단추로 돌아온다. 다른 단추를 눌러 닫았으면 그 단추에 둔다.
+  const pageRef = useRef<HTMLElement>(null);
+  const openedPage = useRef<typeof page>(null);
   useEffect(() => {
-    if (narrow && panel !== null && turnsOpen) setTurnsOpen(false);
-  }, [narrow, panel, turnsOpen]);
+    const before = openedPage.current;
+    openedPage.current = page;
+    if (before === page) return;
+    if (page !== null) {
+      if (!pageRef.current?.contains(document.activeElement)) pageRef.current?.focus({ preventScroll: true });
+    } else if (!document.activeElement || document.activeElement === document.body)
+      document.querySelector<HTMLElement>(`[data-medal="${before === 'messages' ? 'messages' : 'menu'}"]`)?.focus();
+  }, [page]);
 
-  // Esc는 위에 뜬 것부터 닫는다(메뉴 → 모바일 서랍). 데스크톱 판은 닫지 않는다(예턴 편집 중 실수로 닫히지 않게).
+  // Esc는 위에 뜬 것부터 닫는다(메뉴 → 전용 화면 → 모바일 서랍). 데스크톱 판은 닫지 않는다(예턴 편집 중 실수로 닫히지 않게).
+  // 창 안의 확인 상자는 스스로 닫는다. 글을 쓰는 칸에서는 먼저 칸에서 나오고 한 번 더 눌러야 창이 닫힌다.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      const at = event.target instanceof Element ? event.target : null;
+      if (at?.closest('dialog, [role="dialog"], [role="alertdialog"]')) return;
       if (menuOpen) setMenuOpen(false);
+      else if (quick) setQuick(false);
+      else if (page !== null && at?.matches(TYPING)) pageRef.current?.focus({ preventScroll: true });
+      else if (page !== null) leavePage();
       else if (narrow && (panel !== null || turnsOpen)) closeSheet();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [menuOpen, narrow, panel, turnsOpen, closeSheet]);
+  }, [menuOpen, quick, page, leavePage, narrow, panel, turnsOpen, closeSheet]);
 
-  // 지도에서 도시를 고르면 도시 판을 연다. 주소의 city만 바꾸고 화면은 그대로다(메인과 같다).
+  // 지도에서 도시를 고르면 도시 판을 연다. 주소의 city만 바꾸고 화면은 그대로다.
   const selectCity = useCallback(
     (key: number) => {
-      void navigate({ search: (prev) => ({ ...prev, city: key }), replace: true, resetScroll: false });
+      goTo(key);
       setPanel('city');
-      if (narrow) setTurnsOpen(false);
+      setInfoCity(null);
+      setTurnsOpen(false);
       sound.play('tap');
     },
-    [navigate, narrow, sound],
+    [goTo, sound],
   );
 
   // 서랍 손잡이: 위로 끌면 끝까지, 아래로 끌면 반쯤 → 닫기. 누르기만 하면 반쯤·끝까지를 오간다.
@@ -266,14 +398,83 @@ export function MapStage() {
       .map((g) => g.name)
       .slice(0, 8),
   };
+  const ground = data ? stageArt(`band/ground/${bandRole(data.general)}.webp`) : null;
   const myGrade = myCity ? cityGrade(asSiteKind(myCity.kind), myCity.level) : null;
-  const name = general ? displayName(general.name) : '';
-  const date = summary.data ? `${summary.data.gameDate.year}년 ${summary.data.gameDate.month}월` : '';
+  // 끝난 판은 결과에 저장한 종료 연월을 쓴다.
+  const shownDate = summary.data?.result ?? summary.data?.gameDate;
+  const date = shownDate ? `${shownDate.year}년 ${shownDate.month}월` : '';
   const countdown = useTurnCountdown(data?.nextTurnAt ?? null, () => void home.refetch());
-  const termSeconds = (summary.data?.turnTermMinutes ?? 0) * 60;
   const left = countdown.seconds;
-  // 원형 시계: 이번 턴에서 지난 몫만큼 금빛이 찬다.
-  const passed = left !== null && termSeconds > 0 ? Math.min(1, Math.max(0, 1 - left / termSeconds)) : 0;
+
+  // 휘하 장수. 부곡이 없는 월드에서는 조회가 거절되므로 내 장수만 보인다.
+  const campaign = useQuery({ ...trpc.campaign.get.queryOptions({ worldId }), retry: false });
+  const retinue: RailGeneral[] = (campaign.data?.links ?? [])
+    .filter((link) => link.masterId === campaign.data?.actorId)
+    .flatMap((link) => {
+      const person = campaign.data?.people.find((row) => row.id === link.personId);
+      return person ? [{ ...person, troops: person.commanded }] : [];
+    });
+  // 내 병력도 부곡까지 센 값이다. 부곡이 없는 월드는 장수가 직접 거느린 병사 수다.
+  const myTroops = campaign.data
+    ? (campaign.data.people.find((row) => row.id === campaign.data?.actorId)?.commanded ?? null)
+    : errorCode(campaign.error) === 'PRECONDITION_FAILED'
+      ? (general?.crew ?? null)
+      : null;
+  const next = topbarStatus(summary.data, noGeneral, countdown, formatRemaining);
+  // 장수 줄의 짧은 시계. 월드가 멈췄거나 끝났으면 남은 시간 대신 그 상태를 적는다.
+  const clock =
+    summary.data && summary.data.status !== 'RUNNING'
+      ? next
+      : left === null
+        ? '—'
+        : countdown.waiting
+          ? '정산 중'
+          : formatRemaining(left);
+  // 장수가 없는 계정은 예턴 상태 대신 장수 만들기 안내를 본다.
+  const shownTurns = turnStatus && !noGeneral ? turnStatus : null;
+  const turnBadge = shownTurns ? turnStatusBadge(shownTurns) : null;
+  const badge = turnBadge ? (
+    <span className={styles.turnBadge} data-danger={turnBadge === '!' || undefined} aria-hidden="true">
+      {turnBadge}
+    </span>
+  ) : null;
+  // 고른 도시는 이미 명령의 대상 도시 기본값이다. 성 화면으로 가서 명령 띠에 초점만 옮긴다.
+  const commandHere = () => {
+    setPanel(null);
+    setView('city');
+    setFocusBand(true);
+  };
+  // 얼굴을 누르면 그 장수가 있는 곳으로 간다. 내 성이면 성 화면, 아니면 전체 지도가 날아간다.
+  const visit = (key: number) => {
+    if (key === myCityKey && view === 'overview') return switchView('city');
+    if (key === myCityKey) {
+      sound.play('tap');
+      leavePage();
+      return setQuick((open) => !open);
+    }
+    if (view === 'city') switchView('overview');
+    else sound.play('tap');
+    setQuick(false);
+    setFly((old) => ({ key, seq: (old?.seq ?? 0) + 1 }));
+    goTo(key);
+  };
+  // 성 화면의 도시 판은 전에 지도에서 고른 성이 아니라 보고 있는 내 성으로 연다. 열려 있으면 닫는다.
+  const openFromMenu = (key: Panel) =>
+    openPanel(key, key === 'city' && view === 'city' && panel !== 'city' ? myCityKey : undefined);
+  const pickGeneral = (id: number) => {
+    if (id !== general?.id) return openPanel('retinue');
+    sound.play('tap');
+    leavePage();
+    if (view === 'overview') setView('city');
+    setQuick((open) => view === 'overview' || !open);
+  };
+  // 위 가운데 띠: 성 화면에서는 내 성, 전체 지도에서는 고른 성이다. 남의 성은 지도가 준 값만 보인다.
+  const shownKey = view === 'city' ? myCityKey : cityKey;
+  const shownCity = cities.find((city) => city.key === shownKey);
+  const shownNation =
+    shownCity?.nationId === undefined || shownCity.nationId === null
+      ? null
+      : (nationById.get(shownCity.nationId) ?? null);
 
   const withHome = (render: (home: NonNullable<typeof data>) => ReactNode) => {
     if (data) return render(data);
@@ -284,6 +485,7 @@ export function MapStage() {
   };
 
   const panelBody = (key: Panel) => {
+    if (key === 'season') return <SeasonResult result={summary.data?.result ?? null} />;
     if (key === 'general')
       return withHome((home) => (
         <GeneralInfo
@@ -297,13 +499,16 @@ export function MapStage() {
       ));
     if (key === 'realm')
       return map.data ? (
-        <RealmPanel
-          worldId={worldId}
-          nations={nations}
-          cities={cities}
-          generals={map.data.generals}
-          myNationId={general?.nationId ?? null}
-        />
+        <>
+          <RealmPanel
+            worldId={worldId}
+            nations={nations}
+            cities={cities}
+            generals={map.data.generals}
+            myNationId={general?.nationId ?? null}
+          />
+          <MapLegend cities={cities} nations={nations} />
+        </>
       ) : (
         <LoadingState />
       );
@@ -314,14 +519,26 @@ export function MapStage() {
           <RetinueOrdersPanel worldId={worldId} />
         </>
       ));
-    if (key === 'city')
-      return cityKey !== null ? (
-        <CityInfo worldId={worldId} cityKey={cityKey} nations={nations} onSelectCity={selectCity} summary />
+    if (key === 'city') {
+      const target = infoCity ?? cityKey;
+      return target !== null ? (
+        <>
+          {/* 저장할 수 있을 때만. 지도에서 고른 도시가 명령의 대상이 된다. */}
+          {target === cityKey && (turnStatus?.kind === 'saved' || turnStatus?.kind === 'unsaved') ? (
+            <button type="button" className={`kit-button ${styles.commandHere}`} onClick={commandHere}>
+              이 도시로 명령 고르기
+            </button>
+          ) : null}
+          <CityInfo worldId={worldId} cityKey={target} nations={nations} onSelectCity={selectCity} summary />
+        </>
       ) : (
         <EmptyState title="지도에서 도시를 고르세요" />
       );
+    }
     if (key === 'nation')
-      return withHome((home) => <NationInfo worldId={worldId} nation={home.nation} cities={cities} />);
+      return withHome((home) => (
+        <NationInfo worldId={worldId} nation={home.nation} cities={cities} nations={nations} presence={home.presence} />
+      ));
     return <MainRecords worldId={worldId} clock={summary.data} nations={nations} cities={cities} />;
   };
   const active = PANELS.find((item) => item.key === panel) ?? null;
@@ -344,35 +561,43 @@ export function MapStage() {
       className={`${styles.stage} ${sheetOpen ? styles.sheetOpen : ''} ${sheetFull ? styles.sheetFull : ''}`}
       data-testid="map-stage"
       data-view={view}
+      data-turns={turnsOpen || undefined}
+      data-window={panel !== null || turnsOpen || page !== null || district !== null || undefined}
     >
-      <div className={styles.map}>
+      <h1 className={styles.srOnly}>군략도</h1>
+      {shownTurns ? (
+        <span id={turnStatusId} className={styles.srOnly} data-testid="main-turn-status">
+          {turnStatusText(shownTurns)}
+        </span>
+      ) : null}
+      {/* 창이 덮는 동안 뒤의 지도와 명령 띠는 누를 수 없다. 글쇠로 옮겨 가 보이지 않는 명령을 넣는 일을 막는다. */}
+      <div className={styles.map} inert={page !== null}>
         {view === 'city' && data ? (
           data.city ? (
             <CityScene
               cityName={cityName(data.city.key)}
               kind={asSiteKind(myCity?.kind)}
               level={myCity?.level}
-              place={myCity ? { name: myCity.name, region: myCity.region, key: myCity.key } : undefined}
+              place={myCity ? { name: myCity.name, region: myCity.region } : undefined}
               land={data.land}
               upgrading={Boolean(data.land?.upgrade?.preparing.length)}
               season={seasonOf(summary.data?.gameDate.month)}
               conditions={cityConditions(data.city)}
-              water={myCity?.kind === 'PORT' ? 'coast' : myCity?.level === 1 ? 'river' : null}
               talkContext={cityTalkContext}
               factionColor={nations.find((nation) => nation.id === general?.nationId)?.color ?? undefined}
-              onOpenCastle={() => {
+              onOpen={(next) => {
                 sound.play('open');
-                setLot(null);
-                setCastleOpen(true);
-              }}
-              onLot={(slotId) => {
-                sound.play('open');
-                setCastleOpen(false);
-                setLot(slotId);
+                setPanel(null);
+                setTurnsOpen(false);
+                setDistrict(next);
               }}
             />
           ) : (
-            <CampScene placeName={cityName(myCityKey)} crewType={general?.crewType ?? null} />
+            <CampScene
+              placeName={cityName(myCityKey)}
+              season={seasonOf(summary.data?.gameDate.month)}
+              factionColor={nations.find((nation) => nation.id === general?.nationId)?.color ?? undefined}
+            />
           )
         ) : map.data ? (
           <WorldMap
@@ -385,144 +610,139 @@ export function MapStage() {
             onSelect={selectCity}
             generals={map.data.generals}
             fill
-            stage
+            focusKey={fly?.key ?? null}
+            focusSeq={fly?.seq}
           />
         ) : map.isError ? (
           <QueryError error={map.error} notFound="월드를 찾을 수 없습니다" onRetry={() => void map.refetch()} />
         ) : (
-          <LoadingState />
+          <div className={styles.waiting}>
+            <LoadingState />
+          </div>
         )}
       </div>
 
-      {/* 위 HUD: 나라 인장 → 내 장수 → 날짜·턴 시계 → 자원 → 단추. */}
-      <header className={styles.hud}>
-        {nation ? (
-          <Link
-            to="/w/$worldId/nation/$nationId"
-            params={{ worldId, nationId: String(nation.id) }}
-            className={styles.seal}
-            style={{ ['--seal' as string]: nation.color }}
-            aria-label={`${nation.name}: 국가 정보 열기`}
-          >
-            {Array.from(nation.name)[0]}
-          </Link>
-        ) : (
-          <span className={`${styles.seal} ${styles.sealNone}`} aria-label="재야">
-            野
-          </span>
-        )}
-        {general ? (
-          <Link
-            to="/w/$worldId/me"
-            params={{ worldId }}
-            className={styles.me}
-            aria-label={`내 장수 ${name}: 내 정보 열기`}
-            data-testid="stage-me"
-          >
-            <span className={styles.face}>
-              <Portrait id={general.portraitId} name={name} variant="icon" shape="round" size={44} decorative />
-            </span>
-            <span className={styles.meText}>
-              <span className={styles.meLine}>
-                <strong className={styles.meName}>{name}</strong>
-                <span className={styles.meTag}>나</span>
-              </span>
-              <span className={styles.meSub}>
-                {nation ? nation.name : '재야'} · {officerName(general.officerLevel, general.nationId !== null)} ·{' '}
-                {cityName(general.cityKey)}
-              </span>
-            </span>
-          </Link>
-        ) : (
-          <span className={styles.me}>{noGeneral ? '장수가 없습니다' : '장수를 불러오는 중입니다'}</span>
-        )}
-
-        <span className={styles.clock} title={termSeconds ? `턴 ${summary.data?.turnTermMinutes}분` : undefined}>
-          <span className={styles.ring} style={{ ['--passed' as string]: `${passed * 360}deg` }} aria-hidden="true" />
-          <span className={styles.clockText}>
-            <strong>{date || '—'}</strong>
-            <span>
-              다음 턴 <b>{left === null ? '—' : countdown.waiting ? '정산 중' : formatRemaining(left)}</b>
-            </span>
-          </span>
-        </span>
-
-        {general ? (
-          <span className={styles.resources} aria-label="내 자원">
-            <span className={styles.res} title="금">
-              <StageIcon name="gold" size={18} />
-              <b>{n(general.gold)}</b>
-            </span>
-            <span className={styles.res} title="쌀">
-              <StageIcon name="rice" size={18} />
-              <b>{n(general.rice)}</b>
-            </span>
-            <span className={`${styles.res} ${styles.resWide}`} title="병력">
-              <StageIcon name="troops" size={18} />
-              <b>{n(general.crew)}</b>
-            </span>
-            {/* 능력: 다섯 능력 월드는 정치·매력까지 보인다(장수 정보판과 같은 조건). */}
-            <span className={`${styles.res} ${styles.resWide}`} title="능력">
-              통<b>{general.leadership}</b> 무<b>{general.strength}</b> 지<b>{general.intel}</b>
-              {'politics' in general && typeof general.politics === 'number' ? (
-                <>
-                  {' '}
-                  정<b>{general.politics}</b>
-                </>
-              ) : null}
-              {'charm' in general && typeof general.charm === 'number' ? (
-                <>
-                  {' '}
-                  매<b>{general.charm}</b>
-                </>
-              ) : null}
-            </span>
-          </span>
+      <StatusStrip
+        home={data}
+        message={noGeneral ? '장수가 없습니다' : '장수를 불러오는 중입니다'}
+        date={date}
+        next={next}
+        clockMode={summary.data?.clockMode}
+        realtime={realtime}
+      />
+      <StageNotices
+        worldId={worldId}
+        officeRequests={data?.pendingCityOfficeRequests ?? 0}
+        engineStale={summary.data?.engineStale === true}
+        brief={page !== null}
+      >
+        {noGeneral ? (
+          <NoGeneral worldId={worldId} />
+        ) : home.isError && !data ? (
+          <QueryError error={home.error} notFound="월드를 찾을 수 없습니다" onRetry={() => void home.refetch()} />
         ) : null}
-
-        <span className={styles.spacer} />
-        <Link to="/w/$worldId/messages" params={{ worldId }} className={styles.iconButton} aria-label="메시지">
-          <StageIcon name="message" />
-          {unreadCount > 0 ? <span className={styles.badge}>{unreadCount > 99 ? '99+' : unreadCount}</span> : null}
-        </Link>
-        <button
-          type="button"
-          className={`${styles.iconButton} ${styles.soundHud}`}
-          aria-label={sound.enabled ? '효과음 끄기' : '효과음 켜기'}
-          aria-pressed={sound.enabled}
-          onClick={sound.toggle}
-        >
-          <StageIcon name={sound.enabled ? 'soundOn' : 'soundOff'} />
-        </button>
-        <button
-          type="button"
-          className={styles.iconButton}
-          aria-label="메뉴"
-          aria-expanded={menuOpen}
-          aria-controls="stage-menu"
-          onClick={() => {
-            sound.play(menuOpen ? 'close' : 'open');
-            setMenuOpen((open) => !open);
-          }}
-        >
-          <StageIcon name="menu" />
-        </button>
-      </header>
+      </StageNotices>
+      <Medals
+        items={[
+          ...(narrow
+            ? []
+            : (['general', 'retinue', 'nation'] as const).map((key) => {
+                const item = PANELS.find((entry) => entry.key === key)!;
+                return {
+                  key,
+                  label: labelOf(item),
+                  icon: item.icon,
+                  on: panel === key,
+                  onPress: () => openFromMenu(key),
+                };
+              })),
+          {
+            key: 'menu',
+            label: '전체',
+            title: '메뉴',
+            icon: 'icon-more',
+            badge: inbox,
+            badgeNote: inbox > 0 ? `제안함 ${inbox}건 대기` : '',
+            on: menuOpen,
+            controls: 'stage-menu',
+            onPress: () => {
+              sound.play(menuOpen ? 'close' : 'open');
+              setMenuOpen((open) => !open);
+            },
+          },
+          {
+            key: 'messages',
+            label: '서신',
+            title: '메시지',
+            icon: 'letter',
+            badge: unreadTotal(unreadCounts),
+            badgeNote: unreadNote(unreadCounts),
+            urgent: unreadBadges(unreadCounts).diplomacy > 0,
+            on: page === 'messages',
+            onPress: () => {
+              sound.play('open');
+              if (page === 'messages') leavePage();
+              else void navigate({ to: '/w/$worldId/messages', params: { worldId } });
+            },
+          },
+        ]}
+      />
+      {shownKey !== null && !narrow ? (
+        <CityStrip
+          name={cityName(shownKey)}
+          grade={
+            shownKey === myCity?.key
+              ? myGrade
+              : shownCity
+                ? cityGrade(asSiteKind(shownCity.kind), shownCity.level)
+                : null
+          }
+          nation={shownNation}
+          city={shownKey === data?.city?.key ? (data?.city ?? null) : null}
+          empty={shownKey === myCity?.key ? data?.land?.slots.filter((slot) => !slot.building).length : undefined}
+          onOpen={() => openPanel('city', view === 'city' ? myCityKey : null)}
+        />
+      ) : null}
 
       {menuOpen ? (
-        <nav id="stage-menu" className={`${styles.frame} ${styles.menu}`} aria-label="게임 메뉴">
-          <MainMenu worldId={worldId} nationId={nation?.id ?? null} cityKey={myCityKey} />
+        <section id="stage-menu" className={`kit-window ${styles.menu}`} aria-label="게임 메뉴">
+          {summary.data ? (
+            <WorldProgress worldId={worldId} world={summary.data} nations={nations.length} sites={cities.length} />
+          ) : null}
+          <div className={styles.menuFirst}>
+            {PANELS.filter(
+              (item) =>
+                item.key === 'realm' ||
+                item.key === 'city' ||
+                item.key === 'records' ||
+                (item.key === 'season' && ended),
+            ).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                className={styles.menuPanel}
+                aria-pressed={panel === item.key}
+                onClick={() => {
+                  setMenuOpen(false);
+                  openFromMenu(item.key);
+                }}
+              >
+                <Thing name={item.icon} size={34} />
+                {item.title}
+              </button>
+            ))}
+          </div>
+          <StageMenu
+            worldId={worldId}
+            nationId={nation?.id ?? null}
+            cityKey={myCityKey}
+            selectedCity={selected}
+            officerLevel={general?.officerLevel ?? 0}
+            inbox={inbox}
+          />
           <div className={styles.menuFoot}>
             <Link to="/lobby" className={styles.menuLink}>
               로비
-            </Link>
-            <Link
-              to="/w/$worldId"
-              params={{ worldId }}
-              search={selected ? { city: selected } : {}}
-              className={styles.menuLink}
-            >
-              기존 화면
             </Link>
             <AccountLinks className={styles.menuLink} logout />
             <button
@@ -535,102 +755,159 @@ export function MapStage() {
               효과음 {sound.enabled ? '켬' : '끔'}
             </button>
           </div>
-        </nav>
-      ) : null}
-
-      {/* 데스크톱 왼쪽 아이콘 독. 모바일에서는 아래 탭 막대가 대신한다. */}
-      <nav className={styles.dock} aria-label="판 열기" data-testid="stage-dock">
-        <button
-          type="button"
-          className={styles.dockButton}
-          aria-pressed={view === 'overview'}
-          onClick={() => switchView(view === 'overview' ? 'city' : 'overview')}
-          data-testid="stage-view"
-        >
-          <StageIcon name={view === 'overview' ? 'city' : 'map'} />
-          <span>{view === 'overview' ? '내 성' : '전체 지도'}</span>
-        </button>
-        {PANELS.map((item) => (
-          <button
-            key={item.key}
-            type="button"
-            className={styles.dockButton}
-            aria-pressed={panel === item.key}
-            onClick={() => openPanel(item.key)}
-          >
-            <StageIcon name={item.icon} />
-            <span>{labelOf(item)}</span>
-          </button>
-        ))}
-        <button type="button" className={styles.dockButton} aria-pressed={turnsOpen} onClick={toggleTurns}>
-          <StageIcon name="turns" />
-          <span>예턴</span>
-        </button>
-      </nav>
-
-      {/* 왼쪽 위 축소 지도(D-101 도식). 성 화면에서만 둔다. 누르면 그 도시 판을 연다. */}
-      {view === 'city' && map.data ? (
-        <section className={`kit-list-nation ${styles.minimap}`} aria-label="축소 지도">
-          <SchematicMap
-            cities={cities}
-            nations={nations}
-            candidates={null}
-            value={selected ?? null}
-            here={myCityKey}
-            onPick={selectCity}
-            label="축소 지도"
-            compact
-          />
         </section>
       ) : null}
 
-      {/* 성 화면의 작은 판들. 큰 판이 열리면 그 자리 카드는 감춘다. */}
-      {view === 'city' && data && !narrow ? (
-        <>
-          {panel === null ? (
-            <div className={styles.cardLeft}>
-              <GeneralCard home={data} cityName={cityName(myCityKey)} onOpen={() => openPanel('general')} />
-            </div>
-          ) : null}
-          {!turnsOpen ? (
-            <div className={styles.cardRight}>
-              <CityCard home={data} cityName={cityName(myCityKey)} onOpen={() => openPanel('city')} />
-              <TurnsCard home={data} onOpen={toggleTurns} />
-            </div>
-          ) : null}
-          {panel === null ? (
-            <div className={styles.cardLog}>
-              <LogCard home={data} onOpen={() => openPanel('records')} />
-            </div>
-          ) : null}
-        </>
+      {/* 왼쪽 장수 목록과 예턴 단추. 무엇을 열어도 제자리에 있다. */}
+      {data && !narrow ? (
+        <GeneralRail
+          home={data}
+          troops={myTroops}
+          retinue={retinue}
+          cityName={cityName}
+          countdown={clock}
+          selectedId={quick ? data.general.id : null}
+          onVisit={visit}
+          onPick={pickGeneral}
+        >
+          <button
+            type="button"
+            className={styles.turnsButton}
+            onClick={toggleTurns}
+            aria-expanded={turnsOpen}
+            aria-describedby={shownTurns ? turnStatusId : undefined}
+          >
+            <Thing name="icon-turns" size={30} />
+            <strong>예턴 {badge}</strong>
+            <TurnPeek worldId={worldId} inline />
+          </button>
+        </GeneralRail>
+      ) : null}
+      {quick && view === 'city' && data ? (
+        <QuickCommands
+          general={data.general}
+          onClose={() => setQuick(false)}
+          onPick={(key) => {
+            sound.play('tap');
+            setQuick(false);
+            setPick((old) => ({ key, seq: (old?.seq ?? 0) + 1 }));
+          }}
+        />
       ) : null}
 
-      {view === 'city' && castleOpen && myGrade && myCity ? (
+      {/* 오른쪽 아래: 전체 지도와 형세, 축소 지도. */}
+      {!narrow ? (
+        <div className={styles.corner}>
+          <div className={styles.pills}>
+            <button
+              type="button"
+              className={styles.pill}
+              onClick={() => {
+                setQuick(false);
+                switchView(view === 'overview' ? 'city' : 'overview');
+              }}
+              data-testid="stage-view"
+            >
+              <Thing name={view === 'overview' ? 'icon-main' : 'icon-map'} size={24} />
+              {view === 'overview' ? '내 성으로' : '전체 지도'}
+            </button>
+            <button
+              type="button"
+              className={styles.pill}
+              aria-pressed={panel === 'realm'}
+              onClick={() => openPanel('realm')}
+            >
+              <Thing name="icon-ranking" size={24} />
+              형세
+            </button>
+          </div>
+          {map.data ? (
+            <section className={styles.minimap} aria-label="축소 지도">
+              <SchematicMap
+                cities={cities}
+                nations={nations}
+                candidates={null}
+                value={selected ?? null}
+                here={myCityKey}
+                onPick={(key) => {
+                  if (view === 'city') switchView('overview');
+                  setFly((old) => ({ key, seq: (old?.seq ?? 0) + 1 }));
+                  goTo(key);
+                }}
+                label="축소 지도"
+                compact
+                geography={map.data.operationalMap}
+              />
+            </section>
+          ) : null}
+        </div>
+      ) : null}
+      {data && !narrow ? (
+        <div className={styles.cardLog}>
+          <LogCard home={data} onOpen={() => openPanel('records')} />
+        </div>
+      ) : null}
+
+      {view === 'city' && district && myCity ? (
         <CastleWindow
+          key={district}
+          district={district}
           cityName={myCity.name}
           grade={myGrade}
           land={data?.land}
           onReserve={reserveLand}
           onScaleReserve={reserveScaleHere}
           nationTurnsHref={`/w/${worldId}/nation/turns`}
-          onClose={() => setCastleOpen(false)}
+          onClose={() => setDistrict(null)}
         />
       ) : null}
-      {view === 'city' && lot && data?.land && data.land.slots.some((slot) => slot.id === lot) ? (
-        <LotWindow land={data.land} slotId={lot} onReserve={reserveLand} onClose={() => setLot(null)} />
+
+      {view === 'city' && ground ? (
+        <div
+          className={styles.ground}
+          style={{ '--ground': `url("${ground}")` } as CSSProperties}
+          aria-hidden="true"
+          data-testid="stage-ground"
+        />
+      ) : null}
+      {/* 명령 띠 자리: 성 화면(진영 화면) 맨 아래. 예턴 편집기가 띠를 이리로 그린다(D-106). */}
+      {view === 'city' ? (
+        <div ref={setBandSlot} className={styles.band} inert={page !== null} data-testid="stage-band" />
       ) : null}
 
-      {/* 명령 띠 자리: 성 화면(진영 화면) 맨 아래. 예턴 편집기가 띠를 이리로 그린다(D-106). */}
-      {view === 'city' ? <div ref={setBandSlot} className={styles.band} data-testid="stage-band" /> : null}
+      {/* 주소로 여는 창(외교, 인사부, 기록 …). 성과 가장자리 판은 그대로 두고 장수 목록 오른쪽을 넓게 쓴다. */}
+      {page !== null ? (
+        <main
+          ref={pageRef}
+          tabIndex={-1}
+          className={`kit-window ${styles.panel} ${styles.page}`}
+          data-tone={pageTone(page)}
+          data-testid="stage-page"
+        >
+          <button
+            type="button"
+            className={`${styles.close} ${styles.pageClose}`}
+            aria-label="창 닫기"
+            onClick={leavePage}
+          >
+            <StageIcon name="close" size={18} />
+          </button>
+          <div className={styles.pageBody}>
+            <SanctionNotice worldId={worldId} />
+            {children}
+          </div>
+        </main>
+      ) : null}
 
-      {active ? (
-        <aside className={`${styles.frame} ${styles.panel} ${styles.left}`} aria-labelledby="stage-left-title">
+      {active && page === null ? (
+        <aside
+          className={`kit-window ${styles.panel} ${styles.window}`}
+          data-tone={active.tone}
+          aria-labelledby="stage-left-title"
+        >
           {narrow ? grip : null}
           <div className={styles.panelHead}>
-            <span className={styles.headIcon}>
-              <StageIcon name={active.icon} size={18} />
-            </span>
+            <Thing name={active.icon} size={32} />
             <h2 id="stage-left-title" className={styles.panelTitle}>
               {titleOf(active)}
             </h2>
@@ -648,19 +925,19 @@ export function MapStage() {
         </aside>
       ) : null}
 
-      {/* 예턴 편집기는 닫아도 내리지 않고 감춘다. 저장하지 않은 편집이 남는다(메인과 같다). */}
+      {/* 예턴 창. 편집기는 닫아도 내리지 않고 감춘다. 저장하지 않은 편집이 남는다. */}
       <aside
-        className={`${styles.frame} ${styles.panel} ${styles.right}`}
+        ref={turnsRef}
+        className={`kit-window ${styles.panel} ${styles.window}`}
+        data-tone="realm"
         aria-labelledby="stage-right-title"
-        hidden={!turnsOpen}
+        hidden={!turnsOpen || page !== null}
       >
         {narrow ? grip : null}
         <div className={styles.panelHead}>
-          <span className={`${styles.headIcon} ${styles.headIconBlue}`}>
-            <StageIcon name="turns" size={18} />
-          </span>
+          <Thing name="icon-turns" size={32} />
           <h2 id="stage-right-title" className={styles.panelTitle}>
-            내 예턴{name ? ` · ${name}` : ''}
+            내 예턴
           </h2>
           <span className={styles.spacer} />
           <button
@@ -682,6 +959,7 @@ export function MapStage() {
             <TurnEditor
               worldId={worldId}
               selectedCityKey={selected ?? null}
+              onStatus={setTurnStatus}
               renderTop={(draft) => (
                 <>
                   <DraftBridge draft={draft} target={draftRef} />
@@ -689,6 +967,10 @@ export function MapStage() {
                 </>
               )}
               pickerTarget={view === 'city' ? bandSlot : null}
+              pickRequest={pick}
+              onPickHeld={showTurns}
+              scene={`${pathname}#${hash} ${view}`}
+              collapsed={!turnsOpen}
             />
           </div>
         </div>
@@ -702,9 +984,9 @@ export function MapStage() {
             type="button"
             className={styles.tabButton}
             aria-pressed={panel === item.key}
-            onClick={() => openPanel(item.key)}
+            onClick={() => openFromMenu(item.key)}
           >
-            <StageIcon name={item.icon} />
+            <Thing name={item.icon} />
             <span>{item.label}</span>
           </button>
         ))}
@@ -712,10 +994,11 @@ export function MapStage() {
           type="button"
           className={`${styles.tabButton} ${styles.tabMain}`}
           aria-pressed={turnsOpen}
+          aria-describedby={shownTurns ? turnStatusId : undefined}
           onClick={toggleTurns}
         >
-          <StageIcon name="turns" size={28} />
-          <span>예턴</span>
+          <Thing name="icon-turns" size={44} />
+          <span>예턴 {badge}</span>
         </button>
         <button
           type="button"
@@ -723,39 +1006,20 @@ export function MapStage() {
           aria-pressed={panel === 'records'}
           onClick={() => openPanel('records')}
         >
-          <StageIcon name="records" />
+          <Thing name="icon-records" />
           <span>기록</span>
         </button>
       </nav>
 
-      {/* 세로로 든 휴대폰·태블릿: 가로로 돌려 달라는 안내(CSS가 세로 터치 기기에서만 보인다). */}
-      <div className={styles.rotate} role="note">
-        <span className={styles.rotateIcon} aria-hidden="true" />
-        <strong>가로로 돌려 주세요</strong>
-        <span>휴대폰과 태블릿은 가로 화면으로 플레이합니다.</span>
-      </div>
-
-      {view === 'overview' ? (
-        <footer className={`kit-bar-bottom ${styles.status}`} aria-label="상태 줄">
-          <button type="button" className="kit-button" data-kind="accent" onClick={() => switchView('city')}>
-            내 성으로 ({cityName(myCityKey)})
-          </button>
-          <span>
-            플레이 <b>{name || '—'}</b>
-            {nation ? ` (${nation.name})` : general ? ' (재야)' : ''}
-          </span>
-          <span>
-            세력 <b>{nations.filter((item) => cities.some((city) => city.nationId === item.id)).length}</b>, 내 도시{' '}
-            <b>{nation ? cities.filter((city) => city.nationId === nation.id).length : 0}</b> / {cities.length}
-          </span>
-          <TurnPeek worldId={worldId} inline />
-          <span className={styles.spacer} />
-          <span>{date}</span>
-          <span>
-            다음 턴 <b>{left === null ? '—' : formatRemaining(left)}</b>
-          </span>
-        </footer>
-      ) : null}
+      {/* 세로로 든 휴대폰·태블릿: 가로로 돌려 달라는 안내(CSS가 세로 터치 기기에서만 보인다).
+          장수 만들기는 이름과 숫자를 적는 자리라 자판이 덜 가리는 세로로도 쓰게 둔다. */}
+      {page === 'create' ? null : (
+        <div className={styles.rotate} role="note">
+          <span className={styles.rotateIcon} aria-hidden="true" />
+          <strong>가로로 돌려 주세요</strong>
+          <span>휴대폰과 태블릿에서는 가로 화면으로 즐깁니다.</span>
+        </div>
+      )}
     </div>
   );
 }

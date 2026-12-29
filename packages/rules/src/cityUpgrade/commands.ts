@@ -35,7 +35,7 @@ function defineResize(commandKey: 'nation_expand' | 'nation_shrink'): CommandDef
         const cityResize = { cityKey: input.cityKey, fromLevel: city.level, nextLevel };
         completeCityUpgrade(state, input.cityKey, nextLevel);
         const nation = state.nations[state.generals[actor.generalId]!.nationId!]!;
-        nation.gold += expanding ? -CITY_UPGRADE_RULES.cost : CITY_UPGRADE_RULES.refund;
+        nation.gold += expanding ? -info.expand.cost : info.shrink.refund;
         const text = `${city.name} ${name} 완료`;
         return {
           effects: [{ kind: 'world', state }],

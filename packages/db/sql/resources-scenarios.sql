@@ -180,6 +180,113 @@
 -- ## 월간 재해와 도시 상태
 --
 -- `packages/rules/src/monthly/disaster.ts`의 분기·확률·배율·문구·부상은 사용자 제공 core2026 `81e101f`의 `app/game-engine/src/turn/monthlyDisasterAction.ts`를 옮겼다. 계략 상태32와 출병 상태43은 같은 판의 `che_선동.ts`, `che_탈취.ts`, `che_파괴.ts`, `che_출병.ts`를 참고했다. 위 devsam MIT 고지를 유지한다.
+-- ### INT-26 장수 수비 기준
+--
+-- 장수별 수비 기준과 기본값 80은 core2026 `c81d304`의 `app/game-frontend/src/views/MyPageView.vue`, `app/game-engine/src/turn/worldCommandHandler.ts`, `packages/logic/src/war/engine.ts`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 국가 임관·출병 제한
+--
+-- 임관·출병 제한과 출병 제한 변경 한도는 core2026 `c81d304`의 `packages/logic/src/constraints/general.ts`, `packages/logic/src/constraints/nation.ts`, `app/game-engine/src/turn/monthlyNationStatsHandler.ts`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 미접속 장수 퇴장
+--
+-- 장수 퇴장과 군주 계승은 core2026 `c81d304`의 `app/game-engine/src/turn/reservedTurnHandler.ts`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다. OpenSamguk은 자율 행동 기간 종료 뒤 첫 월말에 기존 장수·국가 정리 규칙을 적용한다.
+--
+-- ### INT-26 장수 성격
+--
+-- 성격별 전투 훈련·사기, 징·모병 비용, 명성·공헌 보정은 core2026 `c81d304`의 `packages/logic/src/actionModules/traits/personality/`와 `packages/logic/src/war/units/general.ts`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 병종 숙련
+--
+-- 숙련 등급 구간, 숙련전환 공식과 전투 등급 보정은 core2026 `c81d304`의 `app/game-frontend/src/utils/legacyProgress.ts`와 `packages/logic/src/actions/turn/general/che_숙련전환.ts`, `packages/logic/src/war/utils.ts`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 장수 내정 특기
+--
+-- 내정 특기의 비용·효과·성공 확률은 core2026 `c81d304`의 `packages/logic/src/actionModules/traits/domestic/`를 참고했다. OpenSamguk 내정의 성공률 보정은 기존 대성공 구간에 적용한다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 장수 전투 특기
+--
+-- 병종과 전투 특기의 징병비와 모병비, 숙련, 피해와 회피 보정은 core2026 `c81d304`의 `packages/logic/src/actionModules/traits/war/`를, 격노와 위압, 저격, 의술, 견고, 돌격, 반계의 발동 규칙은 같은 커밋의 `packages/logic/src/war/triggers/`와 `packages/logic/src/triggers/generalTriggers/che_도시치료.ts`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 부대
+--
+-- 부대 이름 폭·소속 규칙과 집합은 core2026 `c81d304`의 `packages/logic/src/troop/management.ts`, `app/game-engine/src/turn/worldCommandHandler.ts`, `packages/logic/src/actions/turn/general/che_집합.ts`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 NPC 명령 우선순위
+--
+-- 모집 인구 제한과 국고 예비금, 포상 금액 한도, 활성 명령 순서는 core2026 `c81d304`의 `app/game-frontend/src/views/NpcControlView.vue`와 대응 정책을 참고했다. OpenSamguk에서 실행할 수 있는 명령을 대상으로 한다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 유산 혜택 구매
+--
+-- 내정 성공·실패와 전투 회피 확률 보정은 core2026 `c81d304`의 `packages/logic/src/inheritance/inheritBuff.ts`를 참고했다. 단계별 누적 가격 200, 600, 1,200, 2,000, 3,000점과 능력치 1점당 1,000점인 단위도 원본을 따른다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 필살과 전투계략
+--
+-- 필살 확률·피해 범위, 전투계략 종류와 피해 배율은 core2026 `c81d304`의 `packages/logic/src/war/units/general.ts`, `war/triggers/che_필살.ts`, `war/triggers/che_계략.ts`를 참고했다. OpenSamguk의 기존 교환 단계에 적용한다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 장비와 입장 후보
+--
+-- 환약·탁주, 적토마·의천검·손자병법의 이름과 효과는 core2026 `c81d304`의 `packages/logic/src/items/`를 참고했다. 입장 후보 수·보관 횟수·시간 공식은 같은 커밋의 `app/game-engine/src/turn/npcPossessionService.ts`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다. 명품 발견 확률은 OpenSamguk 규칙이다.
+--
+-- ### INT-26 성장에 따른 특기 습득
+--
+-- 특기 습득 연령 공식과 기수 시작 3년 기준은 core2026 `c81d304`의 `app/game-engine/src/turn/monthlySpecialityBetrayAction.ts`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 갱신 점수
+--
+-- 등급 구간과 턴 주기별 점수 기준은 core2026 `c81d304`의 `app/game-api/src/services/generalBasicCardProjection.ts`와 `packages/common/src/game/accessPenalty.ts`를 참고했다. 점수는 OpenSamguk 메인 조회를 기준으로 집계하며 장수 본인에게 표시한다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 턴 시간 초기화
+--
+-- 반복 구매 비용과 다다음 턴부터의 변경은 core2026 `c81d304`의 `app/game-engine/src/turn/inheritanceActionService.ts`를 참고했다. 새 턴 시각은 OpenSamguk의 월 내 tick으로 뽑으며 원래 시각을 제외한다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 능력치 초기화
+--
+-- 기수별 한 번, 무료 무작위 배분과 유산 1,000점 직접 배분은 core2026 `c81d304`의 `app/game-engine/src/turn/inheritanceActionService.ts`를 참고했다. 배분 범위는 OpenSamguk의 생성 규칙을 따른다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- ### INT-26 명품 장비 목록
+--
+-- SAN10 확장 명품 프로필의 명마·무기·서적 60종 이름과 기본 능력치 효과는 core2026 `c81d304`의 `packages/logic/src/items/`를 참고했다. 원저작자 devsam의 위 MIT 고지를 유지한다.
+--
+-- 명마의 교전 단계·피해·회피와 서적의 계략·반계 효과는 같은 커밋의 아이템 모듈과 `war/triggers/che_반계.ts`를 참고했다. 백상의 군량 배율은 OpenSamguk의 교전 시작 군량 소모에 적용한다.
+--
+-- 명품 무기 네 종류의 저격 확률과 사기·부상 수치는 같은 커밋의 아이템 모듈과 `war/triggers/che_저격.ts`를 참고했다.
+--
+-- 구매 도구 청주의 훈련 상승량, 횟수, 가격과 요구 치안은 같은 커밋의 `che_훈련_청주.ts`를 참고했다.
+--
+-- 확장 명품 프로필의 일반 서적 여섯 종류와 단궁에는 앞서 기록한 원작 장비의 계략 시도·저격 효과를 적용한다.
+--
+-- 계략 도구 이추·향낭의 가격, 치안 조건, 성공 확률과 성공 시 소모는 같은 커밋의 아이템 모듈을 참고했다.
+--
+-- 수극의 구매 조건과 첫 교전 저격은 같은 커밋의 `che_저격_수극.ts`를 참고했다.
+--
+-- 명마 백마·사륜거의 전투 종료 부상 방지와 기본 5% 부상 판정은 같은 커밋의 `war/units/general.ts`와 `war/triggers/che_퇴각부상무효.ts`를 참고했다.
+--
+-- ## INT-31 추가 턴 명령
+--
+-- `packages/rules/src/basicCommands/`는 사용자 제공 core2026 `81e101f`의 `packages/logic/src/actions/turn/general/`과 `nation/`에 있는 강행, 물자조달, 인재탐색, 증여, 장수대상임관, 은퇴, 내정특기초기화, 전투특기초기화, 단련, 견문, 필사즉생, 수몰, 허보, 의병모집, 피장파장, 초토화, 국호변경, 국기변경의 조건, 비용, 턴, 효과, 문구를 우리 월드에 맞춰 옮겼다. 특기 이름과 획득 나이, 병종 숙련 단계는 같은 판의 특기와 숙련 규칙을 참고했다. 위 devsam MIT 고지를 유지한다.
+--
+-- ## INT-32 나라와 사람
+--
+-- 사용자 제공 core2026 `81e101f`의 규칙, 수치, 시험 항목을 우리 월드에 맞춰 다시 썼다. 개발비는 `app/game-engine/src/turn/monthlyBoundaryPreHandler.ts`, 반년 정산은 `monthlySemiAnnualAction.ts`, 추방은 `worldCommandHandler.ts`를 `packages/rules/src/commands/developmentCost.ts`, `monthly/halfYear.ts`, `personnel/expulsion.ts`로 옮겼다. 천도, 하야, 등용, 등용 수락, 무작위 임관, 거병, 건국은 `packages/logic/src/actions/turn/`을 `packages/rules/src/commands/{capital,personnel}.ts`, `personnel/{departure,joining}.ts`, `nationLifecycle/founding.ts`, `basicCommands/nationName.ts`로 옮겼다. NPC의 거병과 건국, 수뇌 임명, 세율과 지급률, 발령, 불가침 제의와 군주 업무 위임은 `app/game-engine/src/turn/ai/`, `npcTaxHandler.ts`와 `packages/logic/src/diplomacy/instantResponse.ts`를 `packages/rules/src/npc/{founding,affairs,assignments,pact,delegation}.ts`로 옮겼다. 위 devsam MIT 고지를 유지한다.
+--
+-- ## 토너먼트, 베팅, 경매
+--
+-- `packages/rules/src/tournament/{season,match}.ts`, `packages/rules/src/betting/{payout,nation}.ts`, `packages/rules/src/auction/{resource,unique}.ts`, `packages/rules/src/contest/{config,settle,text}.ts`의 단계, 대진, 경기, 수치, 문구, 배당, 가명은 사용자 제공 core2026 `81e101ff`의 `packages/logic/src/{tournament,auction}`, `app/game-engine/src/{tournament,auction,betting}`, `app/game-engine/src/turn/{tournamentAutoStart,monthlyNationBettingAction}.ts`, `app/game-api/src/tournament`를 옮겼다. 시간 단위와 난수, 저장 방식은 우리 엔진에 맞게 바꿨다. 시험의 항목도 같은 판의 시험을 참고했다. 위 devsam MIT 고지를 유지한다.
+--
+-- ## 월드 사건, 장수 신상, 계정 기능
+--
+-- `packages/rules/src/worldEvents/`와 `packages/rules/src/affairs/`의 사건 시기와 수, 거리, 이민족 능력, 유니크 추첨 확률, 후보 숙련의 십분위와 특기 수는 사용자 제공 core2026 `81e101f`의 `app/game-engine/src/turn/`(월 사건, 이민족, 예약 턴, 유산, 후보 고르기)과 `packages/logic/src/rewards/uniqueLottery.ts`를 옮겼다. 설문, 별명과 초상 차단, 지난 기록, 게시판 그림, 브라우저 알림, 월드 신청의 흐름과 한도는 같은 판의 `app/game-api/src/router/`와 `app/gateway-api/src/`를 참고해 다시 썼다. 위 devsam MIT 고지를 유지한다.
+--
+-- ## 사료집 (`resources/lore/`, D-120)
+--
+-- 글은 이 저장소에서 새로 썼다. 후삼국지11(삼국지11 모드)의 표에서는 인물과 도시, 명승의 이름, 해, 관계, 가까운 도시 같은 사실만 참고했다. 모드와 원작의 글, 사진, 얼굴 그림, 음성은 넣지 않았다.
+--
+-- 근거로 읽은 원전은 위키문헌의 『삼국지』(배송지 주 포함), 『후한서』, 『진서』, 『자치통감』이며 모두 저작권이 끝난 옛 책이다. 책과 권은 자료마다 `source`에 적었다. 명승은 `url`의 위키백과와 한국민족문화대백과사전 문서로 곳을 확인했고 그 문장을 옮기지 않았다.
+--
+-- ## 장수 초상 (D-126)
+--
+-- 장수 초상 3,109명(번호 10001~13111)은 2026-12-27 OpenAI 이미지 생성으로 새로 그려 [opensamguk-images](https://github.com/opensamguk/opensamguk-images) `515ba112`의 `portraits/`에 둔다. 글 설명만 입력으로 썼고 다른 게임의 그림이나 실제 인물의 사진은 쓰지 않았다. 위 '통합판 개발용 보충 초상'의 원본 8장과 받는 도구, `portraits/191-supplement.json`은 이날 지웠으며 11001~11008도 새 초상을 쓴다. `portraits/san10-expanded-map.json`에는 이름과 번호만 있다.
 --
 -- ## 새 지도·시나리오 초안
 --

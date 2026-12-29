@@ -12,7 +12,7 @@ import { serverMessage } from '../turns/apiError';
 import { NationBadge } from '../ui/NationBadge';
 import { EmptyState, ErrorState, LoadingState } from '../ui/States';
 import { Tag } from '../ui/Tag';
-const diplomacyIcon = publicImageUrl('apps/web/src/art/icons/diplomacy.png');
+const diplomacyIcon = publicImageUrl('apps/web/src/art/ui/han/icon-diplomacy.webp');
 import {
   fetchTreatyPage,
   type FinishedTreaty,
@@ -36,12 +36,22 @@ import { RelationGrid } from './RelationGrid';
 import { nationName, TreatyCard } from './TreatyCard';
 import { relationText, TreatyComposer } from './TreatyComposer';
 import { useTreatyRequests } from './useTreatyRequests';
+import { DiplomaticDocuments } from './DiplomaticDocuments';
 
 // 외교실 (T2-08, AC-M2-06). 받은 제안·보낸 제안·진행 중·끝남·조약서 쓰기를 탭으로 나눈다.
 // 제안·수락·거절은 엔진이 처리한 뒤에 결과가 정해진다. 화면은 applied·rejected를 받기 전에는 성공 문구를 띄우지 않는다.
 // 신의·파기는 월드가 켠 기능과 서버 권한을 따른다.
 
-export const DIPLOMACY_TABS = ['nations', 'incoming', 'outgoing', 'active', 'ended', 'write', 'trust'] as const;
+export const DIPLOMACY_TABS = [
+  'nations',
+  'incoming',
+  'outgoing',
+  'active',
+  'ended',
+  'write',
+  'documents',
+  'trust',
+] as const;
 export type DiplomacyTab = (typeof DIPLOMACY_TABS)[number];
 
 const TAB_LABELS: Record<DiplomacyTab, string> = {
@@ -51,6 +61,7 @@ const TAB_LABELS: Record<DiplomacyTab, string> = {
   active: '진행 중',
   ended: '끝남',
   write: '조약서 쓰기',
+  documents: '외교 문서',
   trust: '신의',
 };
 
@@ -98,7 +109,7 @@ export function pageCountText(loaded: number, hasMore: boolean): string {
 
 // 끝난 요청의 조약 요약. 서버는 국가 ID만 주므로 이름은 호출자가 공개 지도에서 찾는다.
 export const finishedTreatyText = (treaty: NonNullable<FinishedTreaty>, nation: (id: number) => string) =>
-  `${nation(treaty.fromNationId)}·${nation(treaty.toNationId)}, 조항 ${treaty.clauses.length}개`;
+  `${nation(treaty.fromNationId)}, ${nation(treaty.toNationId)}, 조항 ${treaty.clauses.length}개`;
 
 const emptyText = (label: string, hasMore: boolean) =>
   hasMore ? `불러온 조약에는 ${label} 조약이 없습니다` : `${label} 조약이 없습니다`;
@@ -112,7 +123,7 @@ export function busyText(
   const mine = trackedFor(tracked, { treatyId });
   if (mine) return `${actionLabel(mine.action)} ${phaseText(mine.phase)}`;
   const other = pending.find((p) => p.kind !== 'treaty.propose' && p.treatyId === treatyId);
-  return other ? `${displayName(other.requestedBy.name)}의 요청을 처리하는 중입니다.` : null;
+  return other ? `${displayName(other.requestedBy.name)}의 요청이 아직 진행 중입니다.` : null;
 }
 
 // 형식 1(legacy) 월드는 서버가 PRECONDITION_FAILED로 조약 조회를 막는다. 빈 목록으로 그리지 않고 그 문장을 보인다.
@@ -140,7 +151,7 @@ export function DiplomacyPage({ tab }: { tab: DiplomacyTab }) {
   else if (home.data.nation === null)
     body = (
       <EmptyState title="소속 국가가 없습니다">
-        외교는 국가에 속한 장수가 봅니다. 임관하거나 건국한 뒤에 오세요.
+        외교는 국가에 속한 장수가 봅니다. 임관하거나 거병한 뒤에 오세요.
       </EmptyState>
     );
   else {
@@ -159,7 +170,7 @@ export function DiplomacyPage({ tab }: { tab: DiplomacyTab }) {
   return (
     <section className={styles.page}>
       <div className={styles.heading}>
-        <img className="pixel-art" src={diplomacyIcon} alt="" width={48} height={48} />
+        <img src={diplomacyIcon} alt="" width={48} height={48} />
         <h1>외교실</h1>
       </div>
       {body}
@@ -202,7 +213,7 @@ function Diplomacy({
   const cityLabel = (key: number) => map.data?.cities.find((city) => city.key === key)?.name ?? `도시 ${key}`;
   const treatyName = (treatyId: string) => {
     const t = items.find((row) => row.id === treatyId);
-    return t ? `${nationName(t.from, t.fromNationId)}·${nationName(t.to, t.toNationId)} 조약` : '조약';
+    return t ? `${nationName(t.from, t.fromNationId)}, ${nationName(t.to, t.toNationId)} 조약` : '조약';
   };
   const describeTarget = (t: Tracked) =>
     t.action.kind === 'treaty.propose'
@@ -226,7 +237,7 @@ function Diplomacy({
 
       <nav className={styles.tabs} aria-label="외교실 탭">
         {DIPLOMACY_TABS.map((key) => {
-          const count = key === 'write' || !head ? null : treatiesForTab(items, key).length;
+          const count = key === 'write' || key === 'documents' || !head ? null : treatiesForTab(items, key).length;
           return (
             <Link
               key={key}
@@ -242,13 +253,15 @@ function Diplomacy({
           );
         })}
       </nav>
-      {pageNote !== null ? (
+      {tab !== 'documents' && pageNote !== null ? (
         <p className={styles.muted} data-testid="treaty-page-note">
           {pageNote}
         </p>
       ) : null}
 
-      {!head ? (
+      {tab === 'documents' ? (
+        <DiplomaticDocuments worldId={worldId} />
+      ) : !head ? (
         blocked !== null ? (
           <div data-testid="treaty-unavailable">
             <ErrorState title={blocked} />
@@ -270,13 +283,14 @@ function Diplomacy({
           <TreatyComposer
             worldId={worldId}
             targets={head.targets}
+            rankedAidLimits={head.rankedAid?.limits}
             ownNationId={ownNationId}
             map={map.data}
             busyFor={(toNationId) => {
               const mine = trackedFor(requests.tracked, { toNationId });
               if (mine) return `이 상대에게 보낸 제안이 ${phaseText(mine.phase)}`;
               return pending.some((p) => p.kind === 'treaty.propose' && p.toNation?.id === toNationId)
-                ? '같은 국가의 다른 장수가 이 상대에게 보낸 제안을 처리하는 중입니다.'
+                ? '같은 국가의 다른 장수가 이 상대에게 보낸 제안이 아직 진행 중입니다.'
                 : null;
             }}
             onPropose={(input) => requests.send({ kind: 'treaty.propose', input })}
@@ -309,9 +323,9 @@ function Diplomacy({
         </>
       )}
 
-      {head && head.myRecent.length > 0 ? (
-        <section className={styles.recent} aria-label="최근 처리된 내 요청">
-          <h2>최근 처리된 내 요청</h2>
+      {tab !== 'documents' && head && head.myRecent.length > 0 ? (
+        <section className={styles.recent} aria-label="최근에 끝난 내 요청">
+          <h2>최근에 끝난 내 요청</h2>
           <ul>
             {head.myRecent.map((r) => (
               <li key={r.requestId} data-request-id={r.requestId}>
@@ -598,7 +612,7 @@ function TrustTable({ worldId }: { worldId: string }) {
 function ReadOnlyWrite({ reason, code, targets }: { reason: string; code: string; targets: TreatyTarget[] }) {
   return (
     <div className={styles.readOnly}>
-      <p role="note">{code === 'NO_PERMISSION' ? `${reason} 이 직책은 외교 문서를 읽기만 합니다.` : reason}</p>
+      <p role="note">{code === 'NO_PERMISSION' ? `${reason} 이 직책은 외교 문서를 읽을 수만 있습니다.` : reason}</p>
       <RelationTable targets={targets} />
     </div>
   );

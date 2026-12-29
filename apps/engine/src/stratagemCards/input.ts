@@ -35,7 +35,7 @@ const handleStratagemCardsInput: QueuedInputHandler = async (tx, world, event, c
   await tx.$queryRaw`SELECT id FROM "General" WHERE "worldId"=${world.id} AND id=${event.generalId} FOR UPDATE`;
   const before = await loadWorld(tx, world.id);
   if (before.generals[event.generalId]?.userId !== event.userId)
-    return reject('NOT_OWNER', '현재 사용자의 장수가 아닙니다.');
+    return reject('NOT_OWNER', '내가 맡은 장수가 아닙니다.');
   const outcome = decideStratagemCardsAction(before, event.generalId, event.payload, context.tick);
   if (!outcome.ok) return reject(outcome.code, outcome.message);
   await persistEffects(tx, world.id, outcome.state, [{ kind: 'world', state: outcome.state }], context, before);

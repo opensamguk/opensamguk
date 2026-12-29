@@ -12,14 +12,14 @@ describe('작전 방침 예상', () => {
 
   it('예상 훈련이 100에 닿으면 다음 빈칸은 실제 선택 함수로 사기진작을 고른다', () => {
     const input = operationInput({
-      current: { crew: 100, train: 95, atmos: 80 },
+      current: { crew: 5000, train: 95, atmos: 60 },
       policy: 'drill',
       min: { crew: 100, train: 100, atmos: 90 },
     });
     input.turns = input.turns.map((turn, i) => (i === 2 ? directTurn('attack', { cityKey: 2 }) : turn));
     const before = structuredClone(input);
     const result = calculateOperationForecast(input);
-    expect(result.expected).toEqual({ crew: 100, train: 100, atmos: 91 });
+    expect(result.expected).toEqual({ crew: 5000, train: 100, atmos: 100 });
     expect(result.verdict).toBe('READY');
     expect(result.sortie).toBe(result.cells[2]);
     expect(result.cells[0]!.turn).toEqual({ commandKey: 'rest', args: {}, explicit: false });
@@ -50,7 +50,7 @@ describe('작전 방침 예상', () => {
     expect(calculateOperationForecast(input).expected.train).toBe(95);
   });
 
-  it('보존한 모병의 희석 뒤 값을 방침 선택에 쓴다', () => {
+  it('보존한 모병의 평균 뒤 값을 방침 선택에 쓴다', () => {
     const input = operationInput({ policy: 'drill' });
     input.turns = input.turns.map((turn, i) =>
       i === 0
@@ -59,7 +59,7 @@ describe('작전 방침 예상', () => {
           ? directTurn('attack', { cityKey: 2 })
           : turn,
     );
-    expect(calculateOperationForecast(input).expected).toEqual({ crew: 200, train: 62, atmos: 50 });
+    expect(calculateOperationForecast(input).expected).toEqual({ crew: 200, train: 100, atmos: 85 });
   });
 
   it('빈칸 방침도 부곡이 없으면 훈련을 더하지 않고 첫 출병 뒤 준비는 세지 않는다', () => {

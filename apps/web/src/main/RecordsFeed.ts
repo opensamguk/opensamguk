@@ -19,6 +19,7 @@ export interface FeedLine {
   source: 'reputation' | 'nation' | 'review';
   kind: string;
   text: string;
+  cityName?: string;
   // 장수 동향의 소속 국가. 재야면 null, 국가 사건·월단평은 없다.
   portrait?: { id: number | null; name: string };
   nation?: { name: string; color: string } | null;
@@ -74,12 +75,21 @@ export function reputationSentence(item: Pick<ReputationItem, 'kind' | 'data'>):
 
 export function activityLine(item: ActivityItem): FeedLine {
   const base = { key: activityKey(item), tick: item.tick, year: item.year, month: item.month, kind: item.kind };
-  if (item.source === 'nation') return { ...base, source: 'nation', text: item.text };
+  if (item.source !== 'reputation')
+    return {
+      ...base,
+      source: 'nation',
+      text: item.text,
+      ...(item.source === 'milestone'
+        ? { portrait: { id: item.portraitId, name: displayName(item.generalName) } }
+        : {}),
+    };
   const nation = item.data.nation;
   return {
     ...base,
     source: 'reputation',
     text: reputationSentence(item),
+    ...(item.data.city ? { cityName: item.data.city.name } : {}),
     portrait: { id: item.portraitId, name: displayName(item.data.name) },
     nation: nation ? { name: nation.name, color: nation.color } : null,
   };
@@ -127,11 +137,11 @@ export function groupByMonth(lines: readonly FeedLine[]): FeedMonth[] {
   return months;
 }
 
-// 사건이 아직 없을 때 메인 중원 정세에 쓰는 가장 최근 달의 세력 수.
+// 사건이 아직 없을 때 중원 정세에 쓰는 가장 최근 달의 세력 수.
 export function yearbookSummary(item: Pick<WorldItem, 'nations' | 'cities'>): string {
   const nations = item.nations.filter((entry) => entry.cities > 0).length;
   const empty = item.cities.filter((city) => city.nationId === null).length;
-  return `세력 ${nations}곳 · 공백지 ${empty}성`;
+  return `세력 ${nations}곳, 공백지 ${empty}성`;
 }
 
 // 전투 기록 글에 든 장수 이름의 괄호를 뺀다 (D-085, displayName과 같은 규칙). 이름 뒤 띄어쓰기는 남긴다.

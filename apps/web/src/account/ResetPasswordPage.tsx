@@ -43,7 +43,7 @@ export function ResetPasswordPage() {
       {mutation.isSuccess ? (
         <p role="status">비밀번호를 바꿨습니다. 새 비밀번호로 로그인하세요.</p>
       ) : accountToken.kind !== 'token' ? (
-        <p role="alert">재설정 링크를 확인하거나 새로 요청하세요.</p>
+        <p role="alert">재설정 링크를 다시 열거나 새로 받으세요.</p>
       ) : (
         <form className={form.form} onSubmit={submit} noValidate aria-busy={mutation.isPending}>
           <p>이 계정으로 로그인한 다른 기기의 세션도 모두 끝납니다.</p>
@@ -83,7 +83,7 @@ export function ResetPasswordPage() {
         </form>
       )}
       <div className={styles.links}>
-        <Link to="/forgot-password">새 재설정 메일 받기</Link>
+        <Link to="/forgot-password">재설정 링크 새로 받기</Link>
       </div>
     </AccountFrame>
   );

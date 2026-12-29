@@ -8,7 +8,7 @@ export function createCampaignDraft(): CampaignDraft {
   const map: CampaignDraft = {
     format: 'campaign-map-draft',
     version: 3,
-    name: '삼국지 10·main 통합 검토 초안',
+    name: '삼국지 10, main 통합 검토 초안',
     sites: [
       {
         id: 'city:1',

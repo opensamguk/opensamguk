@@ -32,6 +32,12 @@
 
 `runGeneralTurn`의 여섯째 인자와 `runReplayAction`의 넷째 인자로 resolver를 넘길 수 있습니다. 생략하면 기존 `runCommand`를 쓰고 NPC 후보 목록과 RNG 스트림은 유지합니다.
 
+### 응답을 잃은 저장 (INT-31)
+
+`turns.set`, `turns.edit`, `nationTurns.set`, `nationTurns.edit`, `message.send`는 선택 인자 `requestId`(UUID)를 받습니다. 화면은 저장 하나에 번호 하나를 만듭니다. 응답을 받지 못했을 때만 같은 번호와 같은 내용으로 다시 보냅니다. 서버는 장수 행을 잠근 뒤 같은 요청이 이미 적용됐는지 확인합니다. 적용됐으면 다시 쓰지 않고 예턴은 지금의 revision과 칸을, 서신은 이미 보낸 서신을 돌려줍니다. 예턴에서 번호가 같아도 내용이나 revision이 다르면 새 요청입니다. 서신에서 번호가 같고 내용이 다르면 `CONFLICT`입니다.
+
+`notice.nation.set`은 화면이 마지막으로 받은 `revision`을 반드시 받습니다. 그사이 공지가 바뀌었으면 저장하지 않고 `CONFLICT`로 답합니다.
+
 ### 기본 방침 (T2-13, 구현 중)
 
 방침 모드의 장수 예턴은 `explicit`으로 직접 칸과 빈칸을 구분합니다. 직접 넣은 명령과 휴식은 그대로 실행합니다. 사람 장수의 `explicit: false`인 빈칸만 기본 방침을 적용합니다. 군주의 국가 명령을 먼저 실행한 상태에서 방침 명령을 고르고 기존 실행 검사와 `turn` RNG로 실행합니다. 실패하면 휴식을 실행하고 이유를 로그에 남깁니다. NPC의 후보와 실행 방식은 그대로입니다.

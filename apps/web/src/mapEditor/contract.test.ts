@@ -30,7 +30,7 @@ const legacyCity = (id: number, name: string, connections: number[], extra: obje
   ...extra,
 });
 const legacySource = JSON.stringify({
-  $comment: '시험용 출처 고지 · MIT',
+  $comment: '시험용 출처 고지, MIT',
   id: 'legacy',
   name: '옛 형식',
   cities: [

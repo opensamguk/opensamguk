@@ -1,7 +1,7 @@
 import type {
   HeritageActivityInput,
   HeritageCreationSpend,
-  HeritageCreationRecord,
+  HeritageCreationAllocation,
   SeasonHeritageInput,
 } from '@opensamguk/rules';
 
@@ -9,7 +9,14 @@ export interface HeritageEntryWrite {
   userId: string;
   worldId: string | null;
   key: string;
-  kind: 'SEASON_CREDIT' | 'CREATION_SPEND' | 'CREATION_REFUND' | 'FORFEIT';
+  kind:
+    | 'SEASON_CREDIT'
+    | 'CREATION_SPEND'
+    | 'CREATION_REFUND'
+    | 'SPECIALTY_REFUND'
+    | 'FORFEIT'
+    | import('@opensamguk/rules').HeritageMove['kind']
+    | import('@opensamguk/rules').AffairMove['kind'];
   delta: number;
   detail: Record<string, unknown>;
 }
@@ -22,7 +29,7 @@ export interface HeritageRepository {
     worldId: string;
     userId: string;
     sequence: number;
-    allocation: HeritageCreationRecord;
+    allocation: HeritageCreationAllocation;
   }): Promise<boolean>;
   creationSpends(worldId: string): Promise<HeritageCreationSpend[]>;
   refundKeys(worldId: string): Promise<ReadonlySet<string>>;

@@ -8,6 +8,7 @@ import { ErrorState, LoadingState, StateIconsContext } from '../ui/States';
 import { auditFilter, searchFilter, type AuditFilter } from './filters';
 import { usePrivateRead } from './usePrivateRead';
 import { AdminUserDetail } from './AdminUserDetail';
+import { AdminPasswordReset } from './AdminPasswordReset';
 import { AdminSanctionActions } from './AdminSanctionActions';
 import { AdminInvestigation, AdminReadIdentityError, readCurrentAdminData } from './AdminInvestigation';
 import styles from './AdminPages.module.css';
@@ -114,14 +115,20 @@ export function AdminLayout() {
           <Link to="/admin/notices" preload={false}>
             공지 관리
           </Link>
+          <Link to="/admin/portraits" preload={false}>
+            초상 관리
+          </Link>
+          <Link to="/admin/proposals" preload={false}>
+            월드 신청
+          </Link>
           <Link to="/admin/releases" preload={false}>
             배포 관리
           </Link>
         </nav>
-        <p className={styles.privacy}>조회 결과에는 개인정보가 포함됩니다. 필요한 범위만 확인하세요.</p>
+        <p className={styles.privacy}>결과에 개인정보가 들어 있습니다. 필요한 범위만 보세요.</p>
         {checkError ? (
           <ErrorState
-            title="접근 권한을 확인하지 못했습니다. 작성 내용은 이 탭에 보존했습니다."
+            title="접근 권한을 확인하지 못했습니다. 쓰던 내용은 이 탭에 남아 있습니다."
             onRetry={() => retryCheck.current()}
           />
         ) : checking ? (
@@ -165,7 +172,7 @@ export function AdminUsers() {
     const userId = value.trim();
     setDetailId(userId);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
-      setDetailError('사용자 UUID를 확인하세요.');
+      setDetailError('사용자 UUID를 다시 입력하세요.');
       return;
     }
     void detail.read(async (signal) => {
@@ -197,7 +204,7 @@ export function AdminUsers() {
       const input = searchFilter(new FormData(event.currentTarget));
       void query.read((signal) => client.admin.user.search.query(input, { signal }));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : '입력을 확인하세요.');
+      setError(failure instanceof Error ? failure.message : '입력한 값을 다시 봐 주세요.');
     }
   }
   return (
@@ -243,7 +250,7 @@ export function AdminUsers() {
           찾기
         </button>
       </form>
-      <p>찾을 때마다 감사 기록을 남깁니다. 최대50명을 표시합니다.</p>
+      <p>찾을 때마다 감사 기록이 남습니다. 최대 50명까지 보입니다.</p>
       {error || query.error ? <ErrorState title={error ?? query.error!} /> : null}
       {query.pending ? <LoadingState /> : null}
       {query.data ? (
@@ -277,7 +284,7 @@ export function AdminUsers() {
                     </button>
                   </td>
                   <td>
-                    {user.status} · {user.role}
+                    {user.status}, {user.role}
                   </td>
                   <td>
                     <Time value={user.createdAt} />
@@ -303,6 +310,7 @@ export function AdminUsers() {
         pending={detail.pending}
         error={detailError ?? detail.error}
       />
+      <AdminPasswordReset key={`password:${viewerId}`} viewerId={viewerId} target={detail.data} />
       <AdminSanctionActions
         key={viewerId}
         viewerId={viewerId}
@@ -352,7 +360,7 @@ export function AdminAudit() {
       setFilter(input);
       void query.read((signal) => client.admin.audit.list.query(input, { signal }));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : '입력을 확인하세요.');
+      setError(failure instanceof Error ? failure.message : '입력한 값을 다시 봐 주세요.');
     }
   }
   const next = query.data?.next;
@@ -396,7 +404,7 @@ export function AdminAudit() {
           조회
         </button>
       </form>
-      <p>최신 ID부터50건씩 표시합니다. 다음 페이지는 현재 필터를 유지합니다.</p>
+      <p>최신 ID부터 50건씩 봅니다. 다음 페이지로 가도 지금 필터가 그대로입니다.</p>
       {error || query.error ? <ErrorState title={error ?? query.error!} /> : null}
       {query.pending ? <LoadingState /> : null}
       {query.data ? (
@@ -431,7 +439,7 @@ export function AdminAudit() {
                       <dd>{item.actorUserId ?? '없음'}</dd>
                       <dt>대상</dt>
                       <dd>
-                        {item.targetType} · {item.targetId ?? '없음'}
+                        {item.targetType}, {item.targetId ?? '없음'}
                       </dd>
                       <dt>월드</dt>
                       <dd>{item.worldId ?? '없음'}</dd>

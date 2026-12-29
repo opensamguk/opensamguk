@@ -109,7 +109,24 @@ beforeAll(
       }
       const source = operationalInput();
       source.scenario.nation[0]![8] = ['도시1'];
-      source.scenario.nation[1]![8] = ['도시2', '관문'];
+      source.scenario.nation[1]![8] = ['도시2', '관문', '후방관문'];
+      // 새로 모은 병사도 바로 수비에 나서므로 예비 부곡은 싸움이 닿지 않는 후방 관문에 둔다.
+      const pass = source.map.sites.find((site) => site.kind === 'PASS')!;
+      source.map.sites.push({
+        ...structuredClone(pass),
+        id: 'pass:98',
+        name: '후방관문',
+        anchorKey: 98,
+        position: { x: 400, y: 500 },
+      });
+      source.map.routes.push({
+        id: 'route:3',
+        from: 'city:2',
+        to: 'pass:98',
+        mode: 'LAND',
+        direction: 'BOTH',
+        enabled: true,
+      });
       source.scenario.general = [];
       source.scenario.generalStats = [];
       for (const site of source.map.sites) {
@@ -222,7 +239,7 @@ it('실제 모병·관계 동의·훈련 예약으로 공격 부곡과 예비 �
       index === 2
         ? [
             { commandKey: 'recruit', args: { unitId: reserveUnit, amount: 6, crewType: 1100 } },
-            { commandKey: 'move', args: { cityKey: 99 } },
+            { commandKey: 'move', args: { cityKey: 98 } },
           ]
         : [
             { commandKey: 'recruit', args: { unitId, amount: index === 0 ? 499 : 9, crewType: 1100 } },
@@ -263,10 +280,10 @@ it('실제 모병·관계 동의·훈련 예약으로 공격 부곡과 예비 �
     ownerId: 3,
     commanderId: 3,
     troops: 7,
-    train: 0,
-    atmos: 0,
+    train: 70,
+    atmos: 70,
   });
-  expect(state.state.generals[3]!.cityKey).toBe(99);
+  expect(state.state.generals[3]!.cityKey).toBe(98);
   expect(state.state.campaign!.links).toEqual([{ masterId: 2, personId: 3, relation: 'STAFF' }]);
   expect(await db.generalTurn.count({ where: { worldId } })).toBe(90);
 });

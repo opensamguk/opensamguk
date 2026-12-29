@@ -68,7 +68,7 @@ async function world(stack: LegalStack, name: string) {
       break;
     }
   }
-  if (!picked) throw new Error('거리 1·2·3 이상인 도시를 고를 수 없습니다.');
+  if (!picked) throw new Error('거리 1, 2, 3 이상인 도시를 고를 수 없습니다.');
   const { base, near, mid, far } = picked;
   const [nationA, nationB] = [...source.nations].sort((a, b) => a.id - b.id);
   source.nations = [
@@ -260,7 +260,7 @@ test('AC-P2-07 실제 첩보 기록을 자기 국가만 보고 세션이 바뀌�
         exact: true,
       });
       await expect(row).toBeVisible();
-      await expect(row).toContainText(`${item.year}년 ${item.month}월 · ${ageLabel(item.ageMonths)}`);
+      await expect(row).toContainText(`${item.year}년 ${item.month}월, ${ageLabel(item.ageMonths)}`);
       await expect(row).toContainText(crewText(item.crew));
     }
     const farRow = view.getByRole('row', { name: new RegExp(`^${nameOf(far)} 첩보 기록`) });
@@ -287,7 +287,7 @@ test('AC-P2-07 실제 첩보 기록을 자기 국가만 보고 세션이 바뀌�
         name: `${nameOf(item.cityKey)} 첩보 기록, ${ageLabel(item.ageMonths)}, 정보 ${levelLabel(item.level)}`,
         exact: true,
       });
-      await expect(row).toContainText(`${item.year}년 ${item.month}월 · ${ageLabel(item.ageMonths)}`);
+      await expect(row).toContainText(`${item.year}년 ${item.month}월, ${ageLabel(item.ageMonths)}`);
     }
 
     // 같은 탭에서 로그아웃하고 다른 국가로 로그인한다. 그 국가의 응답이 오기 전에도 앞 계정의 기록을 그리지 않는다.
@@ -304,7 +304,7 @@ test('AC-P2-07 실제 첩보 기록을 자기 국가만 보고 세션이 바뀌�
     const targetResponse = page.waitForResponse(isIntelRecords);
     await loginByForm(page, target.email);
     await expect(page).toHaveURL(atRecords);
-    await expect(page.getByRole('heading', { name: '기록 · 첩보 기록', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '기록: 첩보 기록', exact: true })).toBeVisible();
     await expect(page.getByRole('row', { name: /첩보 기록, / })).toHaveCount(0);
     await expect(page.getByText(nameOf(far), { exact: true })).toHaveCount(0);
     release();

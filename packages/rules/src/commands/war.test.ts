@@ -33,7 +33,7 @@ describe('AC-M1-15 전투 시나리오', () => {
     const a = execute(initial, 1, 'attack', { cityKey: 2 });
     expect(a).toEqual(execute(initial, 1, 'attack', { cityKey: 2 }));
     expect(a.result.reports?.map((r) => r.generalId)).toEqual([2, 3]);
-    const text = a.result.logs[0]!.text;
+    const text = a.result.logs.map((log) => log.text).join('\n');
     expect(text.indexOf('장수2')).toBeLessThan(text.indexOf('장수3'));
     expect(text.indexOf('장수3')).toBeLessThan(text.indexOf('성벽'));
     expect(a.state.nations[2]).toBeUndefined();
@@ -50,9 +50,12 @@ describe('AC-M1-15 전투 시나리오', () => {
     state.generals[3]!.crew = 10000;
     const next = execute(state, 1, 'attack', { cityKey: 2 });
     expect(next.result.reports?.map((r) => r.generalId)).toEqual([2]);
-    expect(next.state.cities[2]).toEqual(state.cities[2]);
+    // 전장 사상자는 도시에 남는다. 월 정산의 전쟁 수입이 이 값을 쓴다.
+    const { warCasualties, ...city } = next.state.cities[2]!;
+    expect(warCasualties).toBeGreaterThan(0);
+    expect(city).toEqual(state.cities[2]);
     expect(next.state.generals[1]!.cityKey).toBe(1);
-    expect(next.result.logs[0]!.text).toContain('점령 실패');
+    expect(next.result.logs.map((log) => log.text).join('\n')).toContain('점령 실패');
   });
   it('훈련·사기 미달과 미등장 수비를 제외하고 군량0이면 사기가 급감한다', () => {
     const state = commandWorld();
@@ -104,7 +107,7 @@ describe('AC-M1-16 점령과 보급', () => {
     expect(captured.state.cities[4]!.supplied).toBe(true);
     expect(captured.state.cities[5]!.supplied).toBe(false);
     expect(captured.state.nationTurns).toBeUndefined();
-    expect(captured.result.history?.filter((h) => h.text.includes('천도'))).toEqual([
+    expect(captured.result.history?.filter((h) => h.text.includes('천도'))).toMatchObject([
       { nationId: 2, text: `국가2 수도 함락, 도시${capital} 천도` },
     ]);
     expect(captured).toEqual(execute(supplied, 1, 'attack', { cityKey: 2 }));
@@ -123,8 +126,9 @@ describe('AC-M1-16 점령과 보급', () => {
     expect(rng.next()).toBe(referenceRng.next());
     const counterattack = execute(captured.state, 2, 'attack', { cityKey: 2 });
     expect(counterattack.state.cities[2]!.nationId).toBe(2);
-    expect(counterattack.result.logs[0]!.text).toContain('도시2 점령:');
-    const monthly = runMonthly(counterattack.state, 10000, rngFor('capital-month')).state;
+    expect(counterattack.result.logs.map((log) => log.text).join('\n')).toContain('도시2 점령:');
+    // 1월에는 반년 내정 감소가 겹치므로 2월로 본다.
+    const monthly = runMonthly(counterattack.state, 20000, rngFor('capital-month')).state;
     expect(monthly.cities[3]!.agriculture).toBe(100);
     expect(monthly.cities[5]!.agriculture).toBe(90);
   });
@@ -148,13 +152,13 @@ describe('AC-M1-16 점령과 보급', () => {
     expect(cut.nations[1]!.capitalCityKey).toBe(1);
     expect(cut.cities[3]!.supplied).toBe(false);
     expect(cut.cities[3]!.agriculture).toBe(100);
-    const damaged = runMonthly(cut, 10000, rngFor('month')).state;
+    const damaged = runMonthly(cut, 20000, rngFor('month')).state;
     expect(damaged.cities[3]!.agriculture).toBe(90);
     expect(damaged.campaign!.units[0]!.train).toBe(90);
     const withdrawn = execute(damaged, 2, 'move', { cityKey: 4 }).state;
     const restored = execute(withdrawn, 1, 'attack', { cityKey: 2 }).state;
     expect(restored.cities[3]!.supplied).toBe(true);
-    const nextMonth = runMonthly(restored, 20000, rngFor('month2')).state;
+    const nextMonth = runMonthly(restored, 30000, rngFor('month2')).state;
     expect(nextMonth.cities[3]!.agriculture).toBe(90);
     expect(nextMonth.campaign!.units[0]!.train).toBe(90);
   });
@@ -190,7 +194,7 @@ describe('명령 경계와 국가 예턴', () => {
       'same',
     );
     expect(result.result).not.toHaveProperty('code');
-    expect(result.state.generals[1]!.gold).toBe(0);
+    expect(result.state.generals[1]!.gold).toBe(80);
     expect(result.state.cities[1]!.agriculture).toBeGreaterThan(100);
     expect(result.state.nationTurns?.[1]).toHaveLength(30);
     expect(result.state.nationTurns?.[1]?.[0]?.commandKey).toBe('nation_rest');

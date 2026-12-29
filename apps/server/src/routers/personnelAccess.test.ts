@@ -25,6 +25,7 @@ const unauthenticated: Array<[string, (caller: Caller) => Promise<unknown>]> = [
   ['personnel.officers', (c) => c.personnel.officers({ worldId })],
   ['personnel.appoint', (c) => c.personnel.appoint({ worldId, requestId, generalId: 3, officerLevel: 5 })],
   ['personnel.dismiss', (c) => c.personnel.dismiss({ worldId, requestId, generalId: 3 })],
+  ['personnel.expel', (c) => c.personnel.expel({ worldId, requestId, generalId: 3 })],
   ['personnel.request', (c) => c.personnel.request({ worldId, requestId })],
   ['personnel.recent', (c) => c.personnel.recent({ worldId })],
   ['offers.mine', (c) => c.offers.mine({ worldId })],
@@ -45,6 +46,7 @@ describe('실제 인사 router의 인증과 입력 경계', () => {
   const invalid: Array<[string, (caller: Caller) => Promise<unknown>]> = [
     ['군주 임명', (c) => c.personnel.appoint({ worldId, requestId, generalId: 3, officerLevel: 12 })],
     ['없는 대상 번호', (c) => c.personnel.dismiss({ worldId, requestId, generalId: 0 })],
+    ['AC-INT-32-6 없는 추방 대상 번호', (c) => c.personnel.expel({ worldId, requestId, generalId: 0 })],
     ['11칸', (c) => c.nationTurns.set({ worldId, office, revision: 0, slots: slots.slice(1) })],
     ['움직이지 않는 shift', (c) => c.nationTurns.edit({ worldId, office, revision: 0, op: { shift: 0 } })],
     [

@@ -1,3 +1,4 @@
+import { commandLogLines } from '../apps/engine/src/logParts';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -21,6 +22,7 @@ import {
 } from '../packages/rules/src/index';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
+import { goldenMonths } from './goldenMonths';
 import { loadWorld } from '../apps/engine/src/worldLoader';
 import { loadReplayState } from '../apps/engine/src/monthly';
 import { acquireLease, releaseLease } from '../apps/engine/src/lease';
@@ -201,7 +203,8 @@ async function fixture(key: keyof typeof fixed.cases = 'successWithInjury') {
   else {
     expect(turn.result).not.toHaveProperty('code');
     if (!('code' in turn.result))
-      expect(turn.result.logs[0]!.text).toContain(key === 'successWithInjury' ? '화계 성공' : '화계 실패');
+      // 시도 실패는 비용과 효과를 유지하고 기록만 failure 문장이다(INT-29 기록 조각 v1).
+      expect(turn.result.logs[0]!.text).toContain(key === 'successWithInjury' ? '화계 성공' : '화계 시도가 실패');
   }
   const currentValue = {
     ...value,
@@ -281,8 +284,8 @@ async function assertFixedTurn(f: Fixture) {
     if (general.id === 1) general.nextTurnTick += TICKS_PER_MONTH;
   }
   expect(state).toMatchObject(expected);
-  expect(state.ext).toEqual({ intel: {} });
-  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(1);
+  expect(state.ext).toEqual({ intel: {}, troop: { troops: {} } });
+  expect(await db.worldExtSlice.count({ where: { worldId: f.worldId } })).toBe(2);
   expect(await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId: f.worldId, id: 1 } } })).toMatchObject({
     turnRevision: 3,
     nextTurnTick: 100 + TICKS_PER_MONTH,
@@ -295,26 +298,35 @@ async function assertFixedTurn(f: Fixture) {
   expect(queue.every((turn, slot) => turn.slot === slot && turn.commandKey === 'rest' && !turn.explicit)).toBe(true);
   const result = f.value.expected.result;
   const failed = 'code' in result;
+  // 명령 줄마다 한 행이고 명령 불가 코드는 code 열에 남는다(INT-29 기록 조각 v1).
   expect(
     await db.generalLog.findMany({
       where: { worldId: f.worldId, commandKey: 'fire_attack' },
-      select: { generalId: true, tick: true, commandKey: true, kind: true, text: true },
+      orderBy: { ordinal: 'asc' },
+      select: { generalId: true, tick: true, commandKey: true, kind: true, text: true, code: true, ordinal: true },
     }),
-  ).toEqual([
-    {
+  ).toEqual(
+    commandLogLines(result).map((line, ordinal) => ({
       generalId: 1,
       tick: 100,
       commandKey: 'fire_attack',
-      kind: failed ? 'failure' : 'success',
-      text: failed ? `${result.code}: ${result.message}` : result.logs.map((log) => log.text).join('\n'),
-    },
-  ]);
+      kind: line.kind,
+      text: line.text,
+      code: 'code' in line ? line.code : null,
+      ordinal,
+    })),
+  );
   expect(await db.battleLog.findMany({ where: { worldId: f.worldId }, orderBy: { generalId: 'asc' } })).toEqual(
     (failed ? [] : (result.reports ?? [])).map((report) => ({
       worldId: f.worldId,
       tick: 100,
       attackerId: 1,
       ...report,
+      parts: report.parts ?? null,
+      partsVersion: report.parts ? 1 : null,
+      phases: null,
+      defenderId: null,
+      cityKey: null,
     })),
   );
   const history = await db.nationHistory.findMany({
@@ -329,15 +341,10 @@ async function assertFixedTurn(f: Fixture) {
     if (!('code' in national.result)) entries.push(...(national.result.history ?? []));
     if ('code' in national.result || !national.result.history?.some((entry) => entry.nationId === national.nationId)) {
       const name = resolverForRuleFeatures({})!.get(national.commandKey)?.name ?? '국가 명령';
-      entries.push({
-        nationId: national.nationId,
-        text:
-          name +
-          ': ' +
-          ('code' in national.result
-            ? national.result.code + ': ' + national.result.message
-            : national.result.logs.map((log) => log.text).join('\n')),
-      });
+      // 국가 명령 기록은 명령 줄마다 한 사건이다(engine logParts nationCommandLogLines).
+      const prefix = 'code' in national.result ? `${national.result.code}: ` : '';
+      for (const line of commandLogLines(national.result))
+        entries.push({ nationId: national.nationId, text: `${name}: ${prefix}${line.text}` });
     }
   }
   const expectedHistory = [...new Set(entries.map((entry) => entry.nationId))]
@@ -350,16 +357,21 @@ async function assertFixedTurn(f: Fixture) {
         worldId: f.worldId,
         tick: 100,
         nationId,
-        data: {
+        // structuredEvents(INT-29 기록 조각 v1)는 events와 같은 순서의 조각 기록이라 아래에서 개수를 맞춘다.
+        data: expect.objectContaining({
           events: rows.map((entry) => entry.text),
           ...(alerts.length ? { intelAlerts: alerts.map((entry) => entry.text) } : {}),
           ...(proposals.length
             ? { proposals: proposals.map((entry) => ({ kind: 'proposal', text: entry.text })) }
             : {}),
-        },
+        }),
       };
     });
   expect(history).toEqual(expectedHistory);
+  for (const row of history) {
+    const data = row.data as { events: unknown[]; structuredEvents?: unknown[] };
+    expect(data.structuredEvents).toHaveLength(data.events.length);
+  }
 }
 
 for (const key of ['successWithInjury', 'badTargetOwnCity', 'probabilityMiss'] as const)
@@ -497,13 +509,17 @@ it('N1 실제 12개월 수출과 재생의 해시·월단평이 일치하고 같
     endYear: null,
     replayFormat: 3,
     featureData: legacy.origin.featureData,
+    exactFeatureData: true,
   });
   await db.world.update({ where: { id: off.worldId }, data: { status: 'RUNNING', clockAnchorAt: new Date(now) } });
   const offLoop = await loopFor(off.worldId);
   await offLoop.advanceTo(12 * TICKS_PER_MONTH);
   const offBefore = await exportReplay(db, off.worldId);
   expect(offBefore.version).toBe(3);
-  expect(replayArchive(offBefore, 12).at(-1)?.stateHash).toBe(legacy.months.at(-1)!.stateHash);
+  const months = await goldenMonths();
+  expect(months).toHaveLength(12);
+  expect(offBefore.months.map(({ tick, stateHash }) => ({ tick, stateHash }))).toEqual(months);
+  expect(replayArchive(offBefore, 12)).toEqual(months);
   const f = await fixture();
   await save(f);
   const loop = await loopFor(f.worldId);
@@ -516,5 +532,5 @@ it('N1 실제 12개월 수출과 재생의 해시·월단평이 일치하고 같
     hashState(await db.$transaction((tx) => loadReplayState(tx, f.worldId))),
   );
   expect(await exportReplay(db, off.worldId)).toEqual(offBefore);
-  expect(await db.worldExtSlice.count({ where: { worldId: { in: [off.worldId, f.worldId] } } })).toBe(2);
+  expect(await db.worldExtSlice.count({ where: { worldId: { in: [off.worldId, f.worldId] } } })).toBe(4);
 });

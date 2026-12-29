@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import ts from 'typescript';
 import { APPROVED_MAP_IMAGES } from '../../packages/shared/src/publicMapImages';
+import { packPublicImages } from '../../packages/shared/src/publicImagePaths';
 
 const projectRoot = fileURLToPath(new URL('../../', import.meta.url));
 const fallbackSource = 'apps/web/src/portrait/fallback.svg';
@@ -133,6 +134,15 @@ function metadataFrom(value: unknown, imageBases: readonly string[] = []): Metad
   return value as unknown as Metadata;
 }
 
+/** 승인 그림이 수천 장이라 한 장씩 차례로 읽으면 오래 걸린다. 묶음으로 함께 읽고 순서는 그대로 돌려준다. */
+async function* readFiles<T>(items: readonly T[], path: (item: T) => string): AsyncGenerator<[T, Buffer]> {
+  for (let start = 0; start < items.length; start += 64) {
+    const batch = items.slice(start, start + 64);
+    const contents = await Promise.all(batch.map((item) => readFile(path(item))));
+    for (const [index, item] of batch.entries()) yield [item, contents[index]!];
+  }
+}
+
 async function fileNames(root: string, prefix = ''): Promise<string[]> {
   const entries = await readdir(resolve(root, prefix), { withFileTypes: true });
   const names: string[] = [];
@@ -164,6 +174,10 @@ const nonResourceIdentifiers = new Set([
   'http://localhost',
   'https://github.com/trpc/trpc/issues/new',
 ]);
+
+// 사료집의 명승이 출처로 적는 백과 글 주소다. 화면이 받는 자원이 아니라 읽는 이가 눌러 여는 문서 링크다 (D-120).
+const citationUrl =
+  /^https:\/\/(?:(?:en|ja|ko|vi|zh)\.wikipedia\.org\/wiki\/|encykorea\.aks\.ac\.kr\/Article\/)[^\s?#]+$/;
 
 function constantString(node: ts.Node): string | undefined {
   if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) return node.text;
@@ -243,7 +257,7 @@ export function inspectAssetText(
     if (/^\/\/[a-z0-9[]/i.test(value.trim())) urls.push(value.trim().split(/[\s"'<>]/)[0]!);
     for (const url of urls) {
       if (approvedUrls.has(url)) continue;
-      const documentation = url.startsWith('https://react.dev/errors/');
+      const documentation = url.startsWith('https://react.dev/errors/') || citationUrl.test(url);
       if (
         !resource &&
         !assetExtension.test(url) &&
@@ -364,6 +378,18 @@ export function portraitBaseFailures(bases: readonly string[], imageSources: rea
   return failures;
 }
 
+/** 공통 단추 규칙(styles/kit.css)은 화면별 규칙보다 먼저 실려야 화면별 규칙이 이긴다. */
+export function baseStyleOrderFailures(html: string, css: ReadonlyMap<string, string>): string[] {
+  const holders = [...css].filter(([, text]) => /\.kit-button\s*\{/.test(text)).map(([name]) => name);
+  if (holders.length === 0) return [];
+  const links = [...html.matchAll(/<link\b[^>]*>/g)]
+    .filter(([tag]) => /\brel="stylesheet"/.test(tag))
+    .map(([tag]) => /\bhref="\/([^"]+)"/.exec(tag)?.[1]);
+  return holders.length === 1 && links[0] === holders[0]
+    ? []
+    : [`index.html: style-order: 공통 스타일(${holders.join(', ')})이 맨 앞 스타일이 아닙니다: ${links[0] ?? '없음'}`];
+}
+
 async function checkExternalAssets(root: string, dist: string, raw: Record<string, unknown>) {
   const manifest = manifestFrom(raw);
   const failures: string[] = [];
@@ -423,13 +449,28 @@ async function checkExternalAssets(root: string, dist: string, raw: Record<strin
     ...portraitBases,
     ...(portraitBases.length ? ['/portraits/'] : []),
   ]);
-  for (const file of actual) {
-    const bytes = await readFile(resolve(dist, file));
+  // 화면 빌드는 승인 그림의 경로만 한 표로 묶는다(apps/web/packedImages.ts). 그 표가 승인 목록과 글자까지 같은 파일에서만
+  // 고정 커밋의 앞 주소를 홀로 쓰게 둔다.
+  const { paths } = packPublicImages(expected, base);
+  for await (const [file, bytes] of readFiles(actual, (name) => resolve(dist, name))) {
     if (imageExtension.test(file)) failures.push(`${file}: image-set: 로컬 이미지를 배포할 수 없습니다.`);
     else if (!/\.(?:html|[cm]?js|css|woff2?|ttf|otf)$/i.test(file)) failures.push(`${file}: unsupported-asset`);
     if (digest(bytes) !== meta.files[file]) failures.push(`${file}: file-hash: 빌드 뒤 바이트가 바뀌었습니다.`);
-    if (/\.(?:html|[cm]?js|css)$/i.test(file))
-      failures.push(...inspectAssetText(bytes.toString('utf8'), file, new Set(actual), urls));
+    if (/\.(?:html|[cm]?js|css)$/i.test(file)) {
+      const text = bytes.toString('utf8');
+      const approved = paths && text.includes(paths) ? new Set([...urls, base]) : urls;
+      failures.push(...inspectAssetText(text, file, new Set(actual), approved));
+    }
+  }
+  if (actual.includes('index.html')) {
+    const html = await readFile(resolve(dist, 'index.html'), 'utf8');
+    const css = new Map<string, string>();
+    for await (const [name, bytes] of readFiles(
+      actual.filter((name) => name.endsWith('.css')),
+      (name) => resolve(dist, name),
+    ))
+      css.set(name, bytes.toString('utf8'));
+    failures.push(...baseStyleOrderFailures(html, css));
   }
   if (failures.length) throw new PublicAssetsError([...new Set(failures)]);
   return {
@@ -463,8 +504,8 @@ export async function checkPublicAssets(options: { root?: string; dist?: string 
     failures.push('deploy/security.caddy: image-csp: img-src는 self만 허용합니다.');
   const approvedImages = [...manifest.bundledImages, ...(manifest.mapImages ?? [])];
   const approvedHashes = new Map<string, string>();
-  for (const image of approvedImages) {
-    const actualHash = digest(await readFile(resolve(root, image.source)));
+  for await (const [image, bytes] of readFiles(approvedImages, (item) => resolve(root, item.source))) {
+    const actualHash = digest(bytes);
     if (actualHash !== image.sha256) failures.push(`${image.source}: source-hash: 승인한 자산과 다릅니다.`);
     approvedHashes.set(image.source, image.sha256);
   }
@@ -481,8 +522,7 @@ export async function checkPublicAssets(options: { root?: string; dist?: string 
     JSON.stringify(metadata.images.map((x) => x.file).sort()) !== JSON.stringify(images)
   )
     failures.push(`${metadataName}: image-set: 승인한 기본 SVG와 지도 자산 집합이 아닙니다.`);
-  for (const name of actual) {
-    const bytes = await readFile(resolve(dist, name));
+  for await (const [name, bytes] of readFiles(actual, (file) => resolve(dist, file))) {
     if (metadata.files[name] !== digest(bytes)) failures.push(`${name}: file-hash: 빌드 기록과 바이트가 다릅니다.`);
     if (!/\.(?:html|[cm]?js|css|woff2?|ttf|otf)$/i.test(name) && !imageExtension.test(name))
       failures.push(`${name}: unsupported-asset: 승인하지 않은 배포 파일 형식입니다.`);

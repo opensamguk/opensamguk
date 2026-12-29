@@ -62,7 +62,7 @@ it('현재 값을 잠금 조건으로 보내고 화면을 다시 열어도 같�
   fireEvent.change(screen.getByLabelText('민심 (현재 70)'), { target: { value: '72.5' } });
   fireEvent.change(screen.getByLabelText('운영 사유'), { target: { value: '도시 기록 복구' } });
   fireEvent.click(screen.getByRole('button', { name: '엔진에 요청' }));
-  await screen.findByText('운영 요청 51 접수 완료. 엔진 적용을 기다리고 있습니다.');
+  await screen.findByText('운영 요청 51 들어감. 엔진이 적용하기를 기다리고 있습니다.');
   const [command] = api.request.mock.calls[0]!;
   expect(command).toMatchObject({
     worldId,
@@ -73,7 +73,7 @@ it('현재 값을 잠금 조건으로 보내고 화면을 다시 열어도 같�
   first.unmount();
   api.editor.mockResolvedValue({ target: 'general', next: null, rows: [] });
   mount();
-  fireEvent.click(screen.getByRole('button', { name: '적용 결과 조회' }));
+  fireEvent.click(screen.getByRole('button', { name: '적용 결과 보기' }));
   await screen.findByText('운영 요청 51 적용 완료.');
   expect(api.status).toHaveBeenCalledWith({
     worldId,
@@ -102,7 +102,7 @@ it('종료 월드는 남은 결과를 확인한 뒤에도 새 조치를 열지 �
   sessionStorage.setItem(`admin.game.editor:${viewerId}:${worldId}`, 'c1550c81-7109-4112-a361-e6bcf51fc30e');
   api.status.mockResolvedValue({ requestId: '52', status: 'APPLIED', result: {} });
   mount(false);
-  fireEvent.click(screen.getByRole('button', { name: '적용 결과 조회' }));
+  fireEvent.click(screen.getByRole('button', { name: '적용 결과 보기' }));
   await screen.findByText('운영 요청 52 적용 완료.');
   expect(screen.queryByLabelText('편집 대상')).toBeNull();
   expect(api.editor).not.toHaveBeenCalled();

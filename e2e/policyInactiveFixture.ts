@@ -1,4 +1,4 @@
-import type { PolicyWorld } from './policyFixture';
+import { notSideLine, type PolicyWorld } from './policyFixture';
 
 // T2-13 · AC-M2-17 미접속 사람 장수 화면 시나리오(policy-inactive.spec.ts)만 쓰는 fixture 행 다듬기와 읽기 도우미.
 // 여기서 쓰는 값은 시험 조건을 만드는 fixture 데이터이고 제품 동작의 증거가 아니다.
@@ -8,11 +8,11 @@ import type { PolicyWorld } from './policyFixture';
 
 // 1440분 턴이면 한 달(10000 tick)이 월드 하루다. 활동 기준 0에서 140000 tick이 정확히 14일이다.
 export const EXACT_FOURTEEN_DAYS_TICK = 140_000;
-// 첫 실행 tick. 14일을 1 tick 넘긴다.
-export const INACTIVE_DUE = 140_001;
-// 그 뒤 자기 장수의 다음 두 턴. 직접 넣은 휴식과 예약 명령이 차례로 실행된다.
-export const FOLLOW_REST_DUE = 150_001;
-export const FOLLOW_RESERVED_DUE = 160_001;
+// 첫 실행 tick. 14일이 되기 직전의 턴이라 빈 칸은 기본 방침을 따른다. 14일을 넘기면 장수가 스스로 판단한다(D-088 미접속).
+export const POLICY_DUE = 139_999;
+// 그 뒤 자기 장수의 다음 두 턴. 이때는 미접속이고, 직접 넣은 휴식과 예약 명령이 차례로 실행된다.
+export const FOLLOW_REST_DUE = 149_999;
+export const FOLLOW_RESERVED_DUE = 159_999;
 // 다른 장수 턴을 시험 지평 밖으로 민다. NPC 명령·국가 명령·전투가 끼지 않게 한다.
 export const PARKED_TURN = 10_000_000;
 // 국가 1 수도. 월간 보급 계산이 늘 보급됨으로 둔다.
@@ -51,7 +51,7 @@ export async function placeAtInactiveBoundary(world: PolicyWorld) {
   if (pending !== 0) throw new Error('미접속 경계는 남은 입력이 없을 때만 만듭니다.');
   const own = await db.general.updateMany({
     where: { worldId: world.id, id: world.generalId, userId: world.userId },
-    data: { nextTurnTick: INACTIVE_DUE, cityKey: CAPITAL_CITY },
+    data: { nextTurnTick: POLICY_DUE, cityKey: CAPITAL_CITY },
   });
   if (own.count !== 1) throw new Error('자기 사람 장수를 찾지 못했습니다.');
   const others = await db.general.updateMany({
@@ -60,7 +60,7 @@ export async function placeAtInactiveBoundary(world: PolicyWorld) {
   });
   return {
     worldId: world.id,
-    ownGeneral: { id: world.generalId, nextTurnTick: INACTIVE_DUE, cityKey: CAPITAL_CITY },
+    ownGeneral: { id: world.generalId, nextTurnTick: POLICY_DUE, cityKey: CAPITAL_CITY },
     parkedGenerals: others.count,
     parkedTurn: PARKED_TURN,
   };
@@ -156,7 +156,8 @@ export function capitalCity(world: PolicyWorld) {
 // 자기 장수의 한 tick 기록. 월드·장수·tick으로만 고른다.
 export function ownLogAt(world: PolicyWorld, tick: number) {
   return world.hold.db.generalLog.findMany({
-    where: { worldId: world.id, generalId: world.generalId, tick },
+    where: { worldId: world.id, generalId: world.generalId, tick, AND: notSideLine },
+    orderBy: { ordinal: 'asc' },
     select: { tick: true, commandKey: true, kind: true, text: true },
   });
 }
@@ -164,7 +165,8 @@ export function ownLogAt(world: PolicyWorld, tick: number) {
 // 이 월드의 입력 원장. 읽기만 한다.
 export function inputLedger(world: PolicyWorld) {
   return world.hold.db.inputEvent.findMany({
-    where: { worldId: world.id },
+    // 대회와 월드 사건처럼 엔진이 스스로 남기는 입력은 장수가 없다.
+    where: { worldId: world.id, generalId: { not: null } },
     orderBy: { id: 'asc' },
     select: { kind: true, status: true, generalId: true, result: true },
   });

@@ -9,6 +9,7 @@ import { controlClock } from '../apps/engine/src/world/clock';
 import { acquireLease, releaseLease, LeaseLostError } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { exportReplay, replayArchive } from '../apps/engine/src/replay';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 const url = process.env.TEST_DATABASE_URL;
 if (!url || !new URL(url).pathname.endsWith('_test')) throw Error('전용 테스트 DB가 필요합니다.');
 const db = createDb(url);
@@ -18,7 +19,7 @@ const leases: NonNullable<Awaited<ReturnType<typeof acquireLease>>>[] = [];
 afterAll(async () => {
   for (const lease of leases) await releaseLease(db, lease);
   await db.world.deleteMany({ where: { id: { in: worlds } } });
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 async function fixture(empty = false) {

@@ -1,4 +1,4 @@
-/* 30칸 예턴 편집기. 메인 명령 칸처럼 좁은 자리에도 들어가도록 세로로 쌓는다. */
+/* 30칸 예턴 편집기. 예턴 창처럼 좁은 자리에도 들어가도록 세로로 쌓는다. */
 .editor {
   display: flex;
   flex-direction: column;
@@ -35,19 +35,28 @@
   cursor: pointer;
 }
 
+/* 저장 단추 (D-122). */
 .primary {
-  padding: var(--space-1) var(--space-3);
-  border: 0;
-  background: var(--color-accent);
-  color: var(--color-accent-text);
-  font-weight: 600;
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 
 .secondary {
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface);
-  color: var(--color-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
 
 .secondary:disabled {
@@ -56,16 +65,21 @@
 }
 
 .chip {
-  padding: 2px var(--space-2);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface-muted);
-  color: var(--color-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
 
 .chip[aria-pressed='true'] {
   border-color: var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  background: var(--color-accent-fill, var(--color-accent));
+  color: var(--color-accent-fill-text, var(--color-accent-text));
 }
 
 .linkButton {
@@ -92,7 +106,8 @@
 
 .alert {
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-warning);
+  border: 0;
+  border-top: 2px solid var(--color-warning);
   border-radius: var(--radius);
   background: color-mix(in srgb, var(--color-warning) 8%, transparent);
 }
@@ -101,17 +116,18 @@
   margin: 0 0 var(--space-2);
 }
 
+/* 예턴 30칸 목록 (D-122). */
 .tableWrap {
-  max-height: calc(var(--row-height) * 12);
+  max-height: 480px;
   overflow-y: auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-surface);
+  scrollbar-width: thin;
+  scrollbar-color: #8a7658 transparent;
 }
 
 .table {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0 1px;
 }
 
 .table th {
@@ -119,27 +135,32 @@
   top: 0;
   z-index: 1;
   padding: var(--space-1) var(--space-2);
-  background: var(--color-surface-muted);
-  border-bottom: 1px solid var(--color-border-strong);
-  font-weight: 600;
+  background: #19100a;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 500;
   text-align: left;
   white-space: normal;
 }
 
+.slips {
+  composes: paper from '../ui/kitFrame.module.css';
+}
+
 .table td {
-  height: var(--row-height);
+  height: var(--row-height, 36px);
   padding: 2px var(--space-2);
-  border-bottom: 1px solid var(--color-border);
   vertical-align: middle;
 }
 
 .row {
   cursor: pointer;
   user-select: none;
+  background: #24180e var(--kit-row) center / 100% 100% no-repeat;
 }
 
 .row:hover {
-  background: var(--color-surface-muted);
+  filter: brightness(1.06);
 }
 
 .row:focus-visible {
@@ -147,11 +168,12 @@
   outline-offset: -2px;
 }
 
-/* 고른 칸은 배경색과 왼쪽 굵은 선을 함께 쓴다 (색만으로 알리지 않는다). */
-.selected,
-.selected:hover {
-  background: color-mix(in srgb, var(--color-accent) 14%, transparent);
-  box-shadow: inset 4px 0 0 var(--color-accent);
+/* 고른 줄은 주홍 바탕에 금 밑줄이다. 왼쪽 표시를 함께 둔다 (색만으로 알리지 않는다). */
+.row.selected {
+  background-color: #84280f;
+  background-image: var(--kit-row-on);
+  box-shadow: inset 4px 0 0 #ecc878;
+  --color-text-muted: #f0dca2;
 }
 
 .when {
@@ -176,6 +198,13 @@
 .emptySlot {
   color: var(--color-text-muted);
   font-weight: 400;
+}
+
+.row[data-autoplay='true'] .autoplaySlot {
+  padding: 0 var(--space-1);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--color-info) 12%, transparent);
+  color: var(--color-info);
 }
 
 .args {
@@ -217,7 +246,7 @@
   flex-direction: column;
   gap: var(--space-2);
   padding: var(--space-2);
-  border: 1px solid var(--color-border);
+  border: 0;
   border-radius: var(--radius);
   background: var(--color-surface);
 }
@@ -242,7 +271,8 @@
   min-height: 44px;
   box-sizing: border-box;
   padding: 2px var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
@@ -261,7 +291,8 @@
   gap: var(--space-1) var(--space-2);
   min-height: 44px;
   padding: 0 var(--space-2);
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-bottom: 2px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
   cursor: pointer;
@@ -291,7 +322,8 @@
 .inline input {
   font: inherit;
   padding: 2px var(--space-2);
-  border: 1px solid var(--color-border-strong);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
@@ -377,137 +409,98 @@
   outline-offset: -3px;
   transform: translateY(-2px);
 }
-/* 담장 그림 (Codex walls2/): 바닥 무늬를 아래에 깔고, 이음 담장을 가로로 되풀이하고, 가운데 문을 얹는다.
-   양끝 마감은 가상 요소로 그리고 오른끝은 뒤집는다. 그림은 같은 비율로만 줄인다(가로세로 따로 늘이지 않는다). */
-.categories[data-walls='true'] {
-  position: relative;
-  isolation: isolate;
-  padding: 10px 112px 14px;
-  border: 0;
-  border-top: 0;
-  background:
-    var(--wall-center) center bottom 22px / auto 112px no-repeat,
-    var(--wall-tile) left bottom 22px / auto 112px repeat-x,
-    var(--wall-floor) 0 100% / 44px 44px repeat-x,
-    linear-gradient(180deg, #2b2620, #3d352a);
-}
-.categories[data-walls='true']::before,
-.categories[data-walls='true']::after {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  bottom: 22px;
-  width: 112px;
-  height: 112px;
-  background: var(--wall-cap) left bottom / contain no-repeat;
-  pointer-events: none;
-}
-.categories[data-walls='true']::before {
-  left: 0;
-}
-.categories[data-walls='true']::after {
-  right: 0;
-  transform: scaleX(-1);
-}
-.categories[data-walls='true'] > * {
-  position: relative;
-}
-/* 담장 띠는 한 줄로 세운다. 폭이 모자라면 띠 안에서 가로로 밀어 본다(쪽 전체가 옆으로 넘치지 않게). */
-.categories[data-walls='true'] {
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: thin;
-}
-/* 좁은 화면(모바일)에서는 화면 안에 가로로 밀리는 칸을 두지 않는다(T3-10, AC-M3-08). 담장 띠도 여러 줄로 감는다. */
-@media (max-width: 767px) {
-  .categories[data-walls='true'] {
-    flex-wrap: wrap;
-    overflow-x: visible;
-  }
-}
-@media (max-width: 640px) {
-  .categories[data-walls='true'] {
-    padding-inline: 40px;
-  }
-  .categories[data-walls='true']::before,
-  .categories[data-walls='true']::after {
-    width: 40px;
-  }
-}
-/* 담장 띠에서는 직위 칸이 벽을 가리지 않는다. 표지와 글자만 벽 위에 얹고 그림자로 읽히게 한다. */
-.categories[data-walls='true'] .bandRole {
-  background: none;
-  padding: 0 4px;
-  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.7));
-}
 .bandBadge {
   width: 32px;
   height: 32px;
   margin-right: 4px;
   object-fit: contain;
 }
-/* 패 그림: 한 장에 평상·올림·누름·불가 4상태가 가로로 있다 (Codex 생성, D-099). */
-.categories[data-role] .chip[data-plaque] {
-  width: 56px;
-  min-height: 72px;
-  padding: 10px 0 6px;
+/* 패를 든 사람이 그림 속 땅을 그대로 딛고 선다(D-123). 담장 띠는 걷었다. 간격과 앞뒤가 조금씩 달라 줄 맞춘 인형처럼 보이지 않게 한다. */
+.categories[data-role]:has(.chip[data-plaque]) {
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  justify-content: safe center;
+  gap: 0;
+  padding: 0 8px 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: none;
   border: 0;
-  outline-offset: -4px;
-  background: var(--plaque) 0 0 / 400% 100% no-repeat;
-  box-shadow: none;
-  writing-mode: vertical-rl;
-  letter-spacing: 0.15em;
-  font-size: var(--text-base);
-  color: #fff6e0;
-  text-shadow:
-    0 0 3px #000,
-    0 1px 0 #000;
+  scrollbar-width: thin;
 }
-.categories[data-role] .chip[data-plaque]:hover {
-  background-position: 33.333% 0;
+.categories[data-role] .chip[data-plaque] {
+  margin-inline: 5px 3px;
 }
-.categories[data-role] .chip[data-plaque][aria-pressed='true'] {
-  background-position: 66.667% 0;
+.categories[data-role] .chip[data-plaque]:nth-of-type(3n + 1) {
+  margin: 0 9px 7px 1px;
 }
-.categories[data-role] .chip[data-plaque]:disabled {
-  background-position: 100% 0;
+.categories[data-role] .chip[data-plaque]:nth-of-type(4n + 3) {
+  margin: 0 2px 3px 11px;
 }
-/* 패를 누를 때의 움직임 (사용자 2026-11-15 "명령 패는 클릭하면 좀 다이나믹하게", "군주의 경우 명령패를 클릭하면
-   패 자체를 위로 올리는 삼국지 7를 참고해", "병사가 패 자체를 드는거야 병사가 공중으로 뜨는게 아니라").
-   단추 자리는 그대로 두고 움직임은 그림 안에서 일어난다. 5칸 그림(평상, 올림, 드는 중, 고름, 불가)이면
-   누를 때 드는 중 칸을 거쳐 고름 칸에 멈춘다. 고르지 않은 패는 조금 어두워져 고른 패가 앞으로 나온다. */
-.categories[data-role] .chip[data-plaque][data-frames='5'] {
+.categories[data-role]:has(.chip[data-plaque]) .bandRole {
+  padding: 0 14px 18px 4px;
+  background: none;
+  filter: drop-shadow(0 1px 3px rgb(20 12 6 / 85%));
+}
+@media (max-width: 767px), (orientation: landscape) and (max-height: 560px) {
+  .categories[data-role]:has(.chip[data-plaque]) {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+  /* 성 화면의 띠는 좁아도 한 줄로 서고 옆으로 민다. 여러 줄이면 전경을 다 가린다. */
+  :global([data-testid='stage-band']) .categories[data-role]:has(.chip[data-plaque]) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+/* 패 그림: 가로로 다섯 칸(평상, 올림, 드는 중, 고름, 불가), 세로로 서로 다른 패가 --rows줄이다.
+   군주는 묶음마다 다른 사람이 패를 들고, 그 밖의 신분은 나무, 붉은 흙, 전돌, 회칠 판이 선다.
+   단추 자리는 그대로 두고 움직임은 그림 안에서 일어난다(사용자 2026-11-15 "병사가 패 자체를 드는거야"). */
+.categories[data-role] .chip[data-plaque] {
   position: relative;
   flex: none;
-  width: 64px;
-  height: 96px;
-  min-height: 96px;
+  width: 72px;
+  height: 108px;
+  min-height: 108px;
   padding: 0;
-  background-size: 500% 100%;
-  writing-mode: horizontal-tb;
+  border: 0;
+  box-shadow: none;
+  background: var(--plaque) 0 var(--py) / 500% calc(var(--rows) * 100%) no-repeat;
+  color: #fff6e0;
+  filter: drop-shadow(0 3px 2px rgb(30 18 8 / 45%));
   --fx: var(--f0x);
   --fy: var(--f0y);
-  --ft: var(--f0t);
-  --fb: var(--f0b);
 }
-.categories[data-role] .chip[data-frames='5']:hover {
+.categories[data-role] .chip[data-plaque]:hover {
+  background-position: 25% var(--py);
   --fx: var(--f1x);
   --fy: var(--f1y);
-  --ft: var(--f1t);
-  --fb: var(--f1b);
 }
-.categories[data-role] .chip[data-frames='5'][aria-pressed='true'] {
+.categories[data-role] .chip[data-plaque][aria-pressed='true'] {
+  background-position: 75% var(--py);
+  outline: 0;
+  transform: none;
+  animation: plaqueLift 180ms steps(1, end);
   --fx: var(--f3x);
   --fy: var(--f3y);
-  --ft: var(--f3t);
-  --fb: var(--f3b);
 }
-.categories[data-role] .chip[data-frames='5']:disabled {
+.categories[data-role] .chip[data-plaque]:disabled {
+  background-position: 100% var(--py);
   --fx: var(--f4x);
   --fy: var(--f4y);
-  --ft: var(--f4t);
-  --fb: var(--f4b);
+}
+.categories[data-role]:has(.chip[aria-pressed='true']) .chip[data-plaque][aria-pressed='false'] {
+  filter: brightness(0.8) saturate(0.85);
+  transition: filter 200ms ease;
+}
+@keyframes plaqueLift {
+  from {
+    background-position: 50% var(--py);
+  }
+  to {
+    background-position: 75% var(--py);
+  }
 }
 /* Codex 글자 그림: 패와 직위 칸은 세로 글자(256×320)다. 같은 비율로만 줄인다. */
 .lettering {
@@ -520,25 +513,6 @@
 .plaqueText .lettering {
   height: var(--lh, 30px);
   max-width: none;
-}
-/* 넓고 낮은 앞면: 세로 글자 그림(가로 0.8 비율)에서 위 글자(세로 8.1~49.7%)와 아래 글자(49.7~91.3%)를 잘라 나란히 둔다. */
-.plaqueText[data-flow='h'] {
-  display: flex;
-  writing-mode: horizontal-tb;
-}
-.plaqueChar {
-  display: block;
-  width: calc(var(--lh) * 0.48);
-  height: calc(var(--lh) * 0.416);
-  background-repeat: no-repeat;
-  background-size: calc(var(--lh) * 0.8) var(--lh);
-  background-position-x: 50%;
-}
-.plaqueChar[data-char='0'] {
-  background-position-y: calc(var(--lh) * -0.081);
-}
-.plaqueChar[data-char='1'] {
-  background-position-y: calc(var(--lh) * -0.497);
 }
 /* 가로 명령 글자 그림은 위아래 여백이 그림 높이의 14%씩이라 글자가 72%만 차지한다.
    --gh(글자 높이)를 정하면 그림을 1/0.72배로 키우고 여백만큼 바깥으로 빼서 글자가 자리를 가득 채운다.
@@ -565,55 +539,24 @@
   left: var(--fx);
   top: var(--fy);
   transform: translate(-50%, -50%);
-  /* 휘장, 말린 두루마리가 덮은 부분은 글자도 가린다(가로는 자르지 않는다). */
-  clip-path: inset(var(--ft, 0px) -40px var(--fb, 0px) -40px);
   writing-mode: vertical-rl;
   font-size: 12px;
   line-height: 1;
-  letter-spacing: 0.05em;
   white-space: nowrap;
   pointer-events: none;
 }
-.categories[data-role] .chip[data-frames='5'][aria-pressed='true'] .plaqueText {
+.categories[data-role] .chip[aria-pressed='true'] .plaqueText {
   animation: plaqueTextLift 180ms steps(1, end);
 }
 @keyframes plaqueTextLift {
   from {
     left: var(--f2x);
     top: var(--f2y);
-    clip-path: inset(var(--f2t) -40px var(--f2b) -40px);
   }
   to {
     left: var(--f3x);
     top: var(--f3y);
-    clip-path: inset(var(--f3t) -40px var(--f3b) -40px);
   }
-}
-.categories[data-role] .chip[data-plaque][data-frames='5']:hover {
-  background-position: 25% 0;
-}
-.categories[data-role] .chip[data-plaque][data-frames='5'][aria-pressed='true'] {
-  background-position: 75% 0;
-  animation: plaqueLift 180ms steps(1, end);
-}
-.categories[data-role] .chip[data-plaque][data-frames='5']:disabled {
-  background-position: 100% 0;
-}
-@keyframes plaqueLift {
-  from {
-    background-position: 50% 0;
-  }
-  to {
-    background-position: 75% 0;
-  }
-}
-.categories[data-role] .chip[data-plaque][aria-pressed='true'] {
-  transform: none;
-  outline: 0;
-}
-.categories[data-role]:has(.chip[aria-pressed='true']) .chip[data-plaque][aria-pressed='false'] {
-  filter: brightness(0.78) saturate(0.85);
-  transition: filter 200ms ease;
 }
 /* 세부 명령 목록 (D-099, 사용자 2026-11-15 "명령패 다음엔 명령 리스트가 있어야 하는데?").
    고른 패 바로 위로 세로 목록이 솟아오른다(사용자 2026-11-15 "아래 세로목록이 아닐걸? 위쪽일텐데?").
@@ -672,6 +615,16 @@
   height: 100%;
   line-height: 0;
 }
+/* 글자 그림이 아직 없는 명령도 같은 붓글씨로 쓴다. 이름이 가장 긴 명령(아홉 글자)이 패 안에 드는 크기다. */
+.subBand[data-item-art='true'] .subName:not(:has(img)) {
+  font-family: var(--font-title);
+  font-size: 19px;
+  font-weight: var(--title-weight);
+  text-shadow: 0 2px 3px rgb(40 8 4 / 80%);
+}
+.subBand[data-role='ruler'][data-item-art='true'] .subName:not(:has(img)) {
+  font-size: 25px;
+}
 .subCommand:has(:focus-visible) {
   outline: 3px solid #ffe08a;
   outline-offset: -3px;
@@ -685,7 +638,8 @@
   width: 100%;
   min-height: 44px;
   padding: 0 28px 0 12px;
-  border: 2px solid #3a2416;
+  border: 0;
+  border-bottom: 2px solid #3a2416;
   border-radius: 0;
   white-space: nowrap;
   font-size: var(--text-base);
@@ -729,98 +683,81 @@
 .subCommand[data-available='false'] {
   filter: grayscale(0.7) brightness(0.8);
 }
-/* 받침 판 그림(256px 폭)을 192px로 같은 비율(0.75)로 줄인다. 원작처럼 고른 패 위에 좁게 서되, 우리 명령 이름이
-   원작보다 길고 홈 한 칸이 누를 자리 44px를 넘어야 해서 이 너비다: 위끝, 아래끝 28px, 홈 한 칸 45px,
-   홈 안 목록 패 자리는 x 22.5, y 5.6, 135×33.8. 홈은 목록 줄 수만큼 세로로 이어 붙는다. */
+
+/* 받침판: 재야는 나무 울, 일반은 황토벽, 태수는 전돌벽, 수뇌는 회칠벽이다. 위끝과 아래끝 사이를 벽 토막으로 잇는다.
+   한 줄은 47px라 누를 자리 44px를 지킨다. */
 .subBand[data-framed='true'] {
-  width: 192px;
-  left: clamp(0px, var(--anchor, 0px), calc(100% - 192px));
+  width: 208px;
+  left: clamp(0px, var(--anchor, 0px), calc(100% - 208px));
   gap: 0;
-  padding: 28px 0;
+  padding: 26px 0 30px;
   border: 0;
   box-shadow: none;
   background:
-    var(--frame-top) top / 100% auto no-repeat,
-    var(--frame-bottom) bottom / 100% auto no-repeat,
-    var(--frame-slot) 0 28px / 100% 45px repeat-y;
+    var(--frame-top) top / 100% 32px no-repeat,
+    var(--frame-bottom) bottom / 100% 32px no-repeat,
+    var(--frame-slot) 0 32px / 100% auto repeat-y;
   background-clip: border-box, border-box, content-box;
-  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 45%));
+  filter: drop-shadow(0 5px 6px rgb(30 18 8 / 50%));
 }
 .subBand[data-framed='true'] .subCommand {
-  height: 45px;
-  min-height: 45px;
-  padding: 5.6px 22.5px;
+  height: 47px;
+  min-height: 47px;
+  padding: 2px 16px;
   border: 0;
   justify-content: center;
 }
-/* 목록 패 그림: 한 장에 평상, 올림, 누름, 불가 4칸. 홈 안 자리(content-box)에만 그린다. */
+/* 목록 패 그림: 가로로 네 칸(평상, 올림, 누름, 불가), 세로로 생김새가 다른 네 줄이다. 줄마다 다른 것을 쓴다. */
 .subBand[data-item-art='true'] .subCommand {
+  --vy: calc(var(--v, 0) * 33.3333%);
   border: 0;
   clip-path: none;
-  background: var(--item) 0 0 / 400% 100% no-repeat;
+  background: var(--item) 0 var(--vy) / 400% 400% no-repeat;
   background-origin: content-box;
   background-clip: content-box;
   filter: none;
   outline: 0;
 }
 .subBand[data-item-art='true'] .subCommand:hover {
-  background-position: 33.333% 0;
-  filter: none;
+  background-position: 33.333% var(--vy);
 }
 .subBand[data-item-art='true'] .subCommand:active,
 .subBand[data-item-art='true'] .subCommand[data-checked='true'] {
-  background-position: 66.667% 0;
-  filter: none;
+  background-position: 66.667% var(--vy);
 }
 .subBand[data-item-art='true'] .subCommand[data-available='false'] {
-  background-position: 100% 0;
-  filter: none;
+  background-position: 100% var(--vy);
 }
 .subBand[data-item-art='true'] .subCommand:has(:focus-visible) {
   outline: 3px solid #ffe08a;
   outline-offset: -3px;
 }
+/* 군주: 찢긴 군기를 다닥다닥 겹쳐 세운다. 깃발마다 위 20px를 앞 깃발 아래에 넣고 보이는 띠는 46px다.
+   깃발 술이 날리는 모양은 두 가지를 번갈아 쓴다. */
+.subBand[data-role='ruler'][data-item-art='true'] {
+  width: 220px;
+  left: clamp(0px, var(--anchor, 0px), calc(100% - 220px));
+  gap: 0;
+  padding: 0;
+}
 .subBand[data-role='ruler'][data-item-art='true'] .subCommand {
-  height: 60px;
-  padding: 0 40px 0 22px;
+  --vy: calc(var(--w, 0) * 100%);
+  position: relative;
+  height: 66px;
+  padding: 0 76px 0 8px;
+  background-size: 400% 200%;
   background-origin: border-box;
   background-clip: border-box;
+  filter: drop-shadow(0 2px 2px rgb(30 18 8 / 40%));
 }
-/* 군주 세부 목록은 삼국지 7처럼 깃발을 다닥다닥 겹쳐 세운다. 깃발마다 위 14px를 앞 깃발 아래에 넣고,
-   보이는 띠는 46px라 누를 자리 44px를 지킨다. 고르거나 가리킨 깃발은 앞으로 나온다. */
-.subBand[data-role='ruler'][data-item-art='true'] {
-  gap: 0;
-  /* 깃봉(27×32을 0.9375배) 자리 */
-  padding-top: 28px;
-}
-/* 깃대: 깃발들 왼쪽의 깃대 토막을 가리며 한 줄로 이어 그린다. 깃대 토막 그림(9×16, 가운데 x 4)을 깃발과 같은 0.9375배로 놓아
-   가운데가 깃발 안 깃대 가운데(6.6px)와 맞는다. 맨 위에는 깃봉(가운데 x 13)을 얹는다. */
-.subBand[data-role='ruler'][data-item-art='true']::before,
-.subBand[data-role='ruler'][data-item-art='true']::after {
-  content: '';
-  position: absolute;
-  z-index: 3;
-  pointer-events: none;
-}
-.subBand[data-role='ruler'][data-item-art='true']::before {
-  top: 26px;
-  bottom: 0;
-  left: calc(6.6px - 4px * 0.9375);
-  width: calc(9px * 0.9375);
-  background: var(--pole) 0 0 / 100% calc(16px * 0.9375) repeat-y;
-}
-.subBand[data-role='ruler'][data-item-art='true']::after {
-  top: 0;
-  left: calc(6.6px - 13px * 0.9375);
-  width: calc(27px * 0.9375);
-  height: 30px;
-  background: var(--finial) center / contain no-repeat;
+.subBand[data-role='ruler'][data-item-art='true'] .subCommand:nth-child(even) {
+  --w: 1;
 }
 .subBand[data-role='ruler'][data-item-art='true'] .subCommand + .subCommand {
-  margin-top: -14px;
+  margin-top: -20px;
 }
-.subBand[data-role='ruler'][data-item-art='true'] .subCommand {
-  position: relative;
+.subBand[data-role='ruler'][data-item-art='true'] .subCommand:hover {
+  transform: none;
 }
 .subBand[data-role='ruler'][data-item-art='true'] .subCommand:hover,
 .subBand[data-role='ruler'][data-item-art='true'] .subCommand:has(:focus-visible),
@@ -831,12 +768,44 @@
   --gh: 28px;
   object-position: center;
 }
-/* 받침 판 홈의 목록 패(180×45)와 군주 깃발(240×60)은 글자 자리를 채운다. */
+/* 글자는 목록 패와 깃발의 빈 자리를 채운다. */
 .subBand[data-item-art='true'] .subLettering {
   --gh: 23px;
 }
 .subBand[data-role='ruler'][data-item-art='true'] .subLettering {
-  --gh: 34px;
+  --gh: 28px;
+}
+/* 휴대폰 가로에서는 성 화면의 띠를 0.62배로 줄여 그린다(MapStage.module.css). 줄인 뒤에도 세부 명령이 44px을 넘게 키우고,
+   다섯 개부터는 두 줄로 세워 화면 위로 넘치지 않게 한다. 그래도 많으면 목록 안에서 민다. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :global([data-testid='stage-band']) .categories[data-role] .chip[data-plaque] {
+    margin: 0 1px 4px;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role] {
+    --cols: 1;
+    --wide: calc(var(--cols) * 230px);
+    display: grid;
+    grid-template-columns: repeat(var(--cols), 1fr);
+    left: clamp(0px, var(--anchor, 0px), calc(100% - min(var(--wide), 100%)));
+    width: min(var(--wide), 100%);
+    max-height: calc((100dvh - 90px) / 0.62);
+    overflow: hidden auto;
+    box-sizing: border-box;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role]:has(.subCommand:nth-child(5)) {
+    --cols: 2;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role][data-role] .subCommand.subCommand {
+    height: 72px;
+    min-height: 72px;
+    margin: 0;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role][data-role] .subLettering {
+    --gh: 32px;
+  }
+  :global([data-testid='stage-band']) .subBand[data-role][data-role] .subName:not(:has(img)) {
+    font-size: 22px;
+  }
 }
 .srOnly {
   position: absolute;
@@ -870,7 +839,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .categories[data-role] .chip[data-plaque][aria-pressed='true'],
-  .categories[data-role] .chip[data-frames='5'][aria-pressed='true'] .plaqueText,
+  .categories[data-role] .chip[aria-pressed='true'] .plaqueText,
   .subBand,
   .subBand .subCommand {
     animation: none;
@@ -878,13 +847,13 @@
 }
 
 .group[data-side='realm'] legend {
-  color: #b84a2c;
+  color: #f08a64;
 }
 .group[data-side='appoint'] legend {
   color: #a87a1c;
 }
 .group[data-side='self'] legend {
-  color: #6a4fa8;
+  color: #b9a2ec;
 }
 
 /* 명령 선택기의 분류·검색·넣기는 모든 폭에서 44px 누름 영역을 지킨다 (T4-92). */
@@ -901,7 +870,8 @@
   margin: 0;
   min-width: 0;
   padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-top: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
 
@@ -977,7 +947,11 @@
 .argForm {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
+}
+.argForm > p {
+  margin: 0;
 }
 
 .argRow {
@@ -1013,27 +987,6 @@
 }
 
 @media (max-width: 767px) {
-  .editor {
-    --row-height: 44px;
-  }
-
-  /* 44px 칸 12개가 머리글 줄과 함께 한 번에 보이게 한다 (INT-25 375px 첫 예턴 화면 12칸). 칸 사이 선 1px과 두 줄로 접힐 수 있는 머리글 줄 몫을 더한다. */
-  .tableWrap {
-    max-height: calc((var(--row-height) + 1px) * 12 + 4em);
-  }
-
-  .primary,
-  .secondary,
-  .chip,
-  .linkButton,
-  .editor button[data-unavailable],
-  .argLabel input,
-  .argLabel select,
-  .inline input {
-    min-width: 44px;
-    min-height: 44px;
-  }
-
   .search input,
   .argLabel input,
   .argLabel select,
@@ -1054,6 +1007,28 @@
 
   .inline {
     flex-wrap: wrap;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .editor {
+    --row-height: 44px;
+  }
+
+  /* 44px 칸 12개가 머리글 줄과 함께 한 번에 보이게 한다 (INT-25 375px 첫 예턴 화면 12칸). 칸 사이 선 1px과 두 줄로 접힐 수 있는 머리글 줄 몫을 더한다. */
+  .tableWrap {
+    max-height: calc((var(--row-height) + 1px) * 12 + 4em);
+  }
+
+  .primary,
+  .secondary,
+  .chip,
+  .linkButton,
+  .editor button[data-unavailable],
+  .argLabel input,
+  .argLabel select,
+  .inline input {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -1095,18 +1070,14 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
-  background: #f3e8cf;
-  color: #2a1a0c;
+  background: var(--color-surface-raised);
+  color: var(--color-text);
   border: 3px solid #7a2a1a;
-}
-.advisorSummary {
-  margin: 0;
-  font-weight: 700;
 }
 .advisorSays {
   margin: 0;
   padding-left: var(--space-2);
-  border-left: 4px solid #b84a2c;
+  border-left: 4px solid #f08a64;
 }
 .advisorSays[data-ok='true'] {
   border-left-color: #2f6e5e;
@@ -1126,7 +1097,8 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-top: 1px solid var(--color-border);
   border-radius: var(--radius-md);
 }
 
@@ -1137,4 +1109,30 @@
   gap: var(--space-2);
   cursor: pointer;
   font-weight: 600;
+}
+
+/* 국기변경의 33색 칸. 고른 칸은 두꺼운 먹 테두리로 알린다. */
+.flagColors {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: var(--space-1);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.flagColors legend {
+  margin-bottom: var(--space-1);
+}
+.flagColors label {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
+  cursor: pointer;
+}
+.flagColors label:has(input:checked) {
+  outline: 3px solid var(--color-accent);
+  outline-offset: 1px;
 }

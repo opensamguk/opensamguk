@@ -12,14 +12,23 @@ datasource db {
 model World {
   tacticalBattles      Battle[]
   commandProposals     CommandProposal[]
+  generalBattleStats   GeneralBattleStats[]
+  trafficMonthly       WorldTrafficMonthly[]
+  npcEntryDrafts       NpcEntryDraft[]
   reputationEvents     ReputationEvent[]
   publicNationEvents   PublicNationEvent[]
   monthlyReviews       MonthlyReview[]
   runtimeOptions       Json?
   equipmentState       Json?
   notificationOutbox   NotificationOutbox[]
+  notificationDates    NotificationDate[]
   lineageState         Json?
   stratagemCardsState  Json?
+  contestState         Json?
+  eventState           Json?
+  contestRecords       ContestRecord[]
+  surveys              Survey[]
+  tournamentStandings  TournamentStanding[]
   governanceState      Json?
   governanceMovements  GovernanceMovement[]
   logisticsState       Json?
@@ -53,6 +62,8 @@ model World {
   cities               City[]
   generals             General[]
   diplomacies          Diplomacy[]
+  diplomaticDocuments  DiplomaticDocument[]
+  diplomaticDelegates  DiplomaticDelegate[]
   engineLease          EngineLease?
   engineHeartbeat      EngineHeartbeat?
   monthlyTick          Int                  @default(0)
@@ -63,6 +74,7 @@ model World {
   replayFormat         Int                  @default(1)
   fogOfWar             Boolean              @default(false)
   officeEffects        Json?
+  cityOfficeVolunteers Json?
   replayOrigin         Json?
   inputEvents          InputEvent[]
   nationHistory        NationHistory[]
@@ -80,6 +92,7 @@ model World {
   ranking              RankingSnapshot?
   publicMaps           PublicMapSnapshot[]
   messages             Message[]
+  nationBoardPosts     NationBoardPost[]
   notices              Notice[]
   operations           Operation[]
   extSlices            WorldExtSlice[]
@@ -113,7 +126,84 @@ model CommandProposal {
   @@index([worldId, proposerId, status])
 }
 
+model Survey {
+  id        Int             @id @default(autoincrement())
+  worldId   String
+  title     String          @db.VarChar(200)
+  body      String          @db.VarChar(5000)
+  options   Json
+  multiple  Int
+  reveal    String
+  revision  Int             @default(1)
+  endsAt    DateTime?       @db.Timestamptz(3)
+  closedAt  DateTime?       @db.Timestamptz(3)
+  createdAt DateTime        @default(now()) @db.Timestamptz(3)
+  world     World           @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  ballots   SurveyBallot[]
+  comments  SurveyComment[]
+
+  @@index([worldId, id])
+}
+
+model SurveyBallot {
+  surveyId  Int
+  generalId Int
+  userId    String
+  choices   Json
+  rewarded  Boolean
+  /// 끝난 월드에서 서버가 바로 적은 표만 요청 번호가 있다. 응답을 잃은 화면이 이 번호로 결과를 찾는다.
+  requestId String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  survey    Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+
+  @@id([surveyId, generalId])
+  @@unique([userId, requestId])
+}
+
+model SurveyComment {
+  id         Int      @id @default(autoincrement())
+  surveyId   Int
+  generalId  Int
+  authorName String
+  nationName String?
+  text       String   @db.VarChar(200)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  survey     Survey   @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+
+  @@index([surveyId, id])
+}
+
+model NpcEntryDraft {
+  worldId    String
+  userId     String
+  nonce      String
+  validUntil DateTime
+  redrawAt   DateTime
+  cards      Json
+  world      World    @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([worldId, userId])
+  @@index([worldId, validUntil])
+}
+
+model WorldTrafficMonthly {
+  worldId   String
+  monthTick Int
+  generalId Int
+  firstAt   DateTime
+  lastAt    DateTime
+  refresh   BigInt   @default(1)
+  world     World    @relation(fields: [worldId], references: [id], onDelete: Cascade)
+
+  @@id([worldId, monthTick, generalId])
+  @@index([worldId, generalId])
+}
+
 model PublicNationEvent {
+  parts        Json?
+  partsVersion Int?
+
   id       BigInt @id @default(autoincrement())
   worldId  String
   sequence Int
@@ -124,6 +214,39 @@ model PublicNationEvent {
   world    World  @relation(fields: [worldId], references: [id], onDelete: Cascade)
 
   @@index([worldId, tick, id])
+  @@index([nations(ops: JsonbPathOps)], type: Gin)
+}
+
+// 끝난 토너먼트, 국가 베팅, 경매의 기록이다. 덧붙이기만 하고 고치지 않는다.
+model ContestRecord {
+  id       Int    @id @default(autoincrement())
+  worldId  String
+  kind     String
+  number   Int
+  tick     Int
+  sequence Int
+  data     Json
+  world    World  @relation(fields: [worldId], references: [id], onDelete: Cascade)
+
+  @@unique([worldId, kind, number])
+  @@index([worldId, kind, id])
+}
+
+// 종목마다 쌓은 토너먼트 전적이다. 경기를 치르는 트랜잭션에서만 고친다.
+model TournamentStanding {
+  worldId   String
+  event     String
+  generalId Int
+  games     Int    @default(0)
+  win       Int    @default(0)
+  draw      Int    @default(0)
+  lose      Int    @default(0)
+  score     Int    @default(0)
+  prizes    Int    @default(0)
+  world     World  @relation(fields: [worldId], references: [id], onDelete: Cascade)
+
+  @@id([worldId, event, generalId])
+  @@index([worldId, event, score])
 }
 
 model ReputationEvent {
@@ -224,9 +347,57 @@ model WorldCreateRequest {
   processedAt    DateTime?
   actor          User              @relation(fields: [requestedBy], references: [id], onDelete: NoAction)
   world          World?            @relation(fields: [worldId], references: [id], onDelete: NoAction)
+  proposal       WorldProposal?
 
   @@unique([requestedBy, idempotencyKey])
   @@index([status, createdAt, id])
+}
+
+enum WorldProposalStatus {
+  PENDING
+  RESERVED
+  REJECTED
+  WITHDRAWN
+  EXPIRED
+}
+
+// 사용자의 새 월드 신청이다. 받아들이면 월드 생성 요청 하나와 이어진다.
+model WorldProposal {
+  id              String                     @id @default(uuid())
+  requestedBy     String
+  profileId       String
+  scenarioTitle   String
+  input           Json
+  status          WorldProposalStatus        @default(PENDING)
+  expiresAt       DateTime                   @db.Timestamptz(3)
+  createdAt       DateTime                   @default(now()) @db.Timestamptz(3)
+  decidedAt       DateTime?                  @db.Timestamptz(3)
+  decidedBy       String?
+  reason          String?
+  createRequestId String?                    @unique
+  requester       User                       @relation(fields: [requestedBy], references: [id], onDelete: Cascade)
+  createRequest   WorldCreateRequest?        @relation(fields: [createRequestId], references: [id], onDelete: Cascade)
+  endorsements    WorldProposalEndorsement[]
+
+  @@index([status, createdAt, id])
+}
+
+model WorldProposalEndorsement {
+  proposalId String
+  userId     String
+  proposal   WorldProposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([proposalId, userId])
+  @@index([userId])
+}
+
+model WorldProposalPolicy {
+  id                   String  @id
+  enabled              Boolean @default(true)
+  lifetimeDays         Int     @default(7)
+  endorsementThreshold Int?
+  updatedBy            String?
 }
 
 enum AssignmentOfferStatus {
@@ -341,6 +512,9 @@ model WorldResult {
   winnerNationId   Int?
   winnerName       String?
   winnerColor      String?
+  winnerSummary    Json?
+  traitDistribution Json?
+  finalNations      Json?
   endedYear        Int
   endedMonth       Int
   endedTick        Int
@@ -368,6 +542,7 @@ model SeasonGeneral {
 
   @@id([worldId, generalId])
   @@index([userId])
+  stratagemSuccesses Int @default(0)
 }
 
 enum DiplomacyState {
@@ -377,6 +552,11 @@ enum DiplomacyState {
 }
 
 model Nation {
+  diplomaticAidUntilMonth Int?
+  npcSettings             Json?
+  financeRates            Json?
+  restrictions            Json?
+  diplomaticDelegates DiplomaticDelegate[]
   worldId         String
   id              Int
   name            String
@@ -399,6 +579,7 @@ model Nation {
   offices         NationOffice[]
   officeTurns     NationOfficeTurn[]
   notice          String             @default("")
+  recruitmentNotice String           @default("")
   noticeDirective Json?
   noticeRevision  Int                @default(0)
   noticeUpdatedAt DateTime?
@@ -412,6 +593,9 @@ model City {
   state             Int?
   stateTerm         Int?
   parentCityKey     Int?
+  warCasualties     Int?
+  conflict          Json?
+  conflictOrder     Json?
   worldId           String
   cityKey           Int
   kind              String?
@@ -451,6 +635,7 @@ model City {
 model General {
   movePath          Int[]             @default([])
   sex               String?
+  diplomaticDelegate DiplomaticDelegate?
   worldId           String
   id                Int
   userId            String?
@@ -459,6 +644,7 @@ model General {
   name              String
   portraitId        Int?
   nationId          Int?
+  nationJoinedTick  Int?
   cityKey           Int
   leadership        Int
   strength          Int
@@ -472,6 +658,14 @@ model General {
   activeFromYear    Int
   removedAt         Int?
   personality       String?
+  defenseThreshold  Int?
+  proficiency       Json?
+  statExperience    Json?
+  heritageBenefits  Json?
+  heritageSpecialty Json?
+  heritageTurnTime Json?
+  heritageStatReset Boolean?
+  combatSpecial     String?
   special           String?
   gold              Int
   rice              Int
@@ -481,6 +675,7 @@ model General {
   atmos             Int
   experience        Int
   dedication        Int
+  stratagemSuccesses Int @default(0)
   battleWins        Int               @default(0)
   captures          Int               @default(0)
   age               Int
@@ -578,6 +773,10 @@ model GeneralTurn {
 }
 
 model GeneralLog {
+  parts        Json?
+  partsVersion Int?
+  code         String?
+
   id         BigInt   @id @default(autoincrement())
   worldId    String
   generalId  Int
@@ -589,6 +788,8 @@ model GeneralLog {
   ordinal    Int      @default(0)
   createdAt  DateTime @default(now())
   general    General  @relation(fields: [worldId, generalId], references: [worldId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([worldId, sequence, ordinal])
 }
 
 model NationTurn {
@@ -625,12 +826,88 @@ model NationOfficeTurn {
   @@id([worldId, nationId, officerLevel, slot])
 }
 
+model GeneralBattleStats {
+  worldId     String
+  generalId   Int
+  engagements Int    @default(0)
+  wins        Int    @default(0)
+  losses      Int    @default(0)
+  kills       BigInt @default(0)
+  casualties  BigInt @default(0)
+  humanEngagements Int @default(0)
+  humanKills BigInt @default(0)
+  humanCasualties BigInt @default(0)
+  lastTick    Int
+  world       World  @relation(fields: [worldId], references: [id], onDelete: Cascade)
+
+  @@id([worldId, generalId])
+}
+
+enum DiplomaticDocumentStatus {
+  PROPOSED
+  ACTIVE
+  CANCELLED
+  REPLACED
+}
+
+enum DiplomaticDelegateRole {
+  AMBASSADOR
+  ADVISER
+}
+
+model DiplomaticDelegate {
+  worldId   String
+  nationId  Int
+  generalId Int
+  role      DiplomaticDelegateRole
+  world     World @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  nation    Nation @relation(fields: [worldId, nationId], references: [worldId, id], onDelete: Cascade, onUpdate: NoAction, map: "DiplomaticDelegate_nation_fkey")
+  general   General @relation(fields: [worldId, generalId], references: [worldId, id], onDelete: Cascade, onUpdate: NoAction, map: "DiplomaticDelegate_general_fkey")
+
+  @@id([worldId, generalId])
+  @@index([worldId, nationId, role])
+}
+
+model DiplomaticDocument {
+  worldId         String
+  id              Int                      @default(autoincrement())
+  requestId       String                   @db.Uuid
+  fromNationId    Int
+  toNationId      Int
+  fromNationName  String
+  toNationName    String
+  senderId        Int
+  senderName      String
+  responderName   String?
+  previousId      Int?
+  status          DiplomaticDocumentStatus @default(PROPOSED)
+  brief           String
+  detail          String
+  responseReason  String?
+  createdAt       DateTime                 @default(now())
+  world           World                    @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  previous        DiplomaticDocument?      @relation("DocumentHistory", fields: [worldId, previousId], references: [worldId, id], onDelete: NoAction, onUpdate: NoAction)
+  successors      DiplomaticDocument[]     @relation("DocumentHistory")
+
+  @@id([worldId, id])
+  @@unique([worldId, requestId])
+  @@index([worldId, fromNationId, id])
+  @@index([worldId, toNationId, id])
+  @@index([worldId, previousId])
+}
+
 model BattleLog {
+  parts        Json?
+  partsVersion Int?
+  defenderId   Int?
+  cityKey      Int?
+
   worldId    String
   tick       Int
   attackerId Int
   generalId  Int
   text       String
+  phases     Json?
   world      World   @relation(fields: [worldId], references: [id], onDelete: Cascade)
   general    General @relation(fields: [worldId, generalId], references: [worldId, id], onDelete: Cascade, onUpdate: NoAction)
 
@@ -655,12 +932,22 @@ enum AuditActorKind {
 }
 
 model User {
+  npcEntryDrafts NpcEntryDraft[]
   portrait               AccountPortrait?
+  portraitBlock          PortraitBlock?
+  boardImages            NationBoardImage[]
+  webPushPreference      WebPushPreference?
+  webPushSubscriptions   WebPushSubscription[]
+  notificationDates      NotificationDate[]
+  worldProposals         WorldProposal[]
+  worldEndorsements      WorldProposalEndorsement[]
   notificationOutbox     NotificationOutbox[]
   notificationGeneration Int                  @default(0)
   notificationTarget     NotificationTarget?
   id                     String               @id @default(uuid())
   email                  String               @unique
+  /// 대소문자를 가리지 않고 하나뿐이다. 유일 색인 User_nickname_key는 lower("nickname")이라 migration에만 있다.
+  nickname               String?
   passwordHash           String
   status                 UserStatus           @default(ACTIVE)
   role                   UserRole             @default(USER)
@@ -684,10 +971,19 @@ model User {
 }
 
 model AccountPortrait {
-  id     Int    @id @default(autoincrement())
-  userId String @unique
-  png    Bytes
-  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id       Int    @id @default(autoincrement())
+  userId   String @unique
+  png      Bytes
+  revision Int    @default(1)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PortraitBlock {
+  userId    String   @id
+  reason    String
+  createdBy String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model ResourceEditorGrant {
@@ -744,6 +1040,61 @@ model NotificationOutbox {
 
   @@index([status, nextAttemptAt, createdAt, id])
   @@index([userId])
+}
+
+model WebPushPreference {
+  userId String   @id
+  events String[]
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WebPushSubscription {
+  id         String            @id @default(uuid())
+  userId     String
+  sessionId  String
+  endpoint   String            @unique
+  p256dh     String
+  auth       String
+  expiresAt  DateTime?         @db.Timestamptz(3)
+  disabledAt DateTime?         @db.Timestamptz(3)
+  createdAt  DateTime          @default(now()) @db.Timestamptz(3)
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session    Session           @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  deliveries WebPushDelivery[]
+
+  @@index([userId])
+  @@index([sessionId])
+}
+
+model WebPushDelivery {
+  id             String                   @id @default(uuid())
+  subscriptionId String
+  event          String
+  payload        Json
+  dedupeKey      String
+  status         NotificationOutboxStatus @default(PENDING)
+  attempts       Int                      @default(0)
+  nextAttemptAt  DateTime                 @default(now()) @db.Timestamptz(3)
+  claimId        String?
+  claimedAt      DateTime?                @db.Timestamptz(3)
+  resultCode     String?
+  createdAt      DateTime                 @default(now()) @db.Timestamptz(3)
+  subscription   WebPushSubscription      @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@unique([subscriptionId, dedupeKey])
+  @@index([status, nextAttemptAt, createdAt, id])
+}
+
+model NotificationDate {
+  userId  String
+  worldId String
+  year    Int
+  month   Int
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  world   World  @relation(fields: [worldId], references: [id], onDelete: Cascade)
+
+  @@id([userId, worldId])
+  @@index([worldId, year, month])
 }
 
 model NotificationDispatchGate {
@@ -880,11 +1231,12 @@ model ConsentRecord {
 }
 
 model Session {
-  id        String   @id
+  id        String                @id
   userId    String
   expiresAt DateTime
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime              @default(now())
+  user      User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  webPush   WebPushSubscription[]
 
   @@index([userId])
   @@index([expiresAt])
@@ -1013,6 +1365,7 @@ model YearbookSnapshot {
   sequence  Int
   data      Json
   stateHash String
+  activeGenerals Int?
   world     World            @relation(fields: [worldId], references: [id], onDelete: Cascade)
   nations   YearbookNation[]
 
@@ -1026,6 +1379,7 @@ model RemovedNation {
   color           String
   removedSequence Int
   removedTick     Int
+  finalSummary    Json?
   world           World  @relation(fields: [worldId], references: [id], onDelete: Cascade)
 
   @@id([worldId, nationId])
@@ -1037,6 +1391,8 @@ model YearbookNation {
   nationId Int
   name     String
   color    String
+  power    Int?
+  troops   Int?
   snapshot YearbookSnapshot @relation(fields: [worldId, tick], references: [worldId, tick], onDelete: Cascade)
 
   @@id([worldId, tick, nationId])
@@ -1076,6 +1432,8 @@ model Message {
   worldId           String
   scope             MessageScope
   senderId          Int?
+  /// 서신을 보낸 계정이다. 장수를 넘겨받은 사람은 앞 주인이 보낸 서신을 지우지 못한다. 시스템이 보낸 글은 비운다.
+  senderUserId      String?
   senderNationId    Int?
   recipientId       Int?
   recipientNationId Int?
@@ -1083,6 +1441,7 @@ model Message {
   toParty           Json?
   body              String
   sentAt            DateTime      @default(now()) @db.Timestamptz(3)
+  deletedAt         DateTime?     @db.Timestamptz(3)
   year              Int
   month             Int
   world             World         @relation(fields: [worldId], references: [id], onDelete: Cascade)
@@ -1091,6 +1450,50 @@ model Message {
   @@unique([worldId, id])
   @@index([worldId, scope, sentAt, id])
   @@index([worldId, senderId, sentAt])
+}
+
+model NationBoardPost {
+  id         String   @id @default(uuid())
+  worldId    String
+  nationId   Int
+  confidential Boolean
+  authorName String
+  portraitId Int?
+  title      String
+  body       String
+  sentAt     DateTime @default(now())
+  world      World    @relation(fields: [worldId], references: [id], onDelete: Cascade)
+  replies    NationBoardReply[]
+  image      NationBoardImage?
+
+  @@index([worldId, nationId, confidential, sentAt, id])
+}
+
+model NationBoardReply {
+  id         String   @id @default(uuid())
+  postId     String
+  authorName String
+  portraitId Int?
+  body       String
+  sentAt     DateTime @default(now())
+  post       NationBoardPost @relation(fields: [postId], references: [id], onDelete: Cascade)
+  image      NationBoardImage?
+
+  @@index([postId, sentAt, id])
+}
+
+// 글이나 댓글에 붙인 그림이다. 서버가 다시 읽어 확인한 PNG만 넣는다.
+model NationBoardImage {
+  id      String            @id @default(uuid())
+  postId  String?           @unique
+  replyId String?           @unique
+  userId  String?
+  png     Bytes
+  post    NationBoardPost?  @relation(fields: [postId], references: [id], onDelete: Cascade)
+  reply   NationBoardReply? @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  user    User?             @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
 }
 
 model MessageRead {

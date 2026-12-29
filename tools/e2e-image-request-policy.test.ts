@@ -39,7 +39,7 @@ describe('조약 화면 시험의 외부 요청 판정', () => {
   });
 
   it('원작 초상과 개발 도구 이미지 11개는 승인 목록 밖이라 외부다', () => {
-    expect(judge(`${RAW}/opensamguk/opensamguk-images/48163bd1ce8d54c54c94fb5484b05f9db9e50c62/portraits/1.jpg`)).toBe(
+    expect(judge(`${RAW}/opensamguk/opensamguk-images/515ba112d8cd0ad8d3f9b551f5b76c2e4c566fd2/portraits/1.jpg`)).toBe(
       RAW,
     );
     expect(toolImages).toHaveLength(11);

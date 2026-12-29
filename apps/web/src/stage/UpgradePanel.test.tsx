@@ -2,7 +2,7 @@
 // 성 규모 판(INT-30, D-109): 국가 명령 증축, 감축 안내, 감축 철거 확인, 국가 예턴 연속 다섯 칸.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CityLand, LandUpgrade } from './CityScene';
+import type { CityLand, LandUpgrade } from './cityLand';
 import { editableTab, planScaleSlots, reserveScale } from './nationScale';
 import { UpgradePanel } from './UpgradePanel';
 import type { NationTurnTab } from '../personnel/contract';
@@ -48,11 +48,20 @@ describe('UpgradePanel', () => {
   it('감축은 철거될 건물을 보이고 한 번 더 눌러야 넣는다', async () => {
     const reserve = vi.fn(async () => ({ ok: true as const, slot: 0 }));
     render(<UpgradePanel land={land(upgrade())} onReserve={reserve} />);
-    expect(screen.getByText(/환급 없이 철거: 농지\(2\.5,2\.5\)/)).toBeTruthy();
+    expect(screen.getByRole('listitem')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '감축을 국가 예턴에 넣기' }));
     expect(reserve).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: '철거를 확인하고 넣기' }));
     await waitFor(() => expect(reserve).toHaveBeenCalledWith('nation_shrink'));
+  });
+
+  it('같은 건물이 둘이면 어느 칸이 철거되는지 자리로 가린다', () => {
+    const slot = (i: number, j: number) =>
+      ({ id: `${i},${j}`, i, j, zone: 'inside', building: 'farm' }) as unknown as CityLand['slots'][number];
+    const up = upgrade();
+    up.shrink = { ...up.shrink, demolished: [{ slotId: '3,2', building: 'farm' }] };
+    render(<UpgradePanel land={{ ...land(up), slots: [slot(2, 2), slot(3, 2)] }} />);
+    expect(screen.getByRole('listitem').textContent).toBe('농지: 성 안, 도면 위에서 1번째 줄 왼쪽에서 2번째 칸');
   });
 
   it('수뇌가 아니거나 거부되면 단추를 막고 이유를 보인다', () => {

@@ -7,7 +7,7 @@ import { retryUnlessClientError } from './apiError';
 import { homePollMs, TurnEditor } from './TurnEditor';
 import styles from './TurnsPage.module.css';
 
-// /w/:worldId/turns. 메인 명령 칸과 같은 편집기를 넓게 쓰는 보조 화면이다 (핵심 조작은 메인에서 한다).
+// /w/:worldId/turns. 예턴 창과 같은 편집기를 넓게 쓰는 보조 화면이다 (핵심 조작은 성 화면에서 한다).
 // 오른쪽에는 엔진이 실행한 최근 결과를 둔다. 실행 때 다시 검사해 실패하면 그 이유가 여기 남는다 (AC-M1-09).
 export function TurnsPage() {
   const { worldId } = useParams({ from: '/w/$worldId' });

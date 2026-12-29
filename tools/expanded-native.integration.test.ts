@@ -24,6 +24,7 @@ import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
 import { initializeResources } from './init-resources';
 import { initializeIntegrationResources } from './integration-resources';
 import { loadPersonnelTurnContext } from '../apps/engine/src/ruleFeatures';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 // AC-P2-30·31·32·33: 정식 명단과 일정에 비공개 시험 설정을 더한 첫 달이다. 공개 프로필·전체 기수 인수는 아니다.
 const url = process.env.TEST_DATABASE_URL;
@@ -241,7 +242,7 @@ describe('AC-P2-30·31·32·33 차례 인사 문맥의 전역 무결성', () => 
     try {
       await execution?.catch(() => undefined);
       await db.world.deleteMany({ where: { id: { in: owned } } });
-      await db.user.deleteMany({ where: { id: { in: users } } });
+      await deleteTestUsers(db, users);
     } finally {
       await db.$disconnect();
     }

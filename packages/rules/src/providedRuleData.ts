@@ -1,7 +1,12 @@
 import data from './providedRuleData.json' with { type: 'json' };
 import { defaultOfficeEffects } from './personnel/residentOffice';
+import { defaultStaffOffices } from './personnel/staffOffices';
+import { startingOwners } from './equipment/loreCatalog';
 import { createRelationsData } from './relations/data';
+import { DEFAULT_CONTEST_CONFIG } from './contest/config';
 import type { JsonValue } from './model/world';
+import { historyConfig } from './worldEvents/history';
+import { isClassicScenario } from './worldEvents/scenarios';
 import type { WorldInit } from './world/bootstrap';
 
 // D-104: 수치는 생성 기록에 고정한다. 지명은 선택한 지도의 키로 결합한다.
@@ -30,10 +35,25 @@ export function providedRuleData(initial: WorldInit, turnTermMinutes: number): R
     'governance-v1': { ...structuredClone(data['governance-v1']), seatCityKey: seat.cityKey },
     'lineage-v1': structuredClone(data['lineage-v1']),
     'heritage-v1': structuredClone(data['heritage-v1']),
-    'equipment-v1': structuredClone(data['equipment-v1']),
+    'equipment-v1': {
+      ...structuredClone(data['equipment-v1']),
+      loreEquipment: true,
+      owners: startingOwners(initial).map((row) => ({ ...row })),
+    },
     'stratagem-cards-v1': structuredClone(data['stratagem-cards-v1']),
     'city-upgrade-v1': { version: 1, enabled: true },
+    'turn-commands-v1': { version: 1, enabled: true },
+    'contest-v1': { version: 1, config: structuredClone(DEFAULT_CONTEST_CONFIG) },
+    'world-events-v1': {
+      version: 1,
+      classic: isClassicScenario(initial),
+      crewType: initial.unitSet.defaultCrewTypeId,
+      fiveStats: initial.statRules.count === 5,
+      addedTraits: true,
+      ...historyConfig(initial),
+    },
     'office-effects': structuredClone(defaultOfficeEffects),
+    'staff-offices-v1': structuredClone(defaultStaffOffices),
     'relations-v1': createRelationsData(initial),
     policy: { version: 1, turnTermMinutes },
   };

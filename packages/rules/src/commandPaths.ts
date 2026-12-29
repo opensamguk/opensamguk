@@ -60,6 +60,20 @@ export function commandMoveTargets(world: WorldView, generalId: number, tick = 0
         : [];
     });
 }
+/** 강행 경로. 3칸 안에서 공백지, 자기 국가, 통행이 허락된 도시만 지나는 가장 짧은 길이다. */
+export function forcedMarchPath(world: WorldView, generalId: number, cityKey: number, tick: number): number[] | null {
+  const general = world.generals[generalId];
+  if (!general || general.removedAt !== undefined || general.cityKey === cityKey) return null;
+  const path = shortestPath(world, general.cityKey, cityKey, (key) => {
+    const owner = world.cities[key]!.nationId;
+    return (
+      owner === null ||
+      owner === general.nationId ||
+      (general.nationId !== null && hasTreatyPassage(world, general.nationId, key, tick))
+    );
+  });
+  return path && path.length <= 4 ? path : null;
+}
 export function commandAttackTargets(world: WorldView, generalId: number): CommandPath[] {
   const general = world.generals[generalId];
   if (!general || general.removedAt !== undefined || general.nationId === null) return [];

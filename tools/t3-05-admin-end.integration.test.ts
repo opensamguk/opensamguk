@@ -273,7 +273,7 @@ async function freshWorld(human = false, nameOverride?: string) {
     seed: 'admin-end-formal',
   });
   const initial = structuredClone(await initialPromise);
-  initial.seed = 'admin-end-' + randomUUID();
+  initial.seed = 'admin-end';
   const { worldId } = await saveInitialWorld(db, initial, {
     name: nameOverride ?? '관리 종료 ' + worlds.length,
     turnTermMinutes: 60,
@@ -371,6 +371,15 @@ async function gameState(worldId: string) {
 }
 async function gameHash(worldId: string) {
   return hashState(await gameState(worldId));
+}
+
+// 명시 종료는 열린 대회와 경매를 닫고 끝난 표시를 남긴다. 그 조각을 뺀 게임 상태는 그대로여야 한다.
+async function keptHash(worldId: string) {
+  const saved = await gameState(worldId);
+  return hashState({ ...saved, state: { ...saved.state, contest: null } });
+}
+async function contestClosed(worldId: string) {
+  return (await gameState(worldId)).state.contest?.closed;
 }
 
 for (const explicitWorld of [false, true])
@@ -530,6 +539,7 @@ it('정식 두 월드·사람30칸·한 달 뒤 종료·재생·미확정 일반
     value = await command(actor.id, worldId),
     beforeWorld = await db.world.findUniqueOrThrow({ where: { id: worldId } }),
     beforeHash = await gameHash(worldId),
+    beforeKept = await keptHash(worldId),
     otherHash = await gameHash(otherId),
     human = await db.general.findFirstOrThrow({ where: { worldId, userId: { not: null } } });
   const pending = await db.inputEvent.create({
@@ -562,7 +572,8 @@ it('정식 두 월드·사람30칸·한 달 뒤 종료·재생·미확정 일반
   expect(saved.clockTick).toBe(beforeWorld.clockTick);
   expect(saved.clockRevision).toBe(beforeWorld.clockRevision + 1);
   expect(await db.worldResult.count({ where: { worldId } })).toBe(0);
-  expect(await gameHash(worldId)).toBe(beforeHash);
+  expect(await keptHash(worldId)).toBe(beforeKept);
+  expect(await contestClosed(worldId)).toBe(true);
   expect(await gameHash(otherId)).toBe(otherHash);
   expect(await db.generalTurn.count({ where: { worldId, generalId: human.id } })).toBe(30);
   expect(await db.inputEvent.findUniqueOrThrow({ where: { id: pending.id } })).toMatchObject({
@@ -575,7 +586,11 @@ it('정식 두 월드·사람30칸·한 달 뒤 종료·재생·미확정 일반
     result: { code: 'WORLD_CLOSED' },
   });
   const archive = (await exportReplay(db, worldId)) as ReplayArchiveV3;
-  expect(archive.end).toMatchObject({ reason: 'ADMIN_END', winnerNationId: null, finalStateHash: beforeHash });
+  expect(archive.end).toMatchObject({
+    reason: 'ADMIN_END',
+    winnerNationId: null,
+    finalStateHash: await gameHash(worldId),
+  });
   expect(archive.afterEnd.map((row) => row.kind)).toContain('general.active');
   expect(replayArchive(archive, 1)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
   expect(replayToEnd(archive)).toEqual(archive.end);
@@ -677,14 +692,18 @@ for (const mode of ['role', 'status', 'sanction', 'logout', 'revision', 'name', 
       await db.world.update({ where: { id: worldId }, data: { clockRevision: { increment: 1 } } });
     if (mode === 'name') await db.world.update({ where: { id: worldId }, data: { name: value.confirmName + '변경' } });
     if (mode === 'world-state') await db.world.update({ where: { id: worldId }, data: { status: 'PREOPEN' } });
-    const beforeHash = await gameHash(worldId);
+    const beforeHash = await gameHash(worldId),
+      beforeKept = await keptHash(worldId);
     await advance(worldId);
     const event = await db.inputEvent.findFirstOrThrow({ where: { worldId, kind: ADMIN_END_KIND } });
     expect(event.status).toBe(mode === 'logout' ? 'APPLIED' : 'REJECTED');
     expect((await db.world.findUniqueOrThrow({ where: { id: worldId } })).status).toBe(
       mode === 'logout' ? 'ENDED' : mode === 'world-state' ? 'PREOPEN' : 'PAUSED',
     );
-    expect(await gameHash(worldId)).toBe(beforeHash);
+    if (mode === 'logout') {
+      expect(await keptHash(worldId)).toBe(beforeKept);
+      expect(await contestClosed(worldId)).toBe(true);
+    } else expect(await gameHash(worldId)).toBe(beforeHash);
   });
 
 for (const mode of ['request-audit', 'apply-audit', 'apply-input'] as const)
@@ -1007,10 +1026,11 @@ it('실제 종료의 손상 origin 거부와 전체 DB 불변', async (signal) =
 });
 it('실제 긴 이름 월드의 명시 종료는 게임 상태를 보존한다', async (signal) => {
   const { worldId, sid, value } = await endCase(signal, '긴 이름'.repeat(120));
-  const before = await gameHash(worldId);
+  const before = await keptHash(worldId);
   signal.throwIfAborted();
   expect((await call('admin.world.requestEnd', value, sid.cookie, address, true, signal)).status).toBe(200);
   await advance(worldId, 0, signal);
   signal.throwIfAborted();
-  expect(await gameHash(worldId)).toBe(before);
+  expect(await keptHash(worldId)).toBe(before);
+  expect(await contestClosed(worldId)).toBe(true);
 });

@@ -33,7 +33,7 @@ function source(): InvestigationSource {
 }
 async function prepare() {
   fireEvent.click(screen.getByRole('button', { name: '조사할 월드 목록 조회' }));
-  await screen.findByRole('option', { name: '정식 월드 · RUNNING' });
+  await screen.findByRole('option', { name: '정식 월드, RUNNING' });
   fireEvent.change(screen.getByRole('combobox', { name: '조사할 월드' }), { target: { value: world } });
   fireEvent.click(screen.getByRole('checkbox', { name: '필요한 월드와 기간의 개인정보만 확인합니다.' }));
 }
@@ -53,7 +53,7 @@ describe('AC-M3-05 조사 화면의 로컬 표시·읽기 경계 (실제 API 인
     expect(data.shared).toHaveBeenCalledWith({ worldId: world, days: 7 }, expect.any(AbortSignal));
     expect(data.me).toHaveBeenCalledTimes(4);
     expect(data.whoami).toHaveBeenCalledTimes(4);
-    expect(screen.getByText('<img src=x> · 장수 492').textContent).toBe('<img src=x> · 장수 492');
+    expect(screen.getByText('<img src=x>, 장수 492').textContent).toBe('<img src=x>, 장수 492');
     expect(view.container.querySelector('img')).toBeNull();
     expect(screen.getByText('aabbccdd')).toBeTruthy();
     expect(denied).not.toHaveBeenCalled();
@@ -79,7 +79,7 @@ describe('AC-M3-05 조사 화면의 로컬 표시·읽기 경계 (실제 API 인
     render(<AdminInvestigation viewerId={viewer} source={data} onAccessDenied={vi.fn()} />);
     await prepare();
     fireEvent.click(readButton());
-    await screen.findByText('선택한 월드와 기간에 두 계정 이상이 공유한 기록이 없습니다.');
+    await screen.findByText('고른 월드와 기간에는 두 계정 이상이 함께 쓴 기록이 없습니다.');
     data.shared = vi.fn(async () => {
       throw new Error('private internal response');
     });
@@ -100,7 +100,7 @@ describe('AC-M3-05 조사 화면의 로컬 표시·읽기 경계 (실제 API 인
       fireEvent.click(readButton());
       await waitFor(() => expect(denied).toHaveBeenCalledOnce());
       expect(screen.queryByText('aabbccdd')).toBeNull();
-      expect(screen.queryByRole('option', { name: '정식 월드 · RUNNING' })).toBeNull();
+      expect(screen.queryByRole('option', { name: '정식 월드, RUNNING' })).toBeNull();
       view.unmount();
     }
   });
@@ -145,7 +145,7 @@ describe('AC-M3-05 조사 화면의 로컬 표시·읽기 경계 (실제 API 인
     fireEvent.click(readButton());
     await screen.findByText('조사 자료 조회 중');
     view.rerender(<AdminInvestigation viewerId={other} source={data} onAccessDenied={vi.fn()} />);
-    expect(screen.queryByRole('option', { name: '정식 월드 · RUNNING' })).toBeNull();
+    expect(screen.queryByRole('option', { name: '정식 월드, RUNNING' })).toBeNull();
     await act(async () => {
       complete(groups);
     });
@@ -165,7 +165,7 @@ describe('AC-M3-05 조사 화면의 로컬 표시·읽기 경계 (실제 API 인
     }
     expect(() =>
       maskedInvestigationGroups([{ ...groups[0]!, users: [groups[0]!.users[0]!, groups[0]!.users[0]!] }]),
-    ).toThrow('조사 자료 형식');
+    ).toThrow('조사 자료를 읽지 못했습니다.');
   });
 
   const detail = (): NonNullable<ComponentProps<typeof AdminUserDetail>['data']> => ({
@@ -196,7 +196,7 @@ describe('AC-M3-05 조사 화면의 로컬 표시·읽기 경계 (실제 API 인
       />,
     );
     expect(screen.getByText('viewer@example.test')).toBeTruthy();
-    expect(screen.getByText('ACTIVE · USER')).toBeTruthy();
+    expect(screen.getByText('ACTIVE, USER')).toBeTruthy();
     expect(screen.getByRole('list', { name: '최근 로그인 기록 목록' }).children).toHaveLength(2);
     expect(screen.getByText('11223344')).toBeTruthy();
     expect(screen.getByText('기기 가림 이름 기록 없음')).toBeTruthy();

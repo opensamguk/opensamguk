@@ -21,7 +21,7 @@ async function fixture(stack: LegalStack, browser: Browser) {
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: randomUUID(),
+    seed: 'e2e-logistics',
   });
   const cavalry = initial.unitSet.crewTypes.find((unit) => unit.armType === 3)!;
   cavalry.name = '긴 이름의 기병 부대 비용 확인';
@@ -122,7 +122,7 @@ async function fixture(stack: LegalStack, browser: Browser) {
     await expect
       .poll(async () => (await orders()).filter((row) => row.status === 'APPLIED').length)
       .toBe(expectedCount);
-    await expect(panel(page).getByText('요청 처리 대기', { exact: true })).toHaveCount(0);
+    await expect(panel(page).getByText('결과 기다리는 중', { exact: true })).toHaveCount(0);
     await expect(panel(page).getByRole('status').filter({ hasText: notice })).toBeVisible();
   };
   return {
@@ -184,7 +184,7 @@ test('AC-P2-30 실제 수송·취소·도착·교역·증축과 새로고침 복
   await expect.poll(async () => (await game.orders()).length).toBe(1);
   const first = (await game.orders())[0]!;
   await page.reload();
-  await expect(panel(page).getByText('요청 처리 대기', { exact: true })).toBeVisible();
+  await expect(panel(page).getByText('결과 기다리는 중', { exact: true })).toBeVisible();
   expect((await game.orders()).map((row) => row.idempotencyKey)).toEqual([first.idempotencyKey]);
   await game.apply(1);
   await panel(page)
@@ -203,7 +203,8 @@ test('AC-P2-30 실제 수송·취소·도착·교역·증축과 새로고침 복
   await game.apply(3);
   await game.advance(20_000);
   await page.reload();
-  await page.getByRole('button', { name: game.destination.name, exact: true }).first().click();
+  // 도시 창이 지도를 덮으므로 도착 도시의 창을 주소로 연다.
+  await page.goto(`/w/${worldId}/city/${game.destination.cityKey}`);
   await expect(panel(page).getByRole('heading', { name: '도시 물류' })).toBeVisible();
   const state = await stack.db.world.findUniqueOrThrow({ where: { id: worldId } });
   const stock = state.logisticsState as { cities: Record<string, { iron: number }> };
@@ -260,11 +261,11 @@ test('AC-P2-35 응답 유실 뒤 같은 번호로만 수동 복구하고 재조�
     await route.continue();
   });
   await send(game, '11');
-  await expect(panel(game.page).getByRole('button', { name: '같은 요청 상태 확인', exact: true })).toBeEnabled();
-  await panel(game.page).getByRole('button', { name: '같은 요청 상태 확인', exact: true }).click();
-  await expect(panel(game.page).getByRole('button', { name: '같은 요청 다시 접수', exact: true })).toBeVisible();
+  await expect(panel(game.page).getByRole('button', { name: '보낸 요청 결과 보기', exact: true })).toBeEnabled();
+  await panel(game.page).getByRole('button', { name: '보낸 요청 결과 보기', exact: true }).click();
+  await expect(panel(game.page).getByRole('button', { name: '같은 요청 다시 보내기', exact: true })).toBeVisible();
   expect(await game.orders()).toEqual([]);
-  await panel(game.page).getByRole('button', { name: '같은 요청 다시 접수', exact: true }).click();
+  await panel(game.page).getByRole('button', { name: '같은 요청 다시 보내기', exact: true }).click();
   await game.apply(1);
   expect(submitted).toHaveLength(2);
   expect(submitted[1]).toEqual(submitted[0]);
@@ -292,7 +293,7 @@ test('AC-P2-35 직책 미달은 지시를 막고 계정 변경 뒤 타국에는 
   await expect(panel(page).getByText(/특산 철/)).toBeVisible();
   await expect(panel(page).getByRole('tab')).toHaveCount(0);
   await expect(panel(page).getByRole('form')).toHaveCount(0);
-  await expect(panel(page).getByText('요청 처리 대기', { exact: true })).toHaveCount(0);
+  await expect(panel(page).getByText('결과 기다리는 중', { exact: true })).toHaveCount(0);
   expect(await game.orders()).toEqual([]);
 });
 

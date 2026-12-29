@@ -9,10 +9,17 @@ export type ArgField =
   | { key: string; kind: 'integer'; label: string; min: number; max: number }
   | { key: string; kind: 'unit'; label: string; options: Array<{ value: string; label: string }> }
   | { key: string; kind: 'boolean'; label: string; options: [string, string] }
-  | { key: string; kind: 'enum'; label: string; options: Array<{ value: string; label: string }> }
+  | {
+      key: string;
+      kind: 'enum';
+      label: string;
+      options: Array<{ value: string; label: string }>;
+      philosophyEffects?: Record<string, { benefits: string[]; drawbacks: string[] }>;
+    }
   // 부곡 고르기. 값은 부곡 번호이거나 새 부곡('new')이다(packages/rules/src/campaign/preparation.ts).
   | { key: string; kind: 'campaignUnit'; label: string; options: Array<{ value: string; label: string }> }
-  | { key: string; kind: 'color'; label: string }
+  // options가 있으면 그 색에서만 고른다(국기변경의 33색). 없으면 색을 마음대로 고른다(건국).
+  | { key: string; kind: 'color'; label: string; options?: string[] | undefined }
   | { key: string; kind: 'text'; label: string; maxLength: number };
 
 const LABELS: Record<string, string> = {
@@ -21,21 +28,41 @@ const LABELS: Record<string, string> = {
   generalId: '대상 장수 번호',
   amount: '수량',
   crewType: '병종',
+  srcArmType: '기존 병종 계열',
+  destArmType: '전환할 병종 계열',
   unitId: '부곡 번호',
   buy: '사고팔기',
   resource: '자원',
   name: '나라 이름',
   color: '나라 색',
+  philosophy: '국가 성향',
   slot: '장비 칸',
   itemKey: '매매할 장비',
+  strategy: '못 쓰게 할 전략',
 };
 
-const ENUM_LABELS: Record<string, string> = { gold: '금', rice: '쌀', horse: '명마', weapon: '무기', book: '서적' };
+const ENUM_LABELS: Record<string, string> = {
+  gold: '금',
+  rice: '쌀',
+  horse: '명마',
+  weapon: '무기',
+  book: '서적',
+  tool: '도구',
+  // 피장파장으로 막는 전략
+  nation_mobilize: '백성동원',
+  nation_rivalry: '이호경식',
+  nation_raid: '급습',
+  nation_desperate: '필사즉생',
+  nation_flood: '수몰',
+  nation_false_report: '허보',
+  nation_volunteers: '의병모집',
+};
 
 interface JsonProperty {
   type?: string;
   anyOf?: unknown[];
   enum?: unknown[];
+  'x-philosophy-effects'?: Record<string, { benefits: string[]; drawbacks: string[] }>;
   pattern?: string;
   maximum?: number;
   exclusiveMinimum?: number;
@@ -72,7 +99,7 @@ function campaignUnitOptions(
     ...(ownUnits ?? []).map((unit) => ({
       value: String(unit.id),
       label:
-        `부곡 ${unit.id} · ${name(unit.crewType)} ${unit.troops.toLocaleString('ko-KR')}명` +
+        `부곡 ${unit.id}, ${name(unit.crewType)} ${unit.troops.toLocaleString('ko-KR')}명` +
         (unit.ownerName ? ` (${unit.ownerName})` : '') +
         (unit.marching ? ', 행군 중' : ''),
     })),
@@ -81,10 +108,12 @@ function campaignUnitOptions(
 
 // units는 월드 병종표의 병종이다 (T4-86, worldUnits().all). 불러오는 중·오류면 빈 목록이라 병종 칸 선택지가 빈다.
 // ownUnits는 내 부곡이다. 부곡 칸(unitId)은 번호를 치지 않고 이 목록과 새 부곡에서 고른다.
+// armTypes는 병종 갈래의 이름이다(숙련 전환이 갈래를 고른다).
 export function argFields(
   schema: unknown,
   units: readonly UnitInfo[],
   ownUnits?: readonly CampaignUnitChoice[],
+  armTypes: Readonly<Record<string, string>> = {},
 ): ArgField[] {
   const properties = asRecord(asRecord(schema).properties);
   const fields: ArgField[] = [];
@@ -103,6 +132,15 @@ export function argFields(
       else if (key === 'nationId') fields.push({ key, kind: 'nation', label });
       // 병종은 번호를 치지 않고 이름으로 고른다. 장수 병종(armType > 0)은 모집 조건과 관계없이 모두 둔다.
       // 지금 조건을 못 갖춘 병종도 예약할 수 있고 사전 검사가 경고한다.
+      else if (key === 'srcArmType' || key === 'destArmType')
+        fields.push({
+          key,
+          kind: 'unit',
+          label,
+          options: Object.entries(armTypes)
+            .filter(([id]) => Number(id) > 0)
+            .map(([value, label]) => ({ value, label })),
+        });
       else if (key === 'crewType')
         fields.push({
           key,
@@ -122,11 +160,14 @@ export function argFields(
         });
     } else if (prop.type === 'boolean') {
       fields.push({ key, kind: 'boolean', label, options: key === 'buy' ? ['쌀 사기', '쌀 팔기'] : ['예', '아니오'] });
+    } else if (key === 'color' && Array.isArray(prop.enum)) {
+      fields.push({ key, kind: 'color', label, options: prop.enum.map(String) });
     } else if (prop.type === 'string' && Array.isArray(prop.enum)) {
       fields.push({
         key,
         kind: 'enum',
         label,
+        ...(prop['x-philosophy-effects'] ? { philosophyEffects: prop['x-philosophy-effects'] } : {}),
         options: prop.enum.map((value) => ({
           value: String(value),
           label: ENUM_LABELS[String(value)] ?? String(value),
@@ -193,6 +234,7 @@ export interface ArgNames {
   general?: ((id: number) => string | undefined) | undefined;
   // 월드 병종표의 병종 이름 (T4-86). 없거나 못 읽었으면 병종은 번호로 적는다.
   unit?: ((id: number) => string | undefined) | undefined;
+  armType?: ((id: number) => string | undefined) | undefined;
   // 장비매매의 품목 이름 (equipment.mine). 못 읽었으면 품목 키를 적는다.
   equipment?: ((itemKey: string) => string | undefined) | undefined;
 }
@@ -206,8 +248,11 @@ export function describeArgs(args: Record<string, unknown>, names: ArgNames): st
     else if (key === 'generalId' && typeof value === 'number' && names.general)
       parts.push(displayName(names.general(value) ?? `장수 ${value}`));
     else if (key === 'crewType' && typeof value === 'number') parts.push(names.unit?.(value) ?? `병종 ${value}`);
+    else if ((key === 'srcArmType' || key === 'destArmType') && typeof value === 'number')
+      parts.push(names.armType?.(value) ?? `병종 계열 ${value}`);
     else if (key === 'buy' && typeof value === 'boolean') parts.push(value ? '쌀 사기' : '쌀 팔기');
-    else if (key === 'resource' && typeof value === 'string') parts.push(ENUM_LABELS[value] ?? value);
+    else if ((key === 'resource' || key === 'strategy') && typeof value === 'string')
+      parts.push(ENUM_LABELS[value] ?? value);
     // 장비매매는 원작 요약처럼 칸 이름(명마·무기·서적)과 장비 이름을 적고, none은 판매다.
     else if (key === 'slot' && typeof value === 'string') parts.push(ENUM_LABELS[value] ?? value);
     else if (key === 'itemKey' && typeof value === 'string')
@@ -216,7 +261,7 @@ export function describeArgs(args: Record<string, unknown>, names: ArgNames): st
     else if (key === 'unitId') parts.push(value === 'new' ? '새 부곡' : `부곡 ${String(value)}`);
     else parts.push(`${LABELS[key] ?? key} ${String(value)}`);
   }
-  return parts.join(' · ');
+  return parts.join(', ');
 }
 
 // 서버가 예턴 칸에 실어 준 대상 이름 (turns.get 칸의 targets, INT-26). null은 서버가 이름을 주지 않은 대상이다(안개·없어진 장수).

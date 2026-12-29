@@ -95,7 +95,7 @@ describe('기본 방침 고르기', () => {
     expect(await screen.findByLabelText('기본 방침')).toHaveProperty('value', 'farm');
     expect(screen.getByTestId('policy-sentence').textContent).toBe('빈 칸은 농지 개간을 합니다. 실패하면 휴식합니다.');
     expect(screen.getByTestId('policy-inactive').textContent).toBe(
-      '정지한 시간을 빼고 월드 시간으로 14일 넘게 들어오지 않아도 직접 넣은 명령과 휴식은 그대로 하고 빈 칸만 기본 방침대로 합니다.',
+      '14일 넘게 자리를 비워도 넣어 둔 명령과 휴식은 그대로 따릅니다. 빈 칸만 기본 방침대로 합니다. 월드가 멈춘 동안은 날수에 넣지 않습니다.',
     );
   });
 
@@ -136,7 +136,7 @@ describe('기본 방침 고르기', () => {
     expect(select).toHaveProperty('value', 'drill');
     expect(select).toHaveProperty('disabled', true);
     expect(screen.getByTestId('policy-sentence').textContent).toBe(
-      '빈 칸은 농지 개간을 합니다. 실패하면 휴식합니다. 처리되면 훈련으로 바뀝니다.',
+      '빈 칸은 농지 개간을 합니다. 실패하면 휴식합니다. 적용되면 훈련으로 바뀝니다.',
     );
   });
 
@@ -187,7 +187,7 @@ describe('기본 방침 고르기', () => {
     await renderBar(fakeServer({ policy: () => base, setPolicy: () => conflict() }).client);
     const select = await screen.findByLabelText('기본 방침');
     await act(async () => fireEvent.change(select, { target: { value: 'none' } }));
-    expect((await screen.findByRole('alert')).textContent).toContain('처리된 뒤에 다시 고르세요');
+    expect((await screen.findByRole('alert')).textContent).toContain('적용된 뒤에 다시 고르세요');
     expect(select).toHaveProperty('value', 'farm');
   });
 

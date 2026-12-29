@@ -1,10 +1,14 @@
+import { isPlainJson } from '../plainJson';
 import { commandMoveTargets, commandAttackTargets } from '../commandPaths';
 import { z } from 'zod';
 import { battleTerrainSchema, battleObjectDetailsSchema } from '@opensamguk/shared';
 import type { WorldView, WorldState } from '../model/world';
 import type { OperationalMapResource } from '../world/map/operational';
-import { isStrategicSite } from '../world/map/operational';
+import { isStrategicSite } from '../world/map/strategicSite';
 import type { CampaignUnitState } from './state';
+import { cloneCampaign, sharedLedgers } from './clone';
+
+export { cloneCampaign };
 
 const natural = z.number().int().min(0).max(2_147_483_647);
 const id = natural.min(1);
@@ -54,6 +58,29 @@ export const marchSupplyArgs = {
   diplomacyRevision: z.string().min(1).optional(),
 };
 export type SupplyLedger = z.infer<typeof supplyLedgerSchema>;
+
+// 행군 원장은 월드가 사는 동안 바뀌지 않는 큰 표다(약 100KB). 한 번 검사한 표를 얼려 여러 상태가 함께 쓴다.
+// 얼린 표는 고칠 수 없으니 다시 검사하거나 복사하지 않아도 된다.
+const KEPT_LEDGERS = 8;
+let knownLedgers: readonly { text: string; ledger: SupplyLedger }[] = [];
+
+function freezeAll(value: unknown): void {
+  if (!value || typeof value !== 'object') return;
+  Object.values(value).forEach(freezeAll);
+  Object.freeze(value);
+}
+
+export function readSupplyLedger(value: unknown): SupplyLedger {
+  if (value && typeof value === 'object' && sharedLedgers.has(value)) return value as SupplyLedger;
+  const text = isPlainJson(value) ? JSON.stringify(value) : null;
+  const known = text === null ? undefined : knownLedgers.find((row) => row.text === text);
+  if (known) return known.ledger;
+  const ledger = supplyLedgerSchema.parse(value);
+  freezeAll(ledger);
+  sharedLedgers.add(ledger);
+  if (text !== null) knownLedgers = [{ text, ledger }, ...knownLedgers].slice(0, KEPT_LEDGERS);
+  return ledger;
+}
 
 // 원장 판 비교용 내용 해시. 비용·소유·권한은 이 값과 무관하게 엔진에서 재계산한다.
 function revision(value: unknown): string {
@@ -105,7 +132,9 @@ export function buildSupplyLedger(map: OperationalMapResource): SupplyLedger {
   const edges = map.routes
     .filter((route) => route.enabled)
     .flatMap((route) => {
-      const points = [route.from, ...(route.via ?? []), route.to].map((key) => byId.get(key)!.position);
+      const points =
+        route.path?.map(([x, y]) => ({ x, y })) ??
+        [route.from, ...(route.via ?? []), route.to].map((key) => byId.get(key)!.position);
       const cells: Array<Omit<z.infer<typeof cell>, 'pathCellIndex'>> = [];
       for (let index = 1; index < points.length; index++) {
         const a = points[index - 1]!,
@@ -163,13 +192,20 @@ export function buildSupplyLedger(map: OperationalMapResource): SupplyLedger {
   return supplyLedgerSchema.parse({ version: 1, cellSize: 16, routes });
 }
 
+const verifiedMaps = new WeakMap<SupplyLedger, string>();
+
 export function verifySupplyLedger(value: unknown, map: OperationalMapResource | undefined, enabled: boolean): void {
   if (!enabled || map === undefined) {
     if (value !== undefined) throw new Error('행군 보급을 끈 월드에 칸 원장이 있습니다.');
     return;
   }
-  if (!map || JSON.stringify(supplyLedgerSchema.parse(value)) !== JSON.stringify(buildSupplyLedger(map)))
+  const ledger = readSupplyLedger(value);
+  // 같은 표와 같은 지도의 대조는 한 번이면 된다.
+  const text = map && isPlainJson(map) ? JSON.stringify(map) : null;
+  if (text !== null && verifiedMaps.get(ledger) === text) return;
+  if (!map || JSON.stringify(ledger) !== JSON.stringify(buildSupplyLedger(map)))
     throw new Error('행군 칸 원장이 생성 지도의 경로·소유 칸 자료와 다릅니다.');
+  if (text !== null) verifiedMaps.set(ledger, text);
 }
 
 export function supplyCellCost(

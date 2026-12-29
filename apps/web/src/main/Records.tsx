@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { Portrait } from '../portrait/Portrait';
 import { useInfiniteQuery, type QueryKey } from '@tanstack/react-query';
@@ -21,6 +22,7 @@ import {
   reviewLines,
   worldTimeline,
   yearbookSummary,
+  type BattleItem,
   type FeedLine,
   type WorldItem,
 } from './RecordsFeed';
@@ -41,7 +43,7 @@ type Clock = Pick<WorldSummary, 'startYear' | 'gameDate' | 'nowTick' | 'msPerTic
 const dateOf = (tick: number, clock: Clock) => (clock ? formatYearMonth(tickDate(tick, clock)) : '—');
 const logDateOf = (tick: number, clock: Clock) => (clock ? formatYearMonth(personalLogDate(tick, clock)) : '—');
 const n = (value: number) => value.toLocaleString('ko-KR');
-// 메인 기록 칸은 원작처럼 최신 15줄만 보이고, 이어 보기는 기록 화면에서 한다(devsam 동등성, LOG-DIFF.md).
+// 성 화면의 기록 판은 원작처럼 최신 15줄만 보이고, 이어 보기는 기록 화면에서 한다(devsam 동등성, LOG-DIFF.md).
 export const MAIN_RECORD_LINES = 15;
 // 개인 기록 줄 끝의 작은 시각(원작 <1>HH:MM</>).
 const clockOf = (iso: string | undefined) => {
@@ -49,10 +51,15 @@ const clockOf = (iso: string | undefined) => {
   const date = new Date(iso);
   return Number.isNaN(date.getTime())
     ? null
-    : date.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+    : date.toLocaleTimeString('ko-KR', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hourCycle: 'h23',
+        timeZone: 'Asia/Seoul',
+      });
 };
 type RecordTab = 'general' | 'activity' | 'world' | 'battles' | 'nation';
-// 메인에서 기록 화면으로 이어 보는 링크(더 보기 단추 대신).
+// 기록 판에서 기록 화면으로 이어 보는 링크(더 보기 단추 대신).
 function MoreLink({ worldId, tab }: { worldId: string; tab: RecordTab }) {
   return (
     <Link to="/w/$worldId/records" params={{ worldId }} search={{ tab }} className={styles.more}>
@@ -81,11 +88,15 @@ function useCursorPages<P extends { nextCursor: string | null }>(
 const withCursor = <T extends object>(input: T, cursor: string | undefined) =>
   cursor === undefined ? input : { ...input, cursor };
 
-function useRecords(kind: RecordKind, worldId: string, enabled: boolean) {
+// 국가 기록은 서버가 물을 때마다 지금 소속 나라로 찾는다. 나라가 바뀌면 앞 나라의 줄과 커서를 이어 쓰지 않게 키를 나눈다.
+function useRecords(kind: RecordKind, worldId: string, enabled: boolean, nationId?: number | null) {
   const trpc = useTRPC();
   const procedures = {
     general: { key: trpc.records.general.queryKey({ worldId }), fetch: trpcClient.records.general.query },
-    nation: { key: trpc.records.nation.queryKey({ worldId }), fetch: trpcClient.records.nation.query },
+    nation: {
+      key: [...trpc.records.nation.queryKey({ worldId }), nationId ?? null],
+      fetch: trpcClient.records.nation.query,
+    },
     world: { key: trpc.records.world.queryKey({ worldId }), fetch: trpcClient.records.world.query },
   } as const;
   const procedure = procedures[kind];
@@ -100,10 +111,57 @@ function useRecords(kind: RecordKind, worldId: string, enabled: boolean) {
 }
 
 // 장수 동향(scope all: 평판 사건 + 공개 국가 사건)과 중원 정세(scope world: 국가 사건만). 같은 procedure의 다른 입력이다.
-function useActivity(worldId: string, scope: 'all' | 'world') {
+type ActivityPeriod = { year: number; month: number };
+
+function useActivity(
+  worldId: string,
+  scope: 'all' | 'world' | 'biography',
+  period?: ActivityPeriod,
+  nationId?: number,
+  enabled = true,
+) {
   const trpc = useTRPC();
-  return useCursorPages(trpc.records.activity.queryKey({ worldId, scope }), (cursor) =>
-    trpcClient.records.activity.query(withCursor({ worldId, scope }, cursor)),
+  const input = { worldId, scope, ...(period ? { period } : {}), ...(nationId === undefined ? {} : { nationId }) };
+  return useCursorPages(
+    trpc.records.activity.queryKey(input),
+    (cursor) => trpcClient.records.activity.query(withCursor(input, cursor)),
+    enabled,
+  );
+}
+
+export function SeasonNationChronicle({ worldId, nationId }: { worldId: string; nationId: number }) {
+  const [open, setOpen] = useState(false);
+  const query = useActivity(worldId, 'world', undefined, nationId, open);
+  const items = (query.data?.pages ?? []).flatMap(({ items }) => items.filter((item) => item.source === 'nation'));
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>국가열전</summary>
+      {open && (
+        <>
+          {query.isPending ? <LoadingState /> : null}
+          {query.isError ? (
+            <QueryError
+              error={query.error}
+              notFound="국가 기록을 찾을 수 없습니다"
+              onRetry={() => void query.refetch()}
+            />
+          ) : null}
+          {query.isSuccess &&
+            (items.length ? (
+              <ol className={styles.lines}>
+                {items.map(({ id, year, month, text }) => (
+                  <li key={id}>
+                    <span className={styles.date}>{formatYearMonth({ year, month })}</span> {text}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <EmptyState title="공개 사건 기록이 없습니다" />
+            ))}
+          <MoreButton query={query} />
+        </>
+      )}
+    </details>
   );
 }
 
@@ -119,14 +177,14 @@ interface RecordPage {
   nextCursor: string | null;
 }
 
-// 기록 한 종류를 보여 준다. 최신순 30개씩 받고 더 보기로 이어 받는다. 메인 안에서 늘어나며 다른 화면으로 가지 않는다.
+// 기록 한 종류를 보여 준다. 최신순 30개씩 받고 더 보기로 이어 받는다. 판 안에서 늘어나며 다른 화면으로 가지 않는다.
 export function RecordList({
   kind,
   worldId,
   clock,
   nations,
   cities = [],
-  hasNation = true,
+  nationId,
   compact = false,
   worldLines = true,
 }: {
@@ -136,13 +194,14 @@ export function RecordList({
   nations: readonly MapNation[];
   // 중원 정세 글줄의 도시 이름. 없으면 도시 번호로 쓴다.
   cities?: readonly Pick<MapCity, 'key' | 'name'>[];
-  hasNation?: boolean;
+  /** 국가 기록을 볼 때 지금 소속 나라. 재야면 null, 아직 모르면 비운다. */
+  nationId?: number | null | undefined;
   compact?: boolean;
   // 연감 달마다 앞 달과 견준 영토 글줄과 월단평 머리글을 쓸지. 서버 사건(WorldFeed)이 있으면 끈다.
   worldLines?: boolean;
 }) {
-  const enabled = kind !== 'nation' || hasNation;
-  const query = useRecords(kind, worldId, enabled);
+  const enabled = kind !== 'nation' || nationId !== null;
+  const query = useRecords(kind, worldId, enabled, nationId);
   if (!enabled) return <EmptyState title="소속 국가가 없습니다" />;
   if (query.isPending) return <LoadingState />;
   if (query.isError) {
@@ -156,10 +215,41 @@ export function RecordList({
   return (
     <TextEntityScope worldId={worldId}>
       <div className={compact ? `${styles.records} ${styles.compact}` : styles.records} data-record-kind={kind}>
+        {kind === 'nation' && !compact ? <NationChronicle worldId={worldId} nationId={nationId} /> : null}
         {body ?? <EmptyState title={emptyText[kind]} />}
         {compact ? <MoreLink worldId={worldId} tab={kind} /> : <MoreButton query={query} />}
       </div>
     </TextEntityScope>
+  );
+}
+
+function NationChronicle({ worldId, nationId }: { worldId: string; nationId: number | null | undefined }) {
+  const trpc = useTRPC();
+  const query = useCursorPages([...trpc.records.nationEvents.queryKey({ worldId }), nationId ?? null], (cursor) =>
+    trpcClient.records.nationEvents.query(withCursor({ worldId }, cursor)),
+  );
+  if (query.isPending) return <p role="status">국가 사건을 불러오는 중…</p>;
+  if (query.isError)
+    return (
+      <QueryError error={query.error} notFound="국가 기록을 찾을 수 없습니다" onRetry={() => void query.refetch()} />
+    );
+  const items = query.data.pages.flatMap(({ items }) => items);
+  if (!items.length) return null;
+  return (
+    <details>
+      <summary>국가 사건</summary>
+      <ol className={styles.lines}>
+        {items.map(({ id, year, month, text }) => (
+          <li key={id} className={styles.line}>
+            <span className={`num ${styles.date}`}>{formatYearMonth({ year, month })}</span>
+            <span className={styles.text}>
+              <Rich text={text} />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <MoreButton query={query} />
+    </details>
   );
 }
 
@@ -238,6 +328,46 @@ interface NationItem {
   rice: number;
 }
 
+function outcomeText(text: string) {
+  return text.split(/(성공|실패)(?=[ :.,·]|$)/u).map((part, index) =>
+    index % 2 === 0 ? (
+      <Rich key={index} text={part} />
+    ) : (
+      <strong key={index} className={part === '실패' ? styles.failedOutcome : styles.successfulOutcome}>
+        {part}
+      </strong>
+    ),
+  );
+}
+
+type BattlePhase = NonNullable<BattleItem['phases']>[number];
+
+// 교전 단계 한 줄. 누가 얼마나 잃었고 무엇이 발동했는지 풀어 쓴다.
+function battlePhaseText(phase: BattlePhase): string {
+  const target = phase.opponent ? `${phase.opponent} 상대, ` : '';
+  const sniped = [phase.attackerSniped ? '공격 측 저격' : '', phase.defenderSniped ? '수비 측 저격' : ''];
+  if (phase.kind === 'hold') return target + ['수비 측 교전 저지', ...sniped].filter(Boolean).join(', ');
+  const tactic = (side: string, used: BattlePhase['attackerTactic']) =>
+    used ? `${side} ${used.name} ${used.success ? '성공' : '실패'}` : '';
+  return (
+    target +
+    [
+      `${phase.kind === 'volley' ? '선제 사격' : '교전'}에서 공격 측 ${n(phase.attackerLoss)}명, 수비 측 ${n(phase.defenderLoss)}${phase.opponent === '성벽' ? '' : '명'} 피해`,
+      phase.attackerEvaded ? '공격 측 회피' : '',
+      phase.defenderEvaded ? '수비 측 회피' : '',
+      phase.attackerCritical ? '공격 측 필살' : '',
+      phase.defenderCritical ? '수비 측 필살' : '',
+      tactic('공격 측', phase.attackerTactic),
+      tactic('수비 측', phase.defenderTactic),
+      ...(phase.attackerTraits ?? []).map((trait) => `공격 측 ${trait}`),
+      ...(phase.defenderTraits ?? []).map((trait) => `수비 측 ${trait}`),
+      ...sniped,
+    ]
+      .filter(Boolean)
+      .join(', ')
+  );
+}
+
 export function GeneralLogList({ items, clock }: { items: readonly GeneralItem[]; clock: Clock }) {
   return (
     <ol className={styles.lines}>
@@ -248,11 +378,11 @@ export function GeneralLogList({ items, clock }: { items: readonly GeneralItem[]
           {item.kind === 'failure' ? <Tag tone="danger">실패</Tag> : null}
           <span className={styles.text}>
             {/* 기록 글은 자기 칸에 둔다. 뒤의 시각과 글자가 섞이지 않아 글 그대로 찾을 수 있다(e2e messages). */}
-            <span>
-              <Rich text={item.text} />
-            </span>
+            <span>{outcomeText(item.text)}</span>
             {clockOf(item.createdAt) ? (
-              <small className={`num ${styles.clock}`}>{clockOf(item.createdAt)}</small>
+              <time className={`num ${styles.clock}`} dateTime={item.createdAt} title="실행 시각 (한국 표준시)">
+                {clockOf(item.createdAt)}
+              </time>
             ) : null}
           </span>
         </li>
@@ -310,7 +440,7 @@ function NationHistoryTable({ items, clock }: { items: readonly NationItem[]; cl
 }
 
 // 연감 목록. 기록 화면의 월별 세력은 달마다 세력 크기만(lines=false) 보인다.
-// 서버 사건 조회(records.activity)를 못 쓸 때만 메인 중원 정세가 이 목록으로 돌아와, 달마다 앞 달과 도시 소유를 견주어
+// 서버 사건 조회(records.activity)를 못 쓸 때만 중원 정세가 이 목록으로 돌아와, 달마다 앞 달과 도시 소유를 견주어
 // 글줄을 만든다(compact). 이때는 글줄만 보인다.
 export function WorldHistoryList({
   items,
@@ -338,7 +468,7 @@ export function WorldHistoryList({
       : [],
   }));
   const shown = compact ? months.filter((month) => month.lines.length > 0) : months;
-  // 메인에서 불러온 달에 변화가 하나도 없으면 가장 최근 달의 세력 수만 한 줄로 쓴다.
+  // 불러온 달에 변화가 하나도 없으면 가장 최근 달의 세력 수만 한 줄로 쓴다.
   if (shown.length === 0 && months[0]) {
     const latest = months[0].item;
     return (
@@ -348,7 +478,7 @@ export function WorldHistoryList({
             {latest.year}년 {latest.month}월
           </span>
           <span className={styles.text}>
-            영토 변화 없음 · 세력 {latest.nations.filter((x) => x.cities > 0).length}곳 · 공백지{' '}
+            영토 변화 없음, 세력 {latest.nations.filter((x) => x.cities > 0).length}곳, 공백지{' '}
             {latest.cities.filter((city) => city.nationId === null).length}성
           </span>
         </li>
@@ -388,6 +518,9 @@ export function WorldHistoryList({
                       <NationBadge name={nation?.name ?? `국가 ${entry.nationId}`} color={nation?.color ?? null} />
                       <span className="num">
                         {entry.cities}성 {entry.generals}명
+                        {'power' in entry && typeof entry.power === 'number'
+                          ? `, 국력 ${entry.power.toLocaleString('ko-KR')}`
+                          : ''}
                       </span>
                     </span>
                   );
@@ -453,8 +586,18 @@ function FeedList({
 const feedClass = (compact: boolean) => (compact ? `${styles.records} ${styles.compact}` : styles.records);
 
 // 장수 동향 (원작 메인 첫 칸). 온 세상 장수의 공개 평판 사건과 건국·멸망·선전포고·점령을 최신순으로 쓴다.
-export function ActivityFeed({ worldId, compact = false }: { worldId: string; compact?: boolean }) {
-  const query = useActivity(worldId, 'all');
+export function ActivityFeed({
+  worldId,
+  compact = false,
+  biography = false,
+  period,
+}: {
+  worldId: string;
+  compact?: boolean;
+  biography?: boolean;
+  period?: ActivityPeriod | undefined;
+}) {
+  const query = useActivity(worldId, biography ? 'biography' : 'all', period);
   if (query.isPending) return <LoadingState />;
   if (query.isError)
     return <QueryError error={query.error} notFound="월드를 찾을 수 없습니다" onRetry={() => void query.refetch()} />;
@@ -465,7 +608,7 @@ export function ActivityFeed({ worldId, compact = false }: { worldId: string; co
         {lines.length > 0 ? (
           <FeedList lines={compact ? lines.slice(0, MAIN_RECORD_LINES) : lines} testId="activity-feed" monthOnly />
         ) : (
-          <EmptyState title="장수 동향이 아직 없습니다" />
+          <EmptyState title={biography ? '열전에 기록된 임관, 임명, 전공이 없습니다' : '장수 동향이 아직 없습니다'} />
         )}
         {compact ? <MoreLink worldId={worldId} tab="activity" /> : <MoreButton query={query} />}
       </div>
@@ -547,6 +690,16 @@ export function BattleList({ worldId }: { worldId: string }) {
                   <Portrait id={item.portraitId} name="공격 장수" variant="icon" size={20} decorative />{' '}
                   <Rich text={battleText(item.text)} />
                 </span>
+                {item.phases?.length ? (
+                  <details>
+                    <summary>교전 단계</summary>
+                    <ol>
+                      {item.phases.map((phase, index) => (
+                        <li key={index}>{battlePhaseText(phase)}</li>
+                      ))}
+                    </ol>
+                  </details>
+                ) : null}
               </li>
             ))}
           </ol>

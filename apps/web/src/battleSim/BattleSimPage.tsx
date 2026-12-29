@@ -1,5 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
-import { useWorldId, useWorldRules } from '../game/queries';
+import { useQuery } from '@tanstack/react-query';
+import { useTRPC } from '../trpc';
+import { useHome, useWorldId, useWorldRules } from '../game/queries';
 import { DisabledReason } from '../ui/DisabledReason';
 import { ErrorState, LoadingState } from '../ui/States';
 import { ValueDelta } from '../ui/ValueDelta';
@@ -24,11 +26,11 @@ import { useBattleWorker, type BattleWorkerState } from './useBattleWorker';
 import styles from './BattleSimPage.module.css';
 
 // /w/:worldId/simulator. 보조 화면이다 (T4-34). 사용자가 넣은 가정으로 교전 한 번을 Web Worker에서 계산한다.
-// 이 월드의 병종표 조회(resources.worldRules) 말고는 tRPC를 부르지 않고 게임 상태에서 값을 채우지 않는다 (T4-86).
+// 내 장수 가져오기는 게임 레이아웃과 같은 home.get 조회를 쓴다 (INT-26).
 // 저장소(sessionStorage 등)를 읽거나 쓰지 않는다.
 
 const ERROR_TEXT: Record<Exclude<BattleWorkerState, { status: 'idle' | 'running' | 'done' }>['code'], string> = {
-  INVALID_INPUT: '계산기가 입력을 받지 않았습니다.',
+  INVALID_INPUT: '넣은 값으로는 계산할 수 없습니다.',
   UNIT_SET_INVALID: '병종표를 읽지 못했습니다.',
   FAILED: '계산하지 못했습니다.',
   WORKER: '계산기를 실행하지 못했습니다.',
@@ -42,7 +44,14 @@ export function BattleSimPage() {
       <h1 id="battle-sim-title">전투 시뮬레이터</h1>
       {rules.data ? (
         // 월드가 바뀌면 폼과 Worker를 새로 만든다. 앞 월드의 병종표가 남지 않는다.
-        <BattleSimForm key={worldId} unitSetKey={rules.data.unitSetKey} unitSet={rules.data.unitSet} />
+        <BattleSimForm
+          key={worldId}
+          worldId={worldId}
+          unitSetKey={rules.data.unitSetKey}
+          unitSet={rules.data.unitSet}
+          fiveStats={rules.data.statRules.count === 5}
+          battleAffinity={rules.data.battleAffinity}
+        />
       ) : (
         <>
           {rules.isError ? (
@@ -57,12 +66,36 @@ export function BattleSimPage() {
   );
 }
 
-function BattleSimForm({ unitSetKey, unitSet }: { unitSetKey: string; unitSet: WorldUnitSet }) {
+function BattleSimForm({
+  worldId,
+  unitSetKey,
+  unitSet,
+  fiveStats,
+  battleAffinity,
+}: {
+  worldId: string;
+  unitSetKey: string;
+  unitSet: WorldUnitSet;
+  fiveStats: boolean;
+  battleAffinity: 'multiply' | undefined;
+}) {
+  const home = useHome(worldId);
+  const trpc = useTRPC();
+  const campaign = useQuery({
+    ...trpc.campaign.get.queryOptions({ worldId }),
+    enabled: Boolean(home.data?.general),
+    retry: false,
+  });
+  const [campaignUnit, setCampaignUnit] = useState('');
+  const general = home.isError ? undefined : home.data?.general;
   const units = useMemo(() => worldUnits(unitSet), [unitSet]);
   // shortcut: 장수 병종이 없는 병종표면 0으로 두어 병종 칸 오류로 보인다. 실제 출병도 그런 표로는 돌지 않는다.
   const [form, setForm] = useState<BattleForm>(() => defaultForm(units.defaultId ?? 0));
   const { state, run, cancel, retry } = useBattleWorker(unitSet);
-  const checked = useMemo(() => checkForm(form, units.all), [form, units]);
+  const checked = useMemo(
+    () => checkForm(form, units.all, { recordPhases: true, ...(battleAffinity ? { coefMode: battleAffinity } : {}) }),
+    [form, units, battleAffinity],
+  );
   const problems = useMemo(() => {
     const byField = new Map<string, FieldProblem>();
     for (const found of checked.problems) if (!byField.has(found.field)) byField.set(found.field, found);
@@ -74,12 +107,51 @@ function BattleSimForm({ unitSetKey, unitSet }: { unitSetKey: string; unitSet: W
   const set = (key: 'wall' | 'defence' | 'attackerTech' | 'defenderTech' | 'seed', value: string) =>
     setForm((f) => ({ ...f, [key]: value }));
   const wall = form.defenderKind === 'wall';
+  const importAttacker = (unitId?: number) => {
+    if (!general) return;
+    const nation = home.data?.nation;
+    const unit = unitId === undefined ? undefined : campaign.data?.units.find(({ id }) => id === unitId);
+    if (unitId !== undefined && !unit) return;
+    const commander = unit ? campaign.data?.people.find(({ id }) => id === unit.commanderId) : general;
+    if (!commander) return;
+    const force = unit ?? general;
+    const useOwnTraits = commander.id === general.id;
+    const battleHeritage = { ...general.heritageBenefits };
+    delete battleHeritage.domesticSuccess;
+    delete battleHeritage.domesticFailure;
+    const traits = {
+      ...(general.personalityEffects ? { personality: general.personalityEffects.name } : {}),
+      ...(general.combatSpecialty ? { specialty: general.combatSpecialty.name } : {}),
+      ...(general.combatSpecialty?.veteran && general.battleWins ? { wins: general.battleWins } : {}),
+      ...(general.battleTactics ? { tactics: general.battleTactics } : {}),
+      ...(general.battleEquipment && Object.keys(general.battleEquipment).length
+        ? { equipment: general.battleEquipment }
+        : {}),
+      ...(Object.keys(battleHeritage).length ? { heritage: battleHeritage } : {}),
+      ...(general.proficiency?.length
+        ? { proficiency: Object.fromEntries(general.proficiency.map(({ armType, value }) => [armType, value])) }
+        : {}),
+    };
+    setForm((current) => ({
+      ...current,
+      statProfile: fiveStats ? 'five-stats' : 'legacy',
+      attackerTraits: useOwnTraits && Object.keys(traits).length ? traits : undefined,
+      attacker: {
+        crew: String(unit?.troops ?? general.crew),
+        crewType: units.generals.some(({ id }) => id === force.crewType) ? String(force.crewType) : '',
+        train: String(force.train),
+        atmos: String(force.atmos),
+      },
+      attackerTech: String(nation && 'tech' in nation ? nation.tech : 0),
+      attackerCommander: { leadership: String(commander.leadership), strength: String(commander.strength) },
+    }));
+  };
 
   return (
     <>
       <p className={styles.muted}>
-        양쪽 값과 시드는 직접 넣습니다. 다른 국가의 값은 불러오지 않습니다. 병종표는 이 월드의 병종표({unitSetKey})
-        기준입니다.
+        이 월드의 병종표({unitSetKey})로 한 번 맞붙은 결과를 계산합니다. 공격 칸에는 내 장수의 값을 가져올 수 있지만
+        다른 국가의 값은 가져오지 못합니다.
       </p>
 
       <form
@@ -104,11 +176,68 @@ function BattleSimForm({ unitSetKey, unitSet }: { unitSetKey: string; unitSet: W
           </select>
         </label>
         <p className={styles.muted}>
-          월드의 규칙에 맞춰 고르세요. 지휘관 값은 직접 넣는 가정값이며 실제 장수의 비공개 수치는 불러오지 않습니다.
+          월드의 규칙에 맞춰 고르세요. 지휘관 값은 어림해서 직접 넣습니다. 실제 장수의 감춰진 수치는 불러오지 않습니다.
         </p>
         <div className={styles.sides}>
           <fieldset className={styles.side}>
             <legend>공격</legend>
+            {general ? (
+              <button type="button" className={styles.primary} onClick={() => importAttacker()}>
+                내 장수 값 가져오기
+              </button>
+            ) : null}
+            {campaign.data?.units.length ? (
+              <div className={styles.row}>
+                <label className={styles.field}>
+                  내 부곡
+                  <select
+                    className={styles.input}
+                    value={campaignUnit}
+                    onChange={(event) => setCampaignUnit(event.target.value)}
+                  >
+                    <option value="">부곡 선택</option>
+                    {campaign.data.units.map((unit) => (
+                      <option value={unit.id} key={unit.id}>
+                        {units.generals.find(({ id }) => id === unit.crewType)?.name ?? unit.crewType},{' '}
+                        {unit.troops.toLocaleString('ko-KR')}명
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  disabled={!campaignUnit}
+                  onClick={() => importAttacker(Number(campaignUnit))}
+                >
+                  부곡 값 가져오기
+                </button>
+              </div>
+            ) : null}
+            {form.attackerTraits ? (
+              <div className={styles.row}>
+                <span>
+                  {[
+                    form.attackerTraits.personality,
+                    form.attackerTraits.specialty,
+                    form.attackerTraits.wins ? `승리 ${form.attackerTraits.wins}회` : null,
+                    form.attackerTraits.proficiency && '병종 숙련',
+                    form.attackerTraits.tactics && '전투계략',
+                    form.attackerTraits.heritage && '유산 혜택',
+                    form.attackerTraits.equipment && '장비 전투 효과',
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </span>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => setForm((current) => ({ ...current, attackerTraits: undefined }))}
+                >
+                  가져온 효과 빼기
+                </button>
+              </div>
+            ) : null}
             <ForceFields
               side="attacker"
               form={form.attacker}
@@ -275,7 +404,7 @@ function CommanderFields({
           field={`commanders.${side}.${key}`}
           value={value[key]}
           problems={problems}
-          hint="0~100, 가정한 실제 지휘관 값"
+          hint="0~100, 짐작한 지휘관 값"
           onChange={(next) => onChange(key, next)}
         />
       ))}
@@ -406,8 +535,8 @@ function Assumptions() {
   return (
     <div className={styles.assumptions} role="note" aria-label="계산 가정">
       <p>
-        교전 한 번만 계산합니다. 출병 전 군량 소비와 굶주림에 따른 사기 감소, 수비 장수 여럿과 성벽으로 이어지는 교전,
-        실제 턴의 난수 흐름은 넣지 않았습니다. 그래서 실제 턴의 전투 결과와 다를 수 있습니다.
+        교전 한 번만 계산하므로 실제 턴의 전투 결과와 다를 수 있습니다. 출병 전에 드는 군량과 굶주려 떨어지는 사기, 여러
+        수비 장수와 성벽을 잇달아 상대하는 교전, 실제 턴의 운은 넣지 않았습니다.
       </p>
     </div>
   );
@@ -461,7 +590,7 @@ function ResultPanel({
         <>
           {!sameBody(state.result, current) ? (
             <p className={styles.stale} data-testid="result-stale">
-              지금 입력과 다른 값으로 계산한 결과입니다.
+              값을 바꾸기 전에 계산한 결과입니다.
             </p>
           ) : null}
           <dl className={styles.meta}>
@@ -472,7 +601,7 @@ function ResultPanel({
             <dt>지휘관 보정</dt>
             <dd data-testid="result-commanders">
               {state.result.input.commanders
-                ? `공격 통솔 ${state.result.input.commanders.attacker.leadership}·무력 ${state.result.input.commanders.attacker.strength}, ${state.result.input.commanders.defender ? `수비 통솔 ${state.result.input.commanders.defender.leadership}·무력 ${state.result.input.commanders.defender.strength}` : '성벽 보정 없음'}`
+                ? `공격 통솔 ${state.result.input.commanders.attacker.leadership}, 무력 ${state.result.input.commanders.attacker.strength} / ${state.result.input.commanders.defender ? `수비 통솔 ${state.result.input.commanders.defender.leadership}, 무력 ${state.result.input.commanders.defender.strength}` : '성벽 보정 없음'}`
                 : '구형 월드, 보정 없음'}
             </dd>
           </dl>
@@ -495,6 +624,39 @@ function ResultPanel({
               defence={state.result.input.defence}
             />
           </div>
+          {state.result.phases?.length ? (
+            <details>
+              <summary>교전 단계</summary>
+              <ol>
+                {state.result.phases.map((phase, index) => (
+                  <li key={index}>
+                    {{ volley: '선제 사격', hold: '저지', exchange: '교전' }[phase.kind]}
+                    {': '}
+                    {[
+                      `공격군 손실 ${phase.attackerLoss.toLocaleString('ko-KR')}`,
+                      `수비군 손실 ${phase.defenderLoss.toLocaleString('ko-KR')}`,
+                      phase.attackerEvaded ? '공격 측 회피' : '',
+                      phase.defenderEvaded ? '수비 측 회피' : '',
+                      phase.attackerCritical ? '공격 측 필살' : '',
+                      phase.defenderCritical ? '수비 측 필살' : '',
+                      phase.attackerSniped ? '공격 측 저격' : '',
+                      phase.defenderSniped ? '수비 측 저격' : '',
+                      phase.attackerTactic
+                        ? `공격 측 ${phase.attackerTactic.name} ${phase.attackerTactic.success ? '성공' : '실패'}`
+                        : '',
+                      phase.defenderTactic
+                        ? `수비 측 ${phase.defenderTactic.name} ${phase.defenderTactic.success ? '성공' : '실패'}`
+                        : '',
+                      ...(phase.attackerTraits ?? []).map((trait) => `공격 측 ${trait}`),
+                      ...(phase.defenderTraits ?? []).map((trait) => `수비 측 ${trait}`),
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : null}
           <div className={styles.row}>
             <button type="button" className={styles.secondary} onClick={onRetry}>
               같은 값으로 다시 실행
@@ -527,7 +689,7 @@ function ForceResult({
   return (
     <div className={styles.force} data-testid={`result-${side}`}>
       <h3>
-        {title} · {unitName(start.crewType) ?? `병종 ${start.crewType}`}
+        {title}, {unitName(start.crewType) ?? `병종 ${start.crewType}`}
       </h3>
       <table className={styles.table}>
         <thead>
@@ -563,11 +725,10 @@ function ForceResult({
       </table>
       <p className={styles.muted}>
         훈련 <span className="num">{start.train}</span>
-        {wall ? ' (고정)' : ''} · 기술 <span className="num">{tech.toLocaleString('ko-KR')}</span>
+        {wall ? ' (고정)' : ''}, 기술 <span className="num">{tech.toLocaleString('ko-KR')}</span>
         {wall ? (
           <>
-            {' '}
-            · 수비 <span className="num">{defence.toLocaleString('ko-KR')}</span>
+            , 수비 <span className="num">{defence.toLocaleString('ko-KR')}</span>
           </>
         ) : null}
       </p>

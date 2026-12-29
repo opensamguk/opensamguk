@@ -54,11 +54,11 @@ npcCommitTest('AC-INT-11 A 이전 표시→실제 NPC commit→명시적 최신 
     expect(after.state.generals[492]!.gold).toBe(before.state.generals[492]!.gold - 500);
     expect(after.state.generals[492]!.rice).toBe(before.state.generals[492]!.rice);
     expect(after.state.campaign!.attempts.filter((a) => a.masterId === 492 && a.personId === npc.id)).toHaveLength(1);
-    await expect(offer.panel()).not.toContainText('요청 접수를 확인하는 중입니다.');
+    await expect(offer.panel()).not.toContainText('요청이 들어갔는지 알아보는 중입니다.');
     expect(posts).toHaveLength(1);
     await checkDraft();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1440);
-    releasePolls();
+    await releasePolls();
     offer.journal.push({
       case: 'A',
       stale: old.revision,
@@ -70,7 +70,7 @@ npcCommitTest('AC-INT-11 A 이전 표시→실제 NPC commit→명시적 최신 
   }),
 );
 
-npcCommitTest('AC-INT-11 B 최신 실제 조회 후 NPC commit은409·접수0·비용0', async ({ offer }) =>
+npcCommitTest('AC-INT-11 B 최신 실제 조회 후 NPC commit은409, 접수0, 비용0', async ({ offer }) =>
   offer.run(async () => {
     const main = offer.worlds[0]!;
     const before = await offer.board();
@@ -86,7 +86,7 @@ npcCommitTest('AC-INT-11 B 최신 실제 조회 후 NPC commit은409·접수0·�
     gate.release();
     await expect.poll(() => posts.length).toBe(1);
     expect(posts[0]!.status).toBe(409);
-    await expect(offer.panel()).toContainText('휘하 현황을 다시 불러오세요.');
+    await expect(offer.panel()).toContainText('그사이 휘하가 바뀌었습니다. 새로 불러와 주세요.');
     expect(await main.hold.db.inputEvent.count({ where: { worldId: main.id } })).toBe(count);
     expect(hashState(await offer.snapshot(main))).toBe(hashState(await offer.snapshot(offer.worlds[1]!)));
     expect(posts).toHaveLength(1);
@@ -95,7 +95,7 @@ npcCommitTest('AC-INT-11 B 최신 실제 조회 후 NPC commit은409·접수0·�
   }),
 );
 
-lateOnboardingTest('AC-INT-11 C 선행 정상 입력 뒤 engine STALE은 비용·시도·후속 RNG에 영향0', async ({ offer }) =>
+lateOnboardingTest('AC-INT-11 C 선행 정상 입력 뒤 engine STALE은 비용, 시도, 후속 RNG에 영향0', async ({ offer }) =>
   offer.run(async () => {
     const [main, control] = offer.worlds;
     // 같은 실제 NPC commit을 두 월드에서 먼저 확정한다. 접수 뒤 NPC가 먼저 실행된다고 가정하지 않는다.

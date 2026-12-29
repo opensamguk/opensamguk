@@ -4,9 +4,8 @@
 }
 .table {
   width: 100%;
-  /* 키트 줄 그림은 칸마다 border-image로 그리므로 칸을 겹치지 않게 둔다(kitFrame.module.css). */
   border-collapse: separate;
-  border-spacing: 0;
+  border-spacing: 0 1px;
   font-size: var(--text-sm);
 }
 .caption {
@@ -14,7 +13,7 @@
   font-weight: 600;
   padding-bottom: var(--space-1);
 }
-/* 머리글은 키트 표 머리 위 한지 글자, 몸통은 키트 표 줄 (INT-29). 그림과 색은 kitFrame.module.css가 정한다. */
+/* 머리글과 줄의 그림과 색은 kitFrame.module.css가 정한다. */
 .table thead th {
   position: sticky;
   top: 0;
@@ -49,6 +48,19 @@
   min-width: 1em;
 }
 
+/* 손가락으로 쓰는 기기는 표가 넓게 펴져도 누르는 자리를 44px로 둔다. */
+@media (pointer: coarse) {
+  .sort,
+  .table td a,
+  .table td button {
+    display: inline-flex;
+    align-items: center;
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
 .mobileSort {
   display: flex;
   flex-wrap: wrap;
@@ -73,7 +85,8 @@
   font-size: 16px;
   color: var(--color-text);
   background: var(--color-surface-raised);
-  border: 2px solid var(--color-ink);
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
   border-radius: var(--radius);
   padding: var(--space-1) var(--space-2);
 }

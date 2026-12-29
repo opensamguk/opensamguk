@@ -7,7 +7,15 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bodyLength, type MessageItem, type MessageScope, type NationNotice, type UnreadResponse } from './api';
 import { clearDrafts, readDraft } from './drafts';
-import { mergeMessages, prependSent, unreadBadges, unreadReceivedIds, unreadTotal, visibleScopes } from './merge';
+import {
+  mergeMessages,
+  prependSent,
+  unreadBadges,
+  unreadNote,
+  unreadReceivedIds,
+  unreadTotal,
+  visibleScopes,
+} from './merge';
 
 // 화면은 실제 AppRouter 타입의 tRPC 클라이언트로 부른다. 여기서는 네트워크 대신 마지막 link만 바꿔
 // 실제로 나가는 path·input·AbortSignal을 기록하고 path별 처리기의 값을 돌려준다.
@@ -45,7 +53,6 @@ const { TRPCProvider, trpc, trpcClient } = await import('../trpc');
 const { useAuthorityWatch } = await import('./authority');
 const { MessagePanel, MessageRow, pickerName } = await import('./MessagePanel');
 const { NationNoticeBox, NationNoticePopup } = await import('./NationNotice');
-const { MessageButton } = await import('./MessageDock');
 
 const WORLD = 'w1';
 const keys = {
@@ -249,6 +256,24 @@ describe('메시지 패널', () => {
     expect(other.querySelector('[data-variant="icon"]')!.getAttribute('data-state')).toBe('fallback');
   });
 
+  it('받는 장수 목록에서 군주와 참모와 외교권자를 구별한다', async () => {
+    const nation = { id: 1, name: '촉', color: '#445566' };
+    on('message.recipients', () => ({
+      generals: [
+        { id: 7, name: '유비', officerLevel: 12, nation },
+        { id: 8, name: '제갈량', officerLevel: 11, nation },
+        { id: 9, name: '관우', officerLevel: 10, nation },
+        { id: 10, name: '장비', officerLevel: 1, isAmbassador: true, nation },
+      ],
+      nations: [],
+    }));
+    renderWith(<MessagePanel worldId={WORLD} />);
+    expect(await screen.findByRole('option', { name: '유비 (군주) (촉)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '제갈량 (참모) (촉)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '관우 (촉)' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '장비 (외교권자) (촉)' })).toBeTruthy();
+  });
+
   it('보내기 실패는 입력을 지우지 않고 서버 문장을 입력칸 설명으로 붙인다', async () => {
     let sends = 0;
     on('message.send', () => {
@@ -272,14 +297,22 @@ describe('메시지 패널', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: '보내기' }));
     await waitFor(() =>
-      expect(screen.getByRole('alert').textContent).toBe('보내지 못했습니다. 연결을 확인하고 다시 보내세요.'),
+      expect(screen.getByRole('alert').textContent).toBe('보내지 못했습니다. 인터넷 연결을 살펴 주세요.'),
     );
-    expect(callsTo('message.send').at(-1)?.input).toEqual({
+    const [first, second] = callsTo('message.send').map((call) => call.input as { requestId: string });
+    expect(second).toEqual({
       worldId: WORLD,
       scope: 'PRIVATE',
       body: '군량을 보내 주시오',
       toGeneralId: 7,
+      requestId: expect.stringMatching(/^[0-9a-f-]{36}$/) as string,
     });
+    // AC-INT-31-2 같은 글을 다시 보내면 같은 번호라 두 번 실리지 않고, 글을 고치면 새 번호다.
+    expect(second!.requestId).toBe(first!.requestId);
+    fireEvent.change(box, { target: { value: '군량을 급히 보내 주시오' } });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    await waitFor(() => expect(callsTo('message.send')).toHaveLength(3));
+    expect((callsTo('message.send')[2]!.input as { requestId: string }).requestId).not.toBe(first!.requestId);
   });
 
   it('보내면 응답 행을 맨 위에 넣고 재조회가 같은 id를 가져와도 한 줄이다', async () => {
@@ -333,7 +366,7 @@ describe('메시지 패널', () => {
     fireEvent.click(screen.getByRole('button', { name: '보내기' }));
     await waitFor(() =>
       expect(callsTo('message.send').map((call) => call.input)).toEqual([
-        { worldId: WORLD, scope: 'WORLD', body: '월드 대화' },
+        { worldId: WORLD, scope: 'WORLD', body: '월드 대화', requestId: expect.any(String) as string },
       ]),
     );
   });
@@ -461,7 +494,7 @@ describe('권한 변경', () => {
       pageParams: [null],
     });
     client.setQueryData(keys.recipients, {
-      generals: [{ id: 99, portraitId: null, name: '남의 장수', nation: null }],
+      generals: [{ id: 99, portraitId: null, name: '남의 장수', officerLevel: 0, nation: null, isAmbassador: false }],
       nations: [],
     });
     client.setQueryData(keys.worldNotices, {
@@ -499,7 +532,11 @@ describe('권한 변경', () => {
     on('message.send', () => late.promise);
     fireEvent.click(screen.getByRole('button', { name: '보내기' }));
     await waitFor(() => expect(callsTo('message.send')).toHaveLength(1));
-    expect(callsTo('message.send')[0]!.input).toEqual({ worldId: WORLD, scope: 'NATION', body: '옛 국가에 보냄' });
+    expect(callsTo('message.send')[0]!.input).toMatchObject({
+      worldId: WORLD,
+      scope: 'NATION',
+      body: '옛 국가에 보냄',
+    });
     await moveTo(2, 1);
     // 새 국가의 국가 목록을 서버에서 다시 받은 뒤에 늦은 응답을 넘긴다. 막지 않으면 이 첫 쪽에 들어간다.
     await waitFor(() => expect(screen.getByRole('tab', { name: '국가' }).getAttribute('aria-selected')).toBe('true'));
@@ -525,7 +562,7 @@ describe('권한 변경', () => {
     fireEvent.click(screen.getByRole('button', { name: '보내기' }));
     await waitFor(() => expect(callsTo('message.send')).toHaveLength(1));
     await moveTo(2, 1);
-    await act(async () => late.reject(serverError('FORBIDDEN', '이 범위의 메시지를 읽을 수 없습니다.')));
+    await act(async () => late.reject(serverError('FORBIDDEN', '이 메시지를 볼 권한이 없습니다.')));
     await settle();
     expect(screen.queryByRole('alert')).toBeNull();
     expect((screen.getByRole('textbox', { name: '메시지 내용' }) as HTMLTextAreaElement).value).toBe('늦게 실패할 글');
@@ -568,6 +605,28 @@ describe('권한 변경', () => {
     expect(box.textContent).not.toContain('A 새 공지');
     expect(screen.queryByRole('textbox')).toBeNull();
     expect(client.getQueryData(keys.notice)).toMatchObject({ nationId: 2, revision: 5 });
+  });
+
+  it('AC-INT-31-2 공지는 고치기 시작한 판으로 저장하고, 남이 먼저 고쳤으면 새 공지를 보여 주며 쓰던 글을 남긴다', async () => {
+    home = { nationId: 1, officerLevel: 12 };
+    on('notice.nation.get', () => notice(1, 3, 'A 공지', false, true));
+    renderWith(<NationNoticeBox worldId={WORLD} />);
+    fireEvent.click(await screen.findByRole('button', { name: '고치기' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '내가 쓴 공지' } });
+    on('notice.nation.set', () => {
+      throw TRPCClientError.from({
+        error: { message: '공지가 그사이 바뀌었습니다.', code: -32000, data: { code: 'CONFLICT' } },
+      });
+    });
+    on('notice.nation.get', () => notice(1, 4, '남이 쓴 공지', false, true));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    expect((await screen.findByRole('group', { name: '지금 공지' })).textContent).toContain('남이 쓴 공지');
+    expect(callsTo('notice.nation.set')[0]!.input).toMatchObject({ revision: 3, body: '내가 쓴 공지' });
+    expect(screen.getByRole<HTMLTextAreaElement>('textbox').value).toBe('내가 쓴 공지');
+    on('notice.nation.set', () => notice(1, 5, '내가 쓴 공지', false, true));
+    fireEvent.click(screen.getByRole('button', { name: '저장' }));
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(callsTo('notice.nation.set')[1]!.input).toMatchObject({ revision: 4, body: '내가 쓴 공지' });
   });
 
   it('home 재조회가 UNAUTHORIZED로 끝나면 권한을 거두고 늦은 query·send 응답이 화면을 다시 채우지 않는다', async () => {
@@ -860,28 +919,10 @@ describe('INT-25 메시지의 장수 얼굴과 이름', () => {
   });
 });
 
-describe('INT-25 AC-INT-25 위 띠 메시지 단추', () => {
-  it('안 읽음 배지를 개인·외교·기타로 나누고 외교는 다른 색으로 쓴다', async () => {
-    on('message.unread', () => ({ PRIVATE: 2, NATION: 1, DIPLOMACY: 3, WORLD: 0 }));
-    renderWith(<MessageButton worldId={WORLD} open={false} onToggle={() => {}} />);
-    const button = await screen.findByRole(
-      'button',
-      { name: '메시지, 안 읽음 개인 2건, 외교 3건, 기타 1건' },
-      { timeout: 5_000 },
-    );
-    expect(within(button).getByTestId('unread-badge-private').textContent).toBe('개인 2');
-    const diplomacy = within(button).getByTestId('unread-badge-diplomacy');
-    expect(diplomacy.textContent).toBe('외교 3');
-    expect(diplomacy.className).not.toBe(within(button).getByTestId('unread-badge-private').className);
-    expect(within(button).getByTestId('unread-badge-other').textContent).toBe('기타 1');
-  });
-
-  it('안 읽은 메시지가 없으면 배지 없이 메시지만 쓴다', async () => {
-    on('message.unread', () => ({ PRIVATE: 0, NATION: null, DIPLOMACY: null, WORLD: 0 }));
-    renderWith(<MessageButton worldId={WORLD} open={false} onToggle={() => {}} />);
-    await waitFor(() => expect(callsTo('message.unread').length).toBeGreaterThan(0));
-    await settle();
-    const button = screen.getByRole('button', { name: '메시지' });
-    expect(within(button).queryByTestId(/^unread-badge/)).toBeNull();
+describe('INT-25 AC-INT-25 서신 단추의 안 읽음', () => {
+  it('개인, 외교, 기타로 나눠 읽고 없으면 아무 말도 하지 않는다', () => {
+    expect(unreadNote({ PRIVATE: 2, NATION: 1, DIPLOMACY: 3, WORLD: 0 })).toBe('안 읽음 개인 2건, 외교 3건, 기타 1건');
+    expect(unreadNote({ PRIVATE: 0, NATION: null, DIPLOMACY: null, WORLD: 0 })).toBe('');
+    expect(unreadNote(undefined)).toBe('');
   });
 });

@@ -1,85 +1,19 @@
-/* 국가 이름표: 국가색 군기 + 국가색 이름패 (INT-20). */
+/* 국가 이름표(D-122): 나라 색으로 물들인 천 조각. 오른쪽 끝은 제비꼬리로 잘랐고 위아래를 살짝 눌러 접힌 결을 낸다. */
 .badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: 100%;
-  /* 24px 이름패: 한글 가운데에 맞추고 줄 높이를 늘리지 않는다(tokens.css 규칙). */
-  vertical-align: calc(var(--glyph-mid) - 12px);
-  margin-block: min(0px, calc((1em - 24px) / 2));
-}
-/* 군기: 깃폭 그림(무채색)에 국가색을 곱하고 깃대와 술 그림을 얹는다. 64×96 그림을 16×24로 같은 비율로 줄인다. */
-.flag {
-  flex: none;
   display: inline-block;
-  width: 16px;
-  height: 24px;
-  background-image: var(--flag-rim), var(--flag-field);
-  background-size: 100% 100%;
-  background-color: var(--nation);
-  background-blend-mode: normal, multiply;
-  -webkit-mask-image: var(--flag-rim), var(--flag-field);
-  mask-image: var(--flag-rim), var(--flag-field);
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-}
-/* 이름패: 왼 끝, 가운데(가로로 이어 붙임), 오른 끝 세 조각. 조각마다 놋쇠 테두리(그대로) 아래에
-   무채색 판(국가색과 곱하기)을 깔고, 두 그림을 합친 모양으로 오린다. 그림은 64px 높이를 24px로 같은 비율로 줄인다. */
-.chip {
-  display: inline-flex;
-  min-width: 0;
-  height: 24px;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 14px 0 8px;
   font-size: var(--text-xs);
   font-weight: 700;
-  line-height: 24px;
-}
-.left,
-.name,
-.right {
-  flex: none;
-  height: 100%;
-  background-color: var(--nation);
-  background-blend-mode: normal, multiply;
-  -webkit-mask-composite: source-over;
-  mask-composite: add;
-}
-.left {
-  width: 12px;
-  background-image: var(--chip-rim-left), var(--chip-field-left);
-  background-size: 100% 100%;
-  -webkit-mask-image: var(--chip-rim-left), var(--chip-field-left);
-  mask-image: var(--chip-rim-left), var(--chip-field-left);
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-}
-.right {
-  width: 12px;
-  background-image: var(--chip-rim-right), var(--chip-field-right);
-  background-size: 100% 100%;
-  -webkit-mask-image: var(--chip-rim-right), var(--chip-field-right);
-  mask-image: var(--chip-rim-right), var(--chip-field-right);
-  -webkit-mask-size: 100% 100%;
-  mask-size: 100% 100%;
-}
-.name {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 0 2px;
-  background-image: var(--chip-rim-mid), var(--chip-field-mid);
-  background-size: 24px 100%;
-  background-repeat: repeat-x;
-  -webkit-mask-image: var(--chip-rim-mid), var(--chip-field-mid);
-  mask-image: var(--chip-rim-mid), var(--chip-field-mid);
-  -webkit-mask-size: 24px 100%;
-  mask-size: 24px 100%;
-  -webkit-mask-repeat: repeat-x;
-  mask-repeat: repeat-x;
-  white-space: nowrap;
-  overflow: hidden;
+  line-height: 22px;
   text-overflow: ellipsis;
-  text-shadow: 0 0 2px color-mix(in srgb, var(--nation) 70%, transparent);
+  white-space: nowrap;
+  vertical-align: middle;
+  background: linear-gradient(rgb(255 255 255 / 14%), transparent 40% 60%, rgb(0 0 0 / 22%)) var(--nation);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 50%, 100% 100%, 0 100%);
 }
-.chip[data-none='true'] .name {
-  opacity: 0.85;
+.badge[data-none='true'] {
   font-weight: 600;
+  opacity: 0.85;
 }

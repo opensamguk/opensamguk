@@ -4,7 +4,9 @@ const personnelCommands = Object.freeze([
   'nation_reward',
   'nation_seize',
   'nation_assign',
+  'nation_troop_expel',
   'nation_mobilize',
+  'nation_capital',
 ] as const);
 const diplomaticCommands = Object.freeze([
   ...personnelCommands,
@@ -15,7 +17,7 @@ const diplomaticCommands = Object.freeze([
   'nation_rivalry',
   'nation_raid',
 ] as const);
-const rulerCommands = Object.freeze([...diplomaticCommands, 'nation_declare', 'nation_capital'] as const);
+const rulerCommands = Object.freeze([...diplomaticCommands, 'nation_declare'] as const);
 
 export const OFFICER_ROLES = Object.freeze([
   Object.freeze({
@@ -71,6 +73,8 @@ export function officerRole(officerLevel: unknown): OfficerRole | null {
 }
 
 export const officerTitle = (officerLevel: unknown) => officerRole(officerLevel)?.title ?? null;
+/** 나라에 속한 장수의 직책 이름. 시나리오 장수는 소속이 있어도 0으로 시작하므로 0을 일반 장수로 부른다. */
+export const memberTitle = (officerLevel: unknown) => officerTitle(officerLevel === 0 ? 1 : officerLevel);
 export const canManagePersonnel = (officerLevel: unknown): boolean =>
   officerRole(officerLevel)?.managePersonnel === true;
 export const canUseNationTurns = (officerLevel: unknown): boolean =>

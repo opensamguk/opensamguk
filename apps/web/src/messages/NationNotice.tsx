@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
-import { serverMessage } from '../turns/apiError';
+import { errorCode, serverMessage } from '../turns/apiError';
 import { useTRPC } from '../trpc';
 import { DisabledReason } from '../ui/DisabledReason';
 import { ErrorState } from '../ui/States';
@@ -10,6 +10,13 @@ import { readDraft, useDraft, writeDraft } from './drafts';
 import { formatTime } from './MessagePanel';
 import { useNationNotice } from './queries';
 import styles from './NationNotice.module.css';
+
+interface NoticeDraft {
+  body: string;
+  revision: number;
+  /** 고치는 사이 남이 공지를 바꿨다. */
+  changed?: boolean;
+}
 
 const seenKey = (notice: Pick<NationNotice, 'nationId' | 'revision'>) => `${notice.nationId}:${notice.revision}`;
 
@@ -120,7 +127,7 @@ function NoticeMeta({ notice }: { notice: NationNotice }) {
   );
 }
 
-// 메인 국가 정보 칸의 공지. 서버가 준 canEdit이 true일 때만 고친다. 고치는 중인 글은 drafts.ts에 소속 국가별로 두어
+// 국가 정보의 공지. 서버가 준 canEdit이 true일 때만 고친다. 고치는 중인 글은 drafts.ts에 소속 국가별로 두어
 // 재조회로 지워지지 않고, 국가를 옮기면 예전 국가의 초안이 새 국가로 가지 않는다.
 export function NationNoticeBox({ worldId }: { worldId: string }) {
   const trpc = useTRPC();
@@ -128,7 +135,8 @@ export function NationNoticeBox({ worldId }: { worldId: string }) {
   const authority = useAuthority(worldId);
   const notice = useNationNotice(worldId);
   const draftKey = `notice:edit:${worldId}:${authority.nationId ?? 'none'}`;
-  const [draft, setDraft] = useDraft<string | null>(draftKey, null);
+  // revision은 고치기 시작할 때 본 공지의 판이다. 그사이 남이 고쳤으면 서버가 CONFLICT로 막는다.
+  const [draft, setDraft] = useDraft<NoticeDraft | null>(draftKey, null);
   const set = useMutation(trpc.notice.nation.set.mutationOptions());
   const fieldId = useId();
 
@@ -137,23 +145,27 @@ export function NationNoticeBox({ worldId }: { worldId: string }) {
   const data = authority.ready ? notice.data : undefined;
   if (!data) return null;
   const editing = draft !== null && data.canEdit;
-  const length = draft === null ? 0 : bodyLength(draft);
-  const error = set.isError
-    ? (serverMessage(set.error) ?? '저장하지 못했습니다. 연결을 확인하고 다시 저장하세요.')
-    : null;
+  const length = draft === null ? 0 : bodyLength(draft.body);
+  const error = set.isError ? (serverMessage(set.error) ?? '저장하지 못했습니다. 인터넷 연결을 살펴 주세요.') : null;
 
   const save = async () => {
     if (draft === null || set.isPending || length > BODY_MAX) return;
     const epoch = authorityEpoch(worldId);
-    const body = draft;
     try {
-      const result = await set.mutateAsync({ worldId, body });
-      if (readDraft<string | null>(draftKey, null) === body) writeDraft(draftKey, null);
+      const result = await set.mutateAsync({ worldId, revision: draft.revision, body: draft.body });
+      if (readDraft<NoticeDraft | null>(draftKey, null)?.body === draft.body) writeDraft(draftKey, null);
       // 응답 전에 권한이 바뀌었으면 새 권한의 공지 칸에 예전 응답을 넣지 않는다.
       if (authorityEpoch(worldId) !== epoch) return;
       queryClient.setQueryData(trpc.notice.nation.get.queryKey({ worldId }), result);
-    } catch {
+    } catch (failure) {
       if (authorityEpoch(worldId) !== epoch) set.reset();
+      else if (errorCode(failure) === 'CONFLICT') {
+        // 새 공지를 아래에 보여 주고, 쓰던 글은 남긴다. 다시 저장하면 방금 본 판을 덮는다.
+        const latest = (await notice.refetch()).data;
+        const current = readDraft<NoticeDraft | null>(draftKey, null);
+        if (latest && current && authorityEpoch(worldId) === epoch)
+          writeDraft(draftKey, { body: current.body, revision: latest.revision, changed: true });
+      }
     }
   };
 
@@ -162,7 +174,11 @@ export function NationNoticeBox({ worldId }: { worldId: string }) {
       <div className={styles.boxHead}>
         <h3 className={styles.boxTitle}>국가 공지</h3>
         {editing ? null : data.canEdit ? (
-          <button type="button" className={styles.secondary} onClick={() => setDraft(data.body)}>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => setDraft({ body: data.body, revision: data.revision })}
+          >
             고치기
           </button>
         ) : (
@@ -192,13 +208,19 @@ export function NationNoticeBox({ worldId }: { worldId: string }) {
             id={fieldId}
             className={styles.textarea}
             rows={4}
-            value={draft ?? ''}
-            onChange={(event) => setDraft(event.target.value)}
+            value={draft.body}
+            onChange={(event) => setDraft({ ...draft, body: event.target.value })}
           />
           {error ? (
             <p className={styles.error} role="alert">
               {error}
             </p>
+          ) : null}
+          {draft.changed ? (
+            <div aria-label="지금 공지" role="group">
+              <NoticeMeta notice={data} />
+              <p className={styles.body}>{data.body || '공지가 없습니다.'}</p>
+            </div>
           ) : null}
           <div className={styles.actions}>
             {length > BODY_MAX ? (

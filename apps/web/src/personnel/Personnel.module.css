@@ -18,11 +18,15 @@
   font-size: var(--text-sm);
 }
 .subnav a {
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  color: var(--color-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
   text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
 .subnav a[aria-current='page'] {
   border-color: var(--color-accent);
@@ -70,7 +74,8 @@
   min-inline-size: 0;
   margin: 0;
   padding: var(--space-2);
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-top: 1px solid var(--color-border);
 }
 .officeField {
   display: grid;
@@ -110,14 +115,22 @@
   cursor: pointer;
 }
 .primary {
-  border: 1px solid var(--color-accent);
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 .secondary {
-  border: 1px solid var(--color-border-strong);
-  background: var(--color-surface);
-  color: var(--color-text);
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
+  text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
 .danger {
   border-color: var(--color-danger);
@@ -130,7 +143,8 @@
   margin: 0;
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius);
-  border: 1px solid var(--color-success);
+  border: 0;
+  border-top: 2px solid var(--color-success);
   color: var(--color-success);
   background: var(--color-surface);
 }
@@ -143,12 +157,13 @@
   font-weight: 700;
 }
 
-/* 메인 위쪽 발령 제안 상자. 방치되는 장수가 바로 보게 강조 테두리를 둔다 (D11). */
+/* 성 화면의 발령 제안 상자. 방치되는 장수가 바로 보게 강조 테두리를 둔다 (D11). */
 .offer {
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
-  border: 2px solid var(--color-accent);
+  border: 0;
+  border-top: 2px solid var(--color-accent);
   border-radius: var(--radius);
   background: var(--color-surface);
 }
@@ -174,7 +189,8 @@
 }
 .tab {
   padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
+  border: 0;
+  border-bottom: 2px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-surface);
   color: var(--color-text);
@@ -199,7 +215,7 @@
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .tab {
     min-height: 44px;
   }

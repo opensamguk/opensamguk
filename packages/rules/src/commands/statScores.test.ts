@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { commandWorld, testUnits } from '../../test/commandFixture';
 import { applyEffects } from './effects';
 import { DOMESTIC_SPECS, makeInvestment } from './domestic/investment';
+import type { WorldState } from '../model/world';
 import { commandRegistry } from './registry';
 import { domesticStatScore, drillGain, recruitCost } from './statScores';
 
@@ -66,6 +67,17 @@ describe('AC-INT-15 새 판의 명령 능력치', () => {
     expect(() => domesticStatScore(state, general, 'farm', 'intel')).toThrow();
   });
 
+  it('내정 점수에 부상과 군주 통솔 보너스를 적용한다', () => {
+    const state = world();
+    const general = state.generals[1]!;
+    Object.assign(general, { nationId: 1, officerLevel: 12, injury: 0, leadership: 90, intel: 51 });
+    state.nations[1]!.level = 5;
+    expect(domesticStatScore(state, general, 'research', 'intel')).toBe(51);
+    general.injury = 50;
+    expect(domesticStatScore(state, general, 'research', 'intel')).toBe(26);
+    expect(domesticStatScore(state, general, 'defence', 'leadership')).toBe(54);
+  });
+
   it.each([
     [0, 125],
     [50, 100],
@@ -113,22 +125,57 @@ describe('AC-INT-15 새 판의 명령 능력치', () => {
   });
 
   it.each([
-    [0, 8],
-    [50, 10],
-    [100, 12],
-  ])('훈련과 사기 점수 %i의 상승은 %i이며 최종100을 넘지 않는다', (value, gain) => {
+    [50, 5000, 30],
+    [50, 2500, 60],
+    [100, 5000, 60],
+    [50, 10000, 15],
+    [33, 7000, 14],
+  ])('점수 %i인 장수가 병력 %i명을 훈련하거나 북돋우면 %i 오르고 100을 넘지 않는다', (value, crew, gain) => {
     const state = world();
-    Object.assign(state.generals[1]!, { leadership: value, charm: value, crew: 100, train: 99, atmos: 99 });
+    Object.assign(state.generals[1]!, { leadership: value, charm: value, crew, train: 99, atmos: 99 });
     for (const [key, morale] of [
       ['train', false],
       ['morale', true],
     ] as const) {
-      expect(drillGain(state, state.generals[1]!, morale)).toBe(gain);
+      expect(drillGain(state, state.generals[1]!, morale, crew)).toBe(gain);
       const after = applyEffects(
         state,
         commandRegistry.get(key)!.execute(state, { generalId: 1 }, {}, createRng('int15')).effects,
       );
       expect(after.generals[1]![morale ? 'atmos' : 'train']).toBe(100);
     }
+  });
+
+  it('사기진작은 매력 60%, 통솔 40%를 섞은 점수로 오르고 훈련은 통솔만 본다', () => {
+    const state = world();
+    Object.assign(state.generals[1]!, { leadership: 50, charm: 100 });
+    expect(drillGain(state, state.generals[1]!, false, 5000)).toBe(30);
+    expect(drillGain(state, state.generals[1]!, true, 5000)).toBe(48);
+  });
+
+  it.each([
+    ['conscript', 40],
+    ['recruit', 70],
+  ])('%s한 새 병사는 훈련과 사기 %i로 시작하고 기존 병사와는 가중 평균한다', (key, start) => {
+    const state = world();
+    Object.assign(state.generals[1]!, { leadership: 100, gold: 1_000_000, crew: 0, train: 0, atmos: 0 });
+    const crewType = testUnits.crewTypes.find((row) => row.armType > 0)!.id;
+    const run = (from: WorldState) =>
+      applyEffects(
+        from,
+        commandRegistry
+          .get(key)!
+          .execute(from, { generalId: 1, unitSet: testUnits, tick: 0 }, { amount: 100, crewType }, createRng('int31'))
+          .effects,
+      );
+    const fresh = run(state);
+    expect(fresh.generals[1]).toMatchObject({ crew: 100, train: start, atmos: start });
+    Object.assign(fresh.generals[1]!, { crew: 200, train: 100, atmos: 95 });
+    const mixed = run(fresh);
+    expect(mixed.generals[1]).toMatchObject({
+      crew: 300,
+      train: Math.round((200 * 100 + 100 * start) / 300),
+      atmos: Math.round((200 * 95 + 100 * start) / 300),
+    });
   });
 });

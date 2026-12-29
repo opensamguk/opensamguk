@@ -92,7 +92,7 @@ export function AdminWorlds() {
   return (
     <section>
       <h2>월드 목록</h2>
-      <p>월드와 엔진 기록은 자동으로 갱신하지 않습니다.</p>
+      <p>월드와 엔진 기록은 저절로 새로 고쳐지지 않습니다.</p>
       <button
         type="button"
         disabled={query.pending || owner !== null}

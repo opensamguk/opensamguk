@@ -79,7 +79,7 @@ export async function persistPublicMap(
     throw new Error('공개 지도 기록 시각을 확인하세요.');
   const { worldId } = lease;
   // TurnLoop는 같은 tx에서 리스·World를 잠그고 RUNNING 조건부 갱신을 마쳤다.
-  // 단독 호출은 기존 잠금과 상태 검사를 모두 거친다. commit 직전 리스 검사는 유지한다.
+  // commit 직전 리스 검사도 TurnLoop가 한다. 단독 호출은 잠금, 상태 검사, 리스 검사를 모두 거친다.
   if (lockedRunningWorld) {
     if (lockedRunningWorld.worldId !== worldId || lockedRunningWorld.status !== 'RUNNING')
       throw new Error('잠긴 공개 지도 월드가 다릅니다.');
@@ -120,6 +120,6 @@ export async function persistPublicMap(
     select: { takenAt: true },
   });
   if (anchor) await tx.publicMapSnapshot.deleteMany({ where: { worldId, takenAt: { lt: anchor.takenAt } } });
-  await assertLease(tx, lease);
+  if (!lockedRunningWorld) await assertLease(tx, lease);
   return true;
 }

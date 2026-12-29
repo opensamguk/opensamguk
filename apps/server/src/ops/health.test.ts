@@ -1,7 +1,15 @@
 import { createDb } from '@opensamguk/db';
+import { TICKS_PER_MONTH } from '@opensamguk/rules';
 import { describe, expect, it, vi } from 'vitest';
 import { buildServer } from '../server';
-import { countEngineHealth, ENGINE_STALE_AGE_MS, ENGINE_STALE_LAG_MS, type EngineHealthRow } from './health';
+import {
+  countEngineHealth,
+  ENGINE_DELAY_LIMIT_MS,
+  ENGINE_STALE_AGE_MS,
+  ENGINE_STALE_LAG_MS,
+  engineDelayMs,
+  type EngineHealthRow,
+} from './health';
 
 const NOW = Date.UTC(2026, 9, 24);
 const PRIVATE = 'private-health-fixture';
@@ -9,8 +17,22 @@ const PUBLIC_ORIGIN = 'http://127.0.0.1:5173';
 const CLOSED_DATABASE = 'postgresql://unused@127.0.0.1:1/unused';
 const QUERY = {
   where: { status: { in: ['RUNNING', 'PAUSED'] } },
-  select: { engineHeartbeat: { select: { at: true, lagMs: true } } },
+  select: {
+    id: true,
+    startYear: true,
+    monthlyTick: true,
+    status: true,
+    clockMode: true,
+    clockTick: true,
+    clockAnchorAt: true,
+    turnTermMinutes: true,
+    preset: true,
+    runtimeOptions: true,
+    engineHeartbeat: { select: { at: true, lagMs: true } },
+  },
 };
+const ON_TIME = { delayed: 0, maxDelayMs: 0 };
+const UNKNOWN = { ok: false, worlds: null, stale: null, delayed: null, maxDelayMs: null };
 
 function row(ageMs = 0, lagMs = 0): EngineHealthRow {
   return { engineHeartbeat: { at: new Date(NOW - ageMs), lagMs } };
@@ -138,6 +160,65 @@ describe('AC-M3-09 engine health aggregation', () => {
   });
 });
 
+// 한 달이 50분(1 tick 300ms)인 월드. 기준 시각에서 lateMs 만큼 지난 시계와 이미 처리한 달을 준다.
+function late(lateMs: number, over: Record<string, unknown> = {}) {
+  return {
+    id: 'late',
+    startYear: 190,
+    monthlyTick: 0,
+    status: 'RUNNING' as const,
+    clockMode: 'REALTIME' as const,
+    clockTick: TICKS_PER_MONTH,
+    clockAnchorAt: new Date(NOW - lateMs),
+    turnTermMinutes: 50,
+    preset: null,
+    runtimeOptions: null,
+    engineHeartbeat: { at: new Date(NOW), lagMs: 0 },
+    ...over,
+  };
+}
+
+describe('AC-INT-31-3 밀린 턴의 드러냄', () => {
+  it('월 경계와 가장 이른 장수 턴 가운데 앞선 것을 기준으로 잰다', () => {
+    expect(engineDelayMs(NOW, late(0), null)).toBe(0);
+    expect(engineDelayMs(NOW, late(20 * 60_000), null)).toBe(20 * 60_000);
+    // 장수 턴이 반 달 앞에 남아 있으면 25분이 더 밀렸다.
+    expect(engineDelayMs(NOW, late(20 * 60_000), TICKS_PER_MONTH / 2)).toBe(45 * 60_000);
+    expect(engineDelayMs(NOW, late(20 * 60_000), TICKS_PER_MONTH * 3)).toBe(20 * 60_000);
+  });
+
+  it('멈춘 월드, 가속 월드, 기준 시각이 없는 월드는 밀린 것으로 보지 않는다', () => {
+    const hour = 3_600_000;
+    expect(engineDelayMs(NOW, late(hour, { status: 'PAUSED' }), null)).toBe(0);
+    expect(engineDelayMs(NOW, late(hour, { clockMode: 'ACCELERATED' }), null)).toBe(0);
+    expect(engineDelayMs(NOW, late(hour, { clockAnchorAt: null }), null)).toBe(0);
+  });
+
+  it.each([
+    [ENGINE_DELAY_LIMIT_MS, 200, 0],
+    [ENGINE_DELAY_LIMIT_MS + 300, 503, 1],
+  ])('heartbeat가 정상이어도 %i ms 밀리면 %i로 답한다', async (delay, status, delayed) => {
+    await withFixture(async ({ app, db, data }) => {
+      vi.spyOn(db.general, 'findFirst').mockResolvedValue(null);
+      data.rows = [late(0), late(delay)];
+      const response = await app.inject({ method: 'GET', url: '/healthz/engine' });
+      expect(response.statusCode).toBe(status);
+      expect(response.json()).toEqual({ ok: status === 200, worlds: 2, stale: 0, delayed, maxDelayMs: delay });
+    });
+  });
+
+  it('설정이 깨진 월드 하나 때문에 다른 월드의 밀림을 잃지 않는다', async () => {
+    await withFixture(async ({ app, db, data, logs }) => {
+      vi.spyOn(db.general, 'findFirst').mockResolvedValue(null);
+      data.rows = [late(0, { preset: { name: PRIVATE } }), late(3_600_000)];
+      const response = await app.inject({ method: 'GET', url: '/healthz/engine' });
+      expect(response.json()).toMatchObject({ ok: false, delayed: 1, maxDelayMs: 3_600_000 });
+      expect(logs.join('')).toContain('엔진 상태를 읽지 못했습니다.');
+      expect(logs.join('')).not.toContain(PRIVATE);
+    });
+  });
+});
+
 describe('AC-M3-09 public health routes with injected DB replies', () => {
   it('checks SELECT 1 without a transaction or world read', async () => {
     await withFixture(async ({ app, raw, transaction, findMany }) => {
@@ -168,7 +249,7 @@ describe('AC-M3-09 public health routes with injected DB replies', () => {
     await withFixture(async ({ app, raw, transaction, findMany }) => {
       const response = await app.inject({ method: 'GET', url: '/healthz/engine' });
       expect(response.statusCode).toBe(200);
-      expect(response.json()).toEqual({ ok: true, worlds: 0, stale: 0 });
+      expect(response.json()).toEqual({ ok: true, worlds: 0, stale: 0, ...ON_TIME });
       expectHeaders(response.headers);
       expect(transaction).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { isolationLevel: 'RepeatableRead' });
       expect(raw).toHaveBeenCalledExactlyOnceWith(['SELECT statement_timestamp() AS now']);
@@ -184,7 +265,7 @@ describe('AC-M3-09 public health routes with injected DB replies', () => {
       data.rows = [{ engineHeartbeat: null }, hidden, row()];
       const response = await app.inject({ method: 'GET', url: '/healthz/engine' });
       expect(response.statusCode).toBe(503);
-      expect(response.json()).toEqual({ ok: false, worlds: 3, stale: 2 });
+      expect(response.json()).toEqual({ ok: false, worlds: 3, stale: 2, ...ON_TIME });
       expectHeaders(response.headers);
       expect(response.payload).not.toContain(PRIVATE);
       expect(logs.join('')).not.toContain(PRIVATE);
@@ -201,7 +282,7 @@ describe('AC-M3-09 public health routes with injected DB replies', () => {
       data.rows = [row(age, lag)];
       const response = await app.inject({ method: 'GET', url: '/healthz/engine' });
       expect(response.statusCode).toBe(status);
-      expect(response.json()).toEqual({ ok: status === 200, worlds: 1, stale });
+      expect(response.json()).toEqual({ ok: status === 200, worlds: 1, stale, ...ON_TIME });
       expectHeaders(response.headers);
     });
   });
@@ -213,7 +294,7 @@ describe('AC-M3-09 public health routes with injected DB replies', () => {
       if (failure === 'transaction') transaction.mockRejectedValueOnce(new Error(PRIVATE));
       const response = await app.inject({ method: 'GET', url: '/healthz/engine' });
       expect(response.statusCode).toBe(503);
-      expect(response.json()).toEqual({ ok: false, worlds: null, stale: null });
+      expect(response.json()).toEqual(UNKNOWN);
       expectHeaders(response.headers);
       if (failure === 'clock') expect(findMany).not.toHaveBeenCalled();
       expect(response.payload).not.toContain(PRIVATE);
@@ -231,7 +312,7 @@ describe('AC-M3-09 public health routes with injected DB replies', () => {
       data.clockRows = clockRows;
       const response = await app.inject({ method: 'GET', url: '/healthz/engine' });
       expect(response.statusCode).toBe(503);
-      expect(response.json()).toEqual({ ok: false, worlds: null, stale: null });
+      expect(response.json()).toEqual(UNKNOWN);
       expectHeaders(response.headers);
     });
   });
@@ -241,7 +322,7 @@ describe('AC-M3-09 public health routes with injected DB replies', () => {
       data.rows = [{ engineHeartbeat: null }, { engineHeartbeat: { at: new Date(NaN), lagMs: 0 } }];
       const response = await app.inject({ method: 'GET', url: '/healthz/engine' });
       expect(response.statusCode).toBe(503);
-      expect(response.json()).toEqual({ ok: false, worlds: null, stale: null });
+      expect(response.json()).toEqual(UNKNOWN);
       expectHeaders(response.headers);
     });
   });
@@ -283,7 +364,7 @@ it('returns 503 for a closed database port without client spies', async () => {
     expectHeaders(basic.headers);
     const engine = await app.inject({ method: 'GET', url: '/healthz/engine' });
     expect(engine.statusCode).toBe(503);
-    expect(engine.json()).toEqual({ ok: false, worlds: null, stale: null });
+    expect(engine.json()).toEqual(UNKNOWN);
     expectHeaders(engine.headers);
   } finally {
     await app.close();

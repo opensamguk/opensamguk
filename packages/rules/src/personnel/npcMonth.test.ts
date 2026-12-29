@@ -21,6 +21,7 @@ function world(): OfficeState {
   state.nations[2]!.gold = 0;
   state.cities[1]!.connections = [4];
   state.cities[4]!.connections = [1, 2];
+  state.cities[4]!.supplied = true;
   return state;
 }
 
@@ -100,11 +101,17 @@ describe('NPC 군주의 월간 발령과 포상', () => {
     expect(assignments(run(state, 70_000, { 3: 0, 5: 0, 7: 0 }))).toEqual([]);
   });
 
-  it.each([null, 2])('무주 도시와 불가침 타국 도시도 전선으로 센다 (%s)', (owner) => {
+  it('원작처럼 교전국이나 곧 싸울 나라와 맞닿은 도시를, 둘 다 없으면 빈 땅과 맞닿은 도시를 전선으로 본다', () => {
     const state = world();
-    state.cities[2]!.nationId = owner;
     state.diplomacies[0]!.state = 'NON_AGGRESSION';
+    expect(assignments(run(state))).toEqual([]);
+    state.cities[2]!.nationId = null;
     expect(assignments(run(state))[0]).toMatchObject({ cityKey: 4 });
+    state.cities[2]!.nationId = 2;
+    Object.assign(state.diplomacies[0]!, { state: 'DECLARED', untilTick: 70_000 + 50_000 });
+    expect(assignments(run(state))[0]).toMatchObject({ cityKey: 4 });
+    state.diplomacies[0]!.untilTick++;
+    expect(assignments(run(state))).toEqual([]);
   });
 
   it('가장 가까운 전선은 연결 목록 순서가 달라도 도시 ID로 고른다', () => {
@@ -112,6 +119,7 @@ describe('NPC 군주의 월간 발령과 포상', () => {
     state.cities[3]!.nationId = 1;
     state.cities[1]!.connections = [4, 3];
     state.cities[3]!.connections = [1, 2];
+    state.cities[3]!.supplied = true;
     expect(assignments(run(state))[0]).toMatchObject({ cityKey: 3 });
   });
 
@@ -183,7 +191,7 @@ describe('NPC 군주의 월간 발령과 포상', () => {
     const raw = expirePersonnelMonth(settled, {}, 70_000);
     const result = runNpcPersonnelMonth({ before, raw, anchors: { 3: 0, 4: 0 }, tick: 70_000 });
     expect(assignments(result)).toMatchObject([{ generalId: 3, anchorTick: 0, fromCityKey: 1 }]);
-    expect(result.history[0]!.text).toContain('같은 도시에 6개월 넘게 머물렀고 현재 후방에 있습니다.');
+    expect(result.history[0]!.text).toContain('6개월 넘게 같은 도시에 머물렀고 그곳이 지금은 후방입니다.');
     expect(result.history[0]!.text).not.toContain('후방 체류');
   });
 
@@ -268,6 +276,7 @@ describe('NPC 군주의 월간 발령과 포상', () => {
     state.generals[2]!.userId = null;
     state.cities[5] = { ...state.cities[1]!, cityKey: 5, nationId: 2, connections: [2] };
     state.cities[2]!.connections = [5, 4];
+    state.cities[2]!.supplied = true;
     addPerson(state, 5, { nationId: 2, cityKey: 5 });
     const result = run(state, 70_000, { 3: 0, 4: 0, 5: 0 });
     expect(result.decisions.map(({ kind, nationId }) => [nationId, kind])).toEqual([

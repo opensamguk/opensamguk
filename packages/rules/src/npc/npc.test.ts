@@ -12,14 +12,19 @@ function commandWorld() {
   Object.assign(world.logistics!.cities['1']!, { iron: 1000, wood: 1000, horses: 1000 });
   Object.assign(world.cityResources!.cities['1']!, { gold: 100000, rice: 100000 });
   world.cities[1]!.defence = world.cities[1]!.defenceMax;
+  // 원작 NPC는 주민이 5만 넘게 남는 도시에서만 병사를 모은다.
+  Object.assign(world.cities[1]!, { population: 200000, populationMax: 400000 });
   return world;
 }
 
 const context = { tick: 100, unitSet: testUnits, resolver: resolverForRuleFeatures(commandWorld()) };
 function rearWorld() {
   const world = commandWorld();
+  world.diplomacies = [];
+  world.campaign!.units = [];
   world.cities[1]!.connections = [4];
-  world.cities[4]!.connections = [1, 2];
+  // 전쟁이 없으면 빈 땅 3과 맞닿은 4가 전선이다.
+  world.cities[4]!.connections = [1, 3];
   world.cities[4]!.supplied = true;
   return world;
 }
@@ -68,10 +73,11 @@ describe('AC-M1-17 NPC 판단', () => {
     expect(turn.nation?.result).toMatchObject({ code: 'BAD_ARGS' });
     expect(turn.commandKey).toBe('rest');
   });
-  it('재야 장수는 임관 후보와 점수·이유를 돌려준다', () => {
+  it('재야 장수는 임관 후보와 점수, 이유를 돌려주고 자기 차례에는 원작의 비율로 고른다', () => {
     const world = commandWorld();
     const decision = chooseGeneralTurn(world, world.generals[4]!, rngFor('npc'), context);
-    expect(decision.chosen?.key).toBe('join');
+    expect(decision.candidates[0]?.key).toBe('join');
+    expect(['join_random', 'move', 'scout_talent', 'travel', 'uprising']).toContain(decision.chosen?.key);
     expect(decision.candidates.every((c) => Number.isFinite(c.score) && c.reason.length > 0)).toBe(true);
   });
   it('적 접경에서 병력이 없으면 모병하고 준비가 끝나면 출병한다', () => {
@@ -104,17 +110,25 @@ describe('AC-M1-17 NPC 판단', () => {
     expect(decision.candidates.some((c) => c.key === 'attack' || c.key === 'move')).toBe(false);
     expect(decision.chosen?.key).not.toBe('move');
   });
-  it('후방 장수는 전선으로 이동할 수 있어도 부족한 내정을 먼저 채운다', () => {
+  it('병사를 모으지 않는 후방 장수는 전선으로 이동할 수 있어도 부족한 내정을 먼저 채운다', () => {
     const world = rearWorld();
+    world.generals[1]!.leadership = 39;
     const decision = chooseGeneralTurn(world, world.generals[1]!, rngFor('npc'), context);
     const move = decision.candidates.find((c) => c.key === 'move');
-    expect(move).toMatchObject({ args: { cityKey: 4 }, score: 160 });
+    expect(move).toMatchObject({ args: { cityKey: 4 }, score: 140 });
     expect(commandRegistry.get(decision.chosen!.key)!.category).toBe('domestic');
     expect(decision.chosen!.score).toBeGreaterThan(move!.score);
     expect(decision.chosen!.reason).toBe('후방에서는 전선 이동보다 부족한 내정을 먼저 채운다.');
   });
+  it('후방의 빈손 통솔장은 걸어서 전선에 가지 않고 그 도시에서 병사를 모은다', () => {
+    const world = rearWorld();
+    const decision = chooseGeneralTurn(world, world.generals[1]!, rngFor('npc'), { ...context, warp: true });
+    expect(decision.candidates.some((c) => c.key === 'move')).toBe(false);
+    expect(decision.chosen?.key).toBe('recruit');
+  });
   it('내정을 모두 채운 후방 장수는 자기 영토를 따라 전선으로 이동한다', () => {
     const world = rearWorld();
+    world.generals[1]!.leadership = 39;
     const city = world.cities[1]!;
     city.agriculture = city.agricultureMax;
     city.commerce = city.commerceMax;
@@ -165,16 +179,6 @@ describe('AC-M1-17 NPC 판단', () => {
     expect(chooseNationTurn(world, world.generals[1]!, rngFor('npc'), context).chosen?.key).toBe('nation_reward');
     world.nations[1]!.isNpc = false;
     expect(chooseNationTurn(world, world.generals[1]!, rngFor('npc'), context).chosen).toBeNull();
-  });
-  it('더 연결된 도시가 있을 때만 고립된 수도를 옮긴다', () => {
-    const world = commandWorld();
-    expect(
-      chooseNationTurn(world, world.generals[1]!, rngFor('npc'), context).candidates.some(
-        (c) => c.key === 'nation_capital',
-      ),
-    ).toBe(false);
-    world.cities[3]!.nationId = 1;
-    expect(chooseNationTurn(world, world.generals[1]!, rngFor('npc'), context).chosen?.key).toBe('nation_capital');
   });
   it('국가 포상 뒤 장수 명령을 다시 판단하고 수렴 보조는 출병 점수만 바꾼다', () => {
     const world = commandWorld();

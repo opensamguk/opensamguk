@@ -472,3 +472,42 @@ describe('발령 기한', () => {
     expect(state).toEqual(snapshot);
   });
 });
+
+describe('AC-INT-31-1 발령 뒤 옛 행군 경로', () => {
+  const supply = {
+    feature: 'march-supply-v1' as const,
+    unit: 'SP' as const,
+    loaded: 100,
+    remaining: 30,
+    originCityKey: 2,
+  };
+  function marching(state: PersonnelState) {
+    state.generals[3]!.movePath = [2, 3];
+    state.campaign!.units = [
+      { id: 1, ownerId: 3, commanderId: 3, troops: 100, crewType: 1100, train: 100, atmos: 100, supply: { ...supply } },
+    ];
+    state.campaign!.nextUnitId = 2;
+    return state;
+  }
+  function settled(state: PersonnelState) {
+    expect(state.generals[3]!.cityKey).toBe(4);
+    expect(state.generals[3]).not.toHaveProperty('movePath');
+    expect(state.campaign!.units[0]).not.toHaveProperty('supply');
+  }
+  it('NPC를 바로 발령하면 가던 길과 원정 보급을 지운다', () => {
+    const state = marching(personnelWorld());
+    state.nations[1]!.level = 7;
+    state.generals[3]!.userId = null;
+    settled(applied(assignGeneral(deepFreeze(state), 4, 3, 4, 123)).state);
+  });
+  it('제안을 수락하면 지우고 거절하면 그대로 둔다', () => {
+    const state = deepFreeze(marching(offered()));
+    settled(applied(respondAssignment(state, 3, '123-4-3', true, 200)).state);
+    const rejected = applied(respondAssignment(state, 3, '123-4-3', false, 200)).state;
+    expect(rejected.generals[3]!.movePath).toEqual([2, 3]);
+    expect(rejected.campaign!.units[0]!.supply).toEqual(supply);
+  });
+  it('기한이 지나 발령되면 지운다', () => {
+    settled(expireAssignments(deepFreeze(marching(offered())), 20123).state);
+  });
+});

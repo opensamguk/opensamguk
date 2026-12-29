@@ -12,6 +12,7 @@ import {
   type RequestState,
   type AppointResult,
   type RespondResult,
+  type VolunteerResult,
 } from './personnelRequests';
 
 export type PersonnelActorContext = Pick<Context, 'db' | 'sessionId' | 'now'> & { user: { id: string } };
@@ -21,14 +22,18 @@ export function personnelIdentity(ctx: PersonnelActorContext, started: number) {
 export async function withPersonnel<T>(
   ctx: PersonnelActorContext,
   worldId: string,
-  read: (tx: Prisma.TransactionClient, ready: PersonnelReady) => Promise<T>,
+  read: (
+    tx: Prisma.TransactionClient,
+    ready: PersonnelReady,
+    world: Awaited<ReturnType<typeof requireWorld>>,
+  ) => Promise<T>,
   started = performance.now(),
 ): Promise<T> {
   return ctx.db.$transaction(
     async (tx) => {
       await requirePersonnelSession(tx, personnelIdentity(ctx, started));
-      const ready = requirePersonnelWorld(await requireWorld(tx, worldId));
-      return read(tx, ready);
+      const world = await requireWorld(tx, worldId);
+      return read(tx, requirePersonnelWorld(world), world);
     },
     { ...readTransactionOptions },
   );
@@ -37,12 +42,16 @@ type Submission = { worldId: string; requestId: string; payload: unknown };
 type SubmissionResult<R> = Exclude<RequestState<R>, { status: 'rejected' }>;
 export function submitAndWaitPersonnel(
   ctx: PersonnelActorContext,
-  input: Submission & { kind: 'personnel.appoint' | 'personnel.dismiss' },
+  input: Submission & { kind: 'personnel.appoint' | 'personnel.dismiss' | 'personnel.expel' },
 ): Promise<SubmissionResult<AppointResult>>;
 export function submitAndWaitPersonnel(
   ctx: PersonnelActorContext,
   input: Submission & { kind: 'offer.respond' },
 ): Promise<SubmissionResult<RespondResult>>;
+export function submitAndWaitPersonnel(
+  ctx: PersonnelActorContext,
+  input: Submission & { kind: 'personnel.volunteer' },
+): Promise<SubmissionResult<VolunteerResult>>;
 export async function submitAndWaitPersonnel(
   ctx: PersonnelActorContext,
   input: { worldId: string; requestId: string; kind: PersonnelInputKind; payload: unknown },

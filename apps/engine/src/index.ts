@@ -2,7 +2,7 @@ import { publicMapConfig } from '@opensamguk/shared';
 import { resourceRoot } from '@opensamguk/shared/resource-root';
 import { parseArgs } from 'node:util';
 import { createDb } from '@opensamguk/db';
-import { engineFailureMessage, runEngine } from './main';
+import { engineExitCode, engineFailureMessage, runEngine } from './main';
 import { runSupervisor } from './supervisor';
 import { onShutdownRequest } from './process-lifecycle';
 
@@ -42,5 +42,5 @@ async function main() {
 
 main().catch((error: unknown) => {
   console.error(engineFailureMessage(error));
-  process.exitCode = 1;
+  process.exitCode = engineExitCode(error);
 });

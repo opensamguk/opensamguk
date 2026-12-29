@@ -24,6 +24,9 @@ export interface InitialCity {
   state?: number | null;
   stateTerm?: number | null;
   parentCityKey?: number | null;
+  conflict?: Record<string, number>;
+  conflictOrder?: number[];
+  warCasualties?: number | null;
   kind?: 'CITY' | 'PASS' | 'FIELD';
   cityKey: number;
   name: string;
@@ -61,6 +64,10 @@ export interface InitialNation {
   level: number;
   capitalCityKey: number | null;
   isNpc: boolean;
+  diplomaticAidUntilMonth?: number;
+  npcSettings?: import('../npc/policy').NpcNationPolicy;
+  financeRates?: import('../personnel/financeRates').FinanceRates;
+  restrictions?: import('../personnel/nationRestrictions').NationRestrictions;
 }
 
 export interface InitialGeneral {
@@ -80,6 +87,16 @@ export interface InitialGeneral {
   charm?: number;
   officerLevel: number;
   officerCityKey?: number | null;
+  defenseThreshold?: number;
+  combatSpecial?: string | null;
+  heritageSpecialty?: import('../heritage/specialty').HeritageSpecialtyState;
+  heritageTurnTime?: import('../heritage/turnTime').HeritageTurnTimeState;
+  heritageStatReset?: true;
+  heritageBenefits?: import('../heritage/benefits').HeritageBenefits;
+  proficiency?: import('../general/proficiency').GeneralProficiency;
+  statExperience?: import('../general/statGrowth').StatExperience;
+  // 장수끼리 싸워 이긴 횟수. 한 번도 이기지 못했으면 칸이 없다.
+  battleWins?: number;
   birthYear: number;
   deathYear: number;
   activeFromYear: number;
@@ -324,7 +341,9 @@ export function buildInitialWorld(input: {
       officerLevel,
       birthYear,
       deathYear,
-      activeFromYear: birthYear + 15,
+      // 조방처럼 어린 군주도 이미 나라를 이끌고 있으므로 시작부터 활동한다.
+      activeFromYear:
+        nationId !== null && officerLevel === 12 ? Math.min(birthYear + 15, scenario.startYear) : birthYear + 15,
       personality,
       special,
       // core2026 df6c926 bootstrap의 초기 금·쌀을 참고. resources/NOTICE.md.

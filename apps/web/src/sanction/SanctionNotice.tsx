@@ -68,7 +68,7 @@ export function SanctionNotice({ worldId }: { worldId: string }) {
   if (identity.isError)
     return (
       <section className={styles.notice} aria-label="제재 상태 확인">
-        <p role="alert">계정 정보를 확인하지 못했습니다.</p>
+        <p role="alert">계정 정보를 불러오지 못했습니다.</p>
         <button type="button" onClick={() => void identity.refetch()}>
           다시 확인
         </button>
@@ -99,7 +99,7 @@ function ViewerNotice({ viewerId, worldId }: { viewerId: string; worldId: string
         void queryClient.invalidateQueries({ queryKey: viewerKey });
         void queryClient.invalidateQueries({ queryKey: trpc.auth.me.queryKey() }, { cancelRefetch: false });
         void router.invalidate();
-        throw new Error('계정이 바뀌었습니다. 다시 확인하세요.');
+        throw new Error('로그인한 계정이 바뀌었습니다. 화면을 새로 불러와 주세요.');
       }
       return { viewerId, items };
     },
@@ -130,7 +130,7 @@ function ViewerNotice({ viewerId, worldId }: { viewerId: string; worldId: string
   if (mine.isError)
     return (
       <section className={styles.notice} aria-label="제재 상태 확인">
-        <p role="alert">제재 상태를 확인하지 못했습니다.</p>
+        <p role="alert">제재 상태를 불러오지 못했습니다.</p>
         <button type="button" disabled={mine.isFetching} onClick={() => void mine.refetch()}>
           다시 확인
         </button>
@@ -156,7 +156,7 @@ function ViewerNotice({ viewerId, worldId }: { viewerId: string; worldId: string
           </dd>
         </dl>
       ))}
-      <p>이 월드에서는 변경 요청을 보낼 수 없습니다. 조회와 다른 월드는 계속 이용할 수 있습니다.</p>
+      <p>이 월드에서는 변경 요청을 보낼 수 없습니다. 보는 것과 다른 월드는 계속 이용할 수 있습니다.</p>
       <button type="button" disabled={mine.isFetching} onClick={() => void mine.refetch()}>
         제재 상태 다시 확인
       </button>

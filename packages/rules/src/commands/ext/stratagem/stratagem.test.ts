@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createRng, type Rng } from '@opensamguk/shared';
 import { commandWorld, testUnits } from '../../../../test/builtinCommandFixture';
 import { commandCases } from '../../contracts';
+import { developmentCost } from '../../developmentCost';
 import { TICKS_PER_MONTH } from '../../../clock/constants';
 import type { WorldState } from '../../../model/world';
 import { applyEffects, type Effect } from '../../effects';
@@ -15,6 +16,8 @@ import {
   stratagemProbability,
 } from './base';
 import { stratagemCommands } from './index';
+import { initialEquipment } from '../../../equipment/state';
+import { TEST_EQUIPMENT_CONFIG } from '../../../equipment/testFixture';
 
 const enabled = { general: stratagemCommands.map((def) => def.key), nation: [] };
 const resolver = createCommandResolverWithCommands(enabled, stratagemCommands);
@@ -71,6 +74,28 @@ function script(values: number[]) {
   };
   return { rng, calls, remaining: values };
 }
+
+it('INT-26 계략 도구의 확률 보정과 성공 때만 소모되는 장비 원장을 적용한다', () => {
+  const state = world();
+  state.equipment = initialEquipment({
+    ...TEST_EQUIPMENT_CONFIG,
+    treatmentTool: true,
+    moraleTool: true,
+    rareEquipment: true,
+    fullRareEquipment: true,
+  });
+  // 서적은 지력을 올리므로 도구만 빠진 상태를 기준으로 잡는다.
+  state.equipment.generals['1'] = { book: 'book_01' };
+  const normal = stratagemProbability(state, actor, args.cityKey, 'intel', 'fire_attack');
+  state.equipment.generals['1'] = { tool: { key: 'tool_05', charges: 1 }, book: 'book_01' };
+  expect(stratagemProbability(state, actor, args.cityKey, 'intel', 'fire_attack')).toBeCloseTo(normal + 0.5);
+  const fail = run('fire_attack', state, script([1, 1, 1]).rng);
+  expect(applyEffects(state, fail.effects).equipment?.generals['1']?.tool?.key).toBe('tool_05');
+  const hit = run('fire_attack', state, script([normal + 0.25, 100, 100, 201, 141]).rng);
+  expect(hit.stratagemSucceeded).toBe(true);
+  expect(applyEffects(state, hit.effects).equipment?.generals['1']).toEqual({ book: 'book_01' });
+  expect(state.equipment.generals['1']?.tool?.key).toBe('tool_05');
+});
 
 const goldens = [
   { key: 'fire_attack', fields: ['agriculture', 'commerce'] },
@@ -164,16 +189,116 @@ it('AC-INT-28 상시 5능력치 네 계략 성공 골든', () => {
           "history": [
             {
               "nationId": 2,
+              "parts": [
+                {
+                  "key": 2,
+                  "name": "도시2",
+                  "t": "city",
+                },
+                {
+                  "t": "text",
+                  "v": ": ",
+                },
+                {
+                  "key": "fire_attack",
+                  "name": "화계",
+                  "t": "act",
+                },
+                {
+                  "t": "text",
+                  "v": "로 ",
+                },
+                {
+                  "t": "text",
+                  "v": "농업 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 453,
+                },
+                {
+                  "t": "text",
+                  "v": ", 상업 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 767,
+                },
+                {
+                  "t": "text",
+                  "v": " 감소",
+                },
+              ],
               "text": "도시2: 화계로 농업 453, 상업 767 감소",
             },
           ],
           "logs": [
             {
               "kind": "success",
-              "text": "화계 성공: 도시2 농업 453, 상업 767 감소, 장수 0명 부상",
+              "parts": [
+                {
+                  "key": 2,
+                  "name": "도시2",
+                  "t": "city",
+                },
+                {
+                  "t": "text",
+                  "v": " 대상 ",
+                },
+                {
+                  "key": "fire_attack",
+                  "name": "화계",
+                  "t": "act",
+                },
+                {
+                  "parts": [
+                    {
+                      "t": "text",
+                      "v": " 성공: ",
+                    },
+                  ],
+                  "t": "tone",
+                  "v": "good",
+                },
+                {
+                  "t": "text",
+                  "v": "농업 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 453,
+                },
+                {
+                  "t": "text",
+                  "v": ", 상업 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 767,
+                },
+                {
+                  "t": "text",
+                  "v": " 감소, 장수 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 0,
+                },
+                {
+                  "t": "text",
+                  "v": "명 부상",
+                },
+              ],
+              "text": "도시2 대상 화계 성공: 농업 453, 상업 767 감소, 장수 0명 부상",
             },
           ],
           "reports": [],
+          "stratagemSucceeded": true,
         },
       },
       {
@@ -226,16 +351,116 @@ it('AC-INT-28 상시 5능력치 네 계략 성공 골든', () => {
           "history": [
             {
               "nationId": 2,
+              "parts": [
+                {
+                  "key": 2,
+                  "name": "도시2",
+                  "t": "city",
+                },
+                {
+                  "t": "text",
+                  "v": ": ",
+                },
+                {
+                  "key": "sabotage",
+                  "name": "파괴",
+                  "t": "act",
+                },
+                {
+                  "t": "text",
+                  "v": "로 ",
+                },
+                {
+                  "t": "text",
+                  "v": "수비 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 453,
+                },
+                {
+                  "t": "text",
+                  "v": ", 성벽 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 600,
+                },
+                {
+                  "t": "text",
+                  "v": " 감소",
+                },
+              ],
               "text": "도시2: 파괴로 수비 453, 성벽 600 감소",
             },
           ],
           "logs": [
             {
               "kind": "success",
-              "text": "파괴 성공: 도시2 수비 453, 성벽 600 감소, 장수 0명 부상",
+              "parts": [
+                {
+                  "key": 2,
+                  "name": "도시2",
+                  "t": "city",
+                },
+                {
+                  "t": "text",
+                  "v": " 대상 ",
+                },
+                {
+                  "key": "sabotage",
+                  "name": "파괴",
+                  "t": "act",
+                },
+                {
+                  "parts": [
+                    {
+                      "t": "text",
+                      "v": " 성공: ",
+                    },
+                  ],
+                  "t": "tone",
+                  "v": "good",
+                },
+                {
+                  "t": "text",
+                  "v": "수비 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 453,
+                },
+                {
+                  "t": "text",
+                  "v": ", 성벽 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 600,
+                },
+                {
+                  "t": "text",
+                  "v": " 감소, 장수 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 0,
+                },
+                {
+                  "t": "text",
+                  "v": "명 부상",
+                },
+              ],
+              "text": "도시2 대상 파괴 성공: 수비 453, 성벽 600 감소, 장수 0명 부상",
             },
           ],
           "reports": [],
+          "stratagemSucceeded": true,
         },
       },
       {
@@ -288,16 +513,116 @@ it('AC-INT-28 상시 5능력치 네 계략 성공 골든', () => {
           "history": [
             {
               "nationId": 2,
+              "parts": [
+                {
+                  "key": 2,
+                  "name": "도시2",
+                  "t": "city",
+                },
+                {
+                  "t": "text",
+                  "v": ": ",
+                },
+                {
+                  "key": "incite",
+                  "name": "선동",
+                  "t": "act",
+                },
+                {
+                  "t": "text",
+                  "v": "으로 ",
+                },
+                {
+                  "t": "text",
+                  "v": "치안 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 453,
+                },
+                {
+                  "t": "text",
+                  "v": ", 민심 ",
+                },
+                {
+                  "digits": 1,
+                  "t": "num",
+                  "v": 15.33532420778647,
+                },
+                {
+                  "t": "text",
+                  "v": " 감소",
+                },
+              ],
               "text": "도시2: 선동으로 치안 453, 민심 15.3 감소",
             },
           ],
           "logs": [
             {
               "kind": "success",
-              "text": "선동 성공: 도시2 치안 453, 민심 15.3 감소, 장수 0명 부상",
+              "parts": [
+                {
+                  "key": 2,
+                  "name": "도시2",
+                  "t": "city",
+                },
+                {
+                  "t": "text",
+                  "v": " 대상 ",
+                },
+                {
+                  "key": "incite",
+                  "name": "선동",
+                  "t": "act",
+                },
+                {
+                  "parts": [
+                    {
+                      "t": "text",
+                      "v": " 성공: ",
+                    },
+                  ],
+                  "t": "tone",
+                  "v": "good",
+                },
+                {
+                  "t": "text",
+                  "v": "치안 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 453,
+                },
+                {
+                  "t": "text",
+                  "v": ", 민심 ",
+                },
+                {
+                  "digits": 1,
+                  "t": "num",
+                  "v": 15.33532420778647,
+                },
+                {
+                  "t": "text",
+                  "v": " 감소, 장수 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 0,
+                },
+                {
+                  "t": "text",
+                  "v": "명 부상",
+                },
+              ],
+              "text": "도시2 대상 선동 성공: 치안 453, 민심 15.3 감소, 장수 0명 부상",
             },
           ],
           "reports": [],
+          "stratagemSucceeded": true,
         },
       },
       {
@@ -378,15 +703,97 @@ it('AC-INT-28 상시 5능력치 네 계략 성공 골든', () => {
           "history": [
             {
               "nationId": 2,
+              "parts": [
+                {
+                  "key": 2,
+                  "name": "도시2",
+                  "t": "city",
+                },
+                {
+                  "t": "text",
+                  "v": ": ",
+                },
+                {
+                  "t": "text",
+                  "v": "금 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 408,
+                },
+                {
+                  "t": "text",
+                  "v": ", 쌀 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 729,
+                },
+                {
+                  "t": "text",
+                  "v": " 도난",
+                },
+              ],
               "text": "도시2: 금 408, 쌀 729 도난",
             },
           ],
           "logs": [
             {
               "kind": "success",
-              "text": "탈취 성공: 도시2 금 408, 쌀 729 획득",
+              "parts": [
+                {
+                  "key": 2,
+                  "name": "도시2",
+                  "t": "city",
+                },
+                {
+                  "t": "text",
+                  "v": " 대상 ",
+                },
+                {
+                  "key": "plunder",
+                  "name": "탈취",
+                  "t": "act",
+                },
+                {
+                  "parts": [
+                    {
+                      "t": "text",
+                      "v": " 성공: ",
+                    },
+                  ],
+                  "t": "tone",
+                  "v": "good",
+                },
+                {
+                  "t": "text",
+                  "v": "금 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 408,
+                },
+                {
+                  "t": "text",
+                  "v": ", 쌀 ",
+                },
+                {
+                  "digits": 0,
+                  "t": "num",
+                  "v": 729,
+                },
+                {
+                  "t": "text",
+                  "v": " 획득",
+                },
+              ],
+              "text": "도시2 대상 탈취 성공: 금 408, 쌀 729 획득",
             },
           ],
+          "stratagemSucceeded": true,
         },
       },
     ]
@@ -408,9 +815,9 @@ describe.each(stratagemCommands)('$key shared contract', (def) => {
         return real.int(min, max);
       },
     };
-    expect(run(def.key, world(), rng)).toEqual({
+    expect(run(def.key, world(), rng)).toMatchObject({
       effects: growth(53, 40),
-      logs: [{ kind: 'success', text: `${def.name} 실패: 도시2` }],
+      logs: [{ kind: 'failure', text: `도시2 대상 ${def.name} 시도가 실패했습니다.` }],
     });
     expect(calls).toEqual(['next', 'int(1,100)', 'int(1,70)']);
     expect(real.next()).toBe(0.9833635643590242);
@@ -495,7 +902,7 @@ describe.each(stratagemCommands)('$key shared contract', (def) => {
       (s) => {
         s.cities[2]!.nationId = 1;
       },
-      { code: 'BAD_TARGET', message: '자기 국가 도시에는 계략을 쓸 수 없습니다.' },
+      { code: 'BAD_TARGET', message: '자국 도시에는 계략을 쓸 수 없습니다.' },
     ],
     [
       'unowned target',
@@ -572,7 +979,7 @@ describe.each(stratagemCommands)('$key shared contract', (def) => {
     });
 });
 
-it('effective stats clamp, cross round and ignore injury', () => {
+it('effective stats clamp, cross round and injury lowers the chance', () => {
   expect(effectiveStat({ leadership: 100, strength: 80, intel: 70 }, 'intel')).toBe(90);
   expect(effectiveStat({ leadership: 100, strength: 80, intel: 70 }, 'strength')).toBe(98);
   expect(effectiveStat({ leadership: 100.9, strength: 80, intel: 70 }, 'leadership')).toBe(100);
@@ -580,8 +987,8 @@ it('effective stats clamp, cross round and ignore injury', () => {
   expect(effectiveStat({ leadership: -1, strength: 900, intel: 900 }, 'leadership')).toBe(0);
   const state = world();
   const before = stratagemProbability(state, actor, 2, 'intel', 'fire_attack');
-  state.generals[1]!.injury = 100;
-  expect(stratagemProbability(state, actor, 2, 'intel', 'fire_attack')).toBe(before);
+  state.generals[1]!.injury = 50;
+  expect(stratagemProbability(state, actor, 2, 'intel', 'fire_attack')).toBeLessThan(before);
 });
 
 it('nine hand-calculated probability cells clamp after dividing by distance', () => {
@@ -692,8 +1099,8 @@ it('injuries process only active target nation defenders in id order and preserv
     { kind: 'city', id: 2, field: 'agriculture', op: 'add', value: -800 },
     { kind: 'city', id: 2, field: 'commerce', op: 'add', value: -100 },
   ]);
-  expect(result.reports).toEqual([5, 9].map((generalId) => ({ generalId, text: '도시2: 계략으로 다쳤습니다.' })));
-  expect(result.logs[0]!.text).toBe('화계 성공: 도시2 농업 800, 상업 100 감소, 장수 2명 부상');
+  expect(result.reports).toMatchObject([5, 9].map((generalId) => ({ generalId, text: '도시2: 계략으로 다쳤습니다.' })));
+  expect(result.logs[0]!.text).toBe('도시2 대상 화계 성공: 농업 800, 상업 100 감소, 장수 2명 부상');
   const after = applyEffects(state, result.effects);
   expect(after.generals[5]!.injury).toBe(85);
   expect(after.generals[9]!.injury).toBe(80);
@@ -800,7 +1207,7 @@ for (const { key } of goldens)
       expect(after.generals[2]!.crew).toBe(20);
       expect(after.generals[2]!.train).toBe(98);
       expect(after.generals[2]!.atmos).toBe(98);
-      expect(result.reports).toEqual([{ generalId: 2, text: '도시2: 계략으로 다쳤습니다.' }]);
+      expect(result.reports).toMatchObject([{ generalId: 2, text: '도시2: 계략으로 다쳤습니다.' }]);
     });
 
 it('defence uses the maximum stat and count of active defenders', () => {
@@ -823,12 +1230,13 @@ it('seeded plunder preserves gold and rice after applying fractional formulae', 
       supplied: i % 2 === 0,
     });
     Object.assign(state.nations[2]!, { gold: input.int(0, 10000), rice: input.int(0, 10000) });
-    const result = run('plunder', state, createRng(`conserve-${i}`), input.int(0, 12) * 12 * TICKS_PER_MONTH);
+    const tick = input.int(0, 12) * 12 * TICKS_PER_MONTH;
+    const result = run('plunder', state, createRng(`conserve-${i}`), tick);
     if (result.history) successes++;
     const after = applyEffects(state, result.effects);
     for (const resource of ['gold', 'rice'] as const) {
       const total = (s: WorldState) => s.nations[1]![resource] + s.nations[2]![resource] + s.generals[1]![resource];
-      expect(total(after)).toBe(total(state) - 100);
+      expect(total(after)).toBe(total(state) - developmentCost(state, tick) * 5);
       expect(after.nations[2]![resource]).toBeGreaterThanOrEqual(0);
       expect(after.nations[2]![resource]).toBeLessThanOrEqual(state.nations[2]![resource]);
     }

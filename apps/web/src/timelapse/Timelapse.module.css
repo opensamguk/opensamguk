@@ -14,9 +14,10 @@
 /* 연월은 도트 숫자로 크게, 주칠로 (INT-20). */
 .date {
   margin: 0;
-  font-family: var(--font-pixel);
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-2xl);
-  font-weight: 400;
+  font-weight: 700;
   line-height: 1.2;
   color: var(--color-accent);
   text-align: left;
@@ -60,7 +61,7 @@
   gap: var(--space-1);
   aspect-ratio: 7 / 5;
   max-height: 560px;
-  border: 2px dashed var(--color-text-muted);
+  border: 0;
   border-radius: var(--radius);
   background: var(--color-surface);
   font-size: var(--text-sm);
@@ -124,14 +125,18 @@
 .button:disabled,
 .button[aria-disabled='true'] {
   color: var(--color-text-muted);
-  border-style: dashed;
+  border-color: transparent;
   box-shadow: none;
   cursor: default;
 }
 .play {
   min-width: 4.5em;
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 .range {
   flex: 1 1 160px;
@@ -154,6 +159,7 @@
 }
 .brand {
   font-family: var(--font-title);
+  font-weight: var(--title-weight);
   font-size: var(--title-sm);
   line-height: 1;
   color: var(--color-banner-gold);
@@ -168,10 +174,15 @@
   align-items: center;
   min-height: 44px;
   margin-left: auto;
-  padding: 0 var(--space-3);
-  border: 2px solid var(--color-banner-text);
-  color: var(--color-banner-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn) 26 fill / 10px stretch;
+  background: none;
+  color: #f3ead6;
+  font-weight: 600;
   text-decoration: none;
+  text-shadow: 0 1px 1px rgb(20 12 6 / 80%);
+  filter: drop-shadow(0 2px 1px rgb(0 0 0 / 40%));
 }
 .sharedHead {
   display: flex;
@@ -180,7 +191,8 @@
   gap: var(--space-1) var(--space-4);
 }
 .endedAt {
-  font-family: var(--font-pixel);
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-2xl);
   color: var(--color-accent);
 }

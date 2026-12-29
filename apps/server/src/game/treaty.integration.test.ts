@@ -430,7 +430,7 @@ describe('T2-07 / AC-M2-06 서버 조약 leaf 실제 PostgreSQL 경계', () => {
       requestId: identity.requestId,
       kind: 'treaty.propose',
       code: 'BAD_TARGET',
-      reason: '조약 상대 국가를 확인하세요.',
+      reason: '조약을 맺을 상대 국가를 다시 골라 주세요.',
     });
   });
 
@@ -504,7 +504,7 @@ describe('T2-07 / AC-M2-06 서버 조약 leaf 실제 PostgreSQL 경계', () => {
       await db.inputEvent.update({ where: { id: event.id }, data });
       await expect(read(identity)).rejects.toMatchObject({
         code: 'INTERNAL_SERVER_ERROR',
-        message: '조약 요청 기록을 확인하지 못했습니다.',
+        message: '조약 요청 기록을 불러오지 못했습니다.',
       });
     },
   );
@@ -525,7 +525,7 @@ describe('T2-07 / AC-M2-06 서버 조약 leaf 실제 PostgreSQL 경계', () => {
       await db.treaty.update({ where: { worldId_id: { worldId: f.worldId, id: Number(p.treatyId) } }, data });
       await expect(read(response)).rejects.toMatchObject({
         code: 'INTERNAL_SERVER_ERROR',
-        message: '저장된 조약을 확인하지 못했습니다.',
+        message: '저장된 조약을 불러오지 못했습니다.',
       });
     },
   );
@@ -548,7 +548,7 @@ describe('T2-07 / AC-M2-06 서버 조약 leaf 실제 PostgreSQL 경계', () => {
       await db.inputEvent.update({ where: { id: event.id }, data });
       await expect(read(p.identity)).rejects.toMatchObject({
         code: 'INTERNAL_SERVER_ERROR',
-        message: '조약 요청 기록을 확인하지 못했습니다.',
+        message: '조약 요청 기록을 불러오지 못했습니다.',
       });
     },
   );

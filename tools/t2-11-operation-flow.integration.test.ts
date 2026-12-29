@@ -14,6 +14,7 @@ import { recordTestTurns } from '../apps/engine/test/seasonFixture';
 import { recruitmentFixtureData } from './fixtures/recruitment';
 import { FIVE_STAT_RULES, toGameDate } from '../packages/rules/src/index';
 import { applyOps, toSaveSlots, toTurn } from '../apps/web/src/turns/draft';
+import { deleteTestUsers } from '../apps/engine/test/deleteTestUsers';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test')) throw new Error('전용 테스트 DB가 필요합니다.');
@@ -206,7 +207,7 @@ afterAll(async () => {
     // fixture 소유 행의 후처리다. 아래 시험 본문의 국가 제거는 TurnLoop만 실행한다.
     try {
       await db.world.deleteMany({ where: { id: { in: worlds } } });
-      await db.user.deleteMany({ where: { id: { in: users } } });
+      await deleteTestUsers(db, users);
     } finally {
       await db.$disconnect();
     }
@@ -266,7 +267,11 @@ describe('T2-11 / AC-M2-15 실제 HTTP 저장과 엔진 반영', () => {
     expect(planned.tick).toBe(f.commandTick);
     expect(planned.tick).toBeLessThan(detail.targetTick);
     const loop = await engine(f.worldId);
-    expect(await loop.advanceTo(planned.tick - 1)).toEqual([]);
+    // 앞선 달에 붙은 부대장은 스스로 쉬므로 처음부터 있던 장수의 턴만 본다.
+    const started = new Set(f.initial.generals.map(({ id }) => id));
+    const own = (turns: Awaited<ReturnType<typeof loop.advanceTo>>) =>
+      turns.filter(({ generalId }) => started.has(generalId));
+    expect(own(await loop.advanceTo(planned.tick - 1))).toEqual([]);
     const checkpoint = await db.world.findUniqueOrThrow({ where: { id: f.worldId } });
     await controlClock(db, f.worldId, 'pause', checkpoint.clockAnchorAt!.getTime());
     const paused = await snapshot(f.worldId);
@@ -274,7 +279,9 @@ describe('T2-11 / AC-M2-15 실제 HTTP 저장과 엔진 반영', () => {
     expect(await loop.advanceTo(planned.tick)).toEqual([]);
     expect(await snapshot(f.worldId)).toEqual(paused);
     await controlClock(db, f.worldId, 'resume');
-    expect(await loop.advanceTo(planned.tick)).toEqual([{ generalId: 1, tick: planned.tick, commandKey: 'attack' }]);
+    expect(own(await loop.advanceTo(planned.tick))).toEqual([
+      { generalId: 1, tick: planned.tick, commandKey: 'attack' },
+    ]);
     expect(await db.world.findUniqueOrThrow({ where: { id: f.worldId } })).toMatchObject({
       status: 'RUNNING',
       clockTick: planned.tick,
@@ -284,9 +291,17 @@ describe('T2-11 / AC-M2-15 실제 HTTP 저장과 엔진 반영', () => {
     ).toMatchObject({
       nationId: 1,
     });
-    expect(
-      await db.generalLog.findMany({ where: { worldId: f.worldId, generalId: 1, commandKey: 'attack' } }),
-    ).toMatchObject([{ tick: planned.tick, commandKey: 'attack', kind: 'success' }]);
+    // 출병 한 번의 기록. 명령 줄마다 한 행이라 행은 여럿일 수 있고 모두 같은 명령 묶음이다(INT-29 기록 조각 v1).
+    const attackLines = await db.generalLog.findMany({
+      where: { worldId: f.worldId, generalId: 1, commandKey: 'attack' },
+      orderBy: { ordinal: 'asc' },
+    });
+    expect(attackLines.length).toBeGreaterThan(0);
+    expect(attackLines.every((line) => line.tick === planned.tick && line.kind === 'success')).toBe(true);
+    expect(new Set(attackLines.map((line) => line.sequence)).size).toBe(1);
+    // 명령 줄마다 한 행이고 본문에 줄바꿈이 없다(INT-29 기록 조각 v1).
+    const lines = await db.generalLog.findMany({ where: { worldId: f.worldId, generalId: 1 } });
+    expect(lines.every(({ text }) => !/[\r\n]/.test(text))).toBe(true);
     const after = await rpc('turns.get', { worldId: f.worldId }, f.commander.cookie);
     expect(after.revision).toBe(saved.revision + 1);
     expect(after.slots.slice(0, 29)).toEqual(saved.slots.slice(1));
@@ -426,9 +441,16 @@ describe('T2-11 / AC-M2-15 실제 HTTP 저장과 엔진 반영', () => {
       clockTick: f.commandTick,
       actionSequence: before.actionSequence + 1,
     });
-    expect(
-      await db.generalLog.findMany({ where: { worldId: f.worldId, generalId: 1, commandKey: 'attack' } }),
-    ).toMatchObject([{ tick: f.commandTick, commandKey: 'attack', kind: 'success' }]);
+    // 출병 한 번의 기록. 명령 줄마다 한 행이라 행은 여럿일 수 있고 모두 같은 명령 묶음이다(INT-29 기록 조각 v1).
+    const attackLines = await db.generalLog.findMany({
+      where: { worldId: f.worldId, generalId: 1, commandKey: 'attack' },
+      orderBy: { ordinal: 'asc' },
+    });
+    expect(attackLines.length).toBeGreaterThan(0);
+    expect(attackLines.every((line) => line.tick === f.commandTick && line.kind === 'success')).toBe(true);
+    expect(new Set(attackLines.map((line) => line.sequence)).size).toBe(1);
+    const lines = await db.generalLog.findMany({ where: { worldId: f.worldId, generalId: 1 } });
+    expect(lines.every(({ text }) => !/[\r\n]/.test(text))).toBe(true);
     expect(
       await db.city.findUniqueOrThrow({ where: { worldId_cityKey: { worldId: f.worldId, cityKey: 2 } } }),
     ).toMatchObject({
@@ -443,6 +465,8 @@ describe('T2-11 / AC-M2-15 실제 HTTP 저장과 엔진 반영', () => {
       color: victim.color,
       removedTick: f.commandTick,
       removedSequence: world.actionSequence,
+      // 왕조 일람이 보이는 마지막 모습이다.
+      finalSummary: expect.objectContaining({ nationId: 2, name: victim.name, color: victim.color }),
     });
     expect(await db.nation.findUnique({ where: { worldId_id: { worldId: f.worldId, id: 2 } } })).toBeNull();
     expect(await db.operation.findUnique({ where: { id: removed.id } })).toBeNull();

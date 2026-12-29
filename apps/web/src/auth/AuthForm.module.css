@@ -1,4 +1,4 @@
-/* 계정 양식 공용 부품 (INT-20): 먹 테두리 칸, 주칠 버튼, 못 쓰면 점선. */
+/* 계정 양식 공용 부품 (INT-20): 먹 테두리 칸, 주칠 버튼, 못 쓰면 옅은 자국. */
 .form {
   display: flex;
   flex-direction: column;
@@ -31,20 +31,6 @@
   display: flex;
   gap: var(--space-2);
 }
-.toggle {
-  min-width: 44px;
-  min-height: 44px;
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: 500;
-  padding: 0 var(--space-3);
-  border: var(--frame);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-button);
-  background: var(--color-surface);
-  color: var(--color-text);
-  cursor: pointer;
-}
 .hint {
   margin: 0;
   font-size: var(--text-xs);
@@ -58,7 +44,8 @@
 .formError {
   margin: 0;
   padding: var(--space-2) var(--space-3);
-  border: 2px solid var(--color-danger);
+  border: 0;
+  border-top: 2px solid var(--color-danger);
   background: var(--color-surface-raised);
   font-size: var(--text-sm);
   color: var(--color-danger);
@@ -68,13 +55,13 @@
   font: inherit;
   font-size: var(--text-lg);
   font-weight: 600;
-  padding: var(--space-2) var(--space-4);
-  border: var(--frame);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-button);
-  background: var(--color-accent);
-  color: var(--color-accent-text);
   cursor: pointer;
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 /* 로그인과 가입 양식은 키트 입력칸과 단추(kit-input, kit-button)를 쓴다. 여기서는 크기만 정한다.
    비밀번호 찾기 같은 다른 계정 화면은 위의 .input, .submit을 그대로 쓴다. */
@@ -101,9 +88,9 @@
   cursor: progress;
 }
 .submit:disabled {
-  border: 2px dashed var(--color-text-muted);
+  border: 0;
+  background: color-mix(in srgb, currentColor 9%, transparent);
   box-shadow: none;
-  background: transparent;
   color: var(--color-text-muted);
   cursor: progress;
 }

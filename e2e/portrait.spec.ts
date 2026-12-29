@@ -17,7 +17,7 @@ const FALLBACK_URL = publicImageUrl(FALLBACK_SOURCE);
 const FALLBACK_SHA256 = PUBLIC_IMAGES.find((image) => image.source === FALLBACK_SOURCE)!.sha256;
 
 const DEFAULT_BASE =
-  'https://raw.githubusercontent.com/opensamguk/opensamguk-images/48163bd1ce8d54c54c94fb5484b05f9db9e50c62';
+  'https://raw.githubusercontent.com/opensamguk/opensamguk-images/515ba112d8cd0ad8d3f9b551f5b76c2e4c566fd2';
 const ALT_BASE = 'http://images-b.opensamguk.test/set-b';
 const webDir = fileURLToPath(new URL('../apps/web/', import.meta.url));
 const vitePackage = createRequire(join(webDir, 'package.json')).resolve('vite/package.json');

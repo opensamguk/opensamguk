@@ -1,6 +1,6 @@
 // 서버 도시 값을 성 화면 상황(cityTalk/common.json situations와 LOCAL situation 키)으로 바꾼다.
 // 도시 상태 번호는 packages/rules/src/monthly/disaster.ts(1 풍작, 2 호황, 3 혹한, 4 역병, 5 지진, 6 태풍, 7 홍수,
-// 8 메뚜기와 흉년, 9 황건적)와 공격받는 도시(41~43, commands/attack.ts가 43을 쓴다)를 따른다.
+// 8 흉년, 9 황건적)와 공격받는 도시(41~43, commands/attack.ts가 43을 쓴다)를 따른다.
 // 민심, 치안 기준은 시안(castle-panorama activeConds)과 같다: 민심 75 이상 loved, 35 이하 unhappy, 치안 40% 이하 unsafe.
 export interface CityValues {
   state?: number | undefined;
@@ -20,7 +20,7 @@ const STATE_COND: Readonly<Record<number, string>> = {
   5: 'quake',
   6: 'typhoon',
   7: 'flood',
-  8: 'locust',
+  8: 'famine',
   9: 'bandits',
 };
 
@@ -41,6 +41,25 @@ export function cityConditions(city: CityValues | null | undefined): string[] {
   }
   return out;
 }
+
+/** 상황을 도시 쪽지에 적는 말. 그림은 city/state/<키>.webp다. */
+export const CONDITION_LABEL: Readonly<Record<string, string>> = {
+  harvest: '풍작',
+  boom: '호황',
+  cold: '혹한',
+  plague: '역병',
+  quake: '지진',
+  typhoon: '태풍',
+  flood: '홍수',
+  famine: '흉년',
+  bandits: '황건적',
+  battle: '싸움',
+  unsupplied: '보급 끊김',
+  ruin: '폐허',
+  loved: '민심 넉넉',
+  unhappy: '민심 바닥',
+  unsafe: '치안 나쁨',
+};
 
 /** 게임 달(1~12)의 계절. 1~3월 봄, 4~6월 여름, 7~9월 가을, 10~12월 겨울(재해 표의 분기와 같다). */
 export function seasonOf(month: number | undefined): 'spring' | 'summer' | 'autumn' | 'winter' {

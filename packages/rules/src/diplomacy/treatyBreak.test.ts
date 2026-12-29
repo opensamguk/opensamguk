@@ -249,6 +249,7 @@ describe('T2-07 / AC-M2-06 A1a R13 신의 상태 보존', () => {
 
   it('실제 휴식 턴이 부상을 회복하면서 신의 기록을 보존한다', () => {
     const world = trustWorld();
+    world.generals[1]!.injury = 20;
     const before = structuredClone(world);
     const turn = runGeneralTurn(world, { generalId: 1, tick: 2000 }, { commandKey: 'rest', args: {} }, 'trust-rest');
     expect('code' in turn.result).toBe(false);

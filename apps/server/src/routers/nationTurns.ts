@@ -13,6 +13,7 @@ import {
   readNationOfficeTabs,
   saveNationOfficeTurns,
 } from '../game/nationOfficeSlots';
+import { requestIdInput } from '../game/requestId';
 import type { Context } from '../context';
 
 const index = z.number().int().min(0).max(11);
@@ -40,6 +41,7 @@ const saveInput = worldInput.extend({
     tenure: z.number().int().min(0).max(2_147_483_647),
   }),
   revision: z.number().int().min(0).max(2_147_483_646),
+  ...requestIdInput,
   expectedUserId: z.uuid().optional(),
   expectedActorId: z.number().int().positive().max(2_147_483_647).optional(),
 });
@@ -47,6 +49,7 @@ type ActorContext = Context & { user: NonNullable<Context['user']> };
 function save(
   ctx: ActorContext,
   input: z.infer<typeof saveInput>,
+  content: unknown,
   change: Parameters<typeof saveNationOfficeTurns>[2],
 ) {
   if (input.expectedUserId !== undefined && input.expectedUserId !== ctx.user.id)
@@ -54,7 +57,7 @@ function save(
   const started = performance.now();
   return ctx.db.$transaction(async (tx) => {
     await requirePersonnelSession(tx, personnelIdentity(ctx, started));
-    return saveNationOfficeTurns(tx, { ...input, userId: ctx.user.id }, change);
+    return saveNationOfficeTurns(tx, { ...input, content, userId: ctx.user.id }, change);
   });
 }
 export const nationTurnsRouter = router({
@@ -66,10 +69,12 @@ export const nationTurnsRouter = router({
   set: worldVerifiedProcedure
     .input(saveInput.extend({ slots: z.array(slotInput).length(12) }))
     .mutation(({ ctx, input }) =>
-      save(ctx, input, (_old, world, level) => input.slots.map((slot) => parseOfficeTurn(world, level, slot))),
+      save(ctx, input, { slots: input.slots }, (_old, world, level) =>
+        input.slots.map((slot) => parseOfficeTurn(world, level, slot)),
+      ),
     ),
   edit: worldVerifiedProcedure.input(saveInput.extend({ op: editInput })).mutation(({ ctx, input }) =>
-    save(ctx, input, (old, world, level) => {
+    save(ctx, input, { op: input.op }, (old, world, level) => {
       const op: ArrayEdit<QueuedTurn> =
         'put' in input.op
           ? {

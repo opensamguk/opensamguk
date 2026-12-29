@@ -1,11 +1,15 @@
 import { prepareBattleFixture, warArmies, type FixtureArmy } from '../test/battleFixture';
 import { recordTestTurns } from '../test/seasonFixture';
+import { saveFixtureWorld } from '../test/worldFixture';
+import { randomUUID } from 'node:crypto';
+import { controlClock } from './world/clock';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { afterAll, describe, expect, it } from 'vitest';
 import { createDb, type Prisma } from '@opensamguk/db';
 import { refreshSupply, runReplayAction, toWorldState, type WorldInit } from '@opensamguk/rules';
 import { hashState } from '@opensamguk/shared/node';
+import { deleteTestUsers } from '../test/deleteTestUsers';
 import { warFixture } from '../test/warFixture';
 import { readWorldState } from './world/persistence';
 import { acquireLease, LeaseLostError, releaseLease, renewLease } from './lease';
@@ -19,7 +23,7 @@ const db = createDb(url);
 const users: string[] = [];
 afterAll(async () => {
   await db.world.deleteMany();
-  await db.user.deleteMany({ where: { id: { in: users } } });
+  await deleteTestUsers(db, users);
   await db.$disconnect();
 });
 async function create(initial?: WorldInit, armies: FixtureArmy[] = warArmies) {
@@ -36,6 +40,11 @@ async function create(initial?: WorldInit, armies: FixtureArmy[] = warArmies) {
   users.push(...saved.users);
   return { ...saved, initial: await readWorldState(db, saved.worldId) };
 }
+// 점령된 큰 도시는 수비와 성벽이 1,000으로 돌아와 한 턴에 되찾기 어렵다. 재점령을 보는 시험은 최대치의 절반만 돌아오는 작은 도시를 쓴다.
+function smallCity(city: WorldInit['cities'][number]) {
+  city.level = 3;
+  city.defenceMax = city.wallMax = 200;
+}
 async function queue(worldId: string, generalId: number, commandKey: string, args: Prisma.InputJsonValue) {
   await recordTestTurns(db, worldId, generalId, commandKey, args);
 }
@@ -46,13 +55,69 @@ async function snapshot(worldId: string) {
     replay: await db.$transaction((tx) => loadReplayState(tx, worldId)),
     world: await db.world.findUniqueOrThrow({ where: { id: worldId } }),
     turns: await db.generalTurn.findMany({ where: { worldId }, orderBy: [{ generalId: 'asc' }, { slot: 'asc' }] }),
-    logs: await db.generalLog.findMany({ where: { worldId } }),
-    battle: await db.battleLog.findMany({ where: { worldId } }),
-    history: await db.nationHistory.findMany({ where: { worldId } }),
+    logs: await db.generalLog.findMany({ where: { worldId }, orderBy: { id: 'asc' } }),
+    battle: await db.battleLog.findMany({
+      where: { worldId },
+      orderBy: [{ tick: 'asc' }, { attackerId: 'asc' }, { generalId: 'asc' }],
+    }),
+    history: await db.nationHistory.findMany({ where: { worldId }, orderBy: [{ tick: 'asc' }, { nationId: 'asc' }] }),
   };
 }
 
+// 명령 하나의 기록. INT-29 기록 조각 v1부터 명령 줄마다 한 행이므로 행 수 대신 같은 명령 묶음(sequence)
+// 하나이고 순번이 0부터 이어지며 본문에 줄바꿈이 없는지 본다.
+async function expectOneCommandLog(where: Prisma.GeneralLogWhereInput) {
+  const rows = await db.generalLog.findMany({ where, orderBy: { ordinal: 'asc' } });
+  expect(rows.length).toBeGreaterThan(0);
+  expect(new Set(rows.map((row) => `${row.generalId}:${row.tick}:${row.sequence}`)).size).toBe(1);
+  expect(rows.map((row) => row.ordinal)).toEqual(rows.map((_, ordinal) => ordinal));
+  expect(rows.every((row) => !/[\r\n]/.test(row.text))).toBe(true);
+}
+
 describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
+  it('초기 소속은 0, 하야는 null, 재임관은 새 턴으로 저장하며 재생 해시를 보존한다', async () => {
+    const initial = await warFixture();
+    const general = initial.generals[0]!;
+    const nationId = general.nationId!;
+    general.officerLevel = 1;
+    delete initial.nationTurns;
+    // 군주가 없는 국가라 병력 준비 없이 바로 연다.
+    const owner = randomUUID();
+    users.push(owner);
+    await db.user.create({ data: { id: owner, email: `${owner}@example.invalid`, passwordHash: 'test-only' } });
+    general.userId = owner;
+    const { worldId } = await saveFixtureWorld(db, initial, { name: '소속 시점', turnTermMinutes: 60, endYear: null });
+    await controlClock(db, worldId, 'start');
+    const lease = (await acquireLease(db, worldId))!;
+    const loop = new TurnLoop(db, lease);
+    const read = () => db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: general.id } } });
+    try {
+      expect((await read()).nationJoinedTick).toBe(0);
+      await queue(worldId, general.id, 'resign', {});
+      await loop.advanceTo(general.nextTurnTick);
+      expect(await read()).toMatchObject({ nationId: null, nationJoinedTick: null });
+      // 하야한 뒤 12턴이 지나야 다시 임관할 수 있다.
+      const joinedTick = general.nextTurnTick + 120_000;
+      await loop.advanceTo(joinedTick - 1);
+      await renewLease(db, lease);
+      await queue(worldId, general.id, 'join', { nationId });
+      await loop.advanceTo(joinedTick);
+      expect(await read()).toMatchObject({ nationId, nationJoinedTick: joinedTick });
+      expect(await db.publicNationEvent.findMany({ where: { worldId, tick: joinedTick, kind: 'enlist' } })).toEqual([
+        expect.objectContaining({
+          tick: joinedTick,
+          text: `${general.name} ${initial.nations.find((n) => n.id === nationId)!.name} 임관`,
+        }),
+      ]);
+      await loop.advanceTo(130_000);
+      const archive = await exportReplay(db, worldId);
+      const replay = replayArchive(archive, 13);
+      expect(replay.at(-1)?.stateHash).toBe(hashState(await db.$transaction((tx) => loadReplayState(tx, worldId))));
+    } finally {
+      await releaseLease(db, lease);
+    }
+  });
+
   it.each(['basic', 'effects'] as const)(
     'AC-INT-22 %s의 새 계산식은 실제 전투·rollback·12개월 재생·재적재가 같다',
     async (mode) => {
@@ -90,7 +155,7 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
         expect(hashState((await db.$transaction((tx) => loadReplayState(tx, worldId))).state)).toBe(
           hashState(expected),
         );
-        expect(await db.generalLog.count({ where: { worldId, generalId: 1, tick: 100100 } })).toBe(1);
+        await expectOneCommandLog({ worldId, generalId: 1, tick: 100100 });
         for (let month = 1; month <= 12; month++) {
           await renewLease(db, lease);
           await loop.advanceTo((month + 10) * 10000);
@@ -127,6 +192,7 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
     expect(await db.nationTurn.count({ where: { worldId } })).toBe(0);
     expect(await db.nationOfficeTurn.count({ where: { worldId, nationId: 1, officerLevel: 12 } })).toBe(12);
     expect(await db.battleLog.findMany({ where: { worldId }, orderBy: { generalId: 'asc' } })).toMatchObject([
+      { generalId: 1, text: expect.stringContaining('점령') },
       { generalId: 2, text: expect.stringContaining('점령') },
       { generalId: 3, text: expect.stringContaining('점령') },
     ]);
@@ -135,7 +201,7 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
         where: { worldId_tick_nationId: { worldId, tick: 100100, nationId: 2 } },
       }),
     ).toMatchObject({ data: { events: expect.arrayContaining([expect.stringContaining('멸망')]) } });
-    expect(await db.generalLog.count({ where: { worldId, tick: { gt: 100000 } } })).toBe(1);
+    await expectOneCommandLog({ worldId, tick: { gt: 100000 } });
     expect(await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } })).toMatchObject({
       turnRevision: 14,
       nextTurnTick: 110100,
@@ -146,7 +212,7 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
     expect(rewardHistory.data).toMatchObject({
       events: expect.arrayContaining([expect.stringMatching(/^포상: .*포상: 금 10$/)]),
     });
-    expect(JSON.stringify(rewardHistory.data)).not.toContain('nation_reward');
+    expect(JSON.stringify((rewardHistory.data as { events: string[] }).events)).not.toContain('nation_reward');
     for (let month = 1; month <= 12; month++) {
       await renewLease(db, lease);
       await loop.advanceTo((month + 10) * 10000);
@@ -180,8 +246,8 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
     });
     expect(histories.map((entry) => entry.nationId)).toEqual([1, 2]);
     for (const history of histories) {
-      expect(history.data).toEqual({ events: [expect.stringContaining(name)] });
-      expect(JSON.stringify(history.data)).not.toContain('nation_');
+      expect(history.data).toMatchObject({ events: [expect.stringContaining(name)] });
+      expect(JSON.stringify((history.data as { events: string[] }).events)).not.toContain('nation_');
     }
     expect(histories[0]!.data).toEqual(histories[1]!.data);
   });
@@ -198,7 +264,7 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
     const history = await db.nationHistory.findUniqueOrThrow({
       where: { worldId_tick_nationId: { worldId, tick: 100100, nationId: 1 } },
     });
-    expect(history.data).toEqual({ events: ['포상: BAD_TARGET: 자기 국가 장수만 가능합니다.'] });
+    expect(history.data).toMatchObject({ events: ['포상: BAD_TARGET: 자국 장수만 고를 수 있습니다.'] });
   });
   it.each(['success', 'error', 'token', 'expiry'] as const)(
     '수도 함락 %s 뒤 자동 천도·보급·반격·역사를 저장하고 롤백·재생한다',
@@ -213,6 +279,7 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
 
       initial.generals[1]!.nextTurnTick = 200;
       delete initial.nationTurns;
+      smallCity(initial.cities[1]!);
       const ready = toWorldState(initial);
       refreshSupply(ready);
       initial.cities = Object.values(ready.cities);
@@ -256,11 +323,21 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
       expect(events.filter((event) => event.includes('천도'))).toEqual([
         `${initial.nations[1]!.name} 수도 함락, 도시3 천도`,
       ]);
+      expect(await db.publicNationEvent.findMany({ where: { worldId, tick: 100_100, kind: 'capital' } })).toEqual([
+        expect.objectContaining({ text: `${initial.nations[1]!.name} 도시3 천도` }),
+      ]);
       const counterattackSequence = (await db.world.findUniqueOrThrow({ where: { id: worldId } })).actionSequence + 1;
       await loop.advanceTo(100200);
       expect(
         await db.generalLog.findFirstOrThrow({
-          where: { worldId, generalId: 2, tick: 100200, sequence: counterattackSequence },
+          // 명령 줄마다 한 행이라 점령 요약 줄을 고른다(INT-29 기록 조각 v1).
+          where: {
+            worldId,
+            generalId: 2,
+            tick: 100200,
+            sequence: counterattackSequence,
+            text: { contains: '도시2 점령:' },
+          },
         }),
       ).toMatchObject({ kind: 'success', text: expect.stringContaining('도시2 점령:') });
       expect(await db.city.findUniqueOrThrow({ where: { worldId_cityKey: { worldId, cityKey: 2 } } })).toMatchObject({
@@ -296,7 +373,7 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
       expect(await snapshot(worldId)).toEqual(before);
       expect(loop.state).toBeNull();
       await new TurnLoop(db, lease).advanceTo(100100);
-      expect(await db.battleLog.count({ where: { worldId } })).toBe(2);
+      expect(await db.battleLog.count({ where: { worldId } })).toBe(3);
     },
   );
   it.each(['beforeCommit', 'committed'])(
@@ -324,7 +401,7 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
         expect(message).toBe(phase);
         child.kill('SIGKILL');
         await exited;
-        expect(await db.battleLog.count({ where: { worldId } })).toBe(phase === 'committed' ? 2 : 0);
+        expect(await db.battleLog.count({ where: { worldId } })).toBe(phase === 'committed' ? 3 : 0);
         expect(await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } })).toMatchObject({
           battleWins: phase === 'committed' ? 2 : 0,
           captures: phase === 'committed' ? 1 : 0,
@@ -333,8 +410,8 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
         const loop = new TurnLoop(db, (await acquireLease(db, worldId))!);
         await loop.advanceTo(100500);
         await loop.advanceTo(100500);
-        expect(await db.battleLog.count({ where: { worldId } })).toBe(2);
-        expect(await db.generalLog.count({ where: { worldId, tick: { gt: 100000 } } })).toBe(1);
+        expect(await db.battleLog.count({ where: { worldId } })).toBe(3);
+        await expectOneCommandLog({ worldId, tick: { gt: 100000 } });
         expect(await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } })).toMatchObject({
           battleWins: 2,
           captures: 1,
@@ -386,13 +463,17 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
       await restarted.advanceTo(110000);
       const final = await readWorldState(db, worldId);
       expect(final.commandMeta?.lastNationRecruitmentLock).toEqual(captured.commandMeta?.lastNationRecruitmentLock);
-      expect(final.generals.filter(({ id }) => id !== 1).map(({ nationId }) => nationId)).toEqual([null, null, null]);
+      expect(final.generals.filter(({ id }) => id > 1 && id <= 4).map(({ nationId }) => nationId)).toEqual([
+        null,
+        null,
+        null,
+      ]);
       expect(final.commandMeta?.offers[4]).toBe(1);
       expect(
         (await db.generalLog.findMany({ where: { worldId, generalId: { in: [2, 3, 4] }, tick: { gt: 100000 } } })).map(
-          (log) => log.text,
+          ({ code, text }) => ({ code, text }),
         ),
-      ).toEqual(Array(3).fill('PROTECTED: 이 국가에는 임관할 수 없습니다.'));
+      ).toEqual(Array(3).fill({ code: 'PROTECTED', text: '이 국가에는 임관할 수 없습니다.' }));
       const archive = await exportReplay(db, worldId);
       expect(archive.months).toHaveLength(11);
       expect(replayArchive(archive, 11).map(({ stateHash }) => stateHash)).toEqual(
@@ -403,27 +484,46 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
     }
   });
 
-  it('건국·등용제안·수락은 DB 재적재 후 유지되고 재생도 일치한다', async () => {
+  it('AC-INT-32-6 거병, 임관, 건국과 등용 제안, 수락은 DB 재적재 후 유지되고 재생도 일치한다', async () => {
     const initial = await warFixture();
     initial.generals[3]!.nextTurnTick = 50;
+    initial.generals.push({ ...initial.generals[3]!, id: 5, name: '따르는 이', nextTurnTick: 60 });
+    initial.cities[2]!.level = 5;
     const { worldId, loop, lease } = await create(initial);
-    await queue(worldId, 4, 'found', { name: '새나라', color: '#123456' });
+    await queue(worldId, 4, 'uprising', {});
+    await queue(worldId, 5, 'join', { nationId: 3 });
     await queue(worldId, 3, 'resign', {});
-    await loop.advanceTo(100050);
+    await loop.advanceTo(100060);
+    const band = await readWorldState(db, worldId);
+    expect(band.nations.find(({ id }) => id === 3)).toMatchObject({ level: 0, capitalCityKey: null, rice: 2000 });
+    const lifecycle = async () =>
+      (await db.world.findUniqueOrThrow({ where: { id: worldId } })).nationLifecycleState as { nations: object };
+    expect((await lifecycle()).nations).toEqual({ '3': { sinceTick: 100050, uprising: true } });
+    expect(band.generals.find(({ id }) => id === 5)).toMatchObject({ nationId: 3, cityKey: 3 });
+    await queue(worldId, 4, 'found', { name: '새나라', color: '#123456' });
+    await loop.advanceTo(110050);
     expect(await db.nation.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 3 } } })).toMatchObject({
+      name: '새나라',
+      level: 1,
       capitalCityKey: 3,
     });
+    expect((await lifecycle()).nations).toEqual({});
+    expect(
+      (await db.publicNationEvent.findMany({ where: { worldId, kind: 'found' }, orderBy: { id: 'asc' } })).map(
+        ({ text }) => text,
+      ),
+    ).toEqual([`${initial.generals[3]!.name} 거병`, '새나라 건국']);
     await queue(worldId, 4, 'invite', { generalId: 3 });
-    await loop.advanceTo(110050);
+    await loop.advanceTo(120050);
     expect((await readWorldState(db, worldId)).commandMeta?.offers[3]).toBe(3);
     await queue(worldId, 3, 'accept_invite', {});
-    await loop.advanceTo(115000);
+    await loop.advanceTo(125000);
     expect(await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 3 } } })).toMatchObject({
       nationId: 3,
       cityKey: 3,
     });
     expect((await readWorldState(db, worldId)).commandMeta?.offers[3]).toBeUndefined();
-    for (let month = 2; month <= 12; month++) {
+    for (let month = 3; month <= 12; month++) {
       await renewLease(db, lease);
       await loop.advanceTo((month + 10) * 10000);
     }
@@ -433,6 +533,7 @@ describe('AC-M1-14~16 실제 PostgreSQL 명령·전투', () => {
     const initial = await warFixture();
     for (const id of [1, 2, 3]) initial.cities[id - 1]!.nationId = 1;
     initial.cities[3]!.nationId = 2;
+    smallCity(initial.cities[1]!);
     initial.cities[1]!.connections.push(4);
     initial.cities[3]!.connections.push(2);
     initial.nations[1]!.capitalCityKey = 4;

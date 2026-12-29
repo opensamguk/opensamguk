@@ -1,3 +1,4 @@
+import { relocateGeneral } from '../../../general/relocate';
 import type { WorldView } from '../../../model/world';
 import { isWandering } from '../../../nationLifecycle/state';
 import { defineCommand, fail, noArgs, success } from '../../support';
@@ -34,14 +35,14 @@ export const returnBorder = defineCommand({
     const { cityKey, nationId } = general;
     if (nationId === null || !view.nations[nationId]) return fail('NOT_NATION', '국가에 소속되어야 합니다.');
     if (isWandering(view, nationId)) return fail('BAD_STATE', '방랑 중인 국가는 접경귀환할 수 없습니다.');
-    if (view.cities[cityKey]?.nationId === nationId) return fail('BAD_STATE', '이미 자기 국가 도시에 있습니다.');
+    if (view.cities[cityKey]?.nationId === nationId) return fail('BAD_STATE', '이미 자국 도시에 있습니다.');
     return nearestOwnCities(view, cityKey, nationId).length
       ? null
-      : fail('BAD_TARGET', '3칸 안에 돌아갈 자기 국가 도시가 없습니다.');
+      : fail('BAD_TARGET', '3칸 안에 돌아갈 자국 도시가 없습니다.');
   },
   change(state, actor, _args, rng) {
     const general = state.generals[actor.generalId]!;
-    general.cityKey = rng.pick(nearestOwnCities(state, general.cityKey, general.nationId!));
+    relocateGeneral(general, rng.pick(nearestOwnCities(state, general.cityKey, general.nationId!)));
     return success(`${state.cities[general.cityKey]!.name} 접경귀환`);
   },
 });

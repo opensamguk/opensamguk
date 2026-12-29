@@ -39,6 +39,18 @@ it('NPC는 부족한 거점을 보강하고 강한 교전국을 늦추며 우세
   expect(choose(raid).chosen?.key).toBe('nation_raid');
 });
 
+it('백성동원은 적과 맞닿은 도시에서만 급하게 쓰고, 빈 땅이나 평화로운 이웃 앞에서는 선전포고보다 뒤로 미룬다', () => {
+  const score = (world: ReturnType<typeof fixture>) =>
+    choose(world).candidates.find((row) => row.key === 'nation_mobilize')?.score;
+  const world = fixture();
+  world.cities[1]!.defence = 0;
+  expect(score(world)).toBe(130);
+  world.diplomacies = [];
+  expect(score(world)).toBe(60);
+  for (const city of Object.values(world.cities)) if (city.nationId === 2) city.nationId = null;
+  expect(score(world)).toBe(60);
+});
+
 it('기능이나 대기가 막히면 NPC 후보에 전략을 넣지 않는다', () => {
   const world = fixture();
   world.cities[1]!.defence = 0;

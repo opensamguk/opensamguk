@@ -16,15 +16,17 @@
   flex-wrap: wrap;
   gap: var(--space-1);
 }
-.controls button,
+.controls button {
+  min-height: 44px;
+}
 .selector select {
   min-height: 44px;
+  padding: 4px 8px;
   font: inherit;
   color: var(--color-text);
   background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-  border-radius: 4px;
-  padding: 4px 8px;
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
 }
 .controls button:disabled {
   opacity: 0.5;
@@ -44,7 +46,7 @@
   min-width: 160px;
   max-width: 100%;
 }
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .controls button {
     min-width: 44px;
   }
@@ -60,6 +62,9 @@
   touch-action: none;
   background: #2b4a6b;
 }
+.painted {
+  background: #1d3f5e;
+}
 /* 가득 채우기: 조작부는 지도 위 왼쪽 아래에 띄운다. */
 .fill {
   position: relative;
@@ -67,8 +72,8 @@
 }
 .fill .controls {
   position: absolute;
-  left: var(--space-3);
-  bottom: var(--space-3);
+  right: var(--stage-tools-right, var(--space-3));
+  bottom: var(--stage-tools-bottom, var(--space-3));
   z-index: 1;
   padding: var(--space-1);
   background: var(--color-surface);
@@ -109,7 +114,6 @@
 .focusRing {
   fill: none;
   stroke: transparent;
-  stroke-width: 2;
 }
 .anchor:focus-visible .focusRing,
 .anchor:hover .focusRing {
@@ -128,12 +132,10 @@
 .mine {
   fill: none;
   stroke: var(--color-accent);
-  stroke-width: 3;
 }
 .selected {
   fill: none;
   stroke: var(--color-info);
-  stroke-width: 2;
 }
 .help {
   margin: var(--space-2);
@@ -159,7 +161,8 @@
   padding: var(--space-1) var(--space-2);
   color: var(--color-text);
   background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
+  border: 0;
+  border-bottom: 2px solid var(--color-border-strong);
   border-radius: var(--radius);
   cursor: pointer;
 }
@@ -196,11 +199,13 @@
   padding-bottom: var(--space-1);
   margin-bottom: var(--space-1) !important;
   font-family: var(--font-title);
+  font-weight: var(--title-weight);
   font-size: var(--title-sm);
   border-bottom: 2px solid var(--color-ink);
 }
 .tooltipGrade {
-  font-family: var(--font-pixel);
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xs);
   color: var(--color-text-muted);
   white-space: nowrap;
@@ -227,7 +232,8 @@
   white-space: normal;
 }
 .tooltipNote {
-  font-family: var(--font-pixel);
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-xs);
   color: var(--color-accent);
 }

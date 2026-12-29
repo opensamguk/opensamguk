@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { ruleRegistry } from '../ruleRegistry';
 import { TICKS_PER_MONTH } from '../clock/constants';
 import {
+  ENGINE_USER_ID,
   heritageActivityMonths,
   HERITAGE_DIRECT_INPUT_KINDS,
   HERITAGE_IGNORED_INPUT_KINDS,
@@ -55,6 +56,9 @@ it('AC-P2-33 방침 직접 변경과 activeTick 예턴 편집은 세고 자동 �
     input({ sequence: 101, tick: 101 * TICKS_PER_MONTH }),
   ];
   expect(heritageActivityMonths(rows, 100).get('account-a')).toBe(2);
+});
+it('AC-INT-32-6 엔진이 넣은 NPC의 조약 제의는 계정 활동으로 세지 않는다', () => {
+  expect(heritageActivityMonths([input({ userId: ENGINE_USER_ID, kind: 'treaty.propose' })], 1)).toEqual(new Map());
 });
 it('AC-P2-33 적용된 수동 입력의 순번·시각이 손상되면 지급 집계를 멈춘다', () => {
   expect(() => heritageActivityMonths([input({ sequence: null })], 1)).toThrow('입력 순번');

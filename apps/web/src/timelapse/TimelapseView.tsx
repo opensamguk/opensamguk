@@ -22,10 +22,10 @@ type ExportState = 'idle' | 'working' | 'failed' | 'blocked' | 'geography';
 const EXPORT_MESSAGE: Partial<Record<ExportState, string>> = {
   failed: '그림을 만들지 못했습니다.',
   blocked: '국가 기록이 없는 달은 내려받을 수 없습니다.',
-  geography: '지도 판을 확인한 뒤 그림을 내려받으세요.',
+  geography: '지도가 이 달 기록과 맞지 않아 그림을 내려받을 수 없습니다.',
 };
 
-// 공백지 색. 메인 지도(WorldMap.tsx)와 같은 값이다.
+// 공백지 색. 월드 지도(WorldMap.tsx)와 같은 값이다.
 const NEUTRAL = '#d6d0c4';
 const STEP_MS = 1000;
 const DOT_R = 6;
@@ -176,7 +176,7 @@ export function TimelapseView({
           aria-valuetext={`${date} (${index + 1}/${count})`}
           onChange={(event) => dispatch({ type: 'seek', index: Number(event.target.value), count })}
         />
-        {/* 기록 없는 달에는 숨기지 않고 점선으로 두며 누르면 이유를 보인다 (UI 지침 §1). */}
+        {/* 기록 없는 달에는 숨기지 않고 흐리게 두며 누르면 이유를 보인다 (UI 지침 §1). */}
         <button
           type="button"
           className={styles.button}

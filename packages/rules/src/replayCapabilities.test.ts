@@ -290,7 +290,7 @@ describe('T4-17 / AC-P2-03 (나) B 무상태 확장 선택과 재생', () => {
         ...record(key),
         status: 'REJECTED',
         payload: null,
-        result: { code: 'BAD_INPUT', message: '입력을 확인하세요.' },
+        result: { code: 'BAD_INPUT', message: '입력한 값을 다시 봐 주세요.' },
       };
       expect(applyCapsRecordedInput(replay, rejected, { selection: chosen })).toBe(replay);
     }

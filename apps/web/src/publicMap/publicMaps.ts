@@ -29,7 +29,7 @@ const isText = (value: unknown): value is string => typeof value === 'string';
 const isCoord = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 const isColor = (value: unknown): value is string => isText(value) && /^#[0-9a-fA-F]{6}$/.test(value);
 
-// 서버 사본의 도시 key·links는 문자열이고(T2-24) 메인 지도는 숫자 키를 쓴다. 여기서 한 번만 바꾼다.
+// 서버 사본의 도시 key·links는 문자열이고(T2-24) 월드 지도는 숫자 키를 쓴다. 여기서 한 번만 바꾼다.
 // 0 이상 안전한 정수를 앞자리 0 없이 쓴 십진 표기만 받는다. 빈 문자열, "01", "1.0", "-1", "1e3", 너무 큰 수,
 // 문자열이 아닌 값은 키로 쓰지 않는다. 비슷한 숫자로 고쳐 쓰지 않는다.
 function toCityKey(value: unknown): number | null {
@@ -55,7 +55,7 @@ function pickCity(value: unknown): PublicCity | null {
   // 소유가 틀린 도시를 공백지로 바꾸면 거짓 색이 된다. 도시째 버린다.
   if (nationId !== null && !isInt(nationId)) return null;
   if (!Array.isArray(links)) return null;
-  if (value.kind !== undefined && value.kind !== 'CITY' && value.kind !== 'PASS') return null;
+  if (value.kind !== undefined && value.kind !== 'CITY' && value.kind !== 'PASS' && value.kind !== 'FIELD') return null;
   const percent = isObject(ruin) ? ruin.percent : undefined;
   return {
     key: cityKey,
@@ -142,7 +142,7 @@ export function snapshotTimeText(map: Pick<PublicMap, 'takenAt' | 'year' | 'mont
   const clock = `${hour < 12 ? '오전' : '오후'} ${hour % 12 || 12}시${taken.getMinutes() ? ` ${taken.getMinutes()}분` : ''}`;
   const sameDay = taken.toDateString() === now.toDateString();
   const day = sameDay ? '' : `${taken.getMonth() + 1}월 ${taken.getDate()}일 `;
-  return `${map.year}년 ${map.month}월 · ${day}${clock} 기준`;
+  return `${map.year}년 ${map.month}월, ${day}${clock} 기준`;
 }
 
 export const delayText = (delayMinutes: number) => `${delayMinutes}분 이상 지난 상태입니다`;

@@ -13,7 +13,10 @@ import { acquireLease, releaseLease } from '../apps/engine/src/lease';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
+import { seatFoundedNation, takeFoundedNation } from '../tools/foundedNation';
 import { test, expect, type LegalStack } from './legalFixture';
+import { pickerRegion } from './commandPicker';
+import { openPanel, openTurns } from './game';
 
 async function textContrast(locator: Locator) {
   return locator.evaluate((node) => {
@@ -71,6 +74,8 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     ...template,
     id: 'city:3',
     name: '장비도시',
+    // 가장 큰 성에는 상인이 늘 있다. 첫 달에 쌀을 팔아 장비 값을 마련한다.
+    level: 8,
     anchorKey: 3,
     legacyCityId: 3,
     position: { x: 700, y: 500 },
@@ -98,7 +103,7 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     };
   initial.generals = initial.generals.map((general) => ({ ...general, crew: 0, nextTurnTick: 1_000_000_000 }));
   initial.diplomacies = [{ nationA: 1, nationB: 2, state: 'NON_AGGRESSION', untilTick: 1_000_000 }];
-  let selected = false;
+  let selected: ReturnType<typeof buildCreatedGeneral> | undefined;
   for (let index = 0; index < 100; index++) {
     initial.seed = `equipment-browser-${index}`;
     const created = buildCreatedGeneral({
@@ -113,11 +118,12 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
       unitSet: initial.unitSet,
     });
     if (created.cityKey === 3 && created.nextTurnTick > 2 && created.nextTurnTick < 10000) {
-      selected = true;
+      selected = created;
       break;
     }
   }
-  expect(selected).toBe(true);
+  if (!selected) throw Error('장비도시에서 시작하는 시드가 없습니다.');
+  seatFoundedNation(initial, selected, { name: '장비국', color: '#334455' });
   const logistics = structuredClone(TEST_EQUIPMENT_LOGISTICS_CONFIG);
   logistics.capacity.base = 10000;
   logistics.specialties = [{ cityKey: 3, good: 'iron', perMonth: 500 }];
@@ -155,16 +161,8 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
   };
   try {
     await controlClock(stack.db, worldId, 'start');
-    const creation = page.request.post('/trpc/general.create', {
-      headers: { origin: stack.origin },
-      data: { worldId, ...payload },
-    });
-    await expect
-      .poll(() => stack.db.inputEvent.count({ where: { worldId, userId: player.id, status: 'PENDING' } }))
-      .toBe(1);
+    await takeFoundedNation(stack.db, worldId, player.id, selected.id);
     await advance(0);
-    expect((await creation).status()).toBe(200);
-    await order('found', { name: '장비국', color: '#334455' });
     await order('trade_rice', { amount: 1000, buy: false });
     // 성장 완료 고정물이다. 생성 상한90을 바꾸거나 성장 과정의 증거로 세지 않는다.
     await stack.db.general.update({
@@ -177,19 +175,12 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
       (await stack.db.world.findUniqueOrThrow({ where: { id: worldId } })).logisticsState,
     ).cities['3']!.iron;
     await page.goto(`/w/${worldId}`);
-    const editor = page.getByTestId('turn-editor'),
-      picker = editor.getByRole('region', { name: '명령 고르기', exact: true });
-    // 768px 미만 메인은 하단 막대로 패널을 하나씩 본다 (INT-25). 장수 칸은 `현황`, 예턴은 `예턴` 패널이다.
-    // 인자 입력 화면(모달)을 연 동안에는 그 패널이 늘 그려지므로 막대를 누르지 않는다.
-    const showPanel = async (name: '현황' | '예턴') => {
-      if ((page.viewportSize()?.width ?? 1440) >= 768) return;
-      const tab = page.getByRole('tablist', { name: '메인 화면', exact: true }).getByRole('tab', { name, exact: true });
-      if ((await tab.getAttribute('aria-selected')) !== 'true') await tab.click();
-    };
+    const editor = await openTurns(page),
+      picker = pickerRegion(editor);
     await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
     await editor.locator('tr[data-slot="1"]').click();
-    await editor.getByRole('searchbox').fill('장비');
-    await editor.getByRole('radio', { name: '장비매매', exact: true }).check();
+    await picker.getByRole('searchbox').fill('장비');
+    await picker.getByRole('radio', { name: '장비매매', exact: true }).check();
     // 장비매매 인자 화면은 '품목'과 '확인' 두 단계다. 장비 칸과 품목은 첫 단계에, 넣기 단추는 마지막 단계에만 보인다
     // (CommandArgsScreen의 data-final). 넣기 단추를 쓰기 전에 확인 단계로 간다.
     const argsScreen = page.getByTestId('command-args-screen');
@@ -206,15 +197,19 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
       item = picker.getByRole('combobox', { name: '매매할 장비', exact: true });
     await slot.selectOption('weapon');
     await item.selectOption('weapon_01');
-    await expect(picker.getByText('금 1,000 · 무력 +1', { exact: false }).last()).toBeVisible();
+    await expect(picker.getByText('금 1,000, 무력 +1', { exact: false }).last()).toBeVisible();
     await expect(picker.getByText('철 5', { exact: false }).last()).toBeVisible();
     await slot.focus();
     await page.keyboard.press('Tab');
     await expect(item).toBeFocused();
     for (const colorScheme of ['light', 'dark'] as const)
-      for (const width of [375, 768, 1440]) {
+      for (const [width, height] of [
+        [844, 390],
+        [1024, 768],
+        [1440, 900],
+      ] as const) {
         await page.emulateMedia({ colorScheme });
-        await page.setViewportSize({ width, height: 900 });
+        await page.setViewportSize({ width, height });
         const measure = async (control: typeof slot) => {
           const box = (await control.boundingBox())!;
           expect(box.height).toBeGreaterThanOrEqual(44);
@@ -241,12 +236,13 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     await advance(before.nextTurnTick);
     // SSE가 실제 저장 결과를 다시 조회해야 한다. 새로고침으로 갱신 누락을 숨기지 않는다.
     const equipment = page.getByRole('region', { name: '장착 장비', exact: true });
+    // 장수 판을 열어 둔 채 값이 바뀌는지 본다.
+    const generalPanel = (await openPanel(page, '장수')).locator(`[data-general-id="${before.id}"]`);
     await expect(equipment.getByText('단도', { exact: true })).toBeVisible();
     // 이름 옆에 장비 효과를 적는다 (INT-25 p3-generals-20).
     await expect(equipment.getByTestId('equipment-effect')).toHaveText('(무력 +1)');
-    const generalPanel = page.locator('[data-general-id]');
     await expect(generalPanel.getByText('101', { exact: true })).toBeVisible();
-    await expect(generalPanel.getByText('기본 100 + 장비 1', { exact: true })).toBeVisible();
+    await expect(generalPanel.getByText('장비 +1', { exact: true })).toBeVisible();
     const bought = await general();
     expect(bought.strength).toBe(100);
     expect(bought.gold).toBe(before.gold - 1000);
@@ -255,27 +251,29 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
         .cities['3']!.iron,
     ).toBe(stock - 5);
     for (const colorScheme of ['light', 'dark'] as const)
-      for (const width of [375, 768, 1440]) {
+      for (const [width, height] of [
+        [844, 390],
+        [1024, 768],
+        [1440, 900],
+      ] as const) {
         await page.emulateMedia({ colorScheme });
-        await page.setViewportSize({ width, height: 900 });
-        await showPanel('현황');
+        await page.setViewportSize({ width, height });
         await generalPanel.evaluate((node) => node.scrollIntoView({ block: 'center' }));
         await generalPanel.screenshot({ path: info.outputPath(`t4-24-stats-${colorScheme}-${width}.png`) });
-        expect(await textContrast(generalPanel.getByText('기본 100 + 장비 1', { exact: true }))).toBeGreaterThanOrEqual(
-          4.5,
-        );
+        expect(await textContrast(generalPanel.getByText('장비 +1', { exact: true }))).toBeGreaterThanOrEqual(4.5);
       }
+    await openTurns(page);
     // 넣으면 인자 입력 화면이 닫힌다 (INT-25). 같은 칸을 다시 골라 화면을 연다.
     await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
     await editor.locator('tr[data-slot="1"]').click();
-    await editor.getByRole('searchbox').fill('장비');
-    await editor.getByRole('radio', { name: '장비매매', exact: true }).check();
+    await picker.getByRole('searchbox').fill('장비');
+    await picker.getByRole('radio', { name: '장비매매', exact: true }).check();
     await slot.selectOption('weapon');
     await item.selectOption('weapon_06');
     // 지금 상태의 경고는 30칸 표의 사전 검사와 같은 말이고, 경고가 있어도 넣을 수 있다고 바로 이어 적는다.
     const condition = picker.getByRole('note').filter({ hasText: '사전 검사 경고:' });
-    await expect(picker.getByText(/경고가 있어도 넣을 수 있고 실행할 때/)).toBeVisible();
-    const replacement = picker.getByRole('note').filter({ hasText: '교체하면 기존 장비 금액은 돌려받지 않습니다.' });
+    await expect(picker.getByText(/경고가 있어도 넣을 수 있고/)).toBeVisible();
+    const replacement = picker.getByRole('note').filter({ hasText: '교체하면 지금 낀 장비 값은 돌려받지 못합니다.' });
     await expect(condition).toBeVisible();
     await expect(replacement).toBeVisible();
     await toConfirm();
@@ -283,74 +281,80 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     await toItems();
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
-      await page.setViewportSize({ width: 375, height: 900 });
+      await page.setViewportSize({ width: 844, height: 390 });
       expect(await textContrast(condition)).toBeGreaterThanOrEqual(4.5);
       expect(await textContrast(replacement)).toBeGreaterThanOrEqual(4.5);
-      await picker.screenshot({ path: info.outputPath(`t4-24-warning-${colorScheme}-375.png`) });
+      await picker.screenshot({ path: info.outputPath(`t4-24-warning-${colorScheme}-phone.png`) });
     }
     await page.setViewportSize({ width: 1440, height: 900 });
     await slot.selectOption('book');
     await item.selectOption('book_05');
     await picker.screenshot({ path: info.outputPath('t4-24-long-name-dark-1440.png') });
     await page.reload();
+    await openPanel(page, '장수');
     await expect(equipment.getByText('단도', { exact: true })).toBeVisible();
+    await openTurns(page);
     await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
     await editor.locator('tr[data-slot="1"]').click();
-    await editor.getByRole('searchbox').fill('장비');
-    await editor.getByRole('radio', { name: '장비매매', exact: true }).check();
+    await picker.getByRole('searchbox').fill('장비');
+    await picker.getByRole('radio', { name: '장비매매', exact: true }).check();
     await slot.selectOption('weapon');
     await item.selectOption('none');
-    await expect(picker.getByText('현재 장착품 기준 판매 금액: 금 500', { exact: true })).toBeVisible();
+    await expect(picker.getByText('지금 낀 장비를 팔면 받는 값: 금 500', { exact: true })).toBeVisible();
     await toConfirm();
     await put.click();
     await editor.getByRole('button', { name: '저장', exact: true }).click();
     await expect(editor.getByText('저장했습니다.', { exact: true })).toBeVisible();
     await advance(bought.nextTurnTick - 1);
     const saleGold = (await general()).gold;
+    await openPanel(page, '장수');
     await advance(bought.nextTurnTick);
     await expect(equipment.getByText('단도', { exact: true })).toHaveCount(0);
-    await expect(generalPanel.getByText('기본 100 + 장비 1', { exact: true })).toHaveCount(0);
+    await expect(generalPanel.getByText('장비 +1', { exact: true })).toHaveCount(0);
     expect((await general()).gold).toBe(saleGold + 500);
 
-    // AC-P2-34: 실제 연결 실패에서 장수 칸과 장비 카드가 공통 오류 칸을 보이고, 다시 시도가 375px에서도 44px이며 복구된다.
+    // AC-P2-34: 실제 연결 실패에서 장수 칸과 장비 카드가 공통 오류 칸을 보이고, 다시 시도가 휴대폰 가로에서도 44px이며 복구된다.
     // 같은 HTTP 배치의 다른 조회도 함께 끊길 수 있어 복구 뒤 새 문서에서 다시 확인한다.
-    await page.setViewportSize({ width: 375, height: 900 });
+    await page.setViewportSize({ width: 844, height: 390 });
     await page.route('**/trpc/**', async (route) => {
       if (route.request().url().includes('equipment.mine')) await route.abort('failed');
       else await route.continue();
     });
     await page.reload();
-    await showPanel('현황');
+    await openPanel(page, '장수');
     const statusAlert = generalPanel.getByRole('alert').filter({ hasText: '장비 정보를 불러오지 못했습니다.' });
     await expect(statusAlert).toBeVisible({ timeout: 20_000 });
     await expect(generalPanel.getByText('무력', { exact: true }).locator('xpath=following-sibling::dd')).toHaveText(
-      '100',
+      /^100(?: |$)/, // 뒤에 성장 경험치가 붙는다.
     );
-    // 375px은 장수 칸(현황)과 명령 칸(예턴)이 다른 패널이라 장수 칸의 다시 시도를 먼저 잰다.
+    // 장수 판과 예턴은 창 자리 하나를 나눠 쓰므로 장수 판의 다시 시도를 먼저 잰다.
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
       const box = (await statusAlert.getByRole('button', { name: '다시 시도', exact: true }).boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(376);
-      await generalPanel.screenshot({ path: info.outputPath(`t4-24-retry-stats-${colorScheme}-375.png`) });
+      expect(box.x + box.width).toBeLessThanOrEqual(845);
+      await generalPanel.screenshot({ path: info.outputPath(`t4-24-retry-stats-${colorScheme}-phone.png`) });
     }
-    await showPanel('예턴');
+    // 휴대폰 가로에서는 띠에 찾기 칸이 없다. 넓은 창에서 고른 뒤 줄여 인자 화면을 잰다.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openTurns(page);
     await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
     await editor.locator('tr[data-slot="1"]').click();
-    await editor.getByRole('searchbox').fill('장비');
-    await editor.getByRole('radio', { name: '장비매매', exact: true }).check();
+    await picker.getByRole('searchbox').fill('장비');
+    await picker.getByRole('radio', { name: '장비매매', exact: true }).check();
     const pickerAlert = picker.getByRole('alert').filter({ hasText: '장비 정보를 불러오지 못했습니다.' });
     await expect(pickerAlert).toBeVisible();
+    await page.setViewportSize({ width: 844, height: 390 });
     // 오류 상자와 다시 시도는 품목 단계에 있고, 막힌 넣기 단추는 확인 단계에 있다.
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme });
       const box = (await pickerAlert.getByRole('button', { name: '다시 시도', exact: true }).boundingBox())!;
       expect(box.height).toBeGreaterThanOrEqual(44);
       expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(376);
+      expect(box.x + box.width).toBeLessThanOrEqual(845);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      await picker.screenshot({ path: info.outputPath(`t4-24-retry-trade-${colorScheme}-375.png`) });
+      await picker.screenshot({ path: info.outputPath(`t4-24-retry-trade-${colorScheme}-phone.png`) });
     }
     await toConfirm();
     await expect(argsScreen.getByRole('button', { name: '1번 칸에 넣기 (사용 불가)', exact: true })).toBeVisible();
@@ -358,13 +362,14 @@ test('T4-24 장비 카드 예약·실제 매매·100 초과 표시와 세 화면
     await page.unroute('**/trpc/**');
     await pickerAlert.getByRole('button', { name: '다시 시도', exact: true }).click();
     await expect(slot).toBeVisible();
-    // 인자 입력 화면을 닫고 현황 패널에서 장비 카드가 돌아온 것을 본다.
+    // 인자 입력 화면을 닫고 장수 판에서 장비 카드가 돌아온 것을 본다.
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('command-args-screen')).toBeHidden();
-    await showPanel('현황');
+    await openPanel(page, '장수');
     await expect(equipment.getByText('미장착', { exact: true }).first()).toBeVisible();
     await expect(statusAlert).toHaveCount(0);
     await page.reload();
+    await openPanel(page, '장수');
     await expect(equipment).toBeVisible();
     expect(errors).toEqual([]);
   } finally {

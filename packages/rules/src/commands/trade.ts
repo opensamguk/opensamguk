@@ -1,3 +1,5 @@
+import { commandLog } from './support';
+import { cityPart, actPart, numPart, textPart } from './logging';
 // D16, T2-07의 2026-10-24 승인 식. v1 군량매매의 이식이 아니다.
 import { z } from 'zod';
 import { TICKS_PER_MONTH } from '../clock/constants';
@@ -82,7 +84,8 @@ function check(view: WorldView, actor: Actor, args: TradeArgs): Failure | null {
   if (!target || target.nationId === null || target.nationId === general.nationId)
     return { code: 'BAD_TARGET', message: '다른 국가의 도시를 고르세요.' };
   const home = view.cities[general.cityKey]!;
-  if (!home.connections.includes(args.cityKey)) return { code: 'NOT_ADJACENT', message: '연결된 도시가 아닙니다.' };
+  if (!home.connections.includes(args.cityKey))
+    return { code: 'NOT_ADJACENT', message: '길이 이어진 도시가 아닙니다.' };
   if (
     findTradeRoutes(view, general.nationId!, general.cityKey, actor.tick!).some(
       (route) => route.cityKey === args.cityKey,
@@ -90,7 +93,7 @@ function check(view: WorldView, actor: Actor, args: TradeArgs): Failure | null {
   )
     return null;
   if (home.kind === 'PASS' || home.kind === 'FIELD' || target.kind === 'PASS' || target.kind === 'FIELD')
-    return { code: 'BAD_STATE', message: '관문은 교역 경로에 포함되지 않습니다.' };
+    return { code: 'BAD_STATE', message: '관문은 교역할 수 있는 곳이 아닙니다.' };
   if (view.nations[target.nationId] && atWar(view.diplomacies, general.nationId!, target.nationId))
     return { code: 'BAD_STATE', message: '교전 중인 국가와는 교역할 수 없습니다.' };
   return { code: 'BAD_STATE', message: '교역 조약이 없거나 만료되었습니다.' };
@@ -120,7 +123,18 @@ export const trade: CommandDef<TradeArgs> = {
         { kind: 'general', id: general.id, field: 'experience', op: 'add', value: 10 },
         { kind: 'general', id: general.id, field: 'dedication', op: 'add', value: 15 },
       ],
-      logs: [{ kind: 'success', text: `${target.name} 교역: 국고 금 ${Math.round(income)}, 쌀 ${Math.round(income)}` }],
+      logs: [
+        commandLog([
+          cityPart(target),
+          textPart(' '),
+          actPart('trade', '교역'),
+          textPart('으로 국고 금 '),
+          numPart(Math.round(income)),
+          textPart(', 쌀 '),
+          numPart(Math.round(income)),
+          textPart('을 얻었습니다.'),
+        ]),
+      ],
     };
   },
 };

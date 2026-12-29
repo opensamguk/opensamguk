@@ -19,7 +19,7 @@ export const saveResourceInput = z.strictObject({
   content: z.unknown().transform((input, ctx) => {
     const checked = checkContent(input, RESOURCE_PAYLOAD_LIMITS);
     if (checked.ok) return checked.content;
-    ctx.addIssue({ code: 'custom', message: '자원 내용의 형식과 크기를 확인하세요.' });
+    ctx.addIssue({ code: 'custom', message: '자원 내용의 형식이나 크기가 맞지 않습니다.' });
     return z.NEVER;
   }),
 });
@@ -126,12 +126,12 @@ export async function cloneResource(ctx: Context, input: z.infer<typeof cloneRes
       const latest = await tx.gameResource.aggregate({ where: { kind, name }, _max: { version: true } });
       const version = renamed ? 1 : (latest._max.version ?? 0) + 1;
       if (version > 2_147_483_647)
-        throw new TRPCError({ code: 'BAD_REQUEST', message: '자원 판 번호의 상한에 도달했습니다.' });
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '자원 판 번호를 더 늘릴 수 없습니다.' });
       const copied =
         renamed && ['MAP', 'SCENARIO', 'UNIT_SET'].includes(kind) ? { ...source.content, id: name } : source.content;
       const checked = checkContent(copied, RESOURCE_PAYLOAD_LIMITS);
       if (!checked.ok)
-        throw new TRPCError({ code: 'BAD_REQUEST', message: '새 이름을 적용한 자원의 크기를 확인하세요.' });
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '새 이름을 적용한 자원의 크기가 맞지 않습니다.' });
       const created = await tx.gameResource.create({
         data: {
           kind,
@@ -168,7 +168,7 @@ export async function cloneResource(ctx: Context, input: z.infer<typeof cloneRes
         select: { id: true },
       });
       if (draft) return { ok: false as const, reason: 'DRAFT_EXISTS' as const, draftId: draft.id };
-      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '자원 초안을 만들 수 없습니다.' });
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '자원 초안을 만들지 못했습니다.', cause: error });
     });
   }
 }
@@ -186,11 +186,12 @@ export async function saveResource(ctx: Context, input: z.infer<typeof saveResou
     if (input.revision === 2_147_483_646)
       throw new TRPCError({
         code: 'BAD_REQUEST',
-        message: '초안 저장 횟수의 상한에 도달했습니다. 게시 후 복제하세요.',
+        message: '초안을 더 저장할 수 없습니다. 게시한 뒤 복제하세요.',
       });
     // 라우터 밖에서 재사용해도 같은 JSON·크기 경계를 지킨다.
     const checked = checkContent(input.content, RESOURCE_PAYLOAD_LIMITS);
-    if (!checked.ok) throw new TRPCError({ code: 'BAD_REQUEST', message: '자원 내용의 형식과 크기를 확인하세요.' });
+    if (!checked.ok)
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '자원 내용의 형식이나 크기가 맞지 않습니다.' });
     const content: Content = checked.content;
     const contentHash = hashState(content),
       report = publishVerdict(before.meta.kind, content, context.verdict).report;

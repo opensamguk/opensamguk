@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { createAccount } from './account';
-import { createGeneralByApi, e2eWorld, stubPortraits } from './game';
+import { createGeneralByApi, e2eWorld, stubPortraits, openFromMenu } from './game';
 
 // T2-17 · AC-M2-11 도움말 도달 경로: 가이드 9개와 생성 명령 목록을 웹 화면 안에서 연다.
 // 도움말 화면은 서버 API를 쓰지 않으므로 운영 빌드(vite preview)만 띄워도 돌 수 있다. 그때는 HELP_PREVIEW=1로
@@ -51,7 +51,7 @@ test('생성 명령 목록과 그 분류 절 링크가 열린다', async ({ page
   const recruit = article.getByRole('row', { name: /군사 모병 .*병사를 모집합니다/ });
   await expect(recruit.locator('br')).toHaveCount(2);
   await expect(article.getByRole('row', { name: /전략 화계/ })).toContainText('일부 월드에서는 쓸 수 없음');
-  await expect(article.getByRole('row', { name: /국가 극병 연구/ })).toContainText('준비를 포함한 24턴');
+  await expect(article.getByRole('row', { name: /국가 극병 연구/ })).toContainText('준비까지 합쳐 24턴');
   await page.goto('/help/commands-and-timing');
   await page.getByTestId('help-article').getByRole('link', { name: '국가 전략', exact: true }).click();
   await expect(page.locator('[id="전략-1"]')).toBeInViewport();
@@ -64,6 +64,6 @@ test('게임 메뉴의 도움말이 시작하기를 연다', async ({ page }) =>
   const world = await e2eWorld(page);
   await createGeneralByApi(page, world);
   await page.goto(`/w/${world}`);
-  await page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '도움말' }).click();
+  await openFromMenu(page, '도움말');
   await expect(page.getByRole('heading', { level: 1, name: '시작하기' })).toBeVisible();
 });

@@ -78,7 +78,7 @@ function draftState(ops: number, patch: Partial<AlignDraft> = {}): AlignDraft {
     notice: null,
     saving: false,
     server: { data: serverList },
-    edit: vi.fn(),
+    edit: vi.fn(() => true),
     ...patch,
   };
 }
@@ -152,9 +152,9 @@ describe('작전에 맞추기 패널', () => {
 
   const noops: SuggestionNoop[] = [
     { code: 'NO_SLOT', reason: '목표 전에 실행할 예턴 칸이 없습니다.' },
-    { code: 'BEYOND_WINDOW', reason: '목표가 지금 예턴 30칸 밖에 있습니다.' },
+    { code: 'BEYOND_WINDOW', reason: '목표 날짜가 예턴 30칸보다 뒤에 있습니다.' },
     { code: 'NO_ROOM', reason: '목표 전에 준비 명령을 넣을 칸이 부족합니다.' },
-    { code: 'UNREACHABLE', reason: '훈련과 사기 기준에 도달할 수 없습니다.' },
+    { code: 'UNREACHABLE', reason: '훈련이나 사기 기준이 너무 높아 채울 수 없습니다.' },
   ];
   it.each(noops)('noop $code면 서버 문장을 보이고 넣기를 그 문장으로 막는다', async (noop) => {
     const draft = draftState(0);
@@ -213,8 +213,21 @@ describe('작전에 맞추기 패널', () => {
     expect(screen.getByRole('alert').textContent).toContain('다른 곳에서 예턴이 바뀌었습니다');
     expect(screen.getByTestId('align-preview')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /초안에 넣기/ }));
-    expect(screen.getByRole('note').textContent).toBe('먼저 편집기의 충돌 안내에서 다시 적용할지 고르세요.');
+    expect(screen.getByRole('note').textContent).toBe('편집기에 뜬 충돌 안내에서 다시 적용할지 먼저 고르세요.');
     expect(draft.edit).not.toHaveBeenCalled();
+  });
+
+  it('판을 열기 전에 난 저장 결과로는 미리보기를 열거나 제안을 받지 않는다', async () => {
+    const { calls } = renderPanel({
+      ...draftState(2),
+      draft: null,
+      pending: { ops: [{ shift: 1 }] },
+      notice: { kind: 'stale' },
+    });
+    await new Promise((done) => setTimeout(done, 50));
+    expect(calls['operation.suggest'] ?? 0).toBe(0);
+    expect(screen.queryByTestId('align-preview')).toBeNull();
+    expect(screen.queryByText(/다시 비교했습니다/)).toBeNull();
   });
 
   // 편집기의 STALE 흐름과 [내 편집 다시 적용] 뒤 상태. 초안은 pending으로 갔다가 다시 draft로 돌아온다.
@@ -253,7 +266,7 @@ describe('작전에 맞추기 패널', () => {
     expect(screen.getByText('출병 복양')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /덮고 넣기/ }));
     expect(draft.edit).not.toHaveBeenCalled();
-    expect(screen.getByRole('note').textContent).toContain('최신 예턴 기준 제안을 다시 받는 중입니다');
+    expect(screen.getByRole('note').textContent).toContain('바뀐 예턴으로 제안을 다시 받는 중입니다');
 
     later.resolve(fresh);
     expect(await screen.findByText('모병 수량 700')).toBeTruthy();
@@ -284,7 +297,7 @@ describe('작전에 맞추기 패널', () => {
     expect(alert.textContent).toContain('다시 받는 중입니다');
     later.resolve(fresh);
     await screen.findByText('모병 수량 700');
-    expect(screen.getByRole('alert').textContent).toContain('최신 예턴 기준으로 비교를 다시 받았습니다');
+    expect(screen.getByRole('alert').textContent).toContain('바뀐 예턴으로 다시 비교했습니다');
   });
 
   it('STALE 뒤 제안을 다시 받지 못하면 서버 문장을 보이고 이전 제안으로 넣지 않는다', async () => {
@@ -330,11 +343,11 @@ describe('작전에 맞추기 패널', () => {
     await screen.findByText('출병 복양');
     // A에서 STALE 두 번. 두 번째 STALE을 볼 때 A 제안 응답은 이미 2번 왔다.
     rerender(staleOf(draft));
-    await screen.findByText('최신 예턴 기준으로 비교를 다시 받았습니다.', { exact: false });
+    await screen.findByText('바뀐 예턴으로 다시 비교했습니다.', { exact: false });
     rerender(reappliedOf(draft));
     rerender(staleOf(draft));
     await waitFor(() => expect(calls['operation.suggest']).toBe(3));
-    await screen.findByText('최신 예턴 기준으로 비교를 다시 받았습니다.', { exact: false });
+    await screen.findByText('바뀐 예턴으로 다시 비교했습니다.', { exact: false });
     rerender(reappliedOf(draft));
     expect(screen.getByText('모병 수량 700')).toBeTruthy();
 

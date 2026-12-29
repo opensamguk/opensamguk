@@ -81,43 +81,35 @@ describe('작전 제안 사본', () => {
     expect(calculateOperationForecast({ ...input, turns: result.slots }).verdict).toBe('READY');
   });
 
-  it('블록 앞 모병을 보존하고 희석된 값에서 준비 수를 센다', () => {
+  it('블록 앞 모병을 보존하고 새 병사와 평균한 값에서 준비 수를 센다', () => {
     const input = operationInput({ min: { crew: 100, train: 90, atmos: 90 } });
     input.turns = input.turns.map((turn, i) =>
       i === 0 ? directTurn('recruit', { unitId: 1, amount: 100, crewType: 1100 }) : turn,
     );
     const result = suggestOperationTurns(input);
     expect(result.slots[0]).toEqual(input.turns[0]);
-    expect(result.slots.slice(2, 10).map((turn) => turn.commandKey)).toEqual([
-      'train',
-      'train',
-      'train',
-      'train',
-      'morale',
-      'morale',
-      'morale',
-      'morale',
-    ]);
+    expect(result.slots.slice(7, 10).map((turn) => turn.commandKey)).toEqual(['rest', 'train', 'morale']);
     expect(calculateOperationForecast({ ...input, turns: result.slots }).expected).toEqual({
       crew: 200,
-      train: 98,
-      atmos: 94,
+      train: 100,
+      atmos: 100,
     });
   });
 
-  it('모병 희석과 증가량을 기존 준비 식으로 계산한다', () => {
+  it('모병 뒤 평균과 증가량을 실제 준비 식으로 계산한다', () => {
     const input = operationInput({
       deadlineTick: 130000,
-      current: { crew: 300, train: 90, atmos: 90 },
-      min: { crew: 600, train: 90, atmos: 90 },
+      current: { crew: 5000, train: 30, atmos: 30 },
+      min: { crew: 10000, train: 90, atmos: 90 },
     });
+    // 모병 70과 섞여 50이 된 1만 명은 통솔 100이 30씩, 사기 점수 82가 25씩 올린다.
     const result = suggestOperationTurns(input);
-    expect(result.slots[2]).toEqual(directTurn('recruit', { unitId: 1, amount: 300, crewType: 1100 }));
-    expect(result.slots.filter((turn) => turn.commandKey === 'train')).toHaveLength(4);
-    expect(result.slots.filter((turn) => turn.commandKey === 'morale')).toHaveLength(5);
+    expect(result.slots[7]).toEqual(directTurn('recruit', { unitId: 1, amount: 5000, crewType: 1100 }));
+    expect(result.slots.filter((turn) => turn.commandKey === 'train')).toHaveLength(2);
+    expect(result.slots.filter((turn) => turn.commandKey === 'morale')).toHaveLength(2);
     expect(calculateOperationForecast({ ...input, turns: result.slots }).expected).toEqual({
-      crew: 600,
-      train: 93,
+      crew: 10000,
+      train: 100,
       atmos: 100,
     });
   });
@@ -174,7 +166,7 @@ describe('작전 제안 사본', () => {
   it('새 부곡 모병 뒤의 훈련도 지금 상태로 검사해 조건부 BAD_TARGET 경고를 붙인다', () => {
     const input = operationInput({
       current: { crew: 0, train: 0, atmos: 0 },
-      min: { crew: 100, train: 10, atmos: 10 },
+      min: { crew: 100, train: 80, atmos: 80 },
     });
     const before = structuredClone(input);
     const result = suggestOperationTurns(input);

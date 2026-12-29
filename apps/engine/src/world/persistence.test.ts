@@ -67,12 +67,17 @@ describe('AC-INT-28 상시 제공 규칙의 초기 저장', () => {
       'governanceState',
       'lineageState',
       'stratagemCardsState',
+      'contestState',
+      'eventState',
     ]) {
       expect(data).toHaveProperty(key);
       expect(data[key as keyof typeof data]).not.toBeNull();
     }
-    expect(f.tx.worldExtSlice.create).toHaveBeenCalledExactlyOnceWith({
-      data: { worldId: f.worldId, key: 'intel', value: {} },
+    expect(f.tx.worldExtSlice.createMany).toHaveBeenCalledExactlyOnceWith({
+      data: [
+        { worldId: f.worldId, key: 'intel', value: {} },
+        { worldId: f.worldId, key: 'troop', value: { troops: {} } },
+      ],
     });
     expect(f.tx.generalTurn.createMany.mock.calls[0]![0].data).toHaveLength(initial.generals.length * 30);
     expect(data).not.toHaveProperty('policyFromSequence');
@@ -232,7 +237,7 @@ function database() {
   });
   const tx = {
     auditLog: { create: vi.fn(async () => ({})) },
-    worldExtSlice: { create: vi.fn(async () => ({})) },
+    worldExtSlice: { createMany: vi.fn(async () => ({})) },
     world: {
       create: vi.fn(async ({ data }: { data: Prisma.WorldCreateInput }) => ({
         ...data,
@@ -353,7 +358,10 @@ it('초기 상태를 읽을 때 기능 목록은 운반하고 활동·거주 열
   );
   const tx = {
     world: { findUniqueOrThrow: vi.fn().mockResolvedValue(world) },
-    $queryRaw: vi.fn().mockResolvedValue([{ key: 'intel', value: {} }]),
+    $queryRaw: vi.fn().mockResolvedValue([
+      { key: 'intel', value: {} },
+      { key: 'troop', value: { troops: {} } },
+    ]),
     city: { findMany: vi.fn().mockResolvedValue(initial.cities.map((city) => ({ ...city, worldId }))) },
     nation: { findMany: vi.fn().mockResolvedValue(initial.nations.map((nation) => ({ ...nation, worldId }))) },
     general: { findMany: findGenerals },

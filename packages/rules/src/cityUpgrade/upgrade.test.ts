@@ -11,6 +11,7 @@ import {
   completeCityUpgrade,
   shiftedLandSlot,
   shiftCityLandTurns,
+  cityUpgradeGold,
   cityUpgradeInfo,
   CITY_UPGRADE_RULES,
 } from './upgrade';
@@ -217,7 +218,7 @@ describe('AC-INT-30 D-109 국가 증축·감축', () => {
       surviving.map((row) => ({ ...row, slotId: shiftedLandSlot(row.slotId, from, original) })),
     );
     expect(info.shrink.demolished).toContainEqual({ slotId: slots[0]!.id, building: 'farm' });
-    expect(after.nations[1]!.gold).toBe(before.nations[1]!.gold + CITY_UPGRADE_RULES.refund);
+    expect(after.nations[1]!.gold).toBe(before.nations[1]!.gold + cityUpgradeGold(state, 0).refund);
     expect(after.generals[1]!.gold).toBe(before.generals[1]!.gold);
     expect(after.cityResources).toEqual(before.cityResources);
     expect(after.cities[1]!.population).toBe(30000);
@@ -234,7 +235,7 @@ describe('AC-INT-30 D-109 국가 증축·감축', () => {
     for (let turn = 1; turn <= 5; turn++) {
       state = execute(state).state;
       expect(state.cities[1]!.level).toBe(turn < 5 ? from : to);
-      expect(state.nations[1]!.gold).toBe(before.nations[1]!.gold - (turn < 5 ? 0 : CITY_UPGRADE_RULES.cost));
+      expect(state.nations[1]!.gold).toBe(before.nations[1]!.gold - (turn < 5 ? 0 : cityUpgradeGold(state, 0).cost));
       expect(state.nations[1]!.rice).toBe(before.nations[1]!.rice);
       expect(state.cityResources).toEqual(before.cityResources);
       if (turn < 5)
@@ -279,9 +280,9 @@ describe('AC-INT-30 D-109 국가 증축·감축', () => {
     state.cityResources!.cities['1']!.gold = 0;
     state.cityResources!.cities['1']!.rice = 0;
     expect(expand.check(state, actor, { cityKey: 1 })).toBeNull();
-    state.nations[1]!.gold = CITY_UPGRADE_RULES.cost - 1;
+    state.nations[1]!.gold = cityUpgradeGold(state, 0).cost - 1;
     expect(expand.check(state, actor, { cityKey: 1 })?.code).toBe('NO_GOLD');
-    state.nations[1]!.gold = CITY_UPGRADE_RULES.cost;
+    state.nations[1]!.gold = cityUpgradeGold(state, 0).cost;
     expect(expand.check(state, actor, { cityKey: 1 })).toBeNull();
     state.cities[1]!.supplied = false;
     expect(expand.check(state, actor, { cityKey: 1 })?.code).toBe('NO_SUPPLY');

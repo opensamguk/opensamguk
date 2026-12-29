@@ -101,17 +101,22 @@ test('AC-M3-12 군주의 지방 임명·교체·해임, 장수 이동과 375px �
     await member.goto(boardUrl);
     const memberPanel = member.getByRole('region', { name: '지방 관직' });
     await memberPanel.getByRole('button', { name: /지방 관직 임명/ }).click();
-    await expect(memberPanel.getByRole('note')).toHaveText('군주만 임명·해임할 수 있습니다.');
+    await expect(memberPanel.getByRole('note')).toHaveText('임명과 해임은 군주만 할 수 있습니다.');
     await expect(appoint(member, memberGeneral.id)).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
     await ruler.goto(boardUrl);
     const panel = ruler.getByRole('region', { name: '지방 관직' });
-    await expect(panel.getByRole('group', { name: '태수' })).toHaveCount(0);
+    await expect(panel.getByRole('group')).toHaveCount(0);
     const selectCity = panel.getByLabel('담당 도시');
     await selectCity.selectOption(String(home.cityKey));
-    const mayor = panel.getByRole('group', { name: '태수' });
-    const strategist = panel.getByRole('group', { name: '군사' });
+    // 도시와 세력에 따라 이름이 다르다 (D-119).
+    const { officeTitles } = await query<{ officeTitles: Record<2 | 3 | 4, string> }>(ruler, 'city.get', {
+      worldId,
+      cityKey: home.cityKey,
+    });
+    const mayor = panel.getByRole('group', { name: officeTitles[4] });
+    const strategist = panel.getByRole('group', { name: officeTitles[3] });
     await mayor.getByLabel('임명할 장수').selectOption(String(memberGeneral.id));
-    const assignMayor = mayor.getByRole('button', { name: '태수 임명' });
+    const assignMayor = mayor.getByRole('button', { name: `${officeTitles[4]} 임명` });
     await assignMayor.focus();
     expect((await selectCity.boundingBox())?.height).toBeGreaterThanOrEqual(44);
     expect((await assignMayor.boundingBox())?.height).toBeGreaterThanOrEqual(44);
@@ -122,17 +127,17 @@ test('AC-M3-12 군주의 지방 임명·교체·해임, 장수 이동과 375px �
     await ruler.setViewportSize({ width: 375, height: 812 });
     await withEngine(async () => {
       await assignMayor.press('Enter');
-      await expect(mayor.getByText('관직장수 · 주재')).toBeVisible();
+      await expect(mayor.getByText('관직장수, 주재')).toBeVisible();
     });
     await strategist.getByLabel('임명할 장수').selectOption(String(candidate.id));
     await withEngine(async () => {
-      await strategist.getByRole('button', { name: '군사 임명' }).click();
-      await expect(strategist.getByText(`${candidate.name} · 주재`)).toBeVisible();
+      await strategist.getByRole('button', { name: `${officeTitles[3]} 임명` }).click();
+      await expect(strategist.getByText(`${candidate.name}, 주재`)).toBeVisible();
     });
     await member.goto(cityUrl);
     const offices = member.getByRole('region', { name: '도시 관직' });
-    const mayorSeat = offices.locator('[data-office="태수"]');
-    const strategistSeat = offices.locator('[data-office="군사"]');
+    const mayorSeat = offices.locator(`[data-office="${officeTitles[4]}"]`);
+    const strategistSeat = offices.locator(`[data-office="${officeTitles[3]}"]`);
     await expect(mayorSeat.getByText('관직장수', { exact: true })).toBeVisible();
     await expect(mayorSeat.getByText('주재', { exact: true })).toBeVisible();
     await expect(strategistSeat.getByText(candidate.name, { exact: true })).toBeVisible();
@@ -160,9 +165,9 @@ test('AC-M3-12 군주의 지방 임명·교체·해임, 장수 이동과 375px �
 
     await ruler.reload();
     await selectCity.selectOption(String(home.cityKey));
-    await expect(mayor.getByText('관직장수 · 부재')).toBeVisible();
+    await expect(mayor.getByText('관직장수, 부재')).toBeVisible();
     await withEngine(async () => {
-      await strategist.getByRole('button', { name: '군사 해임' }).click();
+      await strategist.getByRole('button', { name: `${officeTitles[3]} 해임` }).click();
       await expect(strategist.getByText('빈 자리')).toBeVisible();
     });
     await mayor.getByLabel('임명할 장수').selectOption(String(candidate.id));
@@ -172,7 +177,7 @@ test('AC-M3-12 군주의 지방 임명·교체·해임, 장수 이동과 375px �
     await expect(confirm).toBeFocused();
     await withEngine(async () => {
       await confirm.press('Enter');
-      await expect(mayor.getByText(`${candidate.name} · 주재`)).toBeVisible();
+      await expect(mayor.getByText(`${candidate.name}, 주재`)).toBeVisible();
     });
     expect(await own()).toMatchObject({ officerLevel: 1, officerCityKey: null });
     await withEngine(async () => {
@@ -182,6 +187,7 @@ test('AC-M3-12 군주의 지방 임명·교체·해임, 장수 이동과 375px �
     await member.reload();
     await expect(mayorSeat.getByText('없음', { exact: true })).toBeVisible();
 
+    // 인사부의 자리 이름은 나라 등급에 따라 참모, 장사, 승상처럼 달라진다.
     const advisor = ruler.locator('tr[data-level="11"]');
     if (await advisor.getByRole('button', { name: '해임', exact: true }).isVisible()) {
       await withEngine(async () => {
@@ -189,8 +195,11 @@ test('AC-M3-12 군주의 지방 임명·교체·해임, 장수 이동과 375px �
         await expect(advisor.getByText('빈 자리')).toBeVisible();
       });
     }
-    await advisor.getByRole('button', { name: '참모 임명할 장수 고르기' }).click();
-    await ruler.getByRole('group', { name: '참모 임명 후보' }).locator(`[data-general-id="${candidate.id}"]`).click();
+    await advisor.getByRole('button', { name: / 임명할 장수 고르기$/ }).click();
+    await ruler
+      .getByRole('group', { name: / 임명 후보$/ })
+      .locator(`[data-general-id="${candidate.id}"]`)
+      .click();
     await withEngine(async () => {
       await advisor.getByRole('button', { name: '임명', exact: true }).click();
       await expect(advisor.getByText(candidate.name, { exact: true })).toBeVisible();

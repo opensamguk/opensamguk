@@ -217,7 +217,7 @@ export function AdminWorldGameEditor({
       if (own !== generation.current) return;
       if (result.status === 'PENDING') {
         setPollPaused(false);
-        setMessage(`운영 요청 ${result.requestId} 접수 완료. 엔진 적용을 기다리고 있습니다.`);
+        setMessage(`운영 요청 ${result.requestId} 들어감. 엔진이 적용하기를 기다리고 있습니다.`);
         return;
       }
       clearRequest();
@@ -239,14 +239,14 @@ export function AdminWorldGameEditor({
         setSelected(null);
         query.clear();
         setFormVersion((version) => version + 1);
-        setMessage('관리자 계정과 권한을 다시 확인하세요.');
+        setMessage('관리자 계정과 권한을 다시 봐 주세요.');
       } else if (input && ['BAD_REQUEST', 'CONFLICT', 'NOT_FOUND'].includes(code ?? '')) {
         clearRequest();
-        setMessage('월드 상태와 요청 값을 다시 확인하세요.');
+        setMessage('월드 상태와 입력한 값을 다시 봐 주세요.');
         if (editable && isEntity(target)) lookup(target, activeSearch);
       } else {
         setMissing(!input && code === 'NOT_FOUND' && !command);
-        setMessage('접수 여부를 확인하지 못했습니다. 같은 번호로 결과를 다시 조회하거나 감사 기록을 확인하세요.');
+        setMessage('요청이 들어갔는지 알 수 없습니다. 적용 결과 보기를 누르거나 감사 기록을 찾아보세요.');
       }
     } finally {
       locked.current = false;
@@ -260,7 +260,7 @@ export function AdminWorldGameEditor({
     const action = actionFromForm(form, row, operation, query.data?.target === 'general' && query.data.campaign);
     const reason = String(form.get('reason') ?? '').trim();
     if (!action || !reason) {
-      setMessage('바꿀 값과 사유를 확인하세요.');
+      setMessage('바꿀 값과 사유를 다시 봐 주세요.');
       return;
     }
     const idempotencyKey = crypto.randomUUID();
@@ -285,7 +285,7 @@ export function AdminWorldGameEditor({
       {request ? (
         <div className={styles.worldSettingsHeader}>
           <button type="button" disabled={busy} onClick={() => void run(request)}>
-            적용 결과 조회
+            적용 결과 보기
           </button>
           {command ? (
             <button type="button" disabled={busy} onClick={() => void run(request, command)}>
@@ -339,7 +339,7 @@ export function AdminWorldGameEditor({
               </>
             ) : null}
           </form>
-          {query.pending ? <p role="status">편집 대상을 읽고 있습니다.</p> : null}
+          {query.pending ? <p role="status">편집 대상을 불러오는 중입니다.</p> : null}
           {query.error ? <p role="alert">{query.error}</p> : null}
           {query.data?.target === target ? (
             <>
@@ -359,8 +359,7 @@ export function AdminWorldGameEditor({
                     </strong>
                     {'player' in item ? (
                       <span>
-                        {item.player ? '사람' : 'NPC'} · {item.nation?.name ?? '재야'} ·{' '}
-                        {item.city?.name ?? '위치 미지정'}
+                        {item.player ? '사람' : 'NPC'}, {item.nation?.name ?? '재야'}, {item.city?.name ?? '위치 없음'}
                       </span>
                     ) : null}
                     {'ruler' in item ? <span>군주 {item.ruler?.name ?? '없음'}</span> : null}

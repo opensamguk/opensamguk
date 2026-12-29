@@ -1,3 +1,4 @@
+import { cloneState } from '../campaign/clone';
 import type { DeepReadonly, WorldState } from '../model/world';
 export type { AssignmentOffer } from '../model/world';
 
@@ -19,7 +20,13 @@ export type ClosedOffer = Closure &
 export interface PersonnelLog {
   generalId: number;
   commandKey:
-    'personnel.appoint' | 'personnel.dismiss' | 'nation_assign' | 'offer.respond' | 'offer.expire' | 'offer.cancel';
+    | 'personnel.appoint'
+    | 'personnel.dismiss'
+    | 'personnel.expel'
+    | 'nation_assign'
+    | 'offer.respond'
+    | 'offer.expire'
+    | 'offer.cancel';
   kind: 'success';
   text: string;
 }
@@ -58,7 +65,7 @@ export function assertTick(tick: number): void {
 }
 
 export function clonePersonnel(view: PersonnelView): PersonnelState {
-  return structuredClone(view) as PersonnelState;
+  return cloneState(view) as PersonnelState;
 }
 
 export function removeOffer(state: PersonnelState, targetGeneralId: number): void {

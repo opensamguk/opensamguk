@@ -54,7 +54,7 @@ test.afterEach(async ({ page, legalStack }) => {
   const failures = [...new Set(errors.splice(0))];
   if (failures.length) {
     legalStack.failed = true;
-    throw new AggregateError(failures, '종료 화면 본문·응답·자원 정리 실패');
+    throw new AggregateError(failures, '종료 화면 본문, 응답, 자원 정리 실패');
   }
 });
 const calls = (route: Route, path: string) => sanctionCalls(route.request(), path);
@@ -81,7 +81,7 @@ async function lateReply(route: Route, response: Awaited<ReturnType<Route['fetch
     try {
       await expect.poll(() => route.request().failure()?.errorText ?? '', { timeout: 5_000 }).toContain('ERR_ABORTED');
     } catch (observation) {
-      throw new AggregateError([error, observation], '늦은 응답 취소·정착 확인 실패', { cause: observation });
+      throw new AggregateError([error, observation], '늦은 응답 취소, 정착 확인 실패', { cause: observation });
     }
   }
 }
@@ -131,7 +131,7 @@ async function prepared(page: Page, stack: LegalStack) {
 }
 async function pending(dialog: Locator) {
   await endSubmit(dialog).click();
-  await expect(dialog.getByText('접수됨 · 엔진 처리 대기', { exact: true })).toBeVisible();
+  await expect(dialog.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
 }
 async function ownInput(stack: LegalStack, worldId: string) {
   return stack.db.inputEvent.findFirstOrThrow({ where: { worldId, kind: 'admin.world.end' } });
@@ -172,11 +172,11 @@ test('END01 AC-M3-04 정식 두 월드·사람30칸의 실제 종료·감사·�
       dialog.getByText('사람 장수가 있는 운영 월드의 종료에는 소유자 승인이 필요합니다.', { exact: true }),
     ).toBeVisible();
     await responsive(page, dialog, 'confirm');
-    await dialog.getByLabel('현재 월드 이름 그대로 입력', { exact: true }).focus();
+    await dialog.getByLabel('지금 월드 이름을 그대로 입력', { exact: true }).focus();
     await page.keyboard.press('Tab');
     await expect(dialog.getByLabel('종료 사유 (1~200자)', { exact: true })).toBeFocused();
     await page.keyboard.press('Shift+Tab');
-    await expect(dialog.getByLabel('현재 월드 이름 그대로 입력', { exact: true })).toBeFocused();
+    await expect(dialog.getByLabel('지금 월드 이름을 그대로 입력', { exact: true })).toBeFocused();
     await confirmEnd(dialog, stored.name);
     await dialog.getByRole('checkbox').focus();
     await page.keyboard.press('Space');
@@ -184,7 +184,7 @@ test('END01 AC-M3-04 정식 두 월드·사람30칸의 실제 종료·감사·�
     await page.keyboard.press('Space');
     await endSubmit(dialog).focus();
     await page.keyboard.press('Enter');
-    await expect(dialog.getByText('접수됨 · 엔진 처리 대기', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('요청을 받음, 엔진 적용을 기다리는 중', { exact: true })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeVisible();
     await applyEnd(target);
@@ -240,7 +240,9 @@ test('END02 AC-M3-04 정확 이름·사유·긴 이름과 지원 상태 거부',
     await confirmEnd(dialog, longName, 'a'.repeat(200));
     await expect(endSubmit(dialog)).toBeEnabled();
     await responsive(page, dialog, 'long-name');
-    expect(await dialog.getByLabel('현재 월드 이름 그대로 입력', { exact: true }).getAttribute('maxlength')).toBeNull();
+    expect(
+      await dialog.getByLabel('지금 월드 이름을 그대로 입력', { exact: true }).getAttribute('maxlength'),
+    ).toBeNull();
     await dialog.getByRole('button', { name: '취소', exact: true }).click();
     expect(writes).toBe(0);
     const preopen = await clockWorld(stack, releases, false),
@@ -273,7 +275,7 @@ test('END03 AC-M3-04 신선 조회 변경은 확인을 풀고 실제 전송 경�
     await stack.db.world.update({ where: { id: target.id }, data: { name: stored.name + '새 이름' } });
     await endSubmit(dialog).click();
     await expect(dialog.getByRole('alert')).toContainText('상태가 달라졌습니다');
-    await expect(dialog.getByLabel('현재 월드 이름 그대로 입력', { exact: true })).toHaveValue('');
+    await expect(dialog.getByLabel('지금 월드 이름을 그대로 입력', { exact: true })).toHaveValue('');
     await expect(dialog.getByRole('checkbox')).not.toBeChecked();
     expect(await stack.db.inputEvent.count({ where: { worldId: target.id, kind: 'admin.world.end' } })).toBe(0);
     await confirmEnd(dialog, stored.name + '새 이름');
@@ -281,7 +283,7 @@ test('END03 AC-M3-04 신선 조회 변경은 확인을 풀고 실제 전송 경�
     await controlClock(target.hold.db, target.id, 'pause');
     await endSubmit(dialog).click();
     await expect(dialog.getByRole('checkbox')).not.toBeChecked();
-    await expect(dialog.getByLabel('현재 월드 이름 그대로 입력', { exact: true })).toHaveValue('');
+    await expect(dialog.getByLabel('지금 월드 이름을 그대로 입력', { exact: true })).toHaveValue('');
     expect(await stack.db.inputEvent.count({ where: { worldId: target.id, kind: 'admin.world.end' } })).toBe(0);
     await confirmEnd(dialog, stored.name + '새 이름');
     const before = await endFootprint(stack, target.id);
@@ -293,7 +295,7 @@ test('END03 AC-M3-04 신선 조회 변경은 확인을 풀고 실제 전송 경�
       await route.fulfill({ response });
     });
     await endSubmit(dialog).click();
-    await expect(dialog.getByRole('alert')).toContainText('접수하지 못했습니다');
+    await expect(dialog.getByRole('alert')).toContainText('이 내용으로는 보내지 못했습니다');
     expect(await stack.db.inputEvent.count({ where: { worldId: target.id, kind: 'admin.world.end' } })).toBe(0);
     expect(await endFootprint(stack, target.id)).toBe(before);
   }));
@@ -313,12 +315,12 @@ test('END04 AC-M3-04 실제 접수 응답 유실·실제404 뒤 POST0과 같은 
     await actualRoute(absentPage, 'admin.world.requestEnd', (route) => route.abort('failed'));
     await confirmEnd(absent, absentName);
     await endSubmit(absent).click();
-    await expect(absent).toContainText('접수 여부 미확정');
+    await expect(absent).toContainText('요청이 들어갔는지 알 수 없음');
     const missing = actualResponse(absentPage, 'admin.world.endRequest');
     await endQuery(absent).click();
     expect((await missing).status()).toBe(404);
-    await expect(absent.getByRole('alert')).toContainText('미접수를 뜻하지 않습니다');
-    await expect(absent.getByRole('button', { name: '같은 종료 요청 수동 접수', exact: true })).toHaveCount(0);
+    await expect(absent.getByRole('alert')).toContainText('요청이 안 들어갔다는 뜻은 아닙니다');
+    await expect(absent.getByRole('button', { name: '같은 종료 요청 다시 보내기', exact: true })).toHaveCount(0);
     expect(absentWrites).toBe(1);
     expect(await stack.db.inputEvent.count({ where: { worldId: other.id, kind: 'admin.world.end' } })).toBe(0);
     await absentPage.close();
@@ -335,11 +337,11 @@ test('END04 AC-M3-04 실제 접수 응답 유실·실제404 뒤 POST0과 같은 
     });
     await confirmEnd(dialog, stored.name);
     await endSubmit(dialog).click();
-    await expect(dialog).toContainText('접수 여부 미확정');
+    await expect(dialog).toContainText('요청이 들어갔는지 알 수 없음');
     expect(writes).toBe(1);
-    await expect(dialog.getByRole('button', { name: '같은 종료 요청 수동 접수', exact: true })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: '같은 종료 요청 다시 보내기', exact: true })).toHaveCount(0);
     await endQuery(dialog).click();
-    await expect(dialog).toContainText('접수됨 · 엔진 처리 대기');
+    await expect(dialog).toContainText('요청을 받음, 엔진 적용을 기다리는 중');
     await applyEnd(target);
     await endQuery(dialog).click();
     await expect(dialog).toContainText('종료 적용 완료');
@@ -370,12 +372,12 @@ test('END05 AC-M3-04 실제200 응답 보류·30초 기한·늦은 응답 뒤 �
     const start = Date.now();
     await endSubmit(dialog).click();
     await bounded(fetched.promise);
-    await expect(dialog.getByRole('alert')).toContainText('기한을 넘겼습니다', { timeout: 35_000 });
+    await expect(dialog.getByRole('alert')).toContainText('제시간에 답을 받지 못했습니다', { timeout: 35_000 });
     expect(Date.now() - start).toBeGreaterThanOrEqual(29_000);
     await expect(endQuery(dialog)).toBeEnabled();
     held.release();
     while (routes.size) await Promise.allSettled([...routes]);
-    await expect(dialog).toContainText('접수 여부 미확정');
+    await expect(dialog).toContainText('요청이 들어갔는지 알 수 없음');
     expect(writes).toBe(1);
     await applyEnd(target);
     await endQuery(dialog).click();
@@ -584,13 +586,13 @@ test('END09 AC-M3-04 실제429·Retry-After 뒤 같은 UUID·본문의 수동 �
     expect(response.status()).toBe(429);
     const seconds = Number(response.headers()['retry-after']);
     expect(seconds > 0 && seconds <= 60).toBe(true);
-    const retry = dialog.getByRole('button', { name: '같은 종료 요청 수동 접수', exact: true });
+    const retry = dialog.getByRole('button', { name: '같은 종료 요청 다시 보내기', exact: true });
     await expect(retry).toBeDisabled();
     expect(requests).toHaveLength(1);
     await expect(retry).toBeEnabled({ timeout: 65_000 });
     expect(requests).toHaveLength(1);
     await retry.click();
-    await expect(dialog).toContainText('접수됨 · 엔진 처리 대기');
+    await expect(dialog).toContainText('요청을 받음, 엔진 적용을 기다리는 중');
     expect(requests).toHaveLength(2);
     expect(requests[0]).toBe(requests[1]);
     expect(await stack.db.inputEvent.count({ where: { worldId: target.id, kind: 'admin.world.end' } })).toBe(1);
@@ -615,7 +617,7 @@ test('END10 AC-M3-04 guard·늦은 응답·UUID 보존·상호잠금·history·b
     await confirmEnd(dialog, stored.name, '창 전환 전 종료 사유');
     await pending(dialog);
     await page.evaluate(() => history.back());
-    await expect(dialog.getByRole('alert')).toContainText('종료 요청 결과를 먼저 확인하세요');
+    await expect(dialog.getByRole('alert')).toContainText('앞서 보낸 종료 요청의 결과부터 봐 주세요');
     await expect(page).toHaveURL(/\/admin\/worlds$/);
     const input = await ownInput(stack, target.id),
       held = gate(),

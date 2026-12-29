@@ -117,6 +117,6 @@ export function tradeCheck(board: OwnLogisticsBoard, draft: TradeDraft) {
 export function readOnlyReason(board: OwnLogisticsBoard): string | null {
   if (board.canManage) return null;
   if (board.status !== 'RUNNING') return '진행 중인 월드가 아니라 물류는 볼 수만 있습니다.';
-  if (board.settling) return '월 정산 중이라 지금은 볼 수만 있습니다. 정산이 끝나면 다시 지시하세요.';
+  if (board.settling) return '월 정산 중이라 지금은 볼 수만 있습니다. 정산이 끝난 뒤에 지시하세요.';
   return '물류 지시는 국가 수뇌 직책만 할 수 있습니다. 보급이 끊긴 거점이거나 이용이 제한된 동안에는 볼 수만 있습니다.';
 }

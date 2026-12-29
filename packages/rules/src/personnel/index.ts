@@ -10,6 +10,7 @@ export {
 export type { AssignmentResult } from './assignments';
 export {
   PERSONNEL_INPUTS,
+  PERSONNEL_QUEUED_KINDS,
   applyPersonnelInput,
   validatePersonnelRecord,
   replayPersonnelInput,
@@ -40,6 +41,7 @@ export {
   isAppointableOfficerLevel,
   nationCommandKeys,
   officerRole,
+  memberTitle,
   officerTitle,
 } from './permissions';
 export type { AppointableOfficerLevel, NationCommandKey, OfficerLevel, OfficerRole } from './permissions';

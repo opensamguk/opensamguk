@@ -1,6 +1,8 @@
 import { TICKS_PER_MONTH } from '../clock/constants';
 import type { WorldState, WorldView } from '../model/world';
 import { refreshSupply } from '../supply';
+import { relocateGeneral } from '../general/relocate';
+import { endExpeditionAtHome } from '../campaign/expedition';
 import type { TreatyClause } from './treatyTypes';
 
 export const EXPANDED_TREATY_FEATURE = 'treaty-expanded';
@@ -85,7 +87,10 @@ export function returnExpiredVisitors(before: WorldView, state: WorldState, tick
       )
         continue;
       const capital = state.nations[visitor]?.capitalCityKey;
-      if (capital != null && state.cities[capital]?.nationId === visitor) general.cityKey = capital;
+      if (capital != null && state.cities[capital]?.nationId === visitor) {
+        relocateGeneral(general, capital);
+        endExpeditionAtHome(state, [general.id]);
+      }
     }
   }
 }
@@ -102,8 +107,10 @@ export function executeCityTransfer(
   const capital = state.nations[giverNationId]!.capitalCityKey!;
   state.cities[cityKey]!.nationId = giverNationId === from ? to : from;
   for (const general of Object.values(state.generals)) {
-    if (general.removedAt === undefined && general.nationId === giverNationId && general.cityKey === cityKey)
-      general.cityKey = capital;
+    if (general.removedAt === undefined && general.nationId === giverNationId && general.cityKey === cityKey) {
+      relocateGeneral(general, capital);
+      endExpeditionAtHome(state, [general.id]);
+    }
   }
   refreshSupply(state);
 }
@@ -126,12 +133,12 @@ export function payMonthlyTribute(state: WorldState, tick: number): TreatyAidFai
       if (amount === 0) continue;
       const reason =
         payer[resource] < amount
-          ? '지급국의 국고 부족'
+          ? '주는 나라의 국고가 모자람'
           : receiver[resource] > 2_147_483_647 - amount
-            ? '수취국의 국고 상한'
+            ? '받는 나라의 국고가 가득 참'
             : null;
       if (reason) {
-        const text = `조약 ${treaty.id} 월 원조 실패 · ${resource === 'gold' ? '금' : '쌀'} ${amount} · ${reason}`;
+        const text = `조약 ${treaty.id}번의 이달 원조 실패: ${resource === 'gold' ? '금' : '쌀'} ${amount}, ${reason}`;
         failures.push({ nationId: payer.id, text }, { nationId: receiver.id, text });
         continue;
       }

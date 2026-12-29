@@ -107,6 +107,8 @@ it('raw HTTP binds after an actual occupied candidate, removes bind listeners, a
           expect(address !== null && typeof address !== 'string').toBe(true);
           if (!address || typeof address === 'string') throw new Error('owned address missing');
           expect(String(address.port)).not.toBe(occupied.port);
+          // 6초쯤 쉰 연결이 다음 요청과 엇갈려 끊기지 않게 API 서버(72초)보다 오래 둔다.
+          expect(server.keepAliveTimeout).toBeGreaterThan(72_000);
           expect(await (await fetch(`http://127.0.0.1:${address.port}`)).text()).toBe('new listener');
           expect(requests).toBe(1);
           expect(bindListeners(server)).toEqual(before);

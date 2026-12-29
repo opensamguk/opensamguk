@@ -121,7 +121,7 @@ async function world(withPreset = true, published = false, truce?: Truce) {
         map: 'integration',
         statRules: 'five-stats',
         portraitMap: '191-map',
-        seed: randomUUID(),
+        seed: 'int24-world-settings-seed',
       })
     : commandInitial();
   // 소형 fixture도 실제 로비에서 제목을 읽을 수 있는 시나리오 키를 쓴다.
@@ -348,7 +348,7 @@ it('AC-INT-24 API는 입력만 접수하고 같은 요청·다른 계정·키 �
   });
   expect(await db.message.findFirstOrThrow({ where: { worldId } })).toMatchObject({
     fromParty: { kind: 'admin', name: '운영' },
-    body: '월드 이름을 새 이름(으)로 변경했습니다.',
+    body: '월드 이름을 새 이름(으)로 바꿨습니다.',
   });
   expect(JSON.stringify(await db.message.findMany({ where: { worldId } }))).not.toContain(input.reason);
   await expectReplayedState(worldId);

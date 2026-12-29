@@ -50,8 +50,12 @@
 }
 
 .primary {
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  padding: 0 10px;
+  border: 8px solid transparent;
+  border-image: var(--kit-btn-ver) 26 fill / 10px stretch;
+  background: none;
+  color: #fff6e6;
+  text-shadow: 0 1px 2px rgb(60 14 4 / 90%);
 }
 
 .secondary {
@@ -63,7 +67,7 @@
 .primary:disabled,
 .secondary:disabled {
   box-shadow: none;
-  border-style: dashed;
+  border-color: transparent;
   cursor: not-allowed;
   opacity: 0.7;
 }
@@ -125,6 +129,15 @@
   border-bottom: 1px solid var(--color-border);
   text-align: left;
   vertical-align: top;
+}
+
+/* 좁은 화면에서 칸을 글자 하나 폭으로 접지 않고 표만 옆으로 민다. */
+.tableScroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+.tableScroll .table {
+  min-width: 1040px;
 }
 
 .table td {
@@ -207,8 +220,8 @@
 }
 
 .timeline thead th.targetCol {
-  background: var(--color-accent);
-  color: var(--color-accent-text);
+  background: var(--color-accent-fill, var(--color-accent));
+  color: var(--color-accent-fill-text, var(--color-accent-text));
 }
 
 .targetMark {
@@ -249,18 +262,18 @@
 .create h2 {
   align-self: flex-start;
   margin: 0;
-  padding: 6px 12px 5px;
   font-size: var(--title-sm);
-  line-height: 1;
-  color: var(--color-accent-text);
-  background: var(--color-accent);
-  border: var(--frame);
+  padding: 0 0 6px;
+  color: inherit;
+  background: var(--kit-rule) 0 100% / auto 5px repeat-x;
+  border: 0;
+  line-height: 1.2;
 }
 
 .plaque {
   margin: 0;
   font-family: var(--font-title);
-  font-weight: 400;
+  font-weight: var(--title-weight);
 }
 
 .preview h3 {
@@ -287,7 +300,7 @@
   min-width: 0;
   padding: var(--space-2) var(--space-3);
   overflow-x: auto;
-  border: 1px solid var(--color-ink);
+  border: 0;
   border-radius: var(--radius);
   background: var(--color-surface-raised);
 }
@@ -315,7 +328,8 @@
 
 .confirm {
   padding: var(--space-2) var(--space-3);
-  border: 2px solid var(--color-warning);
+  border: 0;
+  border-top: 2px solid var(--color-warning);
   border-radius: var(--radius);
   background: var(--color-surface-raised);
 }
@@ -356,7 +370,8 @@
   font-size: var(--text-sm);
   color: var(--color-text);
   background: var(--color-surface-raised);
-  border: 2px solid var(--color-ink);
+  border: 0;
+  border-bottom: 2px solid var(--color-ink);
   border-radius: var(--radius);
   padding: 0 var(--space-2);
 }
@@ -370,7 +385,7 @@
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-3);
   margin: 0;
-  border: 1px solid var(--color-ink);
+  border: 0;
   border-radius: var(--radius);
   background: var(--color-surface-raised);
 }

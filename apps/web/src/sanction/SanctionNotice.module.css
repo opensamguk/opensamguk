@@ -5,7 +5,8 @@
   min-width: 0;
   overflow-wrap: anywhere;
   background: var(--color-surface);
-  border: 2px solid var(--color-danger);
+  border: 0;
+  border-top: 2px solid var(--color-danger);
   border-radius: var(--radius);
   box-shadow: var(--shadow-step);
 }
@@ -47,7 +48,7 @@
   cursor: pointer;
 }
 .notice button:disabled {
-  border-style: dashed;
+  border-color: transparent;
   border-color: var(--color-text-muted);
   box-shadow: none;
   color: var(--color-text-muted);

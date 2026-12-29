@@ -1,7 +1,9 @@
+import { commandLog } from '../../support';
+import { cityPart, textPart, actPart, logSentence } from '../../logging';
 import { cloneWorld } from '../../../model/clone';
 import type { WorldState, WorldView } from '../../../model/world';
 import type { CommandDef } from '../../types';
-import { buildIntelRecord, checkSpy, INTEL, spyArgs } from './base';
+import { buildIntelRecord, checkSpy, spyArgs, spyCost } from './base';
 import type { IntelSliceValue } from './record';
 
 export function makeSpyCommand(clone: (view: WorldView) => WorldState = cloneWorld): CommandDef {
@@ -22,26 +24,33 @@ export function makeSpyCommand(clone: (view: WorldView) => WorldState = cloneWor
       const intel = state.ext.intel as IntelSliceValue;
       const general = state.generals[actor.generalId]!;
       const record = buildIntelRecord(view, actor, cityKey);
-      general.gold -= INTEL.COST_GOLD;
-      general.rice -= INTEL.COST_RICE;
+      const cost = spyCost(view, actor);
+      general.gold -= cost;
+      general.rice -= cost;
       general.experience += rng.int(1, 100);
       general.dedication += rng.int(1, 70);
       for (const nationId of Object.keys(intel)) if (!state.nations[Number(nationId)]) delete intel[nationId];
       (intel[String(general.nationId)] ??= {})[String(cityKey)] = record;
       const city = state.cities[cityKey]!;
-      const text =
+      const message =
         record.level === 1
-          ? `첩보: ${city.name} 정보를 많이 얻었습니다`
+          ? ' 정보를 많이 얻었습니다'
           : record.level === 2
-            ? `첩보: ${city.name} 정보를 어느 정도 얻었습니다`
-            : `첩보: ${city.name} 소문만 들었습니다`;
+            ? ' 정보를 어느 정도 얻었습니다'
+            : ' 소문만 들었습니다';
       return {
         effects: [{ kind: 'world', state }],
-        logs: [{ kind: 'success', text }],
+        logs: [commandLog([actPart('spy', '첩보'), textPart(': '), cityPart(city), textPart(message)])],
         ...(city.nationId === null
           ? {}
           : {
-              history: [{ nationId: city.nationId, kind: 'intel', text: `${city.name}: 누군가 이 도시를 살폈습니다` }],
+              history: [
+                {
+                  nationId: city.nationId,
+                  kind: 'intel',
+                  ...logSentence([cityPart(city), textPart(': 누군가 이 도시를 살폈습니다')]),
+                },
+              ],
             }),
       };
     },

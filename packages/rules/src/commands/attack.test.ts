@@ -6,10 +6,120 @@ import { applyEffects } from './effects';
 import { attack } from './attack';
 import { runCommand } from './registry';
 import { verifySuccess, verifyFailure } from './contracts';
+import { BALANCE } from '../balance';
+import { initialEquipment } from '../equipment/state';
+import { TEST_EQUIPMENT_CONFIG } from '../equipment/testFixture';
 
 describe('attack', () => {
   it('성공', () => verifySuccess('attack'));
   it('실패', () => verifyFailure('attack'));
+  it('INT-26 수극을 첫 상대에게만 쓰고 실제 출병의 장수 부상과 기록에 반영한다', () => {
+    const world = commandWorld();
+    Object.assign(world.generals[1]!, { crew: 20_000, atmos: 100, rice: 10_000 });
+    for (const id of [2, 3]) Object.assign(world.generals[id]!, { crew: 1, atmos: 100 });
+    world.cities[2]!.wall = 100_000;
+    world.equipment = initialEquipment({
+      ...TEST_EQUIPMENT_CONFIG,
+      treatmentTool: true,
+      moraleTool: true,
+      rareEquipment: true,
+      fullRareEquipment: true,
+    });
+    world.equipment.generals['1'] = { tool: { key: 'tool_06', charges: 1 } };
+    const result = attack.execute(
+      world,
+      { generalId: 1, tick: 100, unitSet: testUnits, recordBattleStats: true },
+      { cityKey: 2 },
+      rngFor('snipe-tool'),
+    );
+    const after = applyEffects(world, result.effects);
+    expect(after.equipment!.generals['1']).toBeUndefined();
+    expect(after.generals[2]!.injury).toBeGreaterThanOrEqual(20);
+    expect(after.generals[3]!.injury).toBe(world.generals[3]!.injury);
+    expect(
+      result.reports?.find(({ generalId }) => generalId === 1)?.phases?.filter(({ attackerSniped }) => attackerSniped),
+    ).toHaveLength(1);
+  });
+  it('INT-26 옥벽은 실제 장수 교전에서 금과 쌀을 옮기고 장착 상태를 보존한다', () => {
+    const world = commandWorld();
+    Object.assign(world.generals[1]!, { crew: 10_000, atmos: 100, gold: 1000, rice: 10_000 });
+    Object.assign(world.generals[2]!, { crew: 1, train: 100, atmos: 100, gold: 4000, rice: 7000 });
+    world.generals[3]!.crew = 0;
+    world.cities[2]!.wall = 0;
+    world.equipment = initialEquipment({
+      ...TEST_EQUIPMENT_CONFIG,
+      treatmentTool: true,
+      moraleTool: true,
+      rareEquipment: true,
+      fullRareEquipment: true,
+      rareTools: true,
+    });
+    world.equipment.generals['1'] = { tool: { key: 'tool_07', charges: 1 } };
+    const rng = rngFor('jade-tool');
+    const result = attack.execute(
+      world,
+      { generalId: 1, tick: 100, unitSet: testUnits },
+      { cityKey: 2 },
+      { ...rng, next: () => 0.1 },
+    );
+    const after = applyEffects(world, result.effects);
+    expect(after.generals[1]!.gold).toBe(1400);
+    expect(after.generals[2]!.gold).toBe(3600);
+    expect(after.generals[2]!.rice).toBeLessThan(7000);
+    expect(after.equipment!.generals['1']?.tool?.key).toBe('tool_07');
+    expect(result.reports?.find(({ generalId }) => generalId === 2)?.text).toContain('약탈, 금 400');
+  });
+  it('INT-26 명마 효과를 실제 출병의 교전 단계와 군량에 반영한다', () => {
+    const fight = (horse?: 'horse_07_기주마' | 'horse_07_백상') => {
+      const world = commandWorld();
+      world.generals[2]!.crew = 0;
+      world.generals[3]!.crew = 0;
+      world.cities[2]!.wall = 100_000;
+      const general = world.generals[1]!;
+      general.crew = 10_000;
+      general.rice = 10_000;
+      general.atmos = 100;
+      const unitSet = structuredClone(testUnits);
+      unitSet.crewTypes.find(({ id }) => id === 1000)!.attack = 1;
+      world.equipment = initialEquipment({
+        ...TEST_EQUIPMENT_CONFIG,
+        treatmentTool: true,
+        moraleTool: true,
+        rareEquipment: true,
+        fullRareEquipment: true,
+      });
+      if (horse) world.equipment.generals['1'] = { horse };
+      const result = attack.execute(
+        world,
+        { generalId: 1, tick: 100, unitSet, recordBattleStats: true },
+        { cityKey: 2 },
+        rngFor('rare-horse'),
+      );
+      const after = applyEffects(world, result.effects);
+      return { phases: result.reports?.[0]?.phases ?? [], rice: after.generals[1]!.rice };
+    };
+    const plain = fight(),
+      giju = fight('horse_07_기주마'),
+      baeksang = fight('horse_07_백상');
+    expect(giju.phases).toHaveLength(plain.phases.length + 1);
+    expect(baeksang.phases).toHaveLength(plain.phases.length - 1);
+    expect(baeksang.phases[0]!.defenderLoss).toBeGreaterThan(plain.phases[0]!.defenderLoss);
+    expect(baeksang.rice).toBe(10_000 - Math.ceil(10_000 * BALANCE.BATTLE_RICE_PER_CREW * 1.1));
+  });
+  it('실제 교전은 수비를 끈 장수를 제외하고 조건을 충족한 장수를 포함한다', () => {
+    const world = commandWorld();
+    Object.assign(world.generals[2]!, { train: 100, atmos: 100, defenseThreshold: 999 });
+    Object.assign(world.generals[3]!, { train: 60, atmos: 60, defenseThreshold: 60 });
+    const result = runCommand(
+      world,
+      { generalId: 1, tick: 100, unitSet: testUnits },
+      'attack',
+      { cityKey: 2 },
+      rngFor('defense-stance', 1),
+    );
+    if ('code' in result) throw Error(result.message);
+    expect(result.reports?.map(({ generalId }) => generalId)).toEqual([3]);
+  });
 });
 
 describe('AC-P2-24 공성 병종의 성벽선제', () => {
@@ -17,6 +127,8 @@ describe('AC-P2-24 공성 병종의 성벽선제', () => {
     const world = commandWorld();
     world.cities[2]!.wall = wall;
     world.generals[1]!.injury = 17;
+    // 백마는 전투 뒤 부상을 막는다. 선제 교전이 있던 부상을 바꾸지 않는지만 본다.
+    world.equipment!.generals['1'] = { horse: 'horse_07_백마' };
     const unitSet = structuredClone(testUnits);
     unitSet.crewTypes.find(({ id }) => id === world.generals[1]!.crewType)!.effects = ['wallFirst'];
     const result = runCommand(
@@ -27,7 +139,7 @@ describe('AC-P2-24 공성 병종의 성벽선제', () => {
       rngFor('che-wall-first', wall),
     );
     if ('code' in result) throw Error(result.message);
-    const rounds = result.logs[0]!.text.split('\n');
+    const rounds = result.logs.map((log) => log.text);
     expect(rounds[0]!.includes('성벽 선제 교전')).toBe(wall > 0);
     expect(rounds.findIndex((text) => text.includes('성벽 교전'))).toBe(wall === 0 ? 2 : wall === 1 ? -1 : 3);
     expect(result.reports?.map(({ generalId }) => generalId)).toEqual([2, 3]);
@@ -70,6 +182,8 @@ describe('AC-M2-18 실제 출병 대상', () => {
 
 describe('T4-33 출병 추출 전 골든', () => {
   // main 5432ee83의 원 출병 구현에서 결과 전체와 RNG 다음값을 실측했다.
+  // INT-32에서 필살, 전투계략, 전투 뒤 부상, 숙련, 사상자 기록이 상시 규칙이 되어 값을 다시 쟀다.
+  // 같은 계산식을 쓰는지는 battle/adapters.test.ts가 simulateBattle과 직접 대조한다.
   const cases: [string, (state: WorldState) => void][] = [
     ['수비 둘과 성벽, 마지막 도시 멸망', () => {}],
     [
@@ -96,7 +210,7 @@ describe('T4-33 출병 추출 전 골든', () => {
       '수비군 기아로 전투 전 사기 소진',
       (s) => {
         s.generals[2]!.rice = 0;
-        s.generals[2]!.atmos = 20;
+        Object.assign(s.generals[2]!, { atmos: 20, defenseThreshold: 20 });
       },
     ],
     [
@@ -112,7 +226,7 @@ describe('T4-33 출병 추출 전 골든', () => {
       (s) => {
         s.generals[1]!.atmos = 50;
         s.generals[2]!.crew = 10000;
-        s.generals[2]!.atmos = 50;
+        Object.assign(s.generals[2]!, { atmos: 50, defenseThreshold: 50 });
         s.generals[3]!.crew = 0;
       },
     ],
@@ -178,6 +292,8 @@ describe('T4-33 출병 추출 전 골든', () => {
     const actual = await Promise.all(
       cases.map(async ([name, setup]) => {
         const state = commandWorld();
+        // 추가 명령 원장이 없는 기존 월드의 값이 그대로여야 한다.
+        delete state.nationStrategy!.basic;
         setup(state);
         const before = structuredClone(state);
         const source = rngFor('t4-33-baseline', name);
@@ -202,12 +318,12 @@ describe('T4-33 출병 추출 전 골든', () => {
           expect(legacyResult.attackTarget).toEqual({ cityKey: 2, defendingNationId: before.cities[2]!.nationId });
           delete legacyResult.attackTarget;
         } else expect(legacyResult).not.toHaveProperty('attackTarget');
+        // 장수 상태에 나중에 더한 승리 수를 빼면 나머지는 추출 전과 같다.
+        const legacyText = JSON.stringify(legacyResult).replace(/,"battleWins":\d+/g, '');
         return {
           name,
           sha256: Array.from(
-            new Uint8Array(
-              await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(legacyResult))),
-            ),
+            new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(legacyText))),
             (byte) => byte.toString(16).padStart(2, '0'),
           ).join(''),
           calls,
@@ -218,64 +334,64 @@ describe('T4-33 출병 추출 전 골든', () => {
     expect(actual).toMatchInlineSnapshot(`
       [
         {
-          "calls": 6,
+          "calls": 17,
           "name": "수비 둘과 성벽, 마지막 도시 멸망",
-          "next": 0.5024574538692832,
-          "sha256": "f039b41e966a564e1b58cb05c62247d5ea5a3a6a8566e69d4005f1438274db83",
+          "next": 0.06934801442548633,
+          "sha256": "9956fb0a4281607c45e4d79b730de2d07c6fe0cf403badb7ea20cba9bff17f4e",
         },
         {
-          "calls": 6,
+          "calls": 16,
           "name": "동률 수비의 ID 순서",
-          "next": 0.8002542273607105,
-          "sha256": "f039b41e966a564e1b58cb05c62247d5ea5a3a6a8566e69d4005f1438274db83",
+          "next": 0.5359551303554326,
+          "sha256": "fe18f11646a7138e7d0810f674cdf99118057ab4d1b3fa1ed09221e348c3528f",
         },
         {
-          "calls": 20,
+          "calls": 44,
           "name": "열 페이즈 뒤 양쪽 생존",
-          "next": 0.7206481471657753,
-          "sha256": "3361e25c542b77571d85ec828b9192f78f5cbba1e09a8e06eb394155314eb057",
+          "next": 0.6556933370884508,
+          "sha256": "04bdbfd9937cd1d92bd218f3cea45c3d572997c507daa36dba9a9f529c17afe6",
         },
         {
           "calls": 0,
           "name": "공격군 기아로 전투 전 사기 소진",
           "next": 0.3639177978038788,
-          "sha256": "668f6b6dff8e62ee480e3d3c77c563a35ae5b8311b834c9eff9f1543019071a7",
+          "sha256": "1d7eaf6766d579e3477dd7903e5424f6542c51750136c0b27fc2b8d601eab718",
         },
         {
-          "calls": 4,
+          "calls": 10,
           "name": "수비군 기아로 전투 전 사기 소진",
-          "next": 0.08207402820698917,
-          "sha256": "543c706a37ff8cba75f80abe3869dd603241d7cfff53d80c58fef2244acbe07e",
+          "next": 0.5914485696703196,
+          "sha256": "1bf7b158ba33937ef263e9a04e113c1f4c2a494ca1adf2a29ef095562ce838d1",
         },
         {
-          "calls": 2,
+          "calls": 6,
           "name": "병력 하나씩 동시 전멸",
-          "next": 0.2810764138121158,
-          "sha256": "af2d84766ba940034112d4b1daea1529cdcb9073759758acfb9a5743a97087e9",
+          "next": 0.8988615649286658,
+          "sha256": "676e62be18aa3c7c34e790a0382ea3340ba7052c1c71b55c0b0e666603f38ab9",
         },
         {
-          "calls": 20,
+          "calls": 42,
           "name": "양쪽 사기 동시 소진",
-          "next": 0.45156482700258493,
-          "sha256": "a571f95bf57084ace93ba532fb8286e42c786f031e19486d545b8d052bae4227",
+          "next": 0.45420463383197784,
+          "sha256": "66b8fa00e17aece48b59eb35ebcc49c52e6dd8683ff88a2ec9680d56cf1a8bf5",
         },
         {
-          "calls": 20,
+          "calls": 33,
           "name": "수비 없는 성벽과 방어 보정",
-          "next": 0.6770514904055744,
-          "sha256": "55022594c46494491d47d99067c964e1fa7b4b9c4697492fcaeca5814722e1ad",
+          "next": 0.3084824567195028,
+          "sha256": "17a8255071f4c95f32632e48ce88040f2ae59410516c4301daba3e19ae6ef827",
         },
         {
-          "calls": 20,
+          "calls": 45,
           "name": "병종 상성과 양국 기술",
-          "next": 0.1869112327694893,
-          "sha256": "a7661a7418f8142c5b717f9e1e9100789799062b849aaf56631e527c8a2f33bb",
+          "next": 0.041216986952349544,
+          "sha256": "c8a1ff2a882348f7d1b9e93e7780ce3e25ff8f498acbed0fa7c8d791d81c7a95",
         },
         {
           "calls": 0,
           "name": "수비와 성벽이 없는 도시",
           "next": 0.1679761114064604,
-          "sha256": "851199d49ca10ffcc0c6eafc330219b08454d27c2556fd7b344abb251eba5ec0",
+          "sha256": "f7a5dc0c48cce5c88b8dda41de4e5d2320c6e02f25f8605130d06e686e23a76d",
         },
         {
           "calls": 0,
@@ -290,16 +406,16 @@ describe('T4-33 출병 추출 전 골든', () => {
           "sha256": "1e23bf26d06c365b5cf76e760b1bf98e26d80091a6dbae51d91a0a58e59f3a73",
         },
         {
-          "calls": 6,
+          "calls": 16,
           "name": "수도 함락과 같은 인구 도시 천도",
-          "next": 0.9483208600431681,
-          "sha256": "ba44ead6e805f90bd58ff687a3a4dd31bbe47afa0f24f47eec5e0e6812a675b7",
+          "next": 0.5480755644384772,
+          "sha256": "cf00e9db3fca361a81e39bbf86706cb5170bc02ff97d40f55ac9e5fcf4cfe1a1",
         },
         {
-          "calls": 2,
+          "calls": 4,
           "name": "훈련 미달과 미등장 수비 제외",
-          "next": 0.46699898410588503,
-          "sha256": "ee8bc879a2b34e6d69ada8919ffbe7c84ecc39890d9d8efa43bb93cb12d38fe6",
+          "next": 0.828791378531605,
+          "sha256": "475e3ff7a7216d37cc14191567dc5e9d85868f03f98c67460393d79aebcf4706",
         },
       ]
     `);
@@ -342,7 +458,7 @@ describe('AC-M2-19 전투 전공', () => {
   it('수비군 병력이 남아도 사기가 소진되면 공격군 승리다', () => {
     const state = commandWorld();
     state.generals[2]!.crew = 10000;
-    state.generals[2]!.atmos = 20;
+    Object.assign(state.generals[2]!, { atmos: 20, defenseThreshold: 20 });
     state.generals[3]!.crew = 0;
     const result = execute(state);
     const after = applyEffects(state, result.effects);
@@ -368,7 +484,7 @@ describe('AC-M2-19 전투 전공', () => {
     const state = commandWorld();
     state.generals[1]!.atmos = 50;
     state.generals[2]!.crew = 10000;
-    state.generals[2]!.atmos = 50;
+    Object.assign(state.generals[2]!, { atmos: 50, defenseThreshold: 50 });
     state.generals[3]!.crew = 0;
     const result = execute(state);
     const after = applyEffects(state, result.effects);

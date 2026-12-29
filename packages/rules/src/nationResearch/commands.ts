@@ -33,10 +33,10 @@ function defineResearch(spec: (typeof nationResearchSpecs)[number]): CommandDef 
       return fail('NOT_OWN_CITY', '자기 국가 도시에서만 가능합니다.');
     if (!canExecuteResearchNationCommand(view, general.officerLevel, spec.key))
       return fail('NOT_RULER', '수뇌 이상만 연구할 수 있습니다.');
-    if (!args.safeParse(raw).success) return fail('BAD_ARGS', '연구 명령의 인자를 확인하세요.');
+    if (!args.safeParse(raw).success) return fail('BAD_ARGS', '연구 명령을 다시 골라 주세요.');
     const ledger = readNationResearch(view.nationResearch)!;
     if (ledger.nations[general.nationId]?.includes(spec.research))
-      return fail('BAD_STATE', `${spec.name}가 이미 완료되었습니다.`);
+      return fail('BAD_STATE', `${spec.name}가 이미 끝났습니다.`);
     const nation = view.nations[general.nationId]!;
     if (nation.gold < spec.cost) return fail('NO_GOLD', '국고 금이 부족합니다.');
     if (nation.rice < spec.cost) return fail('NO_RICE', '국고 쌀이 부족합니다.');

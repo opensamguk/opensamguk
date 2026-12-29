@@ -23,7 +23,7 @@ export function lineagePublicEvents(before: WorldView, next: WorldView): Lineage
     const person = next.lineage.persons[String(general.id)];
     if (!before.generals[general.id]) {
       if (!person || person.parents.length !== 2) throw Error('출생 기록의 부모가 없습니다.');
-      const names = person.parents.map((id) => next.generals[id]!.name).join('·');
+      const names = person.parents.map((id) => next.generals[id]!.name).join(', ');
       add('lineage.birth', `${names}의 자녀 ${general.name} 출생`, [...person.parents, general.id]);
     }
     if (person?.exit && !before.lineage.persons[String(general.id)]?.exit) {
@@ -31,10 +31,10 @@ export function lineagePublicEvents(before: WorldView, next: WorldView): Lineage
         const heir = next.generals[person.successorId]!;
         add(
           'lineage.succession',
-          `${general.name} ${person.exit.cause === 'DIED' ? '사망' : '은퇴'} · ${heir.name} 계승`,
+          `${general.name} ${person.exit.cause === 'DIED' ? '사망' : '은퇴'}, ${heir.name} 계승`,
           [general.id, heir.id],
         );
-      } else add('lineage.death', `${general.name} 사망 · 후계자 없이 개인 재산과 소유 부대 정리`, [general.id]);
+      } else add('lineage.death', `${general.name} 사망, 후계자 없이 개인 재산과 소유 부대 정리`, [general.id]);
     }
     if (general.officerLevel === 12 && before.generals[general.id]?.officerLevel !== 12) {
       const nation = general.nationId === null ? undefined : next.nations[general.nationId];
@@ -45,7 +45,7 @@ export function lineagePublicEvents(before: WorldView, next: WorldView): Lineage
   for (const marriage of next.lineage.marriages.filter((row) => !existing.has(row.id)).sort((a, b) => a.id - b.id)) {
     const a = next.generals[marriage.a]!,
       b = next.generals[marriage.b]!;
-    add('lineage.marriage', `${a.name}·${b.name} 혼인`, [a.id, b.id]);
+    add('lineage.marriage', `${a.name}, ${b.name} 혼인`, [a.id, b.id]);
   }
   return events;
 }

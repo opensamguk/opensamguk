@@ -34,14 +34,14 @@ export function AdminWorldGameRecords({ viewerId, worldId }: { viewerId: string;
         }
         case 'generalLogs': {
           const result = await game.generalLogs.query({ ...input, generalId: id! }, options);
-          return { ...result, items: result.items.map((row) => ({ title: `${row.tick}틱 · ${row.text}` })) };
+          return { ...result, items: result.items.map((row) => ({ title: `${row.tick}틱, ${row.text}` })) };
         }
         case 'generalInputs': {
           const result = await game.generalInputs.query({ ...input, generalId: id! }, options);
           return {
             ...result,
             items: result.items.map((row) => ({
-              title: `${row.kind} · ${row.status} · 요청 ${row.id}`,
+              title: `${row.kind}, ${row.status}, 요청 ${row.id}`,
               data: details(row),
             })),
           };
@@ -54,7 +54,7 @@ export function AdminWorldGameRecords({ viewerId, worldId }: { viewerId: string;
           return {
             ...result,
             items: result.items.map((row) => ({
-              title: `${row.tick}틱 · 국가 ${row.nationId}`,
+              title: `${row.tick}틱, 국가 ${row.nationId}`,
               data: details(row.data),
             })),
           };
@@ -64,7 +64,7 @@ export function AdminWorldGameRecords({ viewerId, worldId }: { viewerId: string;
             { ...input, ...(id === undefined ? {} : { generalId: id }) },
             options,
           );
-          return { ...result, items: result.items.map((row) => ({ title: `${row.tick}틱 · ${row.text}` })) };
+          return { ...result, items: result.items.map((row) => ({ title: `${row.tick}틱, ${row.text}` })) };
         }
       }
     });
@@ -121,7 +121,7 @@ export function AdminWorldGameRecords({ viewerId, worldId }: { viewerId: string;
           기록 조회
         </button>
       </form>
-      {query.pending ? <p role="status">기록을 읽고 있습니다.</p> : null}
+      {query.pending ? <p role="status">기록을 불러오는 중입니다.</p> : null}
       {query.error ? <p role="alert">{query.error}</p> : null}
       {query.data ? (
         <>

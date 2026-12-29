@@ -1,34 +1,13 @@
 import type { PublicGeography } from '@opensamguk/shared';
-import type { MapMode, MapModeRequest } from '../map3d/mapMode';
-import { lazy, Suspense, useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { OperationalWorldMap } from './OperationalWorldMap';
 import { CAPITAL_MARK, isCapital, levelName, type DrawnNation } from './siteMarkers';
-import { readableTextColor } from '../ui/color';
+import { pigmentHex, readableTextColor } from '../ui/color';
 import type { MapCity } from '../game/types';
 import { MapGenerals } from './MapGenerals';
 import { generalsByCity, generalsText, type MapGeneral } from './mapGeneralList';
 import tooltipStyles from './OperationalWorldMap.module.css';
 import styles from './WorldMap.module.css';
-
-// 3D 군략도 시제품 (INT-27 0단계, D-089). 지연 로드라 첫 화면 번들에 들어가지 않는다.
-const Map3D = lazy(() => import('../map3d/Map3D'));
-
-// 주소에 ?map=3d가 있고 WebGL2가 될 때만 3D로 그린다. 아니면 지금 SVG 지도다.
-export function wants3dMap(): boolean {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-  if (new URLSearchParams(window.location.search).get('map') !== '3d') return false;
-  return hasWebgl2();
-}
-
-/** WebGL2가 되는 기기인지. 지도 바탕 화면(INT-29)은 주소와 상관없이 되면 3D로 그린다. */
-export function hasWebgl2(): boolean {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-  try {
-    return document.createElement('canvas').getContext('webgl2') !== null;
-  } catch {
-    return false;
-  }
-}
 
 // 지도 좌표계. che 지도의 도시 좌표(25~680, 20~480)를 그대로 쓴다.
 export const MAP_WIDTH = 700;
@@ -79,7 +58,7 @@ export function cityLabel(city: DrawnCity, nation: DrawnNation | undefined, mine
     .join(', ');
 }
 
-// 94도시 지도. 도시를 누르면 onSelect로 알려 준다. 화면 이동은 부모가 정한다 (메인은 같은 화면 안에서 도시 정보만 바꾼다).
+// 94도시 지도. 도시를 누르면 onSelect로 알려 준다. 화면 이동은 부모가 정한다 (성 화면은 같은 화면 안에서 도시 정보만 바꾼다).
 // onSelect가 없으면 읽기 전용이다 (공개 지도, T2-25). 도시를 눌러도 아무 일이 없고 초점도 받지 않는다.
 export function WorldMap({
   cities,
@@ -91,10 +70,8 @@ export function WorldMap({
   operationalMap,
   fill = false,
   focusKey = null,
+  focusSeq = 0,
   generals,
-  stage = false,
-  onModeChange,
-  modeRequest,
 }: {
   cities: readonly DrawnCity[];
   nations: readonly DrawnNation[];
@@ -109,36 +86,12 @@ export function WorldMap({
   fill?: boolean;
   // 운영 지도에서 처음 열 때 가운데 둘 거점 (인자 입력 화면, INT-25).
   focusKey?: number | null;
-  /** 지도 바탕 화면(INT-29). WebGL2가 되면 주소와 상관없이 3D로, 화면을 꽉 채워 그린다. */
-  stage?: boolean;
-  /** 전체/세부 모드(3D 지도만, INT-29). */
-  onModeChange?: (mode: MapMode) => void;
-  modeRequest?: MapModeRequest | null;
+  /** 바뀔 때마다 focusKey 거점으로 날아간다. 같은 거점을 다시 눌러도 된다. */
+  focusSeq?: number | undefined;
 }) {
   // 장수를 받은 고전 지도는 마우스를 올린 도시의 풍선을 띄운다 (운영 지도 풍선과 같은 모양, INT-26).
   const [hover, setHover] = useState<{ key: number; x: number; y: number } | null>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const use3d = useMemo(() => (stage ? hasWebgl2() : wants3dMap()), [stage]);
-  if (operationalMap && use3d)
-    return (
-      <Suspense fallback={<p role="status">3D 지도를 불러오는 중입니다</p>}>
-        <Map3D
-          cities={cities}
-          nations={nations}
-          map={operationalMap}
-          myCityKey={myCityKey}
-          myNationId={myNationId}
-          selectedKey={selectedKey}
-          onSelect={onSelect}
-          generals={generals}
-          fill={fill}
-          focusKey={focusKey}
-          stage={stage}
-          onModeChange={onModeChange}
-          modeRequest={modeRequest}
-        />
-      </Suspense>
-    );
   if (operationalMap)
     return (
       <OperationalWorldMap
@@ -151,10 +104,12 @@ export function WorldMap({
         map={operationalMap}
         fill={fill}
         focusKey={focusKey}
+        focusSeq={focusSeq}
         generals={generals}
       />
     );
-  if (cities.some((city) => city.kind !== undefined)) return <p role="alert">운영 지도 자료를 다시 불러오세요.</p>;
+  if (cities.some((city) => city.kind !== undefined))
+    return <p role="alert">운영 지도를 불러오지 못했습니다. 화면을 새로 불러와 주세요.</p>;
   const nationById = new Map(nations.map((nation) => [nation.id, nation]));
   const generalsAt = generalsByCity(generals);
   const balloon = generals !== undefined;
@@ -174,7 +129,7 @@ export function WorldMap({
       </g>
       {cities.map((city) => {
         const nation = city.nationId === null ? undefined : nationById.get(city.nationId);
-        const fill = nation?.color ?? NEUTRAL;
+        const fill = nation ? pigmentHex(nation.color) : NEUTRAL;
         const mine = city.key === myCityKey;
         const selected = city.key === selectedKey;
         const r = cityRadius(city.level);
@@ -219,11 +174,23 @@ export function WorldMap({
           >
             <title>
               {cityLabel(city, nation, mine)}
-              {levelName(city.level) ? ` · ${levelName(city.level)}` : ''}
-              {here ? ` · ${here}` : ''}
+              {levelName(city.level) ? `, ${levelName(city.level)}` : ''}
+              {here ? `, ${here}` : ''}
+              {city.events?.length ? `, ${city.events.map(({ name }) => name).join(', ')}` : ''}
             </title>
             {mine ? <circle className={styles.mine} cx={city.x} cy={city.y} r={r + 5} /> : null}
             {selected ? <circle className={styles.selected} cx={city.x} cy={city.y} r={r + 3} /> : null}
+            {city.events?.[0] ? (
+              <circle
+                cx={city.x}
+                cy={city.y}
+                r={r + 2}
+                fill="none"
+                stroke={city.events[0].favorable ? 'var(--color-info)' : 'var(--color-danger)'}
+                strokeWidth={2}
+                data-city-event={city.events[0].kind}
+              />
+            ) : null}
             <circle
               className={isCut(city) ? `${styles.dot} ${styles.unsupplied}` : styles.dot}
               cx={city.x}
@@ -244,13 +211,13 @@ export function WorldMap({
               width={labelWidth}
               height={13}
               rx={2}
-              style={{ fill: nation?.color ?? 'var(--color-surface)' }}
+              style={{ fill: nation ? pigmentHex(nation.color) : 'var(--color-surface)' }}
             />
             <text
               className={styles.label}
               x={city.x}
               y={city.y + r + 11}
-              style={{ fill: nation ? readableTextColor(nation.color) : 'var(--color-text)' }}
+              style={{ fill: nation ? readableTextColor(pigmentHex(nation.color)) : 'var(--color-text)' }}
             >
               {name}
             </text>
@@ -330,12 +297,15 @@ function ClassicBalloon({
       <p className={tooltipStyles.tooltipTitle}>
         <span>{city.name}</span>
         <span className={tooltipStyles.tooltipGrade}>
-          {city.regionName ? `${city.regionName} · ` : ''}
+          {city.regionName ? `${city.regionName}, ` : ''}
           {grade ?? `규모 ${city.level}`}
         </span>
       </p>
       <p className={tooltipStyles.tooltipOwner}>
-        <span className={tooltipStyles.tooltipSwatch} style={{ background: nation?.color ?? NEUTRAL }} />
+        <span
+          className={tooltipStyles.tooltipSwatch}
+          style={{ background: nation ? pigmentHex(nation.color) : NEUTRAL }}
+        />
         {nation?.name ?? '공백지'}
       </p>
       {notes.map((note) => (
@@ -412,7 +382,7 @@ export function MapLegend({
       )}
       {ranked.map(({ nation, count }) => (
         <span key={nation.id} className={styles.legendItem} data-nation-id={nation.id}>
-          <span className={styles.swatch} style={{ background: nation.color }} aria-hidden="true" />
+          <span className={styles.swatch} style={{ background: pigmentHex(nation.color) }} aria-hidden="true" />
           {nation.name} {count}
         </span>
       ))}

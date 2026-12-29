@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Prisma } from '@opensamguk/db';
 import {
   canManagePersonnel,
+  canUseNationTurns,
+  courtAbilityRequirement,
   courtOfficeTitle,
   isAppointableOfficerLevel,
   isLocalOffice,
@@ -9,6 +11,7 @@ import {
   localOfficeAbility,
   officeEffectsSchema,
   PERSONNEL_INPUTS,
+  PERSONNEL_QUEUED_KINDS,
   type PersonnelInputKind,
 } from '@opensamguk/rules';
 import { TRPCError } from '@trpc/server';
@@ -17,7 +20,7 @@ import { requireGeneral, requireWorld } from './queries';
 import type { PersonnelReady } from './personnelRequests';
 
 export type PersonnelIdentity = { userId: string; sessionId: string; at: Date };
-const kinds = ['personnel.appoint', 'personnel.dismiss', 'offer.respond'] as const;
+const kinds = PERSONNEL_QUEUED_KINDS;
 
 export async function requirePersonnelSession(tx: Prisma.TransactionClient, input: PersonnelIdentity) {
   if (!input.sessionId || !input.userId || !Number.isFinite(input.at.getTime()))
@@ -36,14 +39,16 @@ export function requirePersonnelWorld(world: {
   officeEffects?: unknown;
 }): PersonnelReady {
   if (world.replayFormat !== 3)
-    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '이 월드에서 인사 기능을 사용할 수 없습니다.' });
+    throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '이 월드에서는 인사 기능을 쓸 수 없습니다.' });
+  const officeEffects = officeEffectsSchema.safeParse(world.officeEffects).data;
   return {
     worldId: world.id,
     personnel: 'ready',
+    ...(officeEffects ? { localOfficeMinimum: officeEffects.minimumAbility } : {}),
   };
 }
 
-function conflict(message = '같은 요청 번호로 다른 내용을 보냈습니다.'): never {
+function conflict(message = '이미 다른 내용으로 보낸 요청입니다.'): never {
   throw new TRPCError({ code: 'CONFLICT', message });
 }
 
@@ -58,9 +63,9 @@ export async function submitPersonnelRequest(
   const request = z.uuid().safeParse(input.requestId);
   const kind = z.enum(kinds).safeParse(input.kind);
   if (!request.success || !kind.success)
-    throw new TRPCError({ code: 'BAD_REQUEST', message: '인사 요청을 확인하세요.' });
+    throw new TRPCError({ code: 'BAD_REQUEST', message: '인사 요청이 맞지 않습니다.' });
   const parsed = PERSONNEL_INPUTS[kind.data].payloadSchema.safeParse(input.payload);
-  if (!parsed.success) throw new TRPCError({ code: 'BAD_REQUEST', message: '인사 입력을 확인하세요.' });
+  if (!parsed.success) throw new TRPCError({ code: 'BAD_REQUEST', message: '인사에서 고른 값을 다시 봐 주세요.' });
   const payload = parsed.data;
   const idempotencyKey = `personnel:${request.data}`;
   const previous = await tx.inputEvent.findUnique({
@@ -73,7 +78,10 @@ export async function submitPersonnelRequest(
   if (world.status !== 'RUNNING')
     throw new TRPCError({ code: 'PRECONDITION_FAILED', message: '실행 중인 월드가 아닙니다.' });
   const actor = await requireGeneral(tx, world.id, input.userId, true);
-  if (kind.data === 'offer.respond') {
+  if (kind.data === 'personnel.volunteer') {
+    if (actor.nationId === null || actor.removedAt !== null)
+      throw new TRPCError({ code: 'FORBIDDEN', message: '지금은 도시 관직에 자원할 수 없습니다.' });
+  } else if (kind.data === 'offer.respond') {
     if (!('offerId' in payload)) throw new Error('발령 응답 입력이 다릅니다.');
     const offer = await tx.assignmentOffer.findUnique({
       where: { worldId_id: { worldId: world.id, id: payload.offerId } },
@@ -81,21 +89,36 @@ export async function submitPersonnelRequest(
     if (!offer || offer.targetGeneralId !== actor.id)
       throw new TRPCError({ code: 'NOT_FOUND', message: '발령 제안이 없습니다.' });
     if (offer.status !== 'PENDING') conflict('이미 처리한 발령 제안입니다.');
+  } else if (kind.data === 'personnel.expel') {
+    if (actor.nationId === null || !canUseNationTurns(actor.officerLevel))
+      throw new TRPCError({ code: 'FORBIDDEN', message: '군주와 수뇌만 추방할 수 있습니다.' });
+    if (!('generalId' in payload)) throw new Error('추방 입력이 다릅니다.');
+    const target = await tx.general.findUnique({
+      where: { worldId_id: { worldId: world.id, id: payload.generalId } },
+      include: { diplomaticDelegate: { select: { nationId: true, role: true } } },
+    });
+    if (!target || target.removedAt !== null || target.nationId !== actor.nationId || target.id === actor.id)
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '자기 국가의 다른 장수만 추방할 수 있습니다.' });
+    if (canUseNationTurns(target.officerLevel))
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '군주와 수뇌는 추방할 수 없습니다. 먼저 해임하세요.' });
+    const delegate = target.diplomaticDelegate;
+    if (delegate?.nationId === actor.nationId && delegate.role === 'AMBASSADOR')
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '외교권자는 추방할 수 없습니다.' });
   } else {
     if (actor.nationId === null || !canManagePersonnel(actor.officerLevel))
-      throw new TRPCError({ code: 'FORBIDDEN', message: '군주만 임명·해임할 수 있습니다.' });
+      throw new TRPCError({ code: 'FORBIDDEN', message: '임명과 해임은 군주만 할 수 있습니다.' });
     if (!('generalId' in payload)) throw new Error('임명·해임 입력이 다릅니다.');
     const target = await tx.general.findUnique({ where: { worldId_id: { worldId: world.id, id: payload.generalId } } });
     if (!target || target.nationId !== actor.nationId || canManagePersonnel(target.officerLevel))
-      throw new TRPCError({ code: 'BAD_REQUEST', message: '자기 국가의 군주 외 장수만 가능합니다.' });
+      throw new TRPCError({ code: 'BAD_REQUEST', message: '군주를 뺀 자기 국가 장수만 고를 수 있습니다.' });
     if (kind.data === 'personnel.appoint') {
       const appointment = PERSONNEL_INPUTS['personnel.appoint'].payloadSchema.parse(payload);
       if (isLocalOffice(appointment.officerLevel)) {
         if (appointment.cityKey === undefined)
-          throw new TRPCError({ code: 'BAD_REQUEST', message: '직책과 담당 도시를 확인하세요.' });
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '직책과 담당 도시가 맞지 않습니다. 다시 골라 주세요.' });
         const officeEffects = officeEffectsSchema.parse(world.officeEffects);
         if (appointment.officerLevel === 2 && !hasCitySecretary(officeEffects))
-          throw new TRPCError({ code: 'BAD_REQUEST', message: '이 월드에서 종사를 임명할 수 없습니다.' });
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '이 월드에서 임명할 수 없는 도시 관직입니다.' });
         const city = await tx.city.findUnique({
           where: { worldId_cityKey: { worldId: world.id, cityKey: appointment.cityKey } },
         });
@@ -105,14 +128,14 @@ export async function submitPersonnelRequest(
           target.removedAt !== null ||
           !localOfficeAbility(target, appointment.officerLevel, officeEffects.minimumAbility)
         )
-          throw new TRPCError({ code: 'BAD_REQUEST', message: '임명 자격을 갖춘 일반 장수만 가능합니다.' });
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '임명 자격을 갖춘 일반 장수만 맡을 수 있습니다.' });
         if (appointment.expectedHolderId !== undefined) {
           const holder = await tx.general.findFirst({
             where: { worldId: world.id, officerCityKey: appointment.cityKey, officerLevel: appointment.officerLevel },
             select: { id: true },
           });
           if (appointment.expectedHolderId !== (holder?.id ?? null))
-            conflict('담당 장수가 바뀌었습니다. 다시 확인하세요.');
+            conflict('그사이 담당 장수가 바뀌었습니다. 다시 봐 주세요.');
         }
       } else {
         if (
@@ -127,7 +150,12 @@ export async function submitPersonnelRequest(
             select: { level: true },
           });
           if (courtOfficeTitle(nation.level, appointment.officerLevel) === null)
-            throw new TRPCError({ code: 'BAD_REQUEST', message: '현재 작위에서 열리지 않은 직책입니다.' });
+            throw new TRPCError({ code: 'BAD_REQUEST', message: '지금 작위로는 아직 열리지 않은 직책입니다.' });
+        }
+        {
+          const required = courtAbilityRequirement(appointment.officerLevel);
+          if (target.removedAt !== null || (required && target[required.stat] < required.minimum))
+            throw new TRPCError({ code: 'BAD_REQUEST', message: '임명 자격을 갖춘 장수만 맡을 수 있습니다.' });
         }
         const occupied = await tx.general.findFirst({
           where: { worldId: world.id, nationId: actor.nationId, officerLevel: appointment.officerLevel },
@@ -155,7 +183,7 @@ export async function submitPersonnelRequest(
     },
     select: { id: true },
   });
-  if (pending.length) conflict('요청을 처리하는 중입니다.');
+  if (pending.length) conflict('요청이 아직 진행 중입니다.');
   await tx.inputEvent.create({
     data: {
       worldId: world.id,

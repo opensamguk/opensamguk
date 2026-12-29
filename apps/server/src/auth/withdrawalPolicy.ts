@@ -8,10 +8,10 @@ const schema = z.strictObject({
 export type WithdrawalPolicy = Readonly<z.infer<typeof schema>>;
 
 // 보존 자료·기간·근거를 사용자가 승인한 검토 커밋에서만 활성화한다.
-// 2026-11-01 사용자 승인 (D-051). 보존 자료·기간은 privacy-2026-11-01 본문 6항을 따른다.
+// 2026-11-01 사용자 승인 (D-051). 보존 자료·기간은 지금 판의 파기 항목을 따른다.
 const approvedWithdrawalPolicy: WithdrawalPolicy | null = {
   scheme: 'tombstone-v1',
-  privacyVersion: 'privacy-2026-11-01',
+  privacyVersion: 'privacy-2026-12-28',
 };
 
 export function resolveWithdrawalPolicy(

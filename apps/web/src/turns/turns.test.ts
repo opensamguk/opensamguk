@@ -178,12 +178,12 @@ describe('명령 인자 칸', () => {
     const names = { city: (k: number) => (k === 3 ? '낙양' : undefined), nation: () => undefined };
     expect(describeArgs({ cityKey: 3 }, names)).toBe('낙양');
     expect(describeArgs({ nationId: 9 }, names)).toBe('국가 9');
-    expect(describeArgs({ amount: 100, buy: true }, names)).toBe('수량 100 · 쌀 사기');
+    expect(describeArgs({ amount: 100, buy: true }, names)).toBe('수량 100, 쌀 사기');
   });
 
   it('T4-86 병종은 월드 병종표 이름으로 적고 못 읽었으면 번호로 적는다', () => {
     const names = { city: () => undefined, nation: () => undefined };
-    expect(describeArgs({ amount: 100, crewType: 1300 }, { ...names, unit: units.name })).toBe('수량 100 · 시험 기병');
+    expect(describeArgs({ amount: 100, crewType: 1300 }, { ...names, unit: units.name })).toBe('수량 100, 시험 기병');
     expect(describeArgs({ crewType: 4242 }, { ...names, unit: units.name })).toBe('병종 4242');
     expect(describeArgs({ crewType: 1100 }, names)).toBe('병종 1100');
   });
@@ -191,10 +191,10 @@ describe('명령 인자 칸', () => {
   it('INT-25 장비매매는 칸 이름과 장비 이름을 적고 none은 판매로 적는다', () => {
     const base = { city: () => undefined, nation: () => undefined };
     const names = { ...base, equipment: (key: string) => (key === 'weapon_01' ? '단도' : undefined) };
-    expect(describeArgs({ slot: 'weapon', itemKey: 'weapon_01' }, names)).toBe('무기 · 단도');
-    expect(describeArgs({ slot: 'horse', itemKey: 'none' }, names)).toBe('명마 · 판매');
+    expect(describeArgs({ slot: 'weapon', itemKey: 'weapon_01' }, names)).toBe('무기, 단도');
+    expect(describeArgs({ slot: 'horse', itemKey: 'none' }, names)).toBe('명마, 판매');
     // 장비 정보를 못 받았으면 품목 키를 적는다.
-    expect(describeArgs({ slot: 'book', itemKey: 'book_02' }, base)).toBe('서적 · 장비 book_02');
+    expect(describeArgs({ slot: 'book', itemKey: 'book_02' }, base)).toBe('서적, 장비 book_02');
   });
 });
 

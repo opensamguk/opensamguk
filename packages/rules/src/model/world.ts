@@ -24,6 +24,7 @@ export type OfficeRevisions = Record<number, Record<number, { revision: number; 
 export interface WorldState {
   fogOfWar?: boolean;
   relations?: import('../relations/data').RelationsData;
+  cityOfficeVolunteers?: import('../personnel/cityOfficeVolunteers').CityOfficeVolunteerState;
   officeEffects?: import('../personnel/residentOffice').OfficeEffects;
   preparedTurns?: import('../preparedTurns/state').PreparedTurnsState;
   nationResearch?: import('../nationResearch/state').NationResearchState;
@@ -32,6 +33,8 @@ export interface WorldState {
   cityRuins?: import('../cityScale/state').CityRuinsState;
   equipment?: EquipmentState;
   stratagemCards?: StratagemCardsState;
+  contest?: import('../contest/state').ContestState;
+  events?: import('../worldEvents/state').WorldEventsState;
   lineage?: LineageState;
   governance?: GovernanceState;
   logistics?: LogisticsState;

@@ -1,9 +1,9 @@
 import { z } from 'zod';
-import type { Rng } from '@opensamguk/shared';
+import { logPartsToText, type LogPart, type Rng } from '@opensamguk/shared';
 import { BALANCE } from '../balance';
 import type { WorldState, WorldView } from '../model/world';
 import { cloneWorld } from '../model/clone';
-import type { Actor, CommandDef, CommandResult, Failure } from './types';
+import type { Actor, CommandCategory, CommandDef, CommandResult, Failure } from './types';
 import { canExecuteNationCommand } from '../personnel/permissions';
 import { PersonnelInvariantError } from '../personnel/types';
 
@@ -43,7 +43,7 @@ function nationGate(view: WorldView, actor: Actor, key: string): Failure | null 
 export function defineCommand<A>(spec: {
   key: string;
   name: string;
-  category: 'military' | 'strategy' | 'personal' | 'nation';
+  category: CommandCategory;
   target?: 'general' | 'nation';
   args: z.ZodType<A>;
   check(view: WorldView, actor: Actor, args: A): Failure | null;
@@ -52,7 +52,7 @@ export function defineCommand<A>(spec: {
   const check = (view: WorldView, actor: Actor, raw: unknown) => {
     if (!targetGeneral(view, actor.generalId)) return fail('NO_ACTOR', '장수가 없습니다.');
     const parsed = spec.args.safeParse(raw);
-    if (!parsed.success) return fail('BAD_ARGS', '명령 인자가 잘못되었습니다.');
+    if (!parsed.success) return fail('BAD_ARGS', '명령에 넣은 값이 맞지 않습니다.');
     return (
       (spec.target === 'nation' ? nationGate(view, actor, spec.key) : null) ?? spec.check(view, actor, parsed.data)
     );
@@ -75,7 +75,10 @@ export function defineCommand<A>(spec: {
   };
   return definition;
 }
-export const success = (text: string): Omit<CommandResult, 'effects'> => ({ logs: [{ kind: 'success', text }] });
+export const success = (value: string | LogPart[]): Omit<CommandResult, 'effects'> => ({ logs: [commandLog(value)] });
+export function commandLog(value: string | LogPart[], kind: 'success' | 'failure' = 'success') {
+  return typeof value === 'string' ? { kind, text: value } : { kind, text: logPartsToText(value), parts: value };
+}
 export function commandMeta(state: WorldState) {
   return (state.commandMeta ??= {
     nextNationId: Math.max(0, ...Object.keys(state.nations).map(Number)) + 1,

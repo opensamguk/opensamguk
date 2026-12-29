@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import styles from './Panel.module.css';
 
-// 메인 작업 화면의 한 칸. 원작 PanelCard처럼 머리글 한 줄 + 본문.
+// 창 안의 한 칸. 머리글 한 줄과 본문.
 export function Panel({
   title,
   area,

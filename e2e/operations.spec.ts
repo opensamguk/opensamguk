@@ -12,7 +12,10 @@ import {
   startEngine,
   stubPortraits,
   turns,
+  openGameMenu,
+  openTurns,
 } from './game';
+import { pickerRegion } from './commandPicker';
 
 // T2-12 · AC-M2-15 화면: 국가 작전판과 감찰.
 // 계약은 AppRouter의 operation·inspection 라우터(T2-11, Codex)다. 이 시험은 부모가 배정한 통합 슬롯에서만 돌리고 그 전에는 증거로 세지 않는다.
@@ -47,7 +50,7 @@ async function member(browser: Browser, world: string, nationId: number, officer
   return { page, generalId: general.id, name: general.name };
 }
 
-// 새 장수는 병력·훈련·사기가 0이다. 기준 1000/60/60 제안은 모병 1·훈련 6·사기 6·출병 1의 14칸이 목표 전에 있어야 한다.
+// 새 장수는 병력, 훈련, 사기가 0이다. 모병한 병사는 훈련과 사기 70으로 시작하므로 기준 1000/60/60 제안은 모병과 출병 두 칸이면 된다.
 // 첫 칸이 다음 달 첫 tick이어도 준비가 index 2부터 들어가 STALE 시험의 index 1 farm과 겹치지 않도록 목표를 지금+17개월로 둔다.
 async function setup(page: Page) {
   await createAccount(page);
@@ -69,7 +72,7 @@ async function setup(page: Page) {
   };
 }
 
-const editor = (page: Page) => page.getByTestId('turn-editor');
+const editor = (page: Page) => page.getByTestId('turn-editor').filter({ visible: true });
 
 test.describe('국가 작전판', () => {
   test('수뇌가 작전을 만들면 판정이 아이콘과 글자로 보이고 일반 장수는 만들기 단추가 없다', async ({
@@ -106,6 +109,10 @@ test.describe('국가 작전판', () => {
     await soldier.page.goto(`/w/${s.world}/operations`);
     await expect(soldier.page.getByRole('button', { name: '작전 만들기' })).toHaveCount(0);
     await expect(soldier.page.getByRole('link', { name: '감찰' })).toHaveCount(0);
+    await soldier.page.goto(`/w/${s.world}`);
+    const soldierMenu = await openGameMenu(soldier.page);
+    await expect(soldierMenu.getByRole('link', { name: '작전' })).toBeVisible();
+    await expect(soldier.page.getByRole('link', { name: '감찰' })).toHaveCount(0);
   });
 
   test('메인 초안을 고친 채 작전에 맞추면 덮기를 묻고, 넣은 뒤 같은 편집기로 저장하며 작전 밖 칸은 그대로다', async ({
@@ -131,10 +138,11 @@ test.describe('국가 작전판', () => {
     // 메인에서 저장하지 않은 편집 하나를 만든다. 훈련은 부곡을 고르는 인자가 있어(결정 19) 부곡 없는 장수로는 넣지 못하므로
     // 인자 없는 상업 투자를 넣는다. 이 시험이 보는 것은 명령 종류가 아니라 초안 보존과 덮기 확인이다.
     await chief.page.goto(`/w/${s.world}`);
+    await openTurns(chief.page);
     await editor(chief.page).locator('tr[data-slot="25"]').click();
-    await editor(chief.page).getByLabel('명령 찾기').fill('상업 투자');
-    await editor(chief.page).getByRole('radio', { name: '상업 투자' }).check();
-    await editor(chief.page)
+    await pickerRegion(editor(chief.page)).getByLabel('명령 찾기').fill('상업 투자');
+    await pickerRegion(editor(chief.page)).getByRole('radio', { name: '상업 투자' }).check();
+    await pickerRegion(editor(chief.page))
       .getByRole('button', { name: /25번 칸에 넣기/ })
       .click();
 
@@ -208,7 +216,7 @@ test.describe('국가 작전판', () => {
     await expect(outsider.page.getByText('볼 수 없는 작전입니다')).toBeVisible();
 
     await chief.page.goto(`/w/${s.world}`);
-    await chief.page.getByRole('link', { name: '감찰' }).click();
+    await (await openGameMenu(chief.page)).getByRole('link', { name: '감찰' }).click();
     // 감찰 표는 소속 장수마다 예턴 30칸을 읽어 CI에서 5초를 넘긴 적이 있다(PR #674).
     await expect(chief.page.getByTestId('inspection-table')).toBeVisible({ timeout: 20_000 });
   });

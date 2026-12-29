@@ -21,9 +21,11 @@ export function WithdrawalActions({
   }
   return (
     <form onSubmit={submit} className={styles.withdrawal}>
-      <p>탈퇴하면 로그인과 계정 복구를 할 수 없습니다. 처리방침에 따라 게임 기록 등 일부 자료를 보존합니다.</p>
       <p>
-        <Link to="/legal/privacy">개인정보처리방침의 처리와 보존 기준 확인</Link>
+        탈퇴하면 이 계정으로 로그인하거나 계정을 되살릴 수 없습니다. 게임 기록 등 일부 자료는 처리방침에 따라 남습니다.
+      </p>
+      <p>
+        <Link to="/legal/privacy">개인정보처리방침의 처리와 보존 기준 보기</Link>
       </p>
       <label htmlFor="withdraw-password">현재 비밀번호</label>
       <input
@@ -41,7 +43,7 @@ export function WithdrawalActions({
       />
       <label className={styles.confirm}>
         <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-        <span>현재 계정의 탈퇴와 복구 불가를 확인했습니다.</span>
+        <span>지금 계정을 탈퇴하면 되살릴 수 없다는 것을 확인했습니다.</span>
       </label>
       <button
         className={`${styles.touch} ${styles.danger}`}

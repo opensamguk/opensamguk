@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
 import { createAccount, TEST_PASSWORD, withE2eDb, e2eDatabaseUrl } from './account';
 import { accountMailLink } from './mailbox';
-import { holdLease } from './game';
+import { holdLease, openGameMenu, openTurns } from './game';
 import { cleanupHeldWorld } from './heldWorldCleanup';
 import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
 import { saveFixtureWorld } from './worldFixture';
 import { controlClock } from '../apps/engine/src/world/clock';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
+import { pickerRegion } from './commandPicker';
 
 const emails = new Set<string>();
 const executions = new Set<Promise<unknown>>();
@@ -73,18 +74,20 @@ async function openMail(page: Page, link: string) {
 }
 async function mobile(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  const small = await page.locator('main a,main button,main input').evaluateAll((elements) =>
-    elements
-      .filter((element) => {
-        const rect = element.getBoundingClientRect();
-        return rect.width > 0 && (rect.width < 44 || rect.height < 44);
-      })
-      .map((element) => element.tagName),
-  );
+  const small = await page
+    .locator('main input:not([type=file]), main label:has(input[type=file]), main button, main a')
+    .evaluateAll((elements) =>
+      elements
+        .filter((element) => {
+          const rect = element.getBoundingClientRect();
+          return rect.width > 0 && (rect.width < 44 || rect.height < 44);
+        })
+        .map((element) => element.tagName),
+    );
   expect(small).toEqual([]);
 }
 
-scenario('T3-03 필수 서버의 루트·게임·생성·알림 직접 접근과 새로고침을 막고 복구·로비는 연다', async ({ page }) => {
+scenario('T3-03 필수 서버의 루트, 게임, 생성, 알림 직접 접근과 새로고침을 막고 복구, 로비는 연다', async ({ page }) => {
   await createAccount(page, email());
   await required(page);
   const id = randomUUID();
@@ -107,7 +110,7 @@ scenario('T3-03 필수 서버의 루트·게임·생성·알림 직접 접근과
   }
 });
 
-scenario('T3-03 실제 가입·메일 인증·토큰 소거·위조 next와 375px 키보드 계속하기', async ({ page }, info) => {
+scenario('T3-03 실제 가입, 메일 인증, 토큰 소거, 위조 next와 375px 키보드 계속하기', async ({ page }, info) => {
   await page.setViewportSize({ width: 375, height: 900 });
   const address = email();
   const after = await signup(page, address, 'https://example.invalid');
@@ -208,7 +211,7 @@ scenario('T3-03 세션 조회 사이 만료와 다른 탭 로그아웃을 캐시
 });
 
 scenario(
-  'T3-03 정식191년491명 실제 인증·생성·30칸 저장과 403 뒤 같은 월드 초안 복구',
+  'T3-03 정식191년491명 실제 인증, 생성, 30칸 저장과 403 뒤 같은 월드 초안 복구',
   async ({ page, context }, info) => {
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 375, height: 900 });
@@ -255,28 +258,23 @@ scenario(
       await expect(page.getByRole('heading', { name: '군략도', exact: true })).toBeVisible();
       const main = `/w/${worldId}?city=40`;
       await page.goto(main);
-      const tabs = page.getByRole('tablist', { name: '메인 화면', exact: true });
+      // 계정 링크는 [전체] 메뉴의 맨 아래 줄에 한 번만 있다.
+      await page.setViewportSize({ width: 1440, height: 900 });
       const accountLink = page.getByRole('link', { name: '내 계정', exact: true });
-      await expect(page.getByRole('banner').getByRole('link', { name: '내 계정', exact: true })).toHaveCount(0);
-      await tabs.getByRole('tab', { name: '메뉴', exact: true }).click();
-      await expect(tabs.getByRole('tab', { name: '메뉴', exact: true })).toHaveAttribute('aria-selected', 'true');
+      await expect(accountLink).toHaveCount(0);
+      await expect((await openGameMenu(page)).getByRole('link', { name: '내 계정', exact: true })).toBeVisible();
       await expect(accountLink).toHaveCount(1);
-      await expect(
-        page
-          .getByRole('tabpanel', { name: '메뉴', exact: true })
-          .getByRole('group', { name: '계정', exact: true })
-          .getByRole('link', { name: '내 계정', exact: true }),
-      ).toBeVisible();
-      const commands = tabs.getByRole('tab', { name: '예턴', exact: true });
-      await commands.click();
-      const editor = page.getByTestId('turn-editor');
+      await page.keyboard.press('Escape');
+      const editor = await openTurns(page);
       await expect(editor.locator('tr[data-slot]')).toHaveCount(30);
       async function draft(slot: number) {
         await editor.getByRole('button', { name: '선택 해제', exact: true }).click();
         await editor.locator(`tr[data-slot="${slot}"]`).click();
-        await editor.getByLabel('명령 찾기').fill('농지 개간');
-        await editor.getByRole('radio', { name: '농지 개간', exact: true }).check();
-        await editor.getByRole('button', { name: `${slot}번 칸에 넣기`, exact: true }).click();
+        await pickerRegion(editor).getByLabel('명령 찾기').fill('농지 개간');
+        await pickerRegion(editor).getByRole('radio', { name: '농지 개간', exact: true }).check();
+        await pickerRegion(editor)
+          .getByRole('button', { name: `${slot}번 칸에 넣기`, exact: true })
+          .click();
         await expect(editor.locator(`tr[data-slot="${slot}"]`)).toContainText('농지 개간');
       }
       await draft(1);
@@ -317,10 +315,10 @@ scenario(
       await page.reload();
       await page.getByRole('link', { name: '계속하기', exact: true }).click();
       await expect(page).toHaveURL(main);
-      await commands.click();
+      await openTurns(page);
       await expect(editor.getByTestId('draft-state')).toHaveText('저장하지 않은 편집 1건');
       await expect(editor.locator('tr[data-slot="2"]')).toContainText('농지 개간');
-      await page.screenshot({ path: info.outputPath('required-formal-draft-375.png'), fullPage: true });
+      await page.screenshot({ path: info.outputPath('required-formal-draft.png'), fullPage: true });
       await editor.getByRole('button', { name: '저장', exact: true }).click();
       await expect(editor.getByText('저장했습니다.', { exact: true })).toBeVisible();
       const slots = await hold.db.generalTurn.findMany({
@@ -346,6 +344,6 @@ scenario(
       }
     } else cleanupErrors.push(new Error('실행권을 확보하지 못한 시험 월드를 보존합니다.'));
     if (failure || cleanupErrors.length)
-      throw new AggregateError([...(failure ? [failure] : []), ...cleanupErrors], '인증 인수 본문·정리 실패');
+      throw new AggregateError([...(failure ? [failure] : []), ...cleanupErrors], '인증 인수 본문, 정리 실패');
   },
 );

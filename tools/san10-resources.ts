@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import type { GameResourceKind, Prisma, PrismaClient } from '../packages/db/src/index';
+import { RESOURCE_TRANSACTION, type GameResourceKind, type Prisma, type PrismaClient } from '../packages/db/src/index';
 import { validateWorldResources } from '../packages/rules/src/world/validate';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { initializeIntegrationResources } from './integration-resources';
@@ -74,5 +74,5 @@ export async function initializeSan10Resources(db: Pick<PrismaClient, '$transact
       }
     }
     return { inserted, existing: rows.length - inserted };
-  });
+  }, RESOURCE_TRANSACTION);
 }

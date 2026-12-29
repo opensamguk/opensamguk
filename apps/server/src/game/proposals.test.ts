@@ -163,10 +163,10 @@ describe('AC-M1-14 상신 서버', () => {
   it('인자 키 순서가 달라도 중복을 막고 열린 제안을 세 건으로 제한한다', async () => {
     const f = fixture();
     await f.create();
-    await expect(f.create({ args: { amount: 10, resource: 'gold', generalId: 1 } })).rejects.toThrow('같은 명령');
+    await expect(f.create({ args: { amount: 10, resource: 'gold', generalId: 1 } })).rejects.toThrow('똑같은 제안');
     f.foreign.nationId = 1;
     f.foreign.officerLevel = 1;
-    await expect(createProposal(f.db, 'foreign', f.input)).rejects.toThrow('같은 명령');
+    await expect(createProposal(f.db, 'foreign', f.input)).rejects.toThrow('똑같은 제안');
     await f.create({ args: { ...f.input.args, amount: 11 } });
     await f.create({ args: { ...f.input.args, amount: 12 } });
     await expect(f.create({ args: { ...f.input.args, amount: 13 } })).rejects.toThrow('3건');
@@ -194,7 +194,7 @@ describe('AC-M1-14 상신 서버', () => {
       }),
     });
     await expect(respondProposal(f.db, 'ruler', { proposalId, decision: 'approve', slot: 3 })).rejects.toThrow(
-      '종료된',
+      '이미 끝난',
     );
   });
   it('거절 사유를 저장하고 제안자 개인 기록 입력을 남기며 예턴은 건드리지 않는다', async () => {
@@ -242,17 +242,17 @@ describe('AC-M1-14 상신 서버', () => {
     await expect(respondProposal(f.db, 'ruler', { proposalId, decision: 'approve' })).rejects.toThrow('칸');
     f.world.clockTick = 100 + 12 * TICKS_PER_MONTH;
     await expect(respondProposal(f.db, 'ruler', { proposalId, decision: 'approve', slot: 0 })).rejects.toThrow(
-      '종료된',
+      '이미 끝난',
     );
     f.world.clockTick = 100;
     f.proposer.officerLevel = 5;
     await expect(respondProposal(f.db, 'ruler', { proposalId, decision: 'approve', slot: 0 })).rejects.toThrow(
-      '종료된',
+      '이미 끝난',
     );
     f.proposer.officerLevel = 1;
     f.proposer.nationId = 2;
     await expect(respondProposal(f.db, 'ruler', { proposalId, decision: 'approve', slot: 0 })).rejects.toThrow(
-      '종료된',
+      '이미 끝난',
     );
   });
 });

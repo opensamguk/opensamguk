@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo } from 'react';
 import { useTRPC } from '../trpc';
 import { useWorldEnded } from '../game/queries';
 import { errorCode, retryUnlessClientError, serverMessage } from './apiError';
+import { useSharedState } from './sharedState';
 import { applyOp, applyOps, SLOT_COUNT, toSaveSlots, toTurn, type EditOp, type Turn } from './draft';
 import type { DisplaySlot, TurnSource } from './source';
 
@@ -14,7 +15,16 @@ export interface Draft {
   baseRevision: number;
   ops: EditOp[];
   turns: Turn[];
+  // 저장 응답을 못 받고 다시 보낼 때 같은 요청임을 알린다. 서버는 번호와 내용이 모두 같을 때만 같은 요청으로 본다.
+  requestId?: string | undefined;
 }
+
+const newDraft = (baseRevision: number, turns: Turn[]): Draft => ({
+  baseRevision,
+  ops: [],
+  turns,
+  requestId: crypto.randomUUID(),
+});
 
 // STALE 뒤 사용자가 고를 때까지 보관하는 내 편집.
 export interface Pending {
@@ -96,6 +106,7 @@ export function readStored(storage: Storage | undefined, key: string, slotCount 
         baseRevision: goodDraft.baseRevision,
         ops: goodDraft.ops.map(normalizeOp),
         turns: goodDraft.turns.map(toTurn),
+        ...(typeof goodDraft.requestId === 'string' ? { requestId: goodDraft.requestId } : {}),
       },
       pending: goodPending && { ops: goodPending.ops.map(normalizeOp) },
       ...(Number.isInteger(parsed.actorId) ? { actorId: parsed.actorId as number } : {}),
@@ -113,6 +124,9 @@ function writeStored(storage: Storage | undefined, key: string, value: Stored) {
     // 저장 공간이 막혀 있어도 화면 편집은 계속한다.
   }
 }
+
+// 저장을 보내고 답을 기다리는 칸 목록. 같은 칸을 고치는 다른 편집기도 그동안 고치거나 보내지 못한다.
+const sendingKeys = new Set<string>();
 
 const sessionStore = () => (typeof window === 'undefined' ? undefined : window.sessionStorage);
 
@@ -140,9 +154,11 @@ export function writeSelection(storage: Storage | undefined, key: string, select
 
 export function useStoredSelection(draftKey: string) {
   const key = selectionStorageKey(draftKey);
-  const [selected, setSelected] = useState<Set<number>>(() => readSelection(sessionStore(), key));
-  useLayoutEffect(() => writeSelection(sessionStore(), key, selected), [key, selected]);
-  return [selected, setSelected] as const;
+  return useSharedState<Set<number>>(
+    key,
+    () => readSelection(sessionStore(), key),
+    (selected) => writeSelection(sessionStore(), key, selected),
+  );
 }
 
 // 칸 모양 S는 연결(source)이 정한다. 저장 결과를 같은 S로 조회 캐시에 넣어 서버가 준 칸 정보를 잃지 않는다.
@@ -160,12 +176,23 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
     retry: retryUnlessClientError,
   });
 
-  const [stored, setStored] = useState<Stored>(() => readStored(sessionStore(), storageKey, source.slotCount));
-  const [notice, setNotice] = useState<SaveNotice>(null);
-  const sending = useRef(false);
+  const [stored, setStored] = useSharedState<Stored>(
+    storageKey,
+    () => readStored(sessionStore(), storageKey, source.slotCount),
+    (value) => writeStored(sessionStore(), storageKey, value),
+  );
+  // 같은 칸을 고치는 편집기가 둘 떠 있어도 저장 중인지와 그 결과를 함께 안다. 보낸 창을 닫아도 남은 편집기가 이어서 보인다.
+  const [notice, setNotice] = useSharedState<SaveNotice>(
+    `${storageKey}:notice`,
+    () => null,
+    () => undefined,
+  );
+  const [saving, setSaving] = useSharedState<boolean>(
+    `${storageKey}:saving`,
+    () => sendingKeys.has(storageKey),
+    (value) => void (value ? sendingKeys.add(storageKey) : sendingKeys.delete(storageKey)),
+  );
   const { draft, pending } = stored;
-
-  useLayoutEffect(() => writeStored(sessionStore(), storageKey, stored), [storageKey, stored]);
 
   // 계승으로 같은 계정의 칸 주인 장수가 바뀌면 예전 장수의 초안·충돌 편집을 새 장수 칸에 남기지 않는다 (T4-95).
   const actorId = server.data?.actorId;
@@ -180,22 +207,24 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
   const serverTurns = useMemo(() => server.data?.slots.map((slot) => toTurn(slot)) ?? null, [server.data]);
   const turns = pending ? serverTurns : (draft?.turns ?? serverTurns);
 
+  /** 편집을 초안에 넣는다. 지금 고칠 수 없어 넣지 못했으면 false다. */
   const edit = useCallback(
-    (op: EditOp) => {
+    (op: EditOp): boolean => {
       const data = server.data;
-      if (!data || !serverTurns || source.readOnly !== null || sending.current) return;
+      if (!data || !serverTurns || pending || source.readOnly !== null || sendingKeys.has(storageKey)) return false;
       setNotice(null);
       setStored((prev) => {
         if (prev.pending) return prev;
-        const base = prev.draft ?? { baseRevision: data.revision, ops: [], turns: serverTurns };
+        const base = prev.draft ?? newDraft(data.revision, serverTurns);
         return {
           draft: { ...base, ops: [...base.ops, op], turns: applyOp(base.turns, op) },
           pending: null,
           actorId: prev.draft ? prev.actorId : data.actorId,
         };
       });
+      return true;
     },
-    [server.data, serverTurns, source.readOnly],
+    [server.data, serverTurns, pending, source.readOnly, storageKey],
   );
 
   const discard = useCallback(() => {
@@ -211,7 +240,7 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
       if (!prev.pending) return prev;
       const ops = prev.pending.ops;
       return {
-        draft: { baseRevision: data.revision, ops, turns: applyOps(serverTurns, ops) },
+        draft: { ...newDraft(data.revision, applyOps(serverTurns, ops)), ops },
         pending: null,
         actorId: prev.actorId,
       };
@@ -241,27 +270,26 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
         const empty: Stored = { draft: null, pending: null };
         writeStored(sessionStore(), storageKey, empty);
         setStored(empty);
-        source.onOfficeChanged(serverMessage(error) ?? '직책이 바뀌었습니다. 국가 예턴을 다시 불러오세요.');
+        source.onOfficeChanged(serverMessage(error) ?? '직책이 바뀌었습니다. 국가 예턴을 새로 불러와 주세요.');
       } else {
         if (code === 'PRECONDITION_FAILED') void server.refetch();
         setNotice({
           kind: 'error',
-          message: serverMessage(error) ?? '저장하지 못했습니다. 연결을 확인하고 다시 저장하세요.',
+          message: serverMessage(error) ?? '저장하지 못했습니다. 인터넷 연결을 살펴 주세요.',
         });
       }
     },
-    onSettled: () => {
-      sending.current = false;
-    },
+    onSettled: () => setSaving(false),
   });
 
   function send(next: Draft) {
-    if (sending.current) return;
-    sending.current = true;
+    if (sendingKeys.has(storageKey)) return;
+    setSaving(true);
     setNotice(null);
     save.mutate({
       revision: next.baseRevision,
       slots: toSaveSlots(next.turns),
+      ...(next.requestId === undefined ? {} : { requestId: next.requestId }),
       ...(actorId === undefined ? {} : { expectedActorId: actorId }),
     });
   }
@@ -270,14 +298,24 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
     if (draft && !actorChanged && !ended && source.readOnly === null) send(draft);
   }
 
-  function editAndSave(op: EditOp) {
+  /** 편집을 넣고 바로 저장을 보낸다. 넣지 못했으면 false다. */
+  function editAndSave(op: EditOp): boolean {
     const data = server.data;
-    if (!data || !serverTurns || pending || actorChanged || ended || source.readOnly !== null || sending.current)
-      return;
-    const base = draft ?? { baseRevision: data.revision, ops: [], turns: serverTurns };
+    if (
+      !data ||
+      !serverTurns ||
+      pending ||
+      actorChanged ||
+      ended ||
+      source.readOnly !== null ||
+      sendingKeys.has(storageKey)
+    )
+      return false;
+    const base = draft ?? newDraft(data.revision, serverTurns);
     const next = { ...base, ops: [...base.ops, op], turns: applyOp(base.turns, op) };
     setStored({ draft: next, pending: null, actorId: draft ? draftActor : data.actorId });
     send(next);
+    return true;
   }
 
   const authLost = notice?.kind === 'auth' || (server.isError && errorCode(server.error) === 'UNAUTHORIZED');
@@ -290,7 +328,7 @@ export function useTurnDraft<S extends DisplaySlot>(worldId: string, source: Tur
     pending,
     notice,
     authLost,
-    saving: save.isPending,
+    saving,
     // 다른 곳(다른 탭, 엔진의 턴 실행)에서 목록이 바뀌었는데 아직 저장하지 않은 편집이 있다.
     behind: !!draft && !!server.data && server.data.revision !== draft.baseRevision,
     edit,

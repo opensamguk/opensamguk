@@ -125,7 +125,13 @@ async function withDatabase(caseId: CaseId, run: (context: Context) => Promise<v
     const sql = await openSql();
     const migrations = new URL('../packages/db/prisma/migrations/', import.meta.url);
     const directories = (await readdir(migrations, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory() && entry.name < '20261223000000_always_on_rules')
+      // 옛 행을 막는 늘 켠 규칙과 시나리오 규칙 migration 둘만 뺀다. 그 뒤 것은 열과 표를 더하므로
+      // 이 시험이 쓰는 현재 Prisma 클라이언트가 새 열을 읽고 쓸 수 있게 모두 적용한다.
+      .filter(
+        (entry) =>
+          entry.isDirectory() &&
+          !['20261223000000_always_on_rules', '20261224000000_scenario_rule_data'].includes(entry.name),
+      )
       .map((entry) => entry.name)
       .sort();
     expect(directories.slice(0, requiredMigrations.length)).toEqual([...requiredMigrations]);
@@ -420,7 +426,7 @@ it('G4 종료 행은 그대로 두고 외부 결함 주입의 실제 count 0을 
           closedOffers: [accepted()],
         }),
       ),
-    ).rejects.toThrow('before');
+    ).rejects.toThrow('저장된 발령 제안이 처리하기 전 상태와 다릅니다.');
     expect(staleCalls).toEqual([]);
     expect(await db.assignmentOffer.findMany({ where: { worldId } })).toEqual(terminal);
     const faultOffer = { ...next, id: 'opaque:g4-fault' };
@@ -549,7 +555,7 @@ it('G5 World 잠금 뒤 fresh before는 쓰기 0이며 낡은 B는 거부한다'
           closedOffers: [accepted()],
         }),
       ),
-    ).rejects.toThrow('before');
+    ).rejects.toThrow('저장된 발령 제안이 처리하기 전 상태와 다릅니다.');
     expect(calls).toEqual([]);
     expect(await db.assignmentOffer.findMany({ where: { worldId } })).toEqual(committed);
   }));

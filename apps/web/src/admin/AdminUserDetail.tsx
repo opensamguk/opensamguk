@@ -62,7 +62,7 @@ export function AdminUserDetail({
           상세 조회
         </button>
       </form>
-      <p>조회할 때마다 결과가 없어도 감사 기록을 남깁니다. 참가 장수와 제재는 각각 최대50건을 표시합니다.</p>
+      <p>조회하면 결과가 없어도 감사 기록이 남습니다. 참가 장수와 제재는 각각 최대 50건까지 보입니다.</p>
       {pending ? <LoadingState>사용자 상세 조회 중</LoadingState> : null}
       {error ? <ErrorState title={error} /> : null}
       {data ? (
@@ -76,31 +76,27 @@ export function AdminUserDetail({
             </dd>
             <dt>상태와 역할</dt>
             <dd>
-              {data.status} · {data.role}
+              {data.status}, {data.role}
             </dd>
             <dt>가입 시각</dt>
             <dd>
               <Time value={data.createdAt} />
             </dd>
-            <dt>이메일 인증</dt>
-            <dd>{data.emailVerified ? '확인됨' : '확인 필요'}</dd>
           </dl>
           <h4>참가 장수</h4>
           <p>
             전체{data.generalCount}명 중{data.generals.length}명, 월드 생성 시각 역순입니다.
           </p>
-          {data.generalCount > data.generals.length ? (
-            <p>표시하지 않은 참가 장수가 있습니다. 전체 이력은 아닙니다.</p>
-          ) : null}
+          {data.generalCount > data.generals.length ? <p>표시하지 않은 참가 장수가 더 있습니다.</p> : null}
           {data.generals.length === 0 ? (
             <p>참가 장수가 없습니다.</p>
           ) : (
             <ul className={styles.userHistory} aria-label="참가 장수 목록">
               {data.generals.map((general) => (
                 <li key={general.worldId + ':' + general.generalId}>
-                  {general.name} (장수{general.generalId}) · 국가{general.nationId ?? '없음'}
+                  {general.name} (장수{general.generalId}), 국가{general.nationId ?? '없음'}
                   <br />
-                  {general.worldName} · {general.worldStatus}
+                  {general.worldName}, {general.worldStatus}
                   <br />
                   <code>{general.worldId}</code>
                 </li>
@@ -111,9 +107,7 @@ export function AdminUserDetail({
           <p>
             전체{data.sanctionCount}건 중{data.sanctions.length}건, 생성 시각 역순입니다.
           </p>
-          {data.sanctionCount > data.sanctions.length ? (
-            <p>표시하지 않은 제재가 있습니다. 전체 이력은 아닙니다.</p>
-          ) : null}
+          {data.sanctionCount > data.sanctions.length ? <p>표시하지 않은 제재가 더 있습니다.</p> : null}
           {data.sanctions.length === 0 ? (
             <p>제재 이력이 없습니다.</p>
           ) : (
@@ -124,7 +118,7 @@ export function AdminUserDetail({
                   <br />
                   {sanction.worldId === null
                     ? '계정 전체'
-                    : `${sanction.worldName ?? '월드'} (${sanction.worldId})`} ·{' '}
+                    : `${sanction.worldName ?? '월드'} (${sanction.worldId})`},{' '}
                   {sanction.active ? '유효' : sanction.liftedAt ? '해제됨' : '만료됨'}
                   <p className={styles.noticeBody}>{sanction.reason}</p>
                   생성 <Time value={sanction.createdAt} />
@@ -138,7 +132,7 @@ export function AdminUserDetail({
           )}
           <h4>최근 로그인 기록</h4>
           <p>
-            최근90일 중 최대50건을 최근 시각순으로 표시합니다. 가입과 로그인 시도 기록이며 보존 정책의 승인을 뜻하지
+            최근 90일 중 최대 50건을 최근 순으로 보여 줍니다. 가입과 로그인 시도 기록이며 보존 정책의 승인을 뜻하지
             않습니다.
           </p>
           {Array.isArray(data.recentLogins) &&
@@ -151,12 +145,12 @@ export function AdminUserDetail({
               (record.deviceLabel === null || /^[0-9a-f]{8}$/.test(record.deviceLabel)),
           ) ? (
             data.recentLogins.length === 0 ? (
-              <p>조회 범위의 로그인 기록이 없습니다.</p>
+              <p>이 범위에는 로그인 기록이 없습니다.</p>
             ) : (
               <ul className={styles.userHistory} aria-label="최근 로그인 기록 목록">
                 {data.recentLogins.map((record, index) => (
                   <li key={index}>
-                    <Time value={record.at} /> · {record.success ? '성공' : '실패'}
+                    <Time value={record.at} />, {record.success ? '성공' : '실패'}
                     <p>
                       IP 가림 이름 <code>{record.ipLabel}</code>
                     </p>
@@ -166,7 +160,7 @@ export function AdminUserDetail({
               </ul>
             )
           ) : (
-            <ErrorState title="로그인 기록 형식을 확인하지 못했습니다. 다시 조회하세요." />
+            <ErrorState title="로그인 기록을 읽지 못했습니다. 다시 조회하세요." />
           )}
         </>
       ) : null}

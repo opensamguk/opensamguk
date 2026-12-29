@@ -1,3 +1,4 @@
+import { clonePlain } from '../plainClone';
 import type { DeepReadonly } from '../model/world';
 import { finishPersonnelStep } from './inputs';
 import type { OfficeRevisions, OfficeState, OfficeView } from './offices';
@@ -24,13 +25,13 @@ export type PersonnelStepPacket = Readonly<{
 }>;
 
 function assignments(view: OfficeView): Pick<OfficeView, 'assignmentOffers'> {
-  return view.assignmentOffers === undefined ? {} : { assignmentOffers: structuredClone(view.assignmentOffers) };
+  return view.assignmentOffers === undefined ? {} : { assignmentOffers: clonePlain(view.assignmentOffers) };
 }
 
 function officeSnapshot(view: OfficeView, offices: DeepReadonly<OfficeRevisions>): OfficeSnapshot {
   return {
-    offices: structuredClone(offices) as OfficeRevisions,
-    ...(view.officeTurns === undefined ? {} : { officeTurns: structuredClone(view.officeTurns) }),
+    offices: clonePlain(offices) as OfficeRevisions,
+    ...(view.officeTurns === undefined ? {} : { officeTurns: clonePlain(view.officeTurns) }),
   };
 }
 
@@ -54,9 +55,9 @@ export function completePersonnelStep(
       before: initial,
       beforeFinish: witness,
       final: assignments(finished.state),
-      closedOffers: structuredClone(finished.closedOffers),
+      closedOffers: clonePlain(finished.closedOffers),
     },
     office: { before: officeBefore, next: officeSnapshot(finished.state, finished.offices) },
-    logs: structuredClone(finished.logs),
+    logs: clonePlain(finished.logs),
   };
 }

@@ -1,4 +1,3 @@
-import { providedRuleKeys } from '../packages/rules/src/providedRules';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { readdir, readFile } from 'node:fs/promises';
@@ -36,6 +35,7 @@ import {
 import { hashState } from '../packages/shared/src/node/hashState';
 import { ciGreenDatabaseName, testDatabaseUrl } from './test-database';
 import { confirmDisconnectedDatabase } from './test-db-close';
+import { holdNpcDraft } from './npc-draft-fixture';
 
 type Pg = {
   connect(): Promise<void>;
@@ -82,9 +82,13 @@ async function user(role: 'ADMIN' | 'USER' = 'USER', status: 'ACTIVE' | 'SANCTIO
   return { id: row.id, cookie: 'sid=' + session.token, sessionId: session.id };
 }
 async function call<T = unknown>(path: string, input: unknown, cookie?: string) {
-  const mutation = ['admin.world.requestSetting', 'admin.game.request', 'general.create', 'entry.possess'].includes(
-    path,
-  );
+  const mutation = [
+    'admin.world.requestSetting',
+    'admin.game.request',
+    'general.create',
+    'entry.possess',
+    'entry.draw',
+  ].includes(path);
   const encoded = JSON.stringify({ 0: input });
   const response = await fetch(
     address + '/trpc/' + path + '?batch=1' + (mutation ? '' : '&input=' + encodeURIComponent(encoded)),
@@ -137,14 +141,28 @@ async function requestOption(worldId: string, value: 'on' | 'off') {
   expect(await call('admin.world.requestSetting', input, operator.cookie)).toMatchObject({ status: 200 });
   return input;
 }
-async function enable(worldId: string) {
+async function enable(worldId: string, hold = true) {
   await requestOption(worldId, 'on');
   await advance(worldId);
   expect(await db.world.findUniqueOrThrow({ where: { id: worldId } })).toMatchObject({
     runtimeOptions: { entry: { npcPlay: 'on' } },
   });
+  if (!hold) return;
+  const rows = await db.general.findMany({ where: { worldId }, orderBy: { id: 'asc' }, take: 5, select: { id: true } });
+  for (const actor of [ordinary, other])
+    await holdNpcDraft(
+      db,
+      worldId,
+      actor.id,
+      rows.map((row) => row.id),
+    );
 }
 async function applyClaim(input: ReturnType<typeof claim>, actor = ordinary) {
+  const draft = await db.npcEntryDraft.findUnique({
+    where: { worldId_userId: { worldId: input.worldId, userId: actor.id } },
+  });
+  if (!(draft?.cards as { generalId: number }[] | undefined)?.some((card) => card.generalId === input.generalId))
+    await holdNpcDraft(db, input.worldId, actor.id, [input.generalId]);
   const waiting = call('entry.possess', input, actor.cookie);
   await expect
     .poll(() =>
@@ -279,7 +297,6 @@ it('AC-M3-14 정식491명 확장 판에서5능력치 후보를 맡고 장비·�
     seed: 'npc-expanded-ownership',
   });
   expect(initial.generals).toHaveLength(491);
-  [...providedRuleKeys, 'equipment-v1'].sort();
   const { worldId } = await saveInitialWorld(db, initial, {
     name: '정식 확장 맡기',
     turnTermMinutes: 60,
@@ -306,7 +323,11 @@ it('AC-M3-14 정식491명 확장 판에서5능력치 후보를 맡고 장비·�
     Object.values(response.data!.roles)
       .flat()
       .find((row) => row.generalId === candidate.id),
-  ).toMatchObject({ politics: candidate.politics, charm: candidate.charm });
+  ).toMatchObject({
+    politics: candidate.politics,
+    charm: candidate.charm,
+    proficiency: expect.arrayContaining([expect.objectContaining({ armType: 1, grade: 'F-', value: 0 })]),
+  });
   expect((await applyClaim(claim(worldId, candidate.id))).data).toEqual({
     status: 'possessed',
     generalId: candidate.id,
@@ -341,6 +362,7 @@ it('AC-M3-14·AC-INT-24 기본 off PREOPEN을 실제 감독이 운영 API로 열
   expect(await call('admin.world.settings', { worldId }, operator.cookie)).toMatchObject({
     data: { canChangeNpcPlay: true, canChangeRules: false, entry: { npcPlay: 'on' } },
   });
+  await holdNpcDraft(db, worldId, ordinary.id, [1]);
   const input = claim(worldId, 1);
   const response = await call('entry.possess', input, ordinary.cookie);
   if ((response.data as { status: string }).status === 'pending')
@@ -394,6 +416,92 @@ it('AC-M3-14·AC-INT-24 기본 off PREOPEN을 실제 감독이 운영 API로 열
   ).toBe(412);
   await expectReplayed(worldId);
 });
+
+async function draftWorld() {
+  const initial = commandInitial();
+  for (let id = 5; id <= 12; id++) initial.generals.push({ ...initial.generals[3]!, id, name: `후보${id}` });
+  const { worldId } = await saveInitialWorld(db, initial, {
+    name: '추첨 입장 검증',
+    turnTermMinutes: 60,
+    endYear: 231,
+    replayFormat: 3,
+  });
+  await enable(worldId, false);
+  return worldId;
+}
+type Draft = { nonce: string; validUntil: string; redrawAt: string; cards: { generalId: number; keepCount: number }[] };
+type DrawReply = { draft: Draft | null; roles: Record<string, { generalId: number }[]> };
+const draw = (worldId: string, actor: Actor, redraw?: { nonce: string; keepIds: number[] }) =>
+  call<DrawReply>('entry.draw', { worldId, ...(redraw ? { redraw } : {}) }, actor.cookie);
+
+it(
+  '후보 추첨과 보관을 실제 DB에 저장하고 만료된 후보로 입장할 수 없다',
+  authzCase('entry.draw', 'success', async () => {
+    const worldId = await draftWorld();
+    expect((await call<DrawReply>('entry.roles', { worldId }, ordinary.cookie)).data?.draft).toBeNull();
+    const first = (await draw(worldId, ordinary)).data!.draft!;
+    expect(first.cards).toHaveLength(5);
+    expect((await draw(worldId, ordinary)).data?.draft).toEqual(first);
+    const kept = first.cards[0]!;
+    const second = (await draw(worldId, ordinary, { nonce: first.nonce, keepIds: [kept.generalId] })).data!.draft!;
+    expect(second.cards).toContainEqual({ generalId: kept.generalId, keepCount: 2 });
+    expect(second.nonce).not.toBe(first.nonce);
+    expect((await draw(worldId, ordinary, { nonce: second.nonce, keepIds: [] })).status).toBe(412);
+    expect((await draw(worldId, ordinary, { nonce: first.nonce, keepIds: [] })).data?.draft).toEqual(second);
+    requestNow = new Date(second.validUntil).getTime();
+    expect((await call('entry.possess', claim(worldId, kept.generalId), ordinary.cookie)).data).toMatchObject({
+      status: 'rejected',
+      rejectCode: 'NOT_ELIGIBLE',
+    });
+    expect((await draw(worldId, ordinary)).data!.draft!.nonce).not.toBe(second.nonce);
+  }),
+);
+
+it(
+  '두 계정은 같은 후보를 동시에 예약하거나 상대 후보로 입장할 수 없다',
+  authzCase('entry.draw', 'otherUser', async () => {
+    const worldId = await draftWorld();
+    const [first, second] = await Promise.all([draw(worldId, ordinary), draw(worldId, other)]);
+    const a = first.data!.draft!.cards.map(({ generalId }) => generalId);
+    const b = second.data!.draft!.cards.map(({ generalId }) => generalId);
+    expect(a).toHaveLength(5);
+    expect(b).toHaveLength(5);
+    expect(b.some((id) => a.includes(id))).toBe(false);
+    expect((await call('entry.possess', claim(worldId, a[0]!, other), other.cookie)).data).toMatchObject({
+      status: 'rejected',
+      rejectCode: 'NOT_ELIGIBLE',
+    });
+    expect((await applyClaim(claim(worldId, a[0]!))).data).toEqual({ status: 'possessed', generalId: a[0] });
+    await expectReplayed(worldId);
+    // 장수를 맡은 사람의 남은 후보는 바로 풀린다. 다른 NPC를 모두 막아 그 넷만 남긴다.
+    await db.npcEntryDraft.delete({ where: { worldId_userId: { worldId, userId: other.id } } });
+    await db.general.updateMany({
+      where: { worldId, userId: null, id: { notIn: a.slice(1) } },
+      data: { turnRevision: 2_147_483_647 },
+    });
+    const freed = (await draw(worldId, other)).data!.draft!.cards.map(({ generalId }) => generalId);
+    expect(freed.sort((x, y) => x - y)).toEqual(a.slice(1).sort((x, y) => x - y));
+  }),
+);
+
+it(
+  'entry.draw 무인증',
+  authzCase('entry.draw', 'unauthenticated', async () => {
+    expect((await call('entry.draw', { worldId: randomUUID() })).status).toBe(401);
+  }),
+);
+it(
+  'entry.draw 제재 계정',
+  authzCase('entry.draw', 'sanctioned', async () => {
+    expect((await draw(randomUUID(), sanctioned)).status).toBe(401);
+  }),
+);
+it(
+  'entry.draw 타인 ID 주입',
+  authzCase('entry.draw', 'invalidInput', async () => {
+    expect((await call('entry.draw', { worldId: randomUUID(), userId: other.id }, ordinary.cookie)).status).toBe(400);
+  }),
+);
 
 for (const path of ['entry.roles', 'entry.possess', 'entry.possessStatus'] as const) {
   it(
@@ -449,6 +557,10 @@ it(
   authzCase('entry.roles', 'success', async () => {
     const worldId = await world();
     await enable(worldId);
+    await db.general.update({
+      where: { worldId_id: { worldId, id: 4 } },
+      data: { personality: 'che_대의', special: 'che_기병' },
+    });
     const response = await call<{ roles: Record<string, Array<Record<string, unknown>>> }>(
       'entry.roles',
       { worldId },
@@ -458,7 +570,12 @@ it(
     expect(response.data).toMatchObject({ canPossess: true, mine: null, quota: { humans: 0, max: 500 } });
     expect(response.data!.roles.ruler!.map((row) => row.generalId)).toEqual([1, 2]);
     expect(response.data!.roles.core!.map((row) => row.generalId)).toEqual([3]);
-    expect(response.data!.roles.free![0]).toMatchObject({ generalId: 4, recommendedNation: { id: 1 } });
+    expect(response.data!.roles.free![0]).toMatchObject({
+      generalId: 4,
+      recommendedNation: { id: 1 },
+      personality: '대의',
+      special: '기병',
+    });
     for (const candidate of Object.values(response.data!.roles).flat())
       expect(Object.keys(candidate).sort()).toEqual(
         [
@@ -472,8 +589,14 @@ it(
           'intel',
           'politics',
           'charm',
+          'proficiency',
           'officerLevel',
+          'age',
+          'dedication',
+          'generalType',
+          'progression',
           'recommendedNation',
+          ...(candidate.generalId === 4 ? ['personality', 'special', 'combatSpecialty'] : []),
         ].sort(),
       );
   }),
@@ -687,7 +810,11 @@ it('AC-M3-14 같은 tick의 실제 턴과 맡기 로그는 어느 순서에도 �
     await advance(worldId, 100);
     expect((await waiting).data).toEqual({ status: 'possessed', generalId: 1 });
     const logs = await db.generalLog.findMany({ where: { worldId, generalId: 1, tick: 100 }, orderBy: { id: 'desc' } });
-    expect(logs.filter((row) => row.kind === 'success' || row.kind === 'failure')).toHaveLength(1);
+    const turnLines = logs.filter((row) => row.kind === 'success' || row.kind === 'failure');
+    expect(turnLines.length).toBeGreaterThan(0);
+    expect(new Set(turnLines.map((row) => row.sequence)).size).toBe(1);
+    expect(turnLines.map((row) => row.ordinal)).toEqual(Array.from({ length: turnLines.length }, (_, i) => i));
+    expect(turnLines.every((row) => !/[\r\n]/.test(row.text))).toBe(true);
     expect(logs.filter((row) => row.kind === 'possess')).toHaveLength(1);
     const records = await call<{ items: Array<{ id: string; tick: number; kind: string }> }>(
       'records.general',
@@ -797,7 +924,7 @@ for (const invalidation of ['logout', 'expiry', 'inactive', 'world-sanction', 'g
       worldId = await world();
     await enable(worldId);
     const input = claim(worldId, 3, actor),
-      pending = call('entry.possess', input, actor.cookie);
+      pending = holdNpcDraft(db, worldId, actor.id, [3]).then(() => call('entry.possess', input, actor.cookie));
     await expect
       .poll(() => db.inputEvent.count({ where: { worldId, kind: POSSESSION_KIND, status: 'PENDING' } }))
       .toBe(1);

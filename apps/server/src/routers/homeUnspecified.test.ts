@@ -2,6 +2,11 @@
 import type { Context } from '../context';
 import { homeRouter } from './home';
 import { visibilityFixture } from '../../test/visibilityFixture';
+import { readFileSync } from 'node:fs';
+
+const unitSet = JSON.parse(
+  readFileSync(new URL('../../../../resources/unitset/che-miniche.json', import.meta.url), 'utf8'),
+);
 vi.mock('../game/queries', () => ({
   readView: vi.fn(async () => ({ cities: {}, generals: {}, nations: {}, diplomacies: [] })),
 }));
@@ -14,13 +19,14 @@ it('AC-INT-28 위치 미지정 장수의 홈은 city:null이며 도시0을 조�
     removedAt: null,
     sex: null,
     defaultPolicy: null,
+    lastActiveTick: null,
   };
   const city = vi.fn(async () => {
     throw Error('City zero must not be queried');
   });
   const tx = {
     world: {
-      findUniqueOrThrow: async () => ({ replayFormat: 3 }),
+      findUniqueOrThrow: async () => ({ replayFormat: 3, unitSet }),
       findUnique: async () => ({
         id: '11111111-1111-4111-8111-111111111111',
         status: 'PAUSED',
@@ -41,6 +47,8 @@ it('AC-INT-28 위치 미지정 장수의 홈은 city:null이며 도시0을 조�
         Array.from({ length: 30 }, (_, slot) => ({ slot, commandKey: 'rest', args: {}, explicit: false })),
     },
     generalLog: { findMany: async () => [] },
+    inputEvent: { findFirst: async () => null },
+    generalBattleStats: { findUnique: async () => null },
   };
   const ctx = {
     db: { $transaction: async (read: (tx: unknown) => unknown) => read(tx) },

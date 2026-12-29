@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rngFor } from '@opensamguk/shared';
+import { battleTacticsStats } from '../battle/tactics';
+import { equipmentBattleEffects } from '../equipment/battle';
 import { commandWorld, testUnits } from '../../test/commandFixture';
 import { BALANCE } from '../balance';
 import { emptyCampaignState } from '../campaign/state';
@@ -38,6 +40,9 @@ describe('AC-INT-18A 실제 도시 수비병·군량·점령', () => {
       general = world.generals[1]!;
     const expected = simulateBattle(
       {
+        attackerTactics: battleTacticsStats(general),
+        attackerInjury: general.injury,
+        attackerEquipment: equipmentBattleEffects(world, 1),
         attacker: { crew: 1000, crewType: 1100, train: 80, atmos: 80 },
         defender: { crew: 1000, crewType: 1100, train: 0, atmos: 80 },
         attackerTech: world.nations[1]!.tech,
@@ -86,8 +91,8 @@ describe('AC-INT-18A 실제 도시 수비병·군량·점령', () => {
     const result = fightCampaignCityGarrison(deepFreeze(world), 1, 2, 1100, testUnits, random);
     expect(result.state.cityResources!.cities['2']!.garrison).toEqual([]);
     expect(result.state.cities[2]!.population).toBe(world.cities[2]!.populationMax);
-    expect(result.text).toContain('민간 복귀 10명');
-    expect(result.text).toContain('상한 밖 990명');
+    expect(result.text).toContain('백성으로 돌아간 병사 10명');
+    expect(result.text).toContain('인구 상한을 넘은 병사 990명');
     expect(result.state.generals[1]!.rice).toBe(world.generals[1]!.rice);
     expect(calls).toBe(0);
   });
@@ -99,7 +104,7 @@ describe('AC-INT-18A 실제 도시 수비병·군량·점령', () => {
     expect(result.troops).toBe(1000);
     expect(result.state.cityResources!.cities['2']).toEqual({ gold: 123, rice: 1000, garrison: [] });
     expect(result.state.cities[2]!.population).toBe(world.cities[2]!.populationMax);
-    expect(result.text).toContain('상한 밖 900명');
+    expect(result.text).toContain('인구 상한을 넘은 병사 900명');
     expect(result.state.campaign).toEqual(world.campaign);
     expect(result.state.generals).toEqual(world.generals);
     expect(result.state.nations).toEqual(world.nations);
@@ -114,7 +119,7 @@ describe('AC-INT-18A 실제 도시 수비병·군량·점령', () => {
     const state = applyEffects(world, result.effects);
     expect(state.cities[2]!.nationId).toBe(2);
     expect(state.cityResources!.cities['2']!.garrison[0]!.troops).toBeGreaterThan(0);
-    expect(result.logs[0]!.text).toContain('점령 실패');
+    expect(result.logs.map((log) => log.text).join('\n')).toContain('점령 실패');
   });
   it('부곡 다음 도시 병종 다음 성벽을 교전하고 금·쌀을 같은 도시에 남긴다', () => {
     const world = fixture();
@@ -133,7 +138,7 @@ describe('AC-INT-18A 실제 도시 수비병·군량·점령', () => {
     world.cities[2]!.wall = 1;
     const result = campaignAttack.execute(deepFreeze(world), actor, { cityKey: 2 }, rng());
     const state = applyEffects(world, result.effects),
-      text = result.logs[0]!.text;
+      text = result.logs.map((log) => log.text).join('\n');
     expect(text.indexOf('대 ' + world.generals[2]!.name)).toBeLessThan(text.indexOf('대 도시 병종'));
     expect(text.indexOf('대 도시 병종')).toBeLessThan(text.indexOf('성벽 교전'));
     expect(state.cities[2]!.nationId).toBe(1);

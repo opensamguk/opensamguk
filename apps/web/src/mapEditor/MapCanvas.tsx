@@ -96,7 +96,7 @@ function readTarget(element: Element | null) {
   return { kind: 'background' as const };
 }
 
-// 편집 캔버스. 좌표계는 메인 지도(WorldMap.tsx)와 같고 연결선과 도시 점 크기도 같은 함수로 그린다.
+// 편집 캔버스. 좌표계는 월드 지도(WorldMap.tsx)와 같고 연결선과 도시 점 크기도 같은 함수로 그린다.
 // 끌기는 놓을 때 편집 하나로 보낸다. 끄는 동안에는 이 부품 안에서만 미리 그린다.
 export function MapCanvas({
   map,

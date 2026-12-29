@@ -1,11 +1,12 @@
 import { expect, it } from 'vitest';
 import { allRulesInitial } from '../test/allRulesFixture';
 import golden from '../test/replay-golden.json';
-import { initialReplayState, runReplayAction, runArchiveReplayAction } from './replay';
+import { initialReplayState, runReplayAction, runArchiveReplayAction, type ReplayState } from './replay';
 import { providedRuleKeys } from './providedRules';
 import { ruleRegistry } from './ruleRegistry';
 import { resolverForRuleFeatures } from './ruleCommands';
 import { deepFreeze } from './personnel/testFixture';
+import { emptyQueue, playerAutoplayWindow } from './policy';
 
 async function stateHash(value: unknown) {
   function canonical(entry: unknown): string {
@@ -25,13 +26,23 @@ async function stateHash(value: unknown) {
   return Array.from(new Uint8Array(bytes), (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
+async function monthlyHashes(replay: ReplayState, initial: ReturnType<typeof allRulesInitial>) {
+  const hashes: string[] = [];
+  while (replay.monthlyTick < 120000) {
+    const prior = replay.monthlyTick;
+    replay = runReplayAction(replay, initial.seed, initial.unitSet);
+    if (replay.monthlyTick !== prior) hashes.push(await stateHash(replay));
+  }
+  return hashes;
+}
+
 it('AC-INT-28 모든 제공 규칙을 초기화하고 12개월 골든을 재현한다', async () => {
   expect([...providedRuleKeys].sort()).toEqual(ruleRegistry.features.map((feature) => feature.key).sort());
   const initial = allRulesInitial();
-  let replay = initialReplayState(initial);
+  const replay = initialReplayState(initial);
   expect(initial).not.toHaveProperty('ruleFeatures');
   expect(replay.state).not.toHaveProperty('ruleFeatures');
-  expect(replay.state.ext).toEqual({ intel: {} });
+  expect(replay.state.ext).toEqual({ intel: {}, troop: { troops: {} } });
   for (const key of [
     'campaign',
     'cityResources',
@@ -50,13 +61,33 @@ it('AC-INT-28 모든 제공 규칙을 초기화하고 12개월 골든을 재현�
   ])
     expect(replay.state).toHaveProperty(key);
   expect(replay).toMatchObject({ offices: {}, residenceAnchors: {}, reputation: { events: [], reviews: [] } });
-  const hashes: string[] = [];
-  while (replay.monthlyTick < 120000) {
-    const prior = replay.monthlyTick;
-    replay = runReplayAction(replay, initial.seed, initial.unitSet);
-    if (replay.monthlyTick !== prior) hashes.push(await stateHash(replay));
-  }
-  expect(hashes).toEqual(golden);
+  // INT-32에서 PR 673의 기능과 INT-31의 새 명령, 전쟁 고침이 함께 상시 규칙이 되어 다시 쟀다.
+  // 세수와 봉급, 능력치 성장, 특기, 재난 난수, 모집과 훈련 식, NPC 전쟁 판단이 값을 바꾼다. 옛 월드는 다시 열지 않으므로 골든은 하나다.
+  expect(await monthlyHashes(replay, initial)).toEqual(golden);
+}, 20_000);
+
+it('재생도 마지막 활동 시각과 월드 턴 간격으로 자율 행동을 고른다', () => {
+  const initial = allRulesInitial();
+  const replay = initialReplayState(initial);
+  const turnTermMinutes = 60;
+  const tick = playerAutoplayWindow(0, turnTermMinutes).startsAtTick;
+  replay.state.generals[1]!.userId = 'human';
+  replay.state.generals[1]!.nextTurnTick = tick;
+  for (const general of Object.values(replay.state.generals))
+    if (general.id !== 1) general.nextTurnTick = tick + 10_000;
+  replay.monthlyTick = tick - 1;
+  replay.policy = { turnTermMinutes, policies: { 1: 'none' }, lastActiveTicks: { 1: 0 } };
+  replay.turns[1] = emptyQueue();
+  replay.residenceAnchors = { 1: 0 };
+  const played = runReplayAction(replay, 'autoplay', initial.unitSet);
+  const loggedIn = runReplayAction(
+    { ...replay, policy: { ...replay.policy, lastActiveTicks: { 1: tick } } },
+    'autoplay',
+    initial.unitSet,
+  );
+  expect(played.state).not.toEqual(loggedIn.state);
+  expect(played.state.generals[1]!.userId).toBe('human');
+  expect(played.state.generals[1]!.nextTurnTick).toBe(loggedIn.state.generals[1]!.nextTurnTick);
 });
 
 it('AC-INT-28 JSON 저장·복원 후에도 전체 규칙의 다음 정산이 같다', () => {

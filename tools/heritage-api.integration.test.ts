@@ -10,8 +10,10 @@ import type { inferRouterOutputs } from '@trpc/server';
 import { createDb, type Prisma } from '../packages/db/src/index';
 import { commandInitial } from '../packages/rules/test/commandFixture';
 import { lineageTestConfig } from '../packages/rules/src/lineage/testFixture';
-import { TICKS_PER_MONTH, type LineageInput } from '../packages/rules/src/index';
+import { closeReplayContests, TICKS_PER_MONTH, type LineageInput } from '../packages/rules/src/index';
 import { loadInitialWorldFromDb } from '../apps/engine/src/world/resources';
+import { quietContest } from '../apps/engine/test/quietContest';
+import { openBattle } from '../apps/engine/test/openBattle';
 import { initializeIntegrationResources } from './integration-resources';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveFixtureWorld as saveInitialWorld } from '../e2e/worldFixture';
@@ -21,7 +23,7 @@ import { processAdminReset } from '../apps/engine/src/admin/reset';
 import { TurnLoop } from '../apps/engine/src/turnLoop';
 import { PgHeritageRepository } from '../apps/engine/src/heritage/repository';
 import { creditHeritageSeason, refundHeritageCreations } from '../apps/engine/src/heritage/service';
-import { exportReplay, replayToEnd } from '../apps/engine/src/replay';
+import { exportReplay, replayToEnd, replayArchive } from '../apps/engine/src/replay';
 import { loadReplayState } from '../apps/engine/src/monthly';
 import { buildServer } from '../apps/server/src/server';
 import { newSession } from '../apps/server/src/auth/session';
@@ -29,6 +31,7 @@ import { hashPassword } from '../apps/server/src/auth/password';
 import { withdrawAccount } from '../apps/server/src/auth/withdrawalStore';
 import type { AppRouter } from '../apps/server/src/router';
 import { initializeResources } from './init-resources';
+import { authzCase } from '../apps/server/src/authz/case';
 import { testDatabaseUrl } from './test-database';
 import { confirmDisconnectedDatabase } from './test-db-close';
 
@@ -64,6 +67,11 @@ type Replies = {
   'general.create': Out['general']['create'];
   'general.mine': Out['general']['mine'];
   'heritage.mine': Out['heritage']['mine'];
+  'heritage.benefits': Out['heritage']['benefits'];
+  'heritage.specialty': Out['heritage']['specialty'];
+  'heritage.turnTime': Out['heritage']['turnTime'];
+  'heritage.statReset': Out['heritage']['statReset'];
+  'heritage.purchase': Out['heritage']['purchase'];
   'lineage.get': Out['lineage']['get'];
   'lineage.submit': Out['lineage']['submit'];
   'lineage.request': Out['lineage']['request'];
@@ -77,6 +85,10 @@ async function rpc<R extends keyof Replies>(route: R, input: unknown, user?: Use
   const mutation =
       route === 'general.create' ||
       route === 'turns.set' ||
+      route === 'heritage.purchase' ||
+      route === 'heritage.specialty' ||
+      route === 'heritage.turnTime' ||
+      route === 'heritage.statReset' ||
       route === 'nationTurns.set' ||
       route === 'lineage.submit' ||
       route === 'admin.world.requestReset',
@@ -116,6 +128,12 @@ async function world(
     winner?: User;
     actor?: User;
     enabled?: boolean;
+    benefits?: boolean;
+    specialty?: boolean | 'growth';
+    turnTime?: boolean;
+    birth?: boolean;
+    inactive?: boolean;
+    turnTermMinutes?: number;
     endYear?: number | null;
     personnel?: boolean;
     maxGenerals?: number;
@@ -123,7 +141,7 @@ async function world(
   } = {},
 ) {
   const initial = commandInitial();
-  initial.seed = `heritage-pg-${randomUUID()}`;
+  initial.seed = 'heritage-pg';
   initial.diplomacies = initial.diplomacies.map((row) => ({ ...row, state: 'NON_AGGRESSION', untilTick: 1_000_000 }));
   for (const general of initial.generals) general.nextTurnTick = 1_000_000;
   if (options.winner) {
@@ -137,9 +155,18 @@ async function world(
   } else if (options.actor) {
     initial.generals[0]!.userId = options.actor.id;
   }
+  if (options.turnTime) initial.generals[0]!.nextTurnTick = 100;
+  if (options.specialty && options.specialty !== 'growth') initial.generals[0]!.special = 'che_보병';
+  if (options.specialty === 'growth') {
+    initial.generals[0]!.birthYear = initial.startYear - 70;
+    initial.generals[0]!.age = 70;
+    initial.generals[0]!.deathYear = initial.startYear + 10;
+  }
   const enabled = options.enabled !== false,
     withLineage = Boolean(options.maxGenerals || options.lineage);
+  // 대회 상도 유산 포인트를 준다. 여기서는 활동과 승리 점수만 보므로 대회가 저절로 열리지 않게 한다.
   const featureData = {
+    ...quietContest(),
     ...(enabled ? { 'heritage-v1': { version: 1 } } : {}),
     ...(withLineage
       ? {
@@ -159,10 +186,9 @@ async function world(
   };
   const saved = await saveInitialWorld(db, initial, {
     name: '유산 실제 처리 검증',
-    turnTermMinutes: 60,
+    turnTermMinutes: options.turnTermMinutes ?? 60,
     replayFormat: 3,
     endYear: options.endYear ?? null,
-
     featureData,
   });
   await controlClock(db, saved.worldId, 'start');
@@ -221,7 +247,7 @@ async function admit(worldId: string, player: User, input: unknown = payload(wor
 }
 async function invariant(player: User) {
   const account = await db.heritageAccount.findUnique({ where: { userId: player.id } }),
-    entries = await db.heritageEntry.findMany({ where: { userId: player.id } });
+    entries = await db.heritageEntry.findMany({ where: { userId: player.id }, orderBy: { id: 'asc' } });
   expect(account?.balance ?? 0).toBe(entries.reduce((sum, entry) => sum + entry.delta, 0));
   expect(account?.balance ?? 0).toBeGreaterThanOrEqual(0);
   return { balance: account?.balance ?? 0, entries };
@@ -355,7 +381,7 @@ it.each(['spend', 'refund'] as const)(
     expect((await db.inputEvent.findUniqueOrThrow({ where: { id: event.id } })).status).toBe('APPLIED');
     const after = await invariant(player),
       kind = phase === 'spend' ? 'CREATION_SPEND' : 'CREATION_REFUND';
-    expect(after.balance).toBe(phase === 'spend' ? 0 : 6);
+    expect(after.balance).toBe(phase === 'spend' ? 0 : 6000);
     expect(after.entries.filter((entry) => entry.worldId === id && entry.kind === kind)).toHaveLength(1);
     await advance(id);
     expect(await invariant(player)).toEqual(after);
@@ -442,8 +468,8 @@ it('AC-P2-33 계승 전후 36개월 활동을 합산하고 다음 허용 기수�
     credit = await db.heritageEntry.findMany({ where: { worldId: id, userId: father.id, kind: 'SEASON_CREDIT' } });
   expect(result.reason).toBe('END_YEAR');
   expect(credit).toHaveLength(1);
-  expect(credit[0]).toMatchObject({ delta: 3, detail: { activityMonths: 36, activityPoints: 3, winPoints: 0 } });
-  expect((await invariant(father)).balance).toBe(3);
+  expect(credit[0]).toMatchObject({ delta: 3000, detail: { activityMonths: 36, activityPoints: 3000, winPoints: 0 } });
+  expect((await invariant(father)).balance).toBe(3000);
   const archive = await exportReplay(db, id);
   expect(replayToEnd(archive)).toEqual(archive.end);
   expect(archive.end?.finalStateHash).toBe(result.finalStateHash);
@@ -451,17 +477,17 @@ it('AC-P2-33 계승 전후 36개월 활동을 합산하고 다음 허용 기수�
   const disabled = await world({ enabled: false });
   const bonus = { leadership: 3 };
   expect((await rpc('general.mine', { worldId: disabled }, father)).data!.creationRules.heritage).toMatchObject({
-    balance: 3,
+    balance: 3000,
     perStat: 3,
     perGeneral: 6,
   });
   expect((await rpc('general.create', { ...payload(disabled), heritage: { leadership: 4 } }, father)).status).toBe(400);
   expect(await db.inputEvent.count({ where: { worldId: disabled, kind: 'general.create' } })).toBe(0);
-  expect((await invariant(father)).balance).toBe(3);
+  expect((await invariant(father)).balance).toBe(3000);
 
   const next = await world({ endYear: 191 });
   expect((await rpc('general.mine', { worldId: next }, father)).data!.creationRules.heritage).toMatchObject({
-    balance: 3,
+    balance: 3000,
     perStat: 3,
     perGeneral: 6,
   });
@@ -479,14 +505,16 @@ it('AC-P2-33 계승 전후 36개월 활동을 합산하고 다음 허용 기수�
     intel: 60,
   });
   const saved = await db.inputEvent.findFirstOrThrow({ where: { worldId: next, kind: 'general.create' } });
-  expect(saved.result).toMatchObject({ heritage: { version: 1, cost: 3, bonus } });
+  expect(saved.result).toMatchObject({ heritage: { version: 2, cost: 3000, bonus } });
   await advance(next, 12 * TICKS_PER_MONTH);
   const nextResult = await db.worldResult.findUniqueOrThrow({ where: { worldId: next } });
   expect(nextResult.reason).toBe('END_YEAR');
   const account = await invariant(father);
   expect(account.balance).toBe(0);
   expect(account.entries).toHaveLength(2);
-  expect(account.entries).toContainEqual(expect.objectContaining({ worldId: next, kind: 'CREATION_SPEND', delta: -3 }));
+  expect(account.entries).toContainEqual(
+    expect.objectContaining({ worldId: next, kind: 'CREATION_SPEND', delta: -3000 }),
+  );
   const nextArchive = await exportReplay(db, next);
   expect(replayToEnd(nextArchive)).toEqual(nextArchive.end);
   expect(nextArchive.end?.finalStateHash).toBe(nextResult.finalStateHash);
@@ -515,9 +543,9 @@ it('AC-P2-33 국가 예턴만 직접 편집한 12개월도 활동분을 지급�
     expect(saved.data).toMatchObject({ ok: true });
     await advance(id, (month + 1) * TICKS_PER_MONTH);
   }
-  expect((await invariant(player)).balance).toBe(1);
+  expect((await invariant(player)).balance).toBe(1000);
   const entry = (await invariant(player)).entries[0]!;
-  expect(entry.detail).toMatchObject({ activityMonths: 12, activityPoints: 1, winPoints: 0 });
+  expect(entry.detail).toMatchObject({ activityMonths: 12, activityPoints: 1000, winPoints: 0 });
 }, 120000);
 
 it.each(['NAME_TAKEN', 'WORLD_FULL', 'ACTOR_INACTIVE'] as const)(
@@ -564,7 +592,12 @@ it('AC-P2-33 다른 대기 배분은 409이고 성공 응답과 생성 규칙에
   const id = await world(),
     request = await admit(id, player);
   const mine = await rpc('general.mine', { worldId: id }, player);
-  expect(mine.data!.creationRules.heritage).toMatchObject({ userId: player.id, balance: 6, perStat: 3, perGeneral: 6 });
+  expect(mine.data!.creationRules.heritage).toMatchObject({
+    userId: player.id,
+    balance: 6000,
+    perStat: 3,
+    perGeneral: 6,
+  });
   expect((await rpc('general.create', { ...payload(id), heritage: { leadership: 2, intel: 3 } }, player)).status).toBe(
     409,
   );
@@ -576,10 +609,53 @@ it('AC-P2-33 다른 대기 배분은 409이고 성공 응답과 생성 규칙에
   });
 }, 120000);
 
+it('INT-26 시작 도시와 턴 시간대와 전투 특기 가격을 한 번 차감하고 관리자 종료 때 돌려준다', async () => {
+  const player = await user();
+  const id = await world({ birth: true });
+  const mine = await rpc('general.mine', { worldId: id }, player);
+  expect(mine.data!.creationRules.heritageBirth).toMatchObject({
+    costs: { cityKey: 1000, turnZone: 2500, specialty: 6000 },
+    turnZones: 60,
+  });
+  const cityKey = mine.data!.creationRules.heritageBirth.cities.at(-1).cityKey;
+  const birth = { cityKey, turnZone: 59, specialty: '궁병' };
+  const creation = { ...payload(id), heritageBirth: birth };
+  expect(
+    (await rpc('general.create', { ...creation, heritageBirth: { ...birth, cityKey: 999999 } }, player)).status,
+  ).toBe(400);
+  const rejected = await admit(id, player, creation);
+  await advance(id);
+  expect((await rejected.result).status).toBe(409);
+  expect(await invariant(player)).toEqual({ balance: 0, entries: [] });
+
+  await db.heritageAccount.create({ data: { userId: player.id, balance: 15500 } });
+  const accepted = await admit(id, player, creation);
+  await advance(id);
+  expect((await accepted.result).status).toBe(200);
+  const general = await db.general.findUniqueOrThrow({ where: { worldId_userId: { worldId: id, userId: player.id } } });
+  expect(general).toMatchObject({ cityKey, special: '궁병', leadership: 73, intel: 63 });
+  expect(general.nextTurnTick % TICKS_PER_MONTH).toBeGreaterThanOrEqual(9833);
+  expect((await db.heritageAccount.findUniqueOrThrow({ where: { userId: player.id } })).balance).toBe(0);
+  expect(await db.heritageEntry.findMany({ where: { userId: player.id } })).toMatchObject([
+    { kind: 'CREATION_SPEND', delta: -15500, detail: { version: 2, birth, cost: 15500 } },
+  ]);
+  await enqueueEnd(id, player);
+  await advance(id);
+  const archive = await exportReplay(db, id);
+  expect(replayToEnd(archive)).toEqual(archive.end);
+  expect((await db.heritageAccount.findUniqueOrThrow({ where: { userId: player.id } })).balance).toBe(15500);
+  expect(
+    await db.heritageEntry.findFirstOrThrow({ where: { userId: player.id, kind: 'CREATION_REFUND' } }),
+  ).toMatchObject({
+    delta: 15500,
+    detail: { version: 2, birth: true },
+  });
+}, 120000);
+
 it.each([
-  { kind: 'SEASON_CREDIT', delta: 6 },
-  { kind: 'UNKNOWN', delta: 1 },
-  { kind: 'CREATION_SPEND', delta: -7 },
+  { kind: 'SEASON_CREDIT', delta: 6000 },
+  { kind: 'UNKNOWN', delta: 1000 },
+  { kind: 'CREATION_SPEND', delta: -999 },
 ])(
   'AC-P2-33 잘못된 원장 kind $kind / delta $delta 값은 DB에서 거부한다',
   async ({ kind, delta }) => {
@@ -652,7 +728,7 @@ it('AC-P2-33 제재를 받은 사용 계정에도 관리자 반환을 지급한�
   });
   await end(id, administrator);
   const ledger = await invariant(player);
-  expect(ledger.balance).toBe(6);
+  expect(ledger.balance).toBe(6000);
   expect(ledger.entries.filter((entry) => entry.kind === 'CREATION_REFUND')).toHaveLength(1);
 }, 120000);
 
@@ -713,7 +789,7 @@ it.each(['end', 'reset'] as const)(
       map: 'integration',
       statRules: 'five-stats',
       portraitMap: '191-map',
-      seed: randomUUID(),
+      seed: 'heritage-api-seed',
     });
     const { worldId: id } = await saveInitialWorld(db, initial, {
       name: '비유산 종료 초기화 검증',
@@ -853,7 +929,7 @@ it('AC-P2-33 규모 측정: 합성 활동 10만 행이 있는 실제 PG 월드�
     Math.round(performance.now() - started),
   );
   expect((await db.worldResult.findUniqueOrThrow({ where: { worldId: id } })).reason).toBe('END_YEAR');
-  expect((await invariant(player)).balance).toBe(1);
+  expect((await invariant(player)).balance).toBe(1000);
 }, 120000);
 
 beforeAll(async () => {
@@ -900,13 +976,13 @@ it('AC-P2-33 실제 통일 보상을 중복 없이 지급하고 6점을 넘는 �
   const player = await user();
   await earnWins(player, 4);
   const first = await invariant(player);
-  expect(first.balance).toBe(8);
-  expect(first.entries.map((entry) => entry.delta)).toEqual([2, 2, 2, 2]);
+  expect(first.balance).toBe(8000);
+  expect(first.entries.map((entry) => entry.delta)).toEqual([2000, 2000, 2000, 2000]);
   for (const entry of first.entries) await advance(entry.worldId!, 100);
   expect((await invariant(player)).entries).toEqual(first.entries);
   const mine = await rpc('heritage.mine', undefined, player);
   expect(mine.status).toBe(200);
-  expect(mine.data).toMatchObject({ userId: player.id, balance: 8, perStat: 3, perGeneral: 6, perSeason: 5 });
+  expect(mine.data).toMatchObject({ userId: player.id, balance: 8000, perStat: 3, perGeneral: 6, perSeason: 5000 });
   expect(mine.data!.entries[0]!.worldName).toBe('유산 실제 처리 검증');
   expect(Object.keys(mine.data!.entries[0]!).sort()).toEqual(
     ['id', 'kind', 'worldId', 'worldName', 'delta', 'createdAt', 'credit'].sort(),
@@ -919,6 +995,9 @@ it('AC-P2-33 실제 통일 보상을 중복 없이 지급하고 6점을 넘는 �
 it('AC-P2-33 실제 서로 다른 12개월 직접 명령은 정상 종료 때 활동 1점을 지급한다', async () => {
   const player = await user(),
     id = await world({ actor: player, endYear: 191 });
+  expect((await rpc('heritage.mine', undefined, player)).data?.activeWorlds).toContainEqual(
+    expect.objectContaining({ worldId: id, activityMonths: 0, activityPoints: 0, monthsToNextPoint: 12 }),
+  );
   for (let month = 0; month < 12; month++) {
     const saved = await rpc(
       'turns.set',
@@ -933,12 +1012,17 @@ it('AC-P2-33 실제 서로 다른 12개월 직접 명령은 정상 종료 때 �
     );
     expect(saved.data).toMatchObject({ ok: true });
     await advance(id, (month + 1) * TICKS_PER_MONTH);
+    if (month === 1)
+      expect((await rpc('heritage.mine', undefined, player)).data?.activeWorlds).toContainEqual(
+        expect.objectContaining({ worldId: id, activityMonths: 2, activityPoints: 0, monthsToNextPoint: 10 }),
+      );
   }
+  expect((await rpc('heritage.mine', undefined, player)).data?.activeWorlds).toEqual([]);
   expect((await db.worldResult.findUniqueOrThrow({ where: { worldId: id } })).reason).toBe('END_YEAR');
   const result = await invariant(player);
-  expect(result.balance).toBe(1);
+  expect(result.balance).toBe(1000);
   expect(result.entries).toHaveLength(1);
-  expect(result.entries[0]!.detail).toMatchObject({ activityMonths: 12, activityPoints: 1, winPoints: 0 });
+  expect(result.entries[0]!.detail).toMatchObject({ activityMonths: 12, activityPoints: 1000, winPoints: 0 });
   const archive = await exportReplay(db, id);
   expect(replayToEnd(archive)).toEqual(archive.end);
 }, 120000);
@@ -966,7 +1050,7 @@ it('AC-P2-33 실제 491명 시나리오 초기화는 원본 사용만 반환하�
     map: 'integration',
     statRules: 'five-stats',
     portraitMap: '191-map',
-    seed: randomUUID(),
+    seed: 'heritage-api-seed',
   });
   expect(initial.generals).toHaveLength(491);
   const { worldId: id } = await saveInitialWorld(db, initial, {
@@ -1019,7 +1103,7 @@ it('AC-P2-33 실제 491명 시나리오 초기화는 원본 사용만 반환하�
   expect(await db.heritageEntry.count({ where: { worldId: newId } })).toBe(0);
   expect(await db.worldResult.findUnique({ where: { worldId: id } })).toBeNull();
   const result = await invariant(player);
-  expect(result.balance).toBe(6);
+  expect(result.balance).toBe(6000);
   expect(result.entries.find((entry) => entry.kind === 'CREATION_REFUND')!.detail).toMatchObject({
     reason: 'ADMIN_RESET',
     requestId: receipt.data!.requestId,
@@ -1093,7 +1177,7 @@ it('AC-P2-33 실제 491명 시나리오 초기화는 원본 사용만 반환하�
   expect(await db.general.count({ where: { worldId: last.plannedNewWorldId } })).toBe(491);
   expect(await db.heritageEntry.count({ where: { worldId: last.plannedNewWorldId } })).toBe(0);
   const ledger = await invariant(player);
-  expect(ledger.balance).toBe(6);
+  expect(ledger.balance).toBe(6000);
   expect(ledger.entries.filter((entry) => entry.kind === 'CREATION_REFUND' && entry.worldId === id)).toHaveLength(1);
   expect(ledger.entries.filter((entry) => entry.kind === 'CREATION_REFUND' && entry.worldId === newId)).toHaveLength(1);
   const appliedReset = await db.inputEvent.findFirstOrThrow({
@@ -1115,6 +1199,45 @@ it('AC-P2-33 실제 491명 시나리오 초기화는 원본 사용만 반환하�
     result: { code: 'WORLD_STATE_CHANGED' },
   });
   expect(await invariant(player)).toEqual(ledger);
+}, 120000);
+
+it('AC-M3-04 전투 중에 멈춘 월드를 초기화해도 초기화 기록이 원본의 마지막 번호다', async () => {
+  const administrator = await user();
+  await db.user.update({ where: { id: administrator.id }, data: { role: 'ADMIN' } });
+  const initial = await loadInitialWorldFromDb(db, {
+    scenario: 'integration191',
+    map: 'integration',
+    statRules: 'five-stats',
+    portraitMap: '191-map',
+    seed: 'heritage-api-seed',
+  });
+  const { worldId } = await saveInitialWorld(db, initial, {
+    name: '전투 중 초기화',
+    turnTermMinutes: 60,
+    endYear: 200,
+    replayFormat: 3,
+    featureData: { 'heritage-v1': { version: 1 } },
+  });
+  await controlClock(db, worldId, 'start');
+  const ruler = initial.generals.find((row) => row.officerLevel === 12)!;
+  const battleId = await openBattle(db, worldId, ruler.id);
+  await controlClock(db, worldId, 'pause');
+  const current = await db.world.findUniqueOrThrow({ where: { id: worldId } });
+  const binding = { worldId, expectedUserId: administrator.id, idempotencyKey: randomUUID() };
+  const intent = {
+    confirmName: current.name,
+    expectedRevision: current.clockRevision,
+    reason: '전투 중 초기화 검증',
+  };
+  expect((await rpc('admin.world.requestReset', { ...binding, ...intent }, administrator)).status).toBe(200);
+  await advance(worldId);
+  expect((await rpc('admin.world.resetRequest', binding, administrator)).data?.status).toBe('APPLIED');
+  const ended = await db.world.findUniqueOrThrow({ where: { id: worldId } });
+  const reset = await db.inputEvent.findFirstOrThrow({ where: { worldId, kind: 'admin.world.reset' } });
+  const step = await db.inputEvent.findFirstOrThrow({ where: { worldId, kind: 'battle.step' } });
+  expect(step.idempotencyKey).toContain(battleId);
+  expect(step.sequence).toBe(reset.sequence! - 1);
+  expect(ended).toMatchObject({ status: 'ENDED', actionSequence: reset.sequence });
 }, 120000);
 
 it('AC-P2-33 중첩 배분의 키 순서가 다른 대기 재요청은 같은 입력을 한 번만 차감한다', async () => {
@@ -1145,15 +1268,16 @@ it('AC-P2-33 실제 생성 차감·관리자 종료 반환은 재생 해시를 �
   const general = await db.general.findUniqueOrThrow({ where: { worldId_userId: { worldId: id, userId: player.id } } });
   expect([general.leadership, general.strength, general.intel]).toEqual([73, 70, 63]);
   const event = await db.inputEvent.findFirstOrThrow({ where: { worldId: id, kind: 'general.create' } });
-  expect(event.result).toMatchObject({ heritage: { version: 1, cost: 6, bonus: { leadership: 3, intel: 3 } } });
-  const before = hashState(await db.$transaction((tx) => loadReplayState(tx, id)));
+  expect(event.result).toMatchObject({ heritage: { version: 2, cost: 6000, bonus: { leadership: 3, intel: 3 } } });
+  // 끝낼 때 대회와 경매가 맡은 것을 정리하므로 정리한 상태와 견준다. 유산 반환은 해시에 들어가지 않는다.
+  const before = hashState(closeReplayContests(await db.$transaction((tx) => loadReplayState(tx, id))));
   await expect(end(id, administrator, true)).rejects.toThrow('heritage-save-failure');
   expect((await invariant(player)).balance).toBe(0);
   expect((await db.world.findUniqueOrThrow({ where: { id } })).status).toBe('PAUSED');
   await advance(id);
   expect((await db.world.findUniqueOrThrow({ where: { id } })).status).toBe('ENDED');
   expect(await db.worldResult.findUnique({ where: { worldId: id } })).toBeNull();
-  expect((await invariant(player)).balance).toBe(6);
+  expect((await invariant(player)).balance).toBe(6000);
   expect(hashState(await db.$transaction((tx) => loadReplayState(tx, id)))).toBe(before);
   const archive = await exportReplay(db, id);
   expect(replayToEnd(archive)).toEqual(archive.end);
@@ -1191,7 +1315,7 @@ it('AC-P2-33 생성 저장 실패는 차감·원장·장수를 함께 롤백하�
   const id = await world(),
     request = await admit(id, player);
   await expect(advance(id, 0, true)).rejects.toThrow('heritage-save-failure');
-  expect((await invariant(player)).balance).toBe(6);
+  expect((await invariant(player)).balance).toBe(6000);
   expect(await db.general.findUnique({ where: { worldId_userId: { worldId: id, userId: player.id } } })).toBeNull();
   expect((await db.inputEvent.findFirstOrThrow({ where: { worldId: id, kind: 'general.create' } })).status).toBe(
     'PENDING',
@@ -1211,7 +1335,7 @@ it('AC-P2-33 탈퇴 몰수와 뒤늦은 강제 종료 반환은 잔액을 되살
     request = await admit(id, player);
   await advance(id);
   expect((await request.result).data?.status).toBe('created');
-  expect((await invariant(player)).balance).toBe(2);
+  expect((await invariant(player)).balance).toBe(2000);
   await withdrawAccount(db, {
     userId: player.id,
     sessionId: player.sessionId,
@@ -1227,7 +1351,7 @@ it('AC-P2-33 탈퇴 몰수와 뒤늦은 강제 종료 반환은 잔액을 되살
       .filter((entry) => entry.kind === 'FORFEIT')
       .map((entry) => entry.delta)
       .sort((a, b) => a - b),
-  ).toEqual([-6, -2]);
+  ).toEqual([-6000, -2000]);
   expect(result.entries.filter((entry) => entry.kind === 'CREATION_REFUND')).toHaveLength(1);
   expect((await rpc('heritage.mine', undefined, player)).status).toBe(401);
 }, 120000);
@@ -1238,7 +1362,7 @@ it('AC-P2-33 끈 월드·잘못된 배분은 차감하지 않고 원장의 수�
   const id = await world({ enabled: false }),
     on = await world();
   expect((await rpc('general.mine', { worldId: id }, player)).data!.creationRules.heritage).toMatchObject({
-    balance: 2,
+    balance: 2000,
     perStat: 3,
     perGeneral: 6,
   });
@@ -1248,7 +1372,7 @@ it('AC-P2-33 끈 월드·잘못된 배분은 차감하지 않고 원장의 수�
   ).toBe(400);
   expect((await rpc('general.create', { ...payload(on), expectedUserId: (await user()).id }, player)).status).toBe(409);
   expect((await rpc('general.create', { ...payload(on), heritage: { leadership: 4 } }, player)).error?.message).toBe(
-    '유산 배분을 확인하세요.',
+    '유산을 나눈 값이 맞지 않습니다.',
   );
   expect(await db.inputEvent.count({ where: { worldId: { in: [id, on] }, kind: 'general.create' } })).toBe(0);
   const entry = (await invariant(player)).entries[0]!;
@@ -1261,7 +1385,7 @@ it('AC-P2-33 끈 월드·잘못된 배분은 차감하지 않고 원장의 수�
   await expect(
     sql.query('UPDATE "HeritageAccount" SET balance=-1 WHERE "userId"=$1', [player.id]),
   ).rejects.toMatchObject({ code: '23514' });
-  expect((await invariant(player)).balance).toBe(2);
+  expect((await invariant(player)).balance).toBe(2000);
 }, 120000);
 
 it('AC-P2-33 정상 종료의 지급을 직접 재호출해도 한 번만 지급하며 종료 기록도 중복 생성하지 못한다', async () => {
@@ -1279,7 +1403,7 @@ it('AC-P2-33 정상 종료의 지급을 직접 재호출해도 한 번만 지급
   });
   await expect(db.worldResult.create({ data: result })).rejects.toMatchObject({ code: 'P2002' });
   const ledger = await invariant(player);
-  expect(ledger.balance).toBe(2);
+  expect(ledger.balance).toBe(2000);
   expect(ledger.entries).toHaveLength(1);
 }, 120000);
 
@@ -1299,7 +1423,7 @@ it('AC-P2-33 반환을 다른 요청 번호로 다시 호출해도 최초 사용
     await refundHeritageCreations(repository, id, 'ADMIN_END', { requestId: randomUUID() });
   });
   const after = await invariant(player);
-  expect(after.balance).toBe(6);
+  expect(after.balance).toBe(6000);
   expect(after.entries).toEqual(before.entries);
   expect(after.entries.filter((entry) => entry.kind === 'CREATION_REFUND')).toHaveLength(1);
 }, 120000);
@@ -1312,9 +1436,9 @@ it('AC-P2-33 최근 20개 기록만 최신 순서로 보이며 월드를 지워�
   await db.world.delete({ where: { id: deletedWorld } });
   const mine = await rpc('heritage.mine', undefined, player);
   expect(mine.status).toBe(200);
-  expect(mine.data!.balance).toBe(42);
+  expect(mine.data!.balance).toBe(42000);
   expect(mine.data!.entries.map((entry) => entry.id)).toEqual(entries.slice(0, 20).map((entry) => String(entry.id)));
-  expect(mine.data!.entries[0]).toMatchObject({ worldId: deletedWorld, worldName: null, delta: 2 });
+  expect(mine.data!.entries[0]).toMatchObject({ worldId: deletedWorld, worldName: null, delta: 2000 });
   expect((await invariant(player)).entries).toHaveLength(21);
 }, 120000);
 
@@ -1363,7 +1487,7 @@ it('AC-P2-33 기본 방침만 직접 바꾼 12개월도 활동으로 세고 형�
     ),
     JSON.stringify(rows.map(({ status, tick, result }) => ({ status, tick, result }))),
   ).toBe(true);
-  expect((await invariant(player)).balance).toBe(1);
+  expect((await invariant(player)).balance).toBe(1000);
   await expect(sql.query('UPDATE "World" SET "replayFormat"=2 WHERE id=$1', [id])).rejects.toMatchObject({
     code: '23514',
   });
@@ -1398,7 +1522,7 @@ it.each(Array.from({ length: 20 }, (_, index) => index + 1))(
     expect(ledger.entries.filter((entry) => entry.kind === 'CREATION_REFUND')).toHaveLength(1);
     expect(
       ledger.entries.filter((entry) => entry.kind === 'FORFEIT').reduce((sum, entry) => sum + entry.delta, 0),
-    ).toBe(-6);
+    ).toBe(-6000);
     expect(ledger.entries.filter((entry) => entry.kind === 'SEASON_CREDIT')).toHaveLength(3);
   },
   120000,
@@ -1420,7 +1544,7 @@ it.each(Array.from({ length: 20 }, (_, index) => index + 1))(
       created = response.data?.status === 'created',
       ledger = await invariant(player);
     if (!created) expect(response).toMatchObject({ status: 409, error: { message: '유산 포인트가 부족합니다.' } });
-    expect(ledger.balance).toBe(created ? 0 : 6);
+    expect(ledger.balance).toBe(created ? 0 : 6000);
     expect(
       ledger.entries.filter((entry) => entry.kind === 'CREATION_REFUND' && entry.worldId === original),
     ).toHaveLength(1);
@@ -1448,7 +1572,7 @@ it.each(Array.from({ length: 20 }, (_, index) => index))(
     const response = await request.result,
       ledger = await invariant(player);
     if (!applied) expect(response.data?.status).not.toBe('created');
-    expect(ledger.balance).toBe(6);
+    expect(ledger.balance).toBe(6000);
     expect(ledger.entries.filter((entry) => entry.kind === 'CREATION_SPEND' && entry.worldId === id)).toHaveLength(
       applied ? 1 : 0,
     );
@@ -1459,3 +1583,313 @@ it.each(Array.from({ length: 20 }, (_, index) => index))(
   },
   120000,
 );
+
+it('유산 혜택은 확인한 가격으로 한 번만 결제하고 단계와 월말 재생을 보존한다', async () => {
+  const player = await user();
+  const other = await user();
+  await earnWins(player, 2);
+  const worldId = await world({ actor: player, benefits: true });
+  const input = { worldId, expectedGeneralId: 1, expectedCost: 600, benefit: 'domesticSuccess', level: 2 };
+  await authzCase('heritage.benefits', 'success', async () => {
+    expect((await rpc('heritage.benefits', { worldId }, player)).data).toMatchObject({ enabled: true, balance: 4000 });
+  })();
+  await authzCase('heritage.benefits', 'otherUser', async () => {
+    expect((await rpc('heritage.benefits', { worldId }, other)).status).toBe(404);
+  })();
+  await authzCase('heritage.purchase', 'otherUser', async () => {
+    expect((await rpc('heritage.purchase', input, other)).status).toBe(404);
+  })();
+  expect((await rpc('heritage.purchase', { ...input, expectedCost: 200 }, player)).status).toBe(409);
+  await authzCase('heritage.purchase', 'success', async () => {
+    const first = await rpc('heritage.purchase', input, player);
+    expect(first.data).toMatchObject({ status: 'pending' });
+    expect((await rpc('heritage.purchase', input, player)).data).toEqual(first.data);
+  })();
+  expect((await rpc('heritage.benefits', { worldId }, player)).data).toMatchObject({
+    balance: 4000,
+    latest: { status: 'PENDING' },
+  });
+  await advance(worldId, 0);
+  expect((await rpc('heritage.benefits', { worldId }, player)).data).toMatchObject({
+    balance: 3400,
+    options: expect.arrayContaining([expect.objectContaining({ benefit: 'domesticSuccess', level: 2 })]),
+    latest: { status: 'APPLIED' },
+  });
+  expect(
+    (await rpc('heritage.mine', undefined, player)).data?.entries.filter(({ kind }) => kind === 'BENEFIT_SPEND'),
+  ).toMatchObject([{ worldId, delta: -600 }]);
+  expect((await rpc('heritage.purchase', input, player)).status).toBe(409);
+  await advance(worldId, TICKS_PER_MONTH);
+  const archive = await exportReplay(db, worldId);
+  expect(replayArchive(archive, 1)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
+});
+
+it('전투 특기 유산의 확인 가격과 중복 요청과 초기화를 저장하고 예약은 월말에도 남는다', async () => {
+  const player = await user();
+  const other = await user();
+  const worldId = await world({ actor: player, specialty: true });
+  await db.heritageAccount.create({ data: { userId: player.id, balance: 6000 } });
+  const reserve = {
+    worldId,
+    requestId: randomUUID(),
+    expectedGeneralId: 1,
+    expectedCost: 4000,
+    action: { action: 'reserve', specialty: '기병' },
+  };
+  await authzCase('heritage.specialty', 'otherUser', async () => {
+    expect((await rpc('heritage.specialty', reserve, other)).status).toBe(404);
+  })();
+  expect((await rpc('heritage.specialty', { ...reserve, expectedCost: 3999 }, player)).status).toBe(409);
+  await authzCase('heritage.specialty', 'success', async () => {
+    const first = await rpc('heritage.specialty', reserve, player);
+    expect(first.status).toBe(200);
+    expect((await rpc('heritage.specialty', reserve, player)).data).toEqual(first.data);
+  })();
+  await advance(worldId, 0);
+  expect((await rpc('heritage.benefits', { worldId }, player)).data).toMatchObject({
+    balance: 2000,
+    specialty: { current: '보병', next: '기병', resetCost: 1000 },
+  });
+  const reset = { ...reserve, requestId: randomUUID(), expectedCost: 1000, action: { action: 'reset' } };
+  expect((await rpc('heritage.specialty', reset, player)).status).toBe(200);
+  await advance(worldId, 0);
+  expect((await rpc('heritage.benefits', { worldId }, player)).data).toMatchObject({
+    balance: 1000,
+    specialty: { current: null, next: '기병' },
+  });
+  await advance(worldId, TICKS_PER_MONTH);
+  // 예약한 특기는 원작처럼 시작 3년 뒤 1월에 나이가 찼을 때 받는다. 그때까지는 예약이 남는다.
+  expect((await rpc('heritage.benefits', { worldId }, player)).data).toMatchObject({
+    balance: 1000,
+    specialty: { current: null, next: '기병' },
+  });
+  expect(await db.heritageEntry.count({ where: { worldId, kind: 'BENEFIT_SPEND' } })).toBe(2);
+  const archive = await exportReplay(db, worldId);
+  expect(replayArchive(archive, 1)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
+});
+
+it('AC-INT-32-6 전투에 나간 장수는 접수에서도 처리에서도 특기를 초기화하지 못하고 포인트를 내지 않는다', async () => {
+  const player = await user();
+  const worldId = await world({ actor: player, specialty: true });
+  await db.heritageAccount.create({ data: { userId: player.id, balance: 3000 } });
+  const reset = {
+    worldId,
+    requestId: randomUUID(),
+    expectedGeneralId: 1,
+    expectedCost: 1000,
+    action: { action: 'reset' },
+  };
+  // 전투가 열리기 전에 접수한 요청도 전투가 열린 뒤에는 처리하지 않는다.
+  expect((await rpc('heritage.specialty', reset, player)).status).toBe(200);
+  await openBattle(db, worldId, 1);
+  const denied = await rpc('heritage.specialty', { ...reset, requestId: randomUUID() }, player);
+  expect(denied).toMatchObject({
+    status: 409,
+    error: { message: '전투가 끝난 뒤에 특기를 초기화할 수 있습니다.' },
+  });
+  await advance(worldId, 0);
+  expect(await db.inputEvent.findFirstOrThrow({ where: { worldId, kind: 'heritage.combatSpecialty' } })).toMatchObject({
+    status: 'REJECTED',
+    result: { code: 'BATTLE_BUSY' },
+  });
+  expect((await db.heritageAccount.findUniqueOrThrow({ where: { userId: player.id } })).balance).toBe(3000);
+  expect((await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } })).special).toBe('che_보병');
+}, 60_000);
+
+it.each([false, true])('유산 능력치 초기화는 기수당 한 번 배분한다 (직접 배분 %s)', async (manual) => {
+  const player = await user();
+  // 능력치 초기화는 직접 만든 장수만 쓴다. 맡은 NPC는 거부되므로 실제 생성 경로로 장수를 만든다.
+  const worldId = await world({ specialty: true });
+  const created: Partial<ReturnType<typeof payload>> = payload(worldId);
+  delete created.heritage;
+  const creation = await admit(worldId, player, created);
+  await advance(worldId);
+  expect((await creation.result).status).toBe(200);
+  const generalId = (await db.general.findUniqueOrThrow({ where: { worldId_userId: { worldId, userId: player.id } } }))
+    .id;
+  if (manual) await db.heritageAccount.create({ data: { userId: player.id, balance: 1_000 } });
+  const request = {
+    worldId,
+    requestId: randomUUID(),
+    expectedGeneralId: generalId,
+    expectedCost: manual ? 1_000 : 0,
+    stats: { leadership: 70, strength: 65, intel: 65, politics: 38, charm: 37 },
+    ...(manual ? { bonus: { strength: 3 } } : {}),
+  };
+  await authzCase('heritage.statReset', 'otherUser', async () => {
+    expect((await rpc('heritage.statReset', request, await user())).status).toBe(404);
+  })();
+  expect((await rpc('heritage.statReset', { ...request, stats: { ...request.stats, intel: 1 } }, player)).status).toBe(
+    409,
+  );
+  await authzCase('heritage.statReset', 'success', async () => {
+    const first = await rpc('heritage.statReset', request, player);
+    expect(first.status).toBe(200);
+    expect((await rpc('heritage.statReset', request, player)).data).toEqual(first.data);
+  })();
+  await advance(worldId);
+  const { heritageStatReset, leadership, strength, intel, politics, charm } = await db.general.findUniqueOrThrow({
+    where: { worldId_id: { worldId, id: generalId } },
+  });
+  expect(heritageStatReset).toBe(true);
+  if (manual) expect([leadership, strength, intel, politics, charm]).toEqual([70, 68, 65, 38, 37]);
+  else {
+    const total = leadership + strength + intel + politics! + charm!;
+    expect(total).toBeGreaterThanOrEqual(278);
+    expect(total).toBeLessThanOrEqual(280);
+  }
+  expect((await rpc('heritage.statReset', { ...request, requestId: randomUUID() }, player)).status).toBe(409);
+  expect((await rpc('heritage.benefits', { worldId }, player)).data).toMatchObject({
+    balance: 0,
+    statReset: { used: true },
+  });
+  expect(await db.heritageEntry.count({ where: { worldId, kind: 'BENEFIT_SPEND' } })).toBe(manual ? 1 : 0);
+  await advance(worldId, TICKS_PER_MONTH);
+  const archive = await exportReplay(db, worldId);
+  expect(replayArchive(archive, 1)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
+});
+
+it('유산 턴 시간 초기화는 다음 턴을 유지하고 다다음 턴과 재생에 한 번 적용한다', async () => {
+  const player = await user();
+  const worldId = await world({ actor: player, specialty: true, turnTime: true });
+  await db.heritageAccount.create({ data: { userId: player.id, balance: 3000 } });
+  const request = { worldId, requestId: randomUUID(), expectedGeneralId: 1, expectedCost: 1000 };
+  const buy = (input = request) => rpc('heritage.turnTime', input, player);
+  await authzCase('heritage.turnTime', 'otherUser', async () => {
+    expect((await rpc('heritage.turnTime', request, await user())).status).toBe(404);
+  })();
+  expect((await buy({ ...request, expectedCost: 999 })).status).toBe(409);
+  await authzCase('heritage.turnTime', 'success', async () => {
+    const first = await buy();
+    expect(first.status).toBe(200);
+    expect((await buy()).data).toEqual(first.data);
+  })();
+  expect((await buy({ ...request, requestId: randomUUID() })).status).toBe(409);
+  await advance(worldId);
+  const general = () => db.general.findUniqueOrThrow({ where: { worldId_id: { worldId, id: 1 } } });
+  expect((await general()).nextTurnTick).toBe(100);
+  const quote = (await rpc('heritage.benefits', { worldId }, player)).data;
+  expect(quote).toMatchObject({ balance: 2000, turnTime: { cost: null, pendingTick: expect.any(Number) } });
+  if (!quote?.enabled || quote.turnTime?.pendingTick == null) throw Error('새 턴 시간이 없습니다.');
+  const pendingTick = quote.turnTime.pendingTick;
+  expect(pendingTick).toBeGreaterThanOrEqual(TICKS_PER_MONTH);
+  expect(pendingTick).not.toBe(TICKS_PER_MONTH + 100);
+  await advance(worldId, 100);
+  expect(await general()).toMatchObject({ nextTurnTick: pendingTick, heritageTurnTime: { resets: 1, offset: null } });
+  await advance(worldId, TICKS_PER_MONTH * 2);
+  expect((await general()).nextTurnTick).toBe(pendingTick + TICKS_PER_MONTH);
+  expect(await db.heritageEntry.count({ where: { worldId, kind: 'BENEFIT_SPEND' } })).toBe(1);
+  const archive = await exportReplay(db, worldId);
+  expect(replayArchive(archive, 2)).toEqual(archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })));
+});
+
+it('성장 특기 월드는 3년까지 기다렸다가 내정 특기와 예약 전투 특기를 함께 얻는다', async () => {
+  const player = await user();
+  const worldId = await world({ actor: player, specialty: 'growth' });
+  await db.heritageAccount.create({ data: { userId: player.id, balance: 4000 } });
+  const reply = await rpc(
+    'heritage.specialty',
+    {
+      worldId,
+      requestId: randomUUID(),
+      expectedGeneralId: 1,
+      expectedCost: 4000,
+      action: { action: 'reserve', specialty: '기병' },
+    },
+    player,
+  );
+  expect(reply.status).toBe(200);
+  await advance(worldId, TICKS_PER_MONTH);
+  expect((await rpc('heritage.benefits', { worldId }, player)).data).toMatchObject({
+    specialty: { current: null, next: '기병' },
+  });
+  await advance(worldId, TICKS_PER_MONTH * 37);
+  expect((await rpc('heritage.benefits', { worldId }, player)).data).toMatchObject({
+    specialty: { current: '기병', next: null },
+  });
+  const logs = await db.generalLog.findMany({
+    where: { worldId, generalId: 1, commandKey: 'specialty.growth' },
+    orderBy: { ordinal: 'asc' },
+  });
+  expect(logs.map(({ text }) => text)).toEqual([
+    expect.stringContaining('내정 특기'),
+    '전투 특기 【기병】을 익혔습니다!',
+  ]);
+  const archive = await exportReplay(db, worldId);
+  expect(replayArchive(archive, archive.months.length)).toEqual(
+    archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })),
+  );
+});
+
+it('미접속 퇴장 시 미사용 특기 예약을 한 번만 반환한다', async () => {
+  const player = await user();
+  const worldId = await world({ actor: player, specialty: 'growth', inactive: true, turnTermMinutes: 1440 });
+  await db.heritageAccount.create({ data: { userId: player.id, balance: 4000 } });
+  expect(
+    (
+      await rpc(
+        'heritage.specialty',
+        {
+          worldId,
+          requestId: randomUUID(),
+          expectedGeneralId: 1,
+          expectedCost: 4000,
+          action: { action: 'reserve', specialty: '기병' },
+        },
+        player,
+      )
+    ).status,
+  ).toBe(200);
+  await advance(worldId, 0);
+  expect((await rpc('heritage.mine', undefined, player)).data?.balance).toBe(0);
+  const { inactiveRemovalTick } = await import('../packages/rules/src/index');
+  const exit = inactiveRemovalTick(0, 1440);
+  await advance(worldId, exit);
+  await advance(worldId, exit + TICKS_PER_MONTH);
+  const ledger = (await rpc('heritage.mine', undefined, player)).data;
+  expect(ledger?.balance).toBe(4000);
+  expect(ledger?.entries.filter(({ kind }) => kind === 'SPECIALTY_REFUND')).toMatchObject([{ delta: 4000 }]);
+  const archive = await exportReplay(db, worldId);
+  expect(replayArchive(archive, archive.months.length)).toEqual(
+    archive.months.map(({ tick, stateHash }) => ({ tick, stateHash })),
+  );
+}, 60_000);
+
+for (const path of [
+  'heritage.benefits',
+  'heritage.purchase',
+  'heritage.specialty',
+  'heritage.turnTime',
+  'heritage.statReset',
+] as const) {
+  for (const category of ['unauthenticated', 'sanctioned', 'invalidInput'] as const) {
+    it(
+      `유산 혜택 접근 경계 ${path} ${category}`,
+      authzCase(path, category, async () => {
+        const player = await user();
+        const worldId = await world({ actor: player, benefits: true });
+        if (category === 'sanctioned')
+          await db.user.update({ where: { id: player.id }, data: { status: 'SANCTIONED' } });
+        const input = {
+          worldId: category === 'invalidInput' ? 1 : worldId,
+          ...(path === 'heritage.purchase'
+            ? { expectedGeneralId: 1, expectedCost: 1, benefit: 'evasion', level: 1 }
+            : path === 'heritage.specialty'
+              ? { requestId: randomUUID(), expectedGeneralId: 1, expectedCost: 1000, action: { action: 'reset' } }
+              : path === 'heritage.turnTime'
+                ? { requestId: randomUUID(), expectedGeneralId: 1, expectedCost: 1000 }
+                : path === 'heritage.statReset'
+                  ? {
+                      requestId: randomUUID(),
+                      expectedGeneralId: 1,
+                      expectedCost: 0,
+                      stats: { leadership: 55, strength: 55, intel: 55 },
+                    }
+                  : {}),
+        };
+        const result = await rpc(path, input, category === 'unauthenticated' ? undefined : player);
+        expect(result.error?.data.code).toBe(category === 'invalidInput' ? 'BAD_REQUEST' : 'UNAUTHORIZED');
+      }),
+    );
+  }
+}

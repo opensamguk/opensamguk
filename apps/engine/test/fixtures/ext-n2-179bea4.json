@@ -1388,7 +1388,7 @@
             "nationCommand": null,
             "result": {
               "code": "BAD_TARGET",
-              "message": "자기 국가 도시에는 계략을 쓸 수 없습니다."
+              "message": "자국 도시에는 계략을 쓸 수 없습니다."
             },
             "afterRuleTurnState": {
               "presetRules": {
@@ -1825,7 +1825,7 @@
                 "tick": 100,
                 "commandKey": "sabotage",
                 "kind": "failure",
-                "text": "BAD_TARGET: 자기 국가 도시에는 계략을 쓸 수 없습니다."
+                "text": "BAD_TARGET: 자국 도시에는 계략을 쓸 수 없습니다."
               },
               "BattleLog": [],
               "NationHistoryNewEvents": []
@@ -4046,7 +4046,7 @@
             "nationCommand": null,
             "result": {
               "code": "BAD_TARGET",
-              "message": "자기 국가 도시에는 계략을 쓸 수 없습니다."
+              "message": "자국 도시에는 계략을 쓸 수 없습니다."
             },
             "afterRuleTurnState": {
               "presetRules": {
@@ -4483,7 +4483,7 @@
                 "tick": 100,
                 "commandKey": "incite",
                 "kind": "failure",
-                "text": "BAD_TARGET: 자기 국가 도시에는 계략을 쓸 수 없습니다."
+                "text": "BAD_TARGET: 자국 도시에는 계략을 쓸 수 없습니다."
               },
               "BattleLog": [],
               "NationHistoryNewEvents": []
@@ -6775,7 +6775,7 @@
             "nationCommand": null,
             "result": {
               "code": "BAD_TARGET",
-              "message": "자기 국가 도시에는 계략을 쓸 수 없습니다."
+              "message": "자국 도시에는 계략을 쓸 수 없습니다."
             },
             "afterRuleTurnState": {
               "presetRules": {
@@ -7212,7 +7212,7 @@
                 "tick": 100,
                 "commandKey": "plunder",
                 "kind": "failure",
-                "text": "BAD_TARGET: 자기 국가 도시에는 계략을 쓸 수 없습니다."
+                "text": "BAD_TARGET: 자국 도시에는 계략을 쓸 수 없습니다."
               },
               "BattleLog": [],
               "NationHistoryNewEvents": []

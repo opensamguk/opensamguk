@@ -120,7 +120,7 @@ describe('T2-07 / AC-M2-06 형식3 조약 handler 단위 경계', () => {
         recipientNationId: 2,
         fromParty: { generalId: null, name: '조약 기록', nation: null },
         toParty: { generalId: null, name: '국가2', nation: { id: 2, name: '국가2', color: '#0000ff' } },
-        body: '국가1 국가가 조약을 파기했습니다. 지금까지 파기 1회입니다.',
+        body: '국가1 국가가 조약을 파기했습니다. 지금까지 1번 파기했습니다.',
         sentAt: new Date('2026-10-24T00:00:00Z'),
         year: 191,
         month: 1,

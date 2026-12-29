@@ -250,7 +250,7 @@ test('T3-06 AC-M3-04 정식191 장수 검색·감사·자동 조회 금지·오�
       );
       trigger = true;
       await page.getByRole('button', { name: '찾기', exact: true }).click();
-      await expect(page.getByRole('alert')).toContainText('조회하지 못했습니다.');
+      await expect(page.getByRole('alert')).toContainText('불러오지 못했습니다.');
       await expect(page.getByRole('table')).toHaveCount(0);
       await expect(page.locator('main')).not.toContainText(email);
       await expect(page.locator('main')).not.toContainText('owned admin UI fixture');
@@ -301,7 +301,7 @@ test('T3-06 AC-M3-04 상세 수동 조회·제재51건 경계·텍스트·다른
     await input.press('Enter');
     await expect(detail).toContainText(account.email);
     await expect(detail).toContainText('전체51건 중50건');
-    await expect(detail).toContainText('표시하지 않은 제재가 있습니다.');
+    await expect(detail).toContainText('표시하지 않은 제재가 더 있습니다.');
     await expect(detail.getByRole('list', { name: '제재 이력 목록' }).getByRole('listitem')).toHaveCount(50);
     await expect(detail).toContainText(reason);
     expect(await detail.locator('script,img').count()).toBe(0);
@@ -331,7 +331,7 @@ test('T3-06 AC-M3-04 상세 수동 조회·제재51건 경계·텍스트·다른
     expect(requests).toHaveLength(2);
     await input.fill(randomUUID());
     await submit.click();
-    await expect(detail.getByRole('alert')).toContainText('조회하지 못했습니다.');
+    await expect(detail.getByRole('alert')).toContainText('불러오지 못했습니다.');
     await expect(detail).not.toContainText(other.email);
     expect(requests).toHaveLength(3);
     expect(await db.auditLog.count({ where: { actorUserId: admin.userId, action: 'user.view' } })).toBe(count + 3);
@@ -341,7 +341,7 @@ test('T3-06 AC-M3-04 상세 수동 조회·제재51건 경계·텍스트·다른
     await cleanup(async () => {
       await input.fill(actor.userId);
       await submit.click();
-      await expect(detail.getByRole('alert')).toContainText('조회하지 못했습니다.');
+      await expect(detail.getByRole('alert')).toContainText('불러오지 못했습니다.');
       await expect(detail).not.toContainText(account.email);
       expect(await db.auditLog.count({ where: { actorUserId: admin.userId, action: 'user.view' } })).toBe(count + 3);
     }, [() => page.unrouteAll({ behavior: 'wait' })]);

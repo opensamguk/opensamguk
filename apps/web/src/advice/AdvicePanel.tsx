@@ -27,7 +27,7 @@ const TONE: Record<AdviceItem['source'], TagTone> = { operation: 'accent', notic
 
 type Notice = { kind: 'ok' | 'stale' | 'error'; text: string } | null;
 
-// 메인 명령 목록 칸의 군사 조언 (T3-08). 편집기와 같은 칸이라 지도에서 도시를 골라도 다시 만들지 않는다.
+// 예턴 창의 군사 조언 (T3-08). 편집기와 같은 칸이라 지도에서 도시를 골라도 다시 만들지 않는다.
 // 넣기는 turns.edit의 put으로 1번 칸에 바로 저장한다. 저장하지 않은 초안은 덮거나 대신 저장하지 않는다.
 export function AdvicePanel({ worldId, draft }: { worldId: string; draft: TurnDraftState }) {
   const trpc = useTRPC();
@@ -94,7 +94,7 @@ export function AdvicePanel({ worldId, draft }: { worldId: string; draft: TurnDr
         text:
           code === 'UNAUTHORIZED'
             ? '다시 로그인해야 저장할 수 있습니다.'
-            : (serverMessage(error) ?? '넣지 못했습니다. 연결을 확인하고 다시 시도하세요.'),
+            : (serverMessage(error) ?? '넣지 못했습니다. 인터넷 연결을 살펴 주세요.'),
       });
       await refresh();
     },
@@ -185,7 +185,7 @@ export function AdvicePanel({ worldId, draft }: { worldId: string; draft: TurnDr
                       <Tag tone={TONE[item.source]}>{SOURCE_LABEL[item.source]}</Tag>
                       <span className={styles.command}>
                         {item.commandName}
-                        {item.argsLabel ? ` · ${item.argsLabel}` : ''}
+                        {item.argsLabel ? `, ${item.argsLabel}` : ''}
                       </span>
                       {item.nation ? <NationBadge name={item.nation.name} color={item.nation.color} /> : null}
                     </div>
@@ -254,7 +254,7 @@ export function AdvicePanel({ worldId, draft }: { worldId: string; draft: TurnDr
                       data-advice-source={skip.source}
                       data-testid="advice-skipped"
                     >
-                      {SOURCE_LABEL[skip.source]} · {commandName(skip.commandKey)} ({skip.message})
+                      {SOURCE_LABEL[skip.source]}, {commandName(skip.commandKey)} ({skip.message})
                     </li>
                   ))}
                 </ul>

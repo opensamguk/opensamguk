@@ -1,12 +1,24 @@
+import { pigment } from '../apps/web/src/ui/color';
 import { expect, test, type Page } from '@playwright/test';
 import { appOrigin, createAccount } from './account';
-import { e2eWorld, setTurns, turns, waitNextTurn, waitTurnWindow } from './game';
-import { putPicked } from './commandPicker';
+import {
+  e2eWorld,
+  setTurns,
+  turns,
+  waitNextTurn,
+  waitTurnWindow,
+  openFromMenu,
+  openGameMenu,
+  openOverview,
+  openPanel,
+  openTurns,
+} from './game';
+import { pickerRegion, putPicked } from './commandPicker';
 import { bindGeneral, query } from './world';
 
-// T1-16 · AC-M1-19: 실제 PostgreSQL·서버·엔진·Chromium으로 메인 작업 화면을 검증한다.
-// 소유자 UI 정정(2026-10-21)에 따라 지도·명령 목록·도시·국가·장수·기록이 한 메인 화면에 함께 있고,
-// 지도에서 도시를 골라도 메인을 떠나지 않는다. 명령 목록 칸은 T1-15의 30칸 편집기이며 같은 메인에서 입력·저장·충돌 안내를 본다.
+// T1-16 · AC-M1-19: 실제 PostgreSQL·서버·엔진·Chromium으로 게임 화면을 검증한다.
+// 게임 화면은 성 화면 하나다 (D-131). 장수, 국가, 도시, 기록, 예턴은 성 위의 창 자리 하나에 열리고, 전체 지도는 같은 화면에서
+// 바꿔 본다. 지도에서 도시를 골라도 화면을 떠나지 않으며, 예턴 창은 T1-15의 30칸 편집기다.
 // 월드는 pnpm dev 엔진이 돌리는 첫 RUNNING 월드(e2eWorld, 턴 1분)라 실제 엔진이 시험 중에 턴과 월간 정산을 처리한다.
 
 interface MapData {
@@ -52,8 +64,17 @@ test.beforeAll(async ({ browser }) => {
 async function openMain(page: Page, search = '') {
   await page.goto(`/w/${ctx.worldId}${search}`);
   await expect(page.getByRole('heading', { level: 1, name: '군략도' })).toBeVisible();
-  await expect(page.getByTestId('world-map').locator('[data-city-key]')).toHaveCount(94);
+  await expect(page.getByTestId('map-stage')).toHaveAttribute('data-view', 'city');
 }
+
+// 전체 지도로 바꾸고 94개 도시가 다 그려진 지도를 돌려준다.
+async function overview(page: Page) {
+  const map = await openOverview(page);
+  await expect(map.locator('[data-city-key]')).toHaveCount(94);
+  return map;
+}
+
+const toCity = (page: Page) => page.getByTestId('stage-view').filter({ hasText: '내 성으로' }).click();
 
 async function shot(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
@@ -70,14 +91,14 @@ function enemyCity() {
   return city;
 }
 
-// 메인 명령 목록 칸 안의 30칸 편집기
-const editor = (page: Page) => page.getByRole('region', { name: '명령 목록', exact: true }).getByTestId('turn-editor');
+// 예턴 창 안의 30칸 편집기
+const editor = (page: Page) => page.getByTestId('map-stage').getByTestId('turn-editor');
 const row = (page: Page, slot: number) => editor(page).locator(`tr[data-slot="${slot}"]`);
 const draftState = (page: Page) => editor(page).getByTestId('draft-state');
 
 async function pick(page: Page, command: string) {
-  await editor(page).getByLabel('명령 찾기').fill(command);
-  await editor(page).getByRole('radio', { name: command }).check();
+  await pickerRegion(editor(page)).getByLabel('명령 찾기').fill(command);
+  await pickerRegion(editor(page)).getByRole('radio', { name: command }).check();
 }
 
 async function save(page: Page) {
@@ -86,8 +107,14 @@ async function save(page: Page) {
   await expect(draftState(page)).toHaveText('저장된 목록');
 }
 
+// 시험 월드는 시계가 가므로 NPC가 도시를 차지한다. 소유국은 견주기 직전에 다시 받는다.
+async function readMap(page: Page) {
+  ctx.map = await query<MapData>(page.request, 'world.map', { worldId: ctx.worldId });
+}
+
 test.describe('장수가 있는 계정', () => {
   test.use({ storageState: STORAGE });
+  test.beforeEach(({ page }) => readMap(page));
 
   // INT-20 첫 턴 안내: 닫은 기억은 localStorage에 월드별로 남고, 도움말의 다시 보기 링크가 그 기억을 지운다.
   test('첫 턴 안내는 닫으면 새로고침 뒤에도 안 뜨고, 도움말 다시 보기에서 다시 뜬다', async ({ page }) => {
@@ -101,17 +128,18 @@ test.describe('장수가 있는 계정', () => {
 
     await openMain(page);
     await expect(guide).toBeVisible();
-    await expect(guide.getByRole('heading', { level: 2, name: '지도에서 내 도시를 찾으세요' })).toBeVisible();
+    await expect(guide.getByRole('heading', { level: 2, name: '전체 지도에서 이웃을 살피세요' })).toBeVisible();
     await guide.getByRole('button', { name: '안내 닫기' }).click();
     await expect(guide).toHaveCount(0);
     expect(await storedGuide(key)).toBe('1');
 
-    // 새로고침 뒤 home 데이터(명령 목록 30칸)가 다 올라온 뒤에도 안내가 없어야 한다.
+    // 새로고침 뒤 home 데이터(예턴 30칸)가 다 올라온 뒤에도 안내가 없어야 한다.
     await page.reload();
+    await openTurns(page);
     await expect(editor(page).locator('tr[data-slot]')).toHaveCount(30);
     await expect(guide).toHaveCount(0);
 
-    await page.getByRole('navigation', { name: '게임 메뉴' }).getByRole('link', { name: '도움말' }).click();
+    await openFromMenu(page, '도움말');
     await expect(page.getByRole('heading', { level: 1, name: '시작하기' })).toBeVisible();
     await page.getByRole('link', { name: '첫 턴 안내 다시 보기' }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${ctx.worldId}$`));
@@ -125,73 +153,77 @@ test.describe('장수가 있는 계정', () => {
     await expect(page).toHaveURL('/lobby');
   });
 
-  test('메인 한 화면에 지도·명령 목록·도시·국가·장수·기록이 함께 있다', async ({ page }) => {
+  test('성 화면에서 장수, 국가, 도시, 기록, 예턴 창과 전체 지도를 차례로 연다', async ({ page }) => {
     await openMain(page);
-    for (const name of [
-      '지도',
-      '명령 목록',
-      '도시 정보',
-      '국가 정보',
-      '장수 정보',
-      '장수 동향',
-      '개인 기록',
-      '중원 정세',
-    ])
-      await expect(page.getByRole('region', { name, exact: true })).toBeVisible();
+    await expect(page.getByTestId('game-date')).toHaveText(/^\d+년 \d+월$/);
+    await expect(page.getByTestId('next-turn')).toHaveText(/다음 턴까지 \d+:\d\d|턴 처리 중/);
+    const rail = (await page.getByTestId('stage-rail').boundingBox())!;
+    const dock = (await page.getByTestId('stage-dock').boundingBox())!;
 
-    // 원작 R1 배치: 지도 오른쪽에 명령 목록, 지도 아래 도시 정보
-    const mapBox = (await page.getByRole('region', { name: '지도', exact: true }).boundingBox())!;
-    const cmdBox = (await page.getByRole('region', { name: '명령 목록', exact: true }).boundingBox())!;
-    const cityBox = (await page.getByRole('region', { name: '도시 정보', exact: true }).boundingBox())!;
-    expect(cmdBox.x).toBeGreaterThan(mapBox.x + mapBox.width - 1);
-    expect(Math.abs(cmdBox.y - mapBox.y)).toBeLessThan(2);
-    expect(cityBox.y).toBeGreaterThan(mapBox.y + mapBox.height - 1);
+    const general = await openPanel(page, '장수');
+    await expect(general.getByText(ctx.home.general.name, { exact: true }).first()).toBeVisible();
+    await shot(page, '01-general.png');
+    const nation = await openPanel(page, '국가');
+    await expect(nation.getByText(ctx.home.nation!.name).first()).toBeVisible();
+    const city = await openPanel(page, '도시');
+    await expect(city.locator('[data-visibility="detail"]')).toBeVisible();
+    await expect(city.getByRole('meter', { name: /^주민 / })).toBeVisible();
+    const records = await openPanel(page, '기록');
+    for (const name of ['장수 동향', '개인 기록', '중원 정세'])
+      await expect(records.getByRole('region', { name, exact: true })).toBeVisible();
+    await openTurns(page);
+    // 창 자리는 하나다. 예턴을 열면 기록 판은 닫힌다.
+    await expect(records).toHaveCount(0);
+    await expect(editor(page).locator('tr[data-slot]')).toHaveCount(30);
 
-    // 지도: 94도시, 소유국 색, 연결선, 보급, 내 위치
-    const map = page.getByTestId('world-map');
-    const owned = new Map<number, number>();
-    for (const c of ctx.map.cities) if (c.nationId !== null) owned.set(c.nationId, (owned.get(c.nationId) ?? 0) + 1);
-    for (const [nationId, count] of owned)
-      await expect(map.locator(`[data-nation-id="${nationId}"]`)).toHaveCount(count);
+    // 전용 화면도 같은 자리에 창으로 뜬다. 무엇을 열어도 장수 목록과 메뉴는 제자리다 (D-131).
+    for (const link of ['외교', '기록', '순위']) {
+      await openFromMenu(page, link);
+      await expect(page.getByTestId('stage-page')).toBeVisible();
+      await expect(editor(page)).toBeHidden();
+      expect(await page.getByTestId('stage-rail').boundingBox()).toEqual(rail);
+      expect(await page.getByTestId('stage-dock').boundingBox()).toEqual(dock);
+    }
+    await page.getByRole('button', { name: '창 닫기', exact: true }).click();
+    await expect(page.getByTestId('stage-page')).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`/w/${ctx.worldId}$`));
+
+    // 전체 지도: 94도시, 소유국 색, 연결선, 보급, 내 위치
+    const map = await overview(page);
+    await expect(async () => {
+      await readMap(page);
+      const owned = new Map<number, number>();
+      for (const c of ctx.map.cities) if (c.nationId !== null) owned.set(c.nationId, (owned.get(c.nationId) ?? 0) + 1);
+      for (const [nationId, count] of owned)
+        await expect(map.locator(`[data-nation-id="${nationId}"]`)).toHaveCount(count, { timeout: 1000 });
+      // 보급 끊김은 국가 도시만 표시한다. 공백지는 늘 보급이 없다.
+      const cut = ctx.map.cities.filter((c) => !c.supplied && c.nationId !== null).length;
+      await expect(map.locator('[data-cut="true"]')).toHaveCount(cut, { timeout: 1000 });
+    }).toPass({ timeout: 60_000 });
     const firstOwned = ctx.map.cities.find((c) => c.nationId !== null)!;
     const color = ctx.map.nations.find((n) => n.id === firstOwned.nationId)!.color;
     const fill = await map
       .locator(`[data-city-key="${firstOwned.key}"] circle`)
       .last()
       .evaluate((el) => getComputedStyle(el).fill);
-    const hex = color.replace('#', '');
-    const rgb = `rgb(${parseInt(hex.slice(0, 2), 16)}, ${parseInt(hex.slice(2, 4), 16)}, ${parseInt(hex.slice(4, 6), 16)})`;
+    // 지도 점은 범례와 같은 가라앉힌 세력색이다.
+    const rgb = `rgb(${pigment(color).join(', ')})`;
     expect(fill).toBe(rgb);
     expect(await map.locator('line').count()).toBeGreaterThan(90);
-    // 보급 끊김은 국가 도시만 표시한다. 공백지는 늘 보급이 없다.
-    const cut = ctx.map.cities.filter((c) => !c.supplied && c.nationId !== null).length;
-    await expect(map.locator('[data-cut="true"]')).toHaveCount(cut);
     await expect(map.locator('[data-mine="true"]')).toHaveAttribute('data-city-key', String(ctx.home.general.cityKey));
-
-    // 명령 목록은 30칸 편집기, 장수·국가·도시 정보
-    await expect(editor(page).locator('tr[data-slot]')).toHaveCount(30);
-    const general = page.getByRole('region', { name: '장수 정보', exact: true });
-    await expect(general.getByText(ctx.home.general.name, { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole('region', { name: '국가 정보', exact: true }).getByText(ctx.home.nation!.name).first(),
-    ).toBeVisible();
-    const city = page.getByRole('region', { name: '도시 정보', exact: true });
-    await expect(city.locator('[data-visibility="detail"]')).toBeVisible();
-    await expect(city.getByRole('meter', { name: /^주민 / })).toBeVisible();
-    await expect(page.getByTestId('game-date')).toHaveText(/^\d+년 \d+월$/);
-    await expect(page.getByTestId('next-turn')).toHaveText(/다음 턴까지 \d+:\d\d|턴 처리 중/);
     await shot(page, '01-main.png');
   });
 
-  test('지도에서 적 도시를 고르면 메인을 떠나지 않고 도시 정보만 바뀌며 주민 최대치를 보여 준다', async ({ page }) => {
+  test('지도에서 적 도시를 고르면 화면을 떠나지 않고 도시 정보만 바뀌며 주민 최대치를 보여 준다', async ({ page }) => {
     await openMain(page);
-    const city = page.getByRole('region', { name: '도시 정보', exact: true });
+    const city = await openPanel(page, '도시');
     await expect(city.locator(`[data-city-key="${ctx.home.general.cityKey}"]`)).toBeVisible();
+    const map = await overview(page);
     await page.evaluate(() => Object.assign(window, { __sameDocument: true }));
     const enemy = enemyCity();
     const keyPattern = new RegExp(`%22cityKey%22%3A${enemy.key}(?!\\d)`);
     const response = page.waitForResponse((r) => r.url().includes('city.get') && keyPattern.test(r.url()));
-    await page.getByTestId('world-map').locator(`[data-city-key="${enemy.key}"]`).click();
+    await map.locator(`[data-city-key="${enemy.key}"]`).click();
     // D-088에 따라 도시 최대치가 공개되고 현재 주민 수는 서버 응답에서 제외된다.
     const res = await response;
     const procedures = new URL(res.url()).pathname.replace('/trpc/', '').split(',');
@@ -208,14 +240,16 @@ test.describe('장수가 있는 계정', () => {
     await expect(city.getByRole('note')).toContainText('다른 국가의 도시입니다');
     await expect(city.getByRole('meter')).toHaveCount(0);
     await expect(city.locator('td[title="다른 국가의 도시입니다"]').first()).toHaveText('—');
-    await expect(page.getByRole('region', { name: '명령 목록', exact: true })).toBeVisible();
     await shot(page, '02-main-enemy-city.png');
 
-    await page.getByRole('button', { name: '내 도시로' }).click();
+    // 성으로 돌아와 도시 판을 열면 지도에서 고른 성이 아니라 내 성이다.
+    await toCity(page);
+    await openPanel(page, '기록');
+    await openPanel(page, '도시');
     await expect(city.locator(`[data-city-key="${ctx.home.general.cityKey}"][data-visibility="detail"]`)).toBeVisible();
   });
 
-  test('메인 명령 칸에서 넣은 편집은 지도 도시 선택과 재조회 뒤에도 남고, 고른 도시가 대상 기본값이 되며 저장된다', async ({
+  test('예턴 창에서 넣은 편집은 지도 도시 선택과 재조회 뒤에도 남고, 고른 도시가 대상 기본값이 되며 저장된다', async ({
     page,
   }) => {
     test.setTimeout(180_000);
@@ -223,15 +257,16 @@ test.describe('장수가 있는 계정', () => {
     await waitTurnWindow(page, ctx.worldId, 45_000);
     await setTurns(page, ctx.worldId, []);
     await openMain(page);
-    await expect(row(page, 30)).toBeVisible();
+    await openTurns(page);
     await expect(row(page, 1)).toContainText('휴식');
+    await expect(row(page, 30)).toBeAttached();
     await page.evaluate(() => Object.assign(window, { __sameDocument: true }));
 
     await row(page, 1).click();
     await row(page, 3).click({ modifiers: ['Shift'] });
     await expect(editor(page).getByTestId('selection')).toHaveText('선택: 1~3번 칸');
     await pick(page, '농지 개간');
-    await editor(page).getByRole('button', { name: '1~3번 칸에 넣기' }).click();
+    await pickerRegion(editor(page)).getByRole('button', { name: '1~3번 칸에 넣기' }).click();
     await expect(draftState(page)).toHaveText('저장하지 않은 편집 1건');
 
     // 지도에서 다른 도시를 고르고 조회가 다시 돌아도 같은 편집기가 남는다. 초안·고른 칸이 그대로다.
@@ -240,12 +275,14 @@ test.describe('장수가 있는 계정', () => {
       page.waitForResponse((r) => r.url().includes('home.get') && r.ok(), { timeout: 30_000 }),
       page.waitForResponse((r) => r.url().includes('turns.get') && r.ok(), { timeout: 30_000 }),
     ]);
-    await page.getByTestId('world-map').locator(`[data-city-key="${enemy.key}"]`).click();
+    await (await overview(page)).locator(`[data-city-key="${enemy.key}"]`).click();
     await expect(page).toHaveURL(new RegExp(`/w/${ctx.worldId}\\?city=${enemy.key}$`));
     await expect(
-      page.getByRole('region', { name: '도시 정보', exact: true }).locator(`[data-city-key="${enemy.key}"]`),
+      page.locator(`aside[aria-labelledby="stage-left-title"] [data-city-key="${enemy.key}"]`).first(),
     ).toBeVisible();
     await refetched;
+    await toCity(page);
+    await openTurns(page);
     expect(await page.evaluate(() => (window as unknown as { __sameDocument?: boolean }).__sameDocument)).toBe(true);
     await expect(draftState(page)).toHaveText('저장하지 않은 편집 1건');
     await expect(editor(page).getByTestId('selection')).toHaveText('선택: 1~3번 칸');
@@ -259,7 +296,7 @@ test.describe('장수가 있는 계정', () => {
       page.getByRole('radiogroup', { name: '대상 도시' }).getByRole('radio', { name: new RegExp(`^${enemy.name}`) }),
     ).toHaveAttribute('aria-checked', 'true');
     await expect(row(page, 4)).toContainText('휴식');
-    await putPicked(page, editor(page), '4번 칸에 넣기');
+    await putPicked(page, '4번 칸에 넣기');
     await expect(row(page, 4)).toContainText(enemy.name);
     await expect(draftState(page)).toHaveText('저장하지 않은 편집 2건');
     await shot(page, '10-main-turn-draft.png');
@@ -276,40 +313,43 @@ test.describe('장수가 있는 계정', () => {
     expect(saved.slots.slice(0, 5).map((slot) => slot.commandKey)).toEqual(['farm', 'farm', 'farm', 'move', 'rest']);
     expect(saved.slots[3]!.args).toMatchObject({ cityKey: enemy.key });
     await page.reload();
+    await openTurns(page);
     await expect(row(page, 4)).toContainText(enemy.name);
     await expect(draftState(page)).toHaveText('저장된 목록');
   });
 
-  test('같은 메인을 연 두 탭에서 저장하면 늦은 탭이 충돌 안내를 보고 내 편집을 다시 적용해 저장한다', async ({
+  test('같은 게임 화면을 연 두 탭에서 저장하면 늦은 탭이 충돌 안내를 보고 내 편집을 다시 적용해 저장한다', async ({
     page,
   }) => {
     test.setTimeout(180_000);
     await waitTurnWindow(page, ctx.worldId, 45_000);
     await setTurns(page, ctx.worldId, []);
     await openMain(page);
+    await openTurns(page);
     await expect(row(page, 1)).toContainText('휴식');
     const other = await page.context().newPage();
     await openMain(other);
+    await openTurns(other);
     await expect(row(other, 1)).toContainText('휴식');
 
     // 늦은 탭이 먼저 편집을 시작한다. 이 편집은 지금 revision을 기준으로 한다.
     await row(other, 2).click();
     await pick(other, '상업 투자');
-    await editor(other).getByRole('button', { name: '2번 칸에 넣기' }).click();
+    await pickerRegion(editor(other)).getByRole('button', { name: '2번 칸에 넣기' }).click();
 
     await row(page, 1).click();
     await pick(page, '농지 개간');
-    await editor(page).getByRole('button', { name: '1번 칸에 넣기' }).click();
+    await pickerRegion(editor(page)).getByRole('button', { name: '1번 칸에 넣기' }).click();
     await save(page);
 
     await editor(other).getByRole('button', { name: '저장', exact: true }).click();
     const alert = editor(other).getByTestId('stale-alert');
-    await expect(alert).toContainText('다른 곳에서 먼저 바뀌었습니다. 최신 목록을 다시 불러왔습니다.');
+    await expect(alert).toContainText('다른 곳에서 먼저 바뀌어 최신 목록을 다시 불러왔습니다.');
     await expect(alert).toContainText('내 편집 1건');
     await expect(row(other, 1)).toContainText('농지 개간');
     await expect(row(other, 2)).toContainText('휴식');
-    // 충돌 안내도 지도와 같은 메인 화면 안에 있다.
-    await expect(other.getByTestId('world-map')).toBeVisible();
+    // 충돌 안내는 성 화면의 예턴 창 안에 있다.
+    await expect(other.getByTestId('map-stage')).toHaveAttribute('data-turns', 'true');
     await shot(other, '11-main-turn-stale.png');
 
     await alert.getByRole('button', { name: '내 편집 다시 적용' }).click();
@@ -321,9 +361,7 @@ test.describe('장수가 있는 계정', () => {
     await other.close();
   });
 
-  test('저장한 예턴을 엔진이 실행하면 같은 메인에서 개인 기록에 결과가 쌓이고 편집기 칸이 당겨진다', async ({
-    page,
-  }) => {
+  test('저장한 예턴을 엔진이 실행하면 같은 화면의 기록 판에 결과가 쌓이고 편집기 칸이 당겨진다', async ({ page }) => {
     test.setTimeout(300_000);
     await waitTurnWindow(page, ctx.worldId, 30_000);
     await setTurns(page, ctx.worldId, [{ commandKey: 'farm' }, { commandKey: 'commerce' }]);
@@ -332,6 +370,7 @@ test.describe('장수가 있는 계정', () => {
       worldId: ctx.worldId,
     });
     await openMain(page);
+    await openTurns(page);
     await expect(row(page, 1)).toContainText('농지 개간');
     await expect(row(page, 2)).toContainText('상업 투자');
 
@@ -357,20 +396,17 @@ test.describe('장수가 있는 계정', () => {
         { timeout: 60_000 },
       )
       .not.toBe(logsBefore.items[0]?.id ?? null);
-    const records = page.getByRole('region', { name: '개인 기록', exact: true });
+    const records = (await openPanel(page, '기록')).getByRole('region', { name: '개인 기록', exact: true });
     await expect(records).toContainText(latest!.text, { timeout: 60_000 });
     await shot(page, '12-main-turn-result.png');
   });
 
   test('국가 정보의 세력 장수 링크로 국가 화면에서 소속 장수·소유 도시 표를 보고 정렬한다', async ({ page }) => {
     await openMain(page);
-    // 표는 국가 화면에 있다 (INT-25). 메인 국가 칸에는 링크만 둔다.
-    await page
-      .getByRole('region', { name: '국가 정보', exact: true })
-      .getByRole('link', { name: /^세력 장수/ })
-      .click();
+    // 표는 국가 화면에 있다 (INT-25). 국가 판에는 링크만 둔다.
+    await (await openPanel(page, '국가')).getByRole('link', { name: /^세력 장수/ }).click();
     await expect(page).toHaveURL(new RegExp(`/w/${ctx.worldId}/nation/${ctx.home.general.nationId}$`));
-    const nation = page.getByRole('main');
+    const nation = page.getByTestId('stage-page');
     await expect(nation.getByRole('table').filter({ hasText: '소속 장수' })).toBeVisible();
     const cityTable = nation.getByRole('table').filter({ hasText: '소유 도시' });
     await expect(cityTable).toBeVisible();
@@ -423,12 +459,12 @@ test.describe('장수가 있는 계정', () => {
     await expect
       .poll(async () => Date.parse((await nextTurn.getAttribute('data-next-turn-at')) ?? before), { timeout: 60_000 })
       .toBeGreaterThan(Date.parse(before));
-    const logs = page.getByRole('region', { name: '개인 기록', exact: true }).locator('li');
+    const logs = (await openPanel(page, '기록')).getByRole('region', { name: '개인 기록', exact: true }).locator('li');
     await expect(logs.first()).toBeVisible({ timeout: 30_000 });
   });
 
-  // 메인 기록 줄은 장수 동향 | 개인 기록 | 중원 정세다 (INT-25, D-085). 국가 기록은 기록 화면 국가 역사 탭에 남는다.
-  test('월간 정산 뒤 중원 정세가 메인에, 국가 기록이 기록 화면에 쌓인다', async ({ page }) => {
+  // 기록 판은 장수 동향 | 개인 기록 | 중원 정세다 (INT-25, D-085). 국가 기록은 기록 화면 국가 역사 탭에 남는다.
+  test('월간 정산 뒤 중원 정세가 기록 판에, 국가 기록이 기록 화면에 쌓인다', async ({ page }) => {
     test.setTimeout(180_000);
     await expect
       .poll(
@@ -441,7 +477,7 @@ test.describe('장수가 있는 계정', () => {
       )
       .toBeGreaterThan(0);
     await openMain(page);
-    const world = page.getByRole('region', { name: '중원 정세', exact: true });
+    const world = (await openPanel(page, '기록')).getByRole('region', { name: '중원 정세', exact: true });
     await expect(world.locator('li').first()).toContainText(/\d+년 \d+월/);
     await expect(page.getByRole('region', { name: '국가 기록', exact: true })).toHaveCount(0);
     await world.scrollIntoViewIfNeeded();
@@ -458,92 +494,87 @@ test.describe('장수가 있는 계정', () => {
     await shot(page, '05-map.png');
 
     await page.goto(`/w/${ctx.worldId}/city/${enemy.key}`);
-    await expect(page.getByRole('heading', { level: 1, name: `도시 정보 · ${enemy.name}` })).toBeVisible();
-    await expect(page.locator('[data-visibility="public"]')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: `도시 정보: ${enemy.name}` })).toBeVisible();
+    await expect(page.getByTestId('stage-page').locator('[data-visibility="public"]')).toBeVisible();
     await shot(page, '06-city.png');
 
     await page.goto(`/w/${ctx.worldId}/nation/${enemy.nationId}`);
-    await expect(page.getByRole('heading', { level: 1, name: /^국가 정보 · / })).toBeVisible();
-    await expect(page.getByRole('note').first()).toContainText('타국 국고와 장수의 비공개 항목');
+    await expect(page.getByRole('heading', { level: 1, name: /^국가 정보: / })).toBeVisible();
+    await expect(page.getByTestId('stage-page').getByRole('note').first()).toContainText(
+      '다른 국가의 국고와 장수 정보 가운데 볼 수 없는 것은',
+    );
     await expect(page.locator('[title="다른 국가 정보"] dd').first()).toHaveText('—');
     await shot(page, '07-nation-other.png');
 
     await page.goto(`/w/${ctx.worldId}/records?tab=world`);
-    await expect(page.getByRole('heading', { level: 1, name: '기록 · 월드 정세' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: '기록: 월드 정세' })).toBeVisible();
     await shot(page, '08-records.png');
 
     await page.goto(`/w/${ctx.worldId}/turns`);
     await expect(page.getByRole('heading', { level: 1, name: '예턴 편집' })).toBeVisible();
-    await expect(page.getByTestId('turn-editor').locator('tr[data-slot]')).toHaveCount(30);
+    await expect(page.getByTestId('turn-editor').filter({ visible: true }).locator('tr[data-slot]')).toHaveCount(30);
     await shot(page, '09-turns.png');
   });
 
-  for (const width of [375, 767, 768, 1440]) {
-    test(`T3-10 AC-M3-08 v1 공통 메뉴 ${width}px`, async ({ page }) => {
-      await page.setViewportSize({ width, height: 900 });
+  // 휴대폰은 가로로 플레이한다. 세로로 좁힌 PC 창은 아래 막대를 쓴다.
+  for (const [width, height] of [
+    [844, 390],
+    [768, 900],
+    [1100, 800],
+    [1440, 900],
+  ] as const) {
+    test(`T3-10 AC-M3-08 v1 공통 메뉴 ${width}x${height}`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
       await openMain(page);
-      if (width < 768) {
-        // 좁은 메인은 게임 메뉴 막대 대신 메인 하단 막대 하나를 쓴다 (INT-25). 공통 메뉴는 다른 화면에서 본다.
-        await expect(page.getByRole('navigation', { name: '게임 메뉴' }).filter({ visible: true })).toHaveCount(0);
-        const bar = page.getByRole('tablist', { name: '메인 화면', exact: true });
-        await expect(bar.getByRole('tab')).toHaveCount(6);
-        await bar.getByRole('tab', { name: '메뉴', exact: true }).click();
-        await page
-          .getByRole('navigation', { name: '공통 메뉴', exact: true })
-          .getByRole('link', { name: '기록', exact: true })
-          .click();
-        await expect(page.getByRole('heading', { level: 1, name: '기록 · 내 장수' })).toBeVisible();
+      const button = page.locator('button[aria-controls="stage-menu"]');
+      await button.focus();
+      await page.keyboard.press('Enter');
+      const menu = page.locator('#stage-menu');
+      await expect(menu).toBeVisible();
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      for (const name of ['국가 메뉴', '내 장수 메뉴', '공통 메뉴'])
+        await expect(menu.getByRole('navigation', { name, exact: true })).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
+      await expect(button).toBeFocused();
+
+      await openGameMenu(page);
+      // 늘 켠 규칙에서 모든 월드가 휘하 원장(campaign)을 가지므로 휘하와 부곡이 늘 있다(결정 19).
+      await expect(menu.getByRole('link', { name: '휘하와 부곡', exact: true })).toHaveCount(1);
+      for (const scope of [menu, page.getByTestId('stage-dock')]) {
+        const targets = await scope.locator('a:visible,button:visible').evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { width, height } = node.getBoundingClientRect();
+            return { text: node.textContent, width, height };
+          }),
+        );
+        expect(targets.length).toBeGreaterThan(0);
+        for (const target of targets) {
+          expect(target.width, target.text ?? '').toBeGreaterThanOrEqual(44);
+          expect(target.height, target.text ?? '').toBeGreaterThanOrEqual(44);
+        }
       }
-      const nav = page.getByRole('navigation', { name: '게임 메뉴' }).filter({ visible: true });
-      await expect(nav).toHaveCount(1);
-      await page.getByRole('banner').locator('a,button').filter({ visible: true }).last().focus();
-      await page.keyboard.press('Tab');
-      await expect(nav.getByRole('link', { name: '군략도', exact: true })).toBeFocused();
-      if (width < 768) {
-        const summary = nav.locator('summary');
-        await summary.click();
-        await expect(nav.getByRole('link', { name: '지도', exact: true })).toBeVisible();
-        await page.keyboard.press('Escape');
-        await expect(summary).toBeFocused();
-        await expect(nav.locator('details')).not.toHaveAttribute('open');
-        await summary.click();
-      }
-      // 늘 켠 규칙에서 모든 월드가 휘하 원장(campaign)을 가지므로 휘하·부곡 앵커가 늘 있다(결정 19).
-      await expect(nav.getByRole('link', { name: '휘하·부곡', exact: true })).toHaveCount(1);
-      const targets = await nav.locator('a:visible,summary:visible,button:visible').evaluateAll((nodes) =>
-        nodes.map((node) => {
-          const { width, height } = node.getBoundingClientRect();
-          return { text: node.textContent, width, height };
-        }),
-      );
-      for (const target of targets) {
-        expect(target.width, target.text ?? '').toBeGreaterThanOrEqual(44);
-        expect(target.height, target.text ?? '').toBeGreaterThanOrEqual(44);
-      }
-      await nav.getByRole('link', { name: '지도', exact: true }).click();
-      await expect(page.getByTestId('world-map').locator('[data-city-key]')).toHaveCount(94);
-      if (width < 768) await expect(nav.locator('details')).not.toHaveAttribute('open');
+      await shot(page, `v1-navigation-${width}.png`);
+      await menu.getByRole('link', { name: '지도', exact: true }).click();
+      await expect(menu).toHaveCount(0);
+      await expect(page.getByTestId('stage-page').getByTestId('world-map').locator('[data-city-key]')).toHaveCount(94);
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
       );
       expect(overflow).toBe(false);
-      await shot(page, `v1-navigation-${width}.png`);
     });
   }
 
-  // INT-20 AC-INT-20: 768px·1440px × 라이트·다크에서 지도가 보이고 쓸 수 있으며 가로 넘침이 없고 테마가 실제로 적용된다.
-  for (const width of [768, 1440]) {
+  // INT-20 AC-INT-20: 1024px·1440px × 라이트·다크에서 지도가 보이고 쓸 수 있으며 가로 넘침이 없고 같은 색이 적용된다.
+  for (const width of [1024, 1440]) {
     for (const colorScheme of ['light', 'dark'] as const) {
       test(`INT-20 AC-INT-20 지도 ${width}px ${colorScheme} 사용성`, async ({ page }) => {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
         await openMain(page);
 
-        // 테마: 미디어 조건이 맞고, 토큰(--color-bg·--color-text)이 본문 색으로 실제 적용돼야 한다.
-        const expected =
-          colorScheme === 'dark'
-            ? { bg: 'rgb(21, 23, 28)', text: 'rgb(236, 227, 207)' }
-            : { bg: 'rgb(229, 217, 189)', text: 'rgb(34, 29, 23)' };
+        // 화면 색은 밝고 어두운 설정과 상관없이 한 벌이다 (D-122). 토큰이 본문 색으로 실제 적용돼야 한다.
+        const expected = { bg: 'rgb(28, 19, 12)', text: 'rgb(242, 232, 207)' };
         const theme = await page.evaluate(() => ({
           dark: matchMedia('(prefers-color-scheme: dark)').matches,
           bg: getComputedStyle(document.body).backgroundColor,
@@ -552,8 +583,7 @@ test.describe('장수가 있는 계정', () => {
         expect(theme).toEqual({ dark: colorScheme === 'dark', bg: expected.bg, text: expected.text });
 
         // 지도: 보이고, 뷰포트 안에 들어오며, 내 도시 표식이 실제로 눌릴 수 있는 맨 위 요소다.
-        const map = page.getByTestId('world-map');
-        await expect(map).toBeVisible();
+        const map = await overview(page);
         const box = (await map.boundingBox())!;
         const viewport = page.viewportSize()!;
         expect(box.width).toBeGreaterThan(300);
@@ -582,7 +612,7 @@ test.describe('장수가 있는 계정', () => {
   }
 });
 
-test('장수 생성 API로 만든 재야 장수는 메인에서 바로 재야 상태로 보인다', async ({ page }) => {
+test('장수 생성 API로 만든 재야 장수는 게임 화면에서 바로 재야 상태로 보인다', async ({ page }) => {
   test.setTimeout(60_000);
   await createAccount(page);
   const name = `E${String(Date.now() % 100_000).padStart(5, '0')}`;
@@ -601,13 +631,14 @@ test('장수 생성 API로 만든 재야 장수는 메인에서 바로 재야 �
     )
     .not.toBeNull();
   await openMain(page);
-  const general = page.getByRole('region', { name: '장수 정보', exact: true });
-  await expect(general.getByText(name, { exact: true })).toBeVisible();
+  const general = await openPanel(page, '장수');
+  await expect(general.getByText(name, { exact: true }).first()).toBeVisible();
   await expect(general.getByText('재야').first()).toBeVisible();
-  await expect(page.getByRole('region', { name: '국가 정보', exact: true }).getByText('재야입니다')).toBeVisible();
+  await expect((await openPanel(page, '국가')).getByText('재야입니다')).toBeVisible();
+  await openTurns(page);
   await expect(editor(page).locator('tr[data-slot]')).toHaveCount(30);
-  await expect(page.getByTestId('world-map').locator('[data-mine="true"]')).toHaveCount(1);
-  // 국가 기록은 메인 기록 줄에서 빠져 기록 화면 국가 역사 탭에서 본다 (D-085).
+  await expect((await overview(page)).locator('[data-mine="true"]')).toHaveCount(1);
+  // 국가 기록은 기록 판에 없고 기록 화면 국가 역사 탭에서 본다 (D-085).
   await page.goto(`/w/${ctx.worldId}/records?tab=nation`);
   await expect(
     page.getByRole('region', { name: '국가 기록', exact: true }).getByText('소속 국가가 없습니다'),
@@ -617,24 +648,21 @@ test('장수 생성 API로 만든 재야 장수는 메인에서 바로 재야 �
 test('장수가 없는 계정은 장수 만들기 안내와 공개 지도를 본다', async ({ page }) => {
   await createAccount(page);
   await openMain(page);
-  await expect(
-    page.getByRole('region', { name: '명령 목록', exact: true }).getByText('이 월드에 내 장수가 없습니다'),
-  ).toBeVisible();
-  await expect(page.getByRole('link', { name: '장수 만들기' }).first()).toHaveAttribute(
-    'href',
-    `/w/${ctx.worldId}/create`,
-  );
+  const notice = page.getByTestId('stage-notices');
+  await expect(notice.getByText('이 월드에 내 장수가 없습니다')).toBeVisible();
+  const create = notice.getByRole('link', { name: '장수 만들기', exact: true });
+  await expect(create).toHaveAttribute('href', `/w/${ctx.worldId}/create`);
   await expect(page.getByTestId('next-turn')).toHaveText('내 장수 없음');
-  await expect(page.getByRole('navigation', { name: '게임 메뉴' }).filter({ visible: true })).toHaveCount(1);
-  await expect(page.getByRole('region', { name: '중원 정세', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: '장수 만들기' }).first().click();
-  await expect(page.getByRole('navigation', { name: '게임 메뉴' })).toHaveCount(0);
+  // 내 성이 없으니 첫 화면이 공개 지도다.
+  await expect(page.getByTestId('world-map').locator('[data-city-key]')).toHaveCount(94);
+  await expect((await openPanel(page, '기록')).getByRole('region', { name: '중원 정세', exact: true })).toBeVisible();
+  await create.click();
+  await expect(page).toHaveURL(new RegExp(`/w/${ctx.worldId}/create$`));
+  await expect(page.getByTestId('stage-page').getByRole('heading', { level: 1, name: '장수 생성' })).toBeVisible();
 });
 
 test('없는 월드는 안내를 보여 준다', async ({ page }) => {
   await createAccount(page);
   await page.goto(`/w/${crypto.randomUUID()}`);
-  await expect(
-    page.getByRole('region', { name: '지도', exact: true }).getByText('월드를 찾을 수 없습니다'),
-  ).toBeVisible();
+  await expect(page.getByTestId('map-stage').getByText('월드를 찾을 수 없습니다').first()).toBeVisible();
 });

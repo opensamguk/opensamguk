@@ -57,7 +57,7 @@ describe('AC-INT-18A/B 도시 명령 연결과 실제 NPC 의사결정', () => {
     expect(final.cityResources!.cities['1']!.garrison).toEqual([]);
     expect(world).toEqual(before);
   });
-  it('부곡 대상 훈련은 기존 개인 금을 쓰고 도시 대상 훈련만 도시 금을 쓴다', () => {
+  it('부곡 대상 훈련은 개인 금을 쓰고 도시 대상 훈련은 도시 금을 먼저 쓴다', () => {
     const world = fixture();
     world.campaign!.units = [{ id: 1, ownerId: 1, commanderId: 1, troops: 100, crewType: 1100, train: 0, atmos: 50 }];
     world.campaign!.nextUnitId = 2;
@@ -84,6 +84,7 @@ describe('AC-INT-18A/B 도시 명령 연결과 실제 NPC 의사결정', () => {
   });
   it('NPC는 같은 비용 함수로 모집→빈 부곡→도시 준비→국가 배속→출병까지 이어 간다', () => {
     let world = fixture();
+    Object.assign(world.cities[1]!, { population: 200000, populationMax: 400000 });
     const chosen: string[] = [];
     const context = { tick: 100, unitSet: testUnits, resolver, convergence: false };
     const initialPopulation = world.cities[1]!.population,
@@ -140,6 +141,23 @@ describe('AC-INT-18A/B 도시 명령 연결과 실제 NPC 의사결정', () => {
     expect(result.nation?.result).not.toHaveProperty('code');
     expect(result.personnel!.offices[1]![12]!.revision).toBe(1);
     expect(world.campaign!.units[0]!.troops).toBe(0);
+  });
+  it('AC-INT-32-1 부곡으로 바로 모병해도 물자 구입 금과 보탠 개인 금을 알린다', () => {
+    const world = fixture();
+    Object.assign(world.logistics!.cities['1']!, { iron: 0, wood: 0, horses: 0 });
+    world.cityResources!.cities['1']!.gold = 10;
+    const result = resolver.run(
+      deepFreeze(world),
+      actor,
+      'recruit',
+      { unitId: 'new', crewType: 1100, amount: 1000 },
+      random(),
+    );
+    if ('code' in result) throw new Error(result.message);
+    const spent = world.generals[1]!.gold - applyEffects(world, result.effects).generals[1]!.gold;
+    expect(spent).toBeGreaterThan(0);
+    expect(result.logs[0]!.text).toMatch(/^부곡1 모병 1000명, 모자란 물자 구입에 금 [\d,]+, 개인 금 [\d,]+ 보탬$/);
+    expect(result.logs[0]!.text).toContain(`개인 금 ${spent.toLocaleString('ko-KR')} 보탬`);
   });
   it('empty formation is removed and a fresh recruit creates a populated unit', () => {
     const world = fixture();

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { validateWorldResources } from '../packages/rules/src/world/validate';
 import { hashState } from '../packages/shared/src/node/hashState';
-import type { GameResourceKind, Prisma, PrismaClient } from '../packages/db/src/index';
+import { RESOURCE_TRANSACTION, type GameResourceKind, type Prisma, type PrismaClient } from '../packages/db/src/index';
 import baseline from './fixtures/t4-77-baseline.json' with { type: 'json' };
 
 const root = new URL('../', import.meta.url);
@@ -102,5 +102,5 @@ export async function initializeIntegrationResources(db: Pick<PrismaClient, '$tr
       }
     }
     return { inserted, existing: rows.length - inserted };
-  });
+  }, RESOURCE_TRANSACTION);
 }

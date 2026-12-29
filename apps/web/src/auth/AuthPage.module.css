@@ -1,73 +1,48 @@
-/* 계정 화면 틀 (INT-29 화면 개편): 표지 그림 바탕, 위 가운데 로고, 키트 창 하나, 아래 중원 정세 띠. */
+/* 계정 화면 틀 (INT-29, D-122): 왼쪽은 표지 인물, 오른쪽 세로 칸에 로고와 창, 아래 중원 정세 띠. */
 .screen {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: var(--space-3);
+  align-items: flex-end;
+  gap: var(--space-4);
   min-height: 100dvh;
-  padding: var(--space-6) var(--space-4) 0;
+  padding: var(--space-4) clamp(16px, 5vw, 96px) 0;
   box-sizing: border-box;
-  background: #1d140c center / cover no-repeat;
-  color: #f5e6c8;
+  background: #1c130c 18% top / cover no-repeat fixed;
+  color: #f2e8cf;
 }
 .brand {
   display: flex;
   justify-content: center;
-  width: 100%;
+  width: min(400px, 100%);
 }
-/* 로고는 넓은 화면에서 520px, 낮은 화면(가로로 든 전화)에서는 높이에 맞춰 줄인다. */
+/* 낮은 화면(가로로 든 전화)에서는 높이에 맞춰 줄인다. */
 .logo {
   display: block;
-  width: min(520px, 80vw, 60dvh);
+  width: min(340px, 72vw, 56dvh);
   height: auto;
-  filter: drop-shadow(0 4px 10px rgb(0 0 0 / 45%));
+  filter: drop-shadow(0 6px 10px rgb(0 0 0 / 55%));
 }
 .logoText {
   margin: 0;
   font-size: var(--title-lg);
   font-weight: 900;
-  color: #fff3d6;
-  text-shadow: 0 2px 0 #1a0a04;
+  color: #f3ead6;
+  text-shadow: 0 2px 0 #17110c;
 }
 .stage {
   display: grid;
-  grid-template-columns: minmax(0, 460px);
-  justify-content: center;
-  align-items: start;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
-  width: 100%;
+  width: min(400px, 100%);
   padding-bottom: var(--space-8);
 }
-/* 곁 칸이 있으면 창을 가운데 두고 곁 칸을 오른쪽 빈 자리에 붙인다. */
-.withAside {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 460px) minmax(0, 1fr);
-}
-.withAside .window {
-  grid-column: 2;
-}
-/* 어두운 창 안에서는 공용 색 이름을 창 색에 맞춘다. 양식 부품(동의 칸, 오류 판)이 그대로 읽힌다. */
 .window {
-  --color-text: #f5e6c8;
-  --color-text-muted: #d9c59c;
-  --color-surface: rgb(0 0 0 / 22%);
-  --color-surface-muted: rgb(0 0 0 / 30%);
-  --color-surface-raised: rgb(255 240 210 / 8%);
-  --color-border: rgb(201 163 90 / 40%);
-  --color-border-strong: #c9a35a;
-  --color-ink: #0c0605;
-  --color-accent: #f0a060;
-  --color-accent-text: #1a0a04;
-  --color-gold: #c9a24a;
-  --color-success: #8fd9b4;
-  --color-danger: #ff9a86;
-  --color-warning: #f0c060;
-  --color-info: #a8c4f0;
   width: 100%;
   min-width: 0;
   padding: var(--space-2);
 }
 .window a {
-  color: #ffd77a;
+  color: #e3cf9f;
 }
 .title {
   justify-content: center;
@@ -76,17 +51,6 @@
   line-height: 1.2;
 }
 .aside {
-  --color-surface: #f4ecd8;
-  --color-surface-muted: #efe5cc;
-  --color-surface-raised: #fbf4e4;
-  --color-text: #221d17;
-  --color-text-muted: #5a5044;
-  --color-border: #cdbf9e;
-  --color-ink: #221d17;
-  --color-accent: #9b2c1f;
-  --color-accent-text: #fbf4e4;
-  justify-self: start;
-  width: min(460px, 100%);
   min-width: 0;
 }
 /* 카드 틀 안에서는 공개 지도 첩의 제 테두리를 지운다. */
@@ -101,7 +65,7 @@
   bottom: 0;
   z-index: 4;
   align-self: stretch;
-  margin: auto calc(-1 * var(--space-4)) 0;
+  margin: auto calc(-1 * clamp(16px, 5vw, 96px)) 0;
 }
 .switch {
   margin: var(--space-3) 0 0;
@@ -123,19 +87,11 @@
   color: #d9c59c;
 }
 
-/* 곁 칸이 들어갈 자리가 없으면 창 아래로 내린다. */
-@media (max-width: 1199px) {
-  .withAside {
-    grid-template-columns: minmax(0, 560px);
-  }
-  .withAside .window {
-    grid-column: auto;
-    justify-self: center;
-    max-width: 460px;
-  }
-  .aside {
-    justify-self: stretch;
-    width: auto;
+/* 좁은 화면은 한 줄로 가운데에 놓는다. */
+@media (max-width: 767px) {
+  .screen {
+    align-items: center;
+    background-position: 26% top;
   }
 }
 @media (max-width: 640px) {

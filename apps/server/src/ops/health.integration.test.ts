@@ -325,7 +325,15 @@ function localBase(): URL {
   return baseUrl;
 }
 
-async function expectEngine(body: { ok: boolean; worlds: number; stale: number }) {
+const ON_TIME = { delayed: 0, maxDelayMs: 0 };
+async function expectEngine(counts: {
+  ok: boolean;
+  worlds: number;
+  stale: number;
+  delayed?: number;
+  maxDelayMs?: number;
+}) {
+  const body = { ...ON_TIME, ...counts };
   const response = await getHealth(localBase(), '/healthz/engine');
   expect(response.status).toBe(body.ok ? 200 : 503);
   expect(response.body).toEqual(body);
@@ -401,7 +409,7 @@ describe('AC-M3-09 owned PostgreSQL and socket health evidence', () => {
       cookie: `sid=${'a'.repeat(64)}`,
     });
     expect(response.status).toBe(200);
-    expect(response.body).toEqual({ ok: true, worlds: 2, stale: 0 });
+    expect(response.body).toEqual({ ok: true, worlds: 2, stale: 0, ...ON_TIME });
     expectHeaders(response.headers);
   });
 
@@ -420,6 +428,19 @@ describe('AC-M3-09 owned PostgreSQL and socket health evidence', () => {
   it('reports a clearly excessive lag without waiting for wall-clock expiry', async () => {
     await world('PAUSED', { at: await dbNow(), lagMs: ENGINE_STALE_LAG_MS + 60_000 });
     await expectEngine({ ok: false, worlds: 1, stale: 1 });
+  });
+
+  it('AC-INT-31-3 heartbeat가 정상이어도 오래 밀린 턴을 503으로 드러낸다', async () => {
+    const sampled = await dbNow();
+    const id = await world('RUNNING', { at: sampled, lagMs: 0 });
+    // 1분에 한 달인 시험 월드의 시계를 한 시간 전에 멈춘 채로 둔다. 휴전 없는 월드라 전부 밀린 시간이다.
+    await db.world.update({ where: { id }, data: { clockAnchorAt: new Date(sampled.getTime() - 3_600_000) } });
+    const response = await getHealth(localBase(), '/healthz/engine');
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({ ok: false, worlds: 1, stale: 0, delayed: 1 });
+    expect((response.body as { maxDelayMs: number }).maxDelayMs).toBeGreaterThan(50 * 60_000);
+    await db.world.update({ where: { id }, data: { status: 'PAUSED' } });
+    await expectEngine({ ok: true, worlds: 1, stale: 0 });
   });
 
   it('keeps world and heartbeat reads in the snapshot taken before a concurrent commit', async () => {
@@ -452,8 +473,8 @@ describe('AC-M3-09 owned PostgreSQL and socket health evidence', () => {
         await tx.world.update({ where: { id }, data: { status: 'PREOPEN' } });
         await tx.engineHeartbeat.update({ where: { worldId: id }, data: { lagMs: ENGINE_STALE_LAG_MS + 60_000 } });
       });
-      expect(await reading).toEqual({ worlds: 1, stale: 0 });
-      expect(await readEngineHealth(db)).toEqual({ worlds: 0, stale: 0 });
+      expect(await reading).toEqual({ worlds: 1, stale: 0, ...ON_TIME });
+      expect(await readEngineHealth(db)).toEqual({ worlds: 0, stale: 0, ...ON_TIME });
     } finally {
       // The writer transaction has committed or rolled back before awaiting this reader.
       await reading;
@@ -474,7 +495,7 @@ describe('AC-M3-09 owned PostgreSQL and socket health evidence', () => {
       expectHeaders(basic.headers);
       const engine = await getHealth(target, '/healthz/engine');
       expect(engine.status).toBe(503);
-      expect(engine.body).toEqual({ ok: false, worlds: null, stale: null });
+      expect(engine.body).toEqual({ ok: false, worlds: null, stale: null, delayed: null, maxDelayMs: null });
       expectHeaders(engine.headers);
       expect(await probeHealth({ baseUrl: target, timeoutMs: TIMEOUT_MS })).toEqual({
         ok: false,

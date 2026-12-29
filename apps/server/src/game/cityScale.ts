@@ -8,7 +8,7 @@ import {
 } from '@opensamguk/rules';
 
 type RuinInfo = { percent: (typeof RUIN_PERCENT)[number] } | null;
-type City = Prisma.CityGetPayload<Record<string, never>>;
+type City = Omit<Prisma.CityGetPayload<Record<string, never>>, 'conflict' | 'conflictOrder'>;
 
 // 같은 RepeatableRead 조회에서 도시 상한과 원장을 대조한다. 응답에는 복구 비율만 남긴다.
 export async function readCityScaleProjection(

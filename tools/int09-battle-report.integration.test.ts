@@ -17,6 +17,7 @@ const url = process.env.TEST_DATABASE_URL;
 if (!url || !/^\/[a-z][a-zA-Z0-9_]*_test$/.test(new URL(url).pathname)) throw new Error('전용 테스트 DB가 필요합니다.');
 const db = createDb(url);
 let worldId: string, attackerId: number, defenderId: number, result: CommandResult;
+let wins: (generalId: number) => number;
 let preparation: Promise<void> | undefined, execution: Promise<unknown> | undefined;
 const it = (name: string, action: () => Promise<void>) => test(name, () => (execution = action()));
 beforeEach(async () => {
@@ -125,6 +126,8 @@ beforeAll(
       }
       expect(after.campaign!.tactical!.battles[0]!.settled).toBe(true);
       result = tacticalBattleReports(before, after, battleId, 100);
+      wins = (generalId) =>
+        (after.generals[generalId]?.battleWins ?? 0) - (before.generals[generalId]?.battleWins ?? 0);
       expect(result.reports).toHaveLength(1);
       expect(result.reports![0]).toMatchObject({ generalId: defenderId, text: expect.stringContaining('부곡1') });
       expect(result.reports![0]!.text).toContain('부곡4');
@@ -155,7 +158,9 @@ it('같은 수비 지휘관의 다부곡·재교전은 BattleLog PK 하나에 �
     const old = before.find((general) => general.id === id)!;
     const saved = await db.general.findUniqueOrThrow({ where: { worldId_id: { worldId: worldId!, id } } });
     const awards = result.battleAwards!.filter((award) => award.generalId === id);
-    expect(saved.battleWins).toBe(old.battleWins + awards.reduce((sum, award) => sum + award.wins, 0));
+    // 승리 수는 전투를 마칠 때 장수 상태에 더하고 상태와 함께 저장한다. 보고서의 전공과 같아야 한다.
+    expect(wins(id)).toBe(awards.reduce((sum, award) => sum + award.wins, 0));
+    expect(saved.battleWins).toBe(old.battleWins);
     expect(saved.captures).toBe(old.captures + awards.reduce((sum, award) => sum + award.captures, 0));
   }
   for (const entry of result.history!) {

@@ -1,14 +1,13 @@
-// 지도 모형 (INT-27 1단계, D-089). SVG 지도와 3D 지도가 같은 거점 설명·읽기 이름·풍선 내용을 쓰도록 한곳에 둔다.
-// 그리기(SVG 표식, 3D 모형)는 각 지도가 하고, 무엇을 보이고 읽힐지는 여기서 정한다.
+// 지도 모형 (INT-27 1단계, D-089). 거점 설명, 읽기 이름, 풍선 내용을 한곳에서 정한다. 그리기는 지도가 한다.
 import type { PublicGeography } from '@opensamguk/shared';
 import type { MapCity } from '../game/types';
 import { generalsByCity, type MapGeneral } from './mapGeneralList';
 import { CAPITAL_MARK, isCapital, levelName, type DrawnNation } from './siteMarkers';
 
 export type MapSite = PublicGeography['sites'][number];
-export type ModelCity = Pick<MapCity, 'key' | 'name' | 'kind' | 'x' | 'y' | 'nationId' | 'ruin'> & {
+export type ModelCity = Pick<MapCity, 'key' | 'name' | 'kind' | 'x' | 'y' | 'nationId' | 'ruin' | 'events'> & {
   regionName?: string | null | undefined;
-  /** 지역 번호(삼10 지도 1~16). 3D 모형의 지역 색에 쓴다. */
+  /** 지역 번호(삼10 지도 1~16). 성 그림의 지역 양식을 고른다. */
   region?: number | undefined;
   supplied?: boolean;
   recorded?: boolean;
@@ -37,7 +36,11 @@ export function buildMapModel({
   const siteById = new Map(map.sites.map((site) => [site.id, site]));
   // 항구는 켜진 물길이 타고 내리는 자리일 때만 그린다. 물길이 없는 판(SAN10)의 항구 시설은 숨긴다.
   const usedPorts = new Set(
-    map.routes.flatMap((route) => (route.enabled && route.mode === 'RIVER' ? (route.portIds ?? []) : [])),
+    map.routes.flatMap((route) =>
+      route.enabled && (route.mode === 'RIVER' || route.mode === 'SEA')
+        ? [...(route.portIds ?? []), ...(route.via ?? [])]
+        : [],
+    ),
   );
   return {
     cityByKey,
@@ -87,6 +90,7 @@ export function describeSite(
     parent ? `${parent.name} 소속` : null,
     mine ? '내 위치' : null,
     city?.ruin ? `폐허 복구 ${city.ruin.percent}%` : null,
+    ...(city?.events?.map(({ name }) => name) ?? []),
     cut ? '보급 끊김' : null,
   ].filter((note): note is string => note !== null);
   const generalCount = city ? (model.generalsAt.get(city.key)?.length ?? 0) : 0;
@@ -99,6 +103,7 @@ export function describeSite(
     parent ? `${parent.name} 소속` : null,
     mine ? '내 위치' : null,
     city?.ruin ? `폐허 복구 ${city.ruin.percent}%` : null,
+    ...(city?.events?.map(({ name }) => name) ?? []),
     cut ? '보급 끊김' : null,
     // 풍선(aria-hidden)의 장수 얼굴·이름과 같은 정보를 장수 수로 읽게 한다.
     generalCount ? `장수 ${generalCount}명` : null,

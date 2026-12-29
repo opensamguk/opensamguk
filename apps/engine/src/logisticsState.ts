@@ -11,6 +11,7 @@ import {
   type LogisticsMovement,
 } from '@opensamguk/rules';
 import { z } from 'zod';
+import { plainCityRows } from './worldReadRows';
 
 type World = Prisma.WorldGetPayload<Record<string, never>>;
 
@@ -30,7 +31,7 @@ export async function assertStoredLogistics(
 ): Promise<void> {
   const cities = loadedCities ?? (await tx.city.findMany({ where: { worldId: world.id } }));
   const attached = attachOperationalKinds(
-    cities,
+    plainCityRows(cities),
     readOperationalMap(world.operationalMap, world.replayOrigin),
     world.campaignState,
   );

@@ -69,14 +69,14 @@ ADMIN-RESET-D 후보의 `packages/rules/src/clock/reset.ts`는 엄격 요청·pa
 | `apps/web/src/LoginPage.tsx` | 자리표시 로그인 화면과 서버 상태 표시 |
 | `apps/web/apiTarget.ts` | dev 프록시가 쓸 API 서버 주소 (`SERVER_PORT`) |
 | `apps/web/src/trpc.ts` | tRPC 클라이언트 (`AppRouter` 타입만 import) |
-| `apps/web/src/pages/MainPage.tsx` | 메인 작업 화면 (D-020, R1 배치). 지도·명령 목록(T1-15 `TurnEditor`)·도시·국가·장수·기록 칸을 한 화면에 둔다 |
-| `apps/web/src/main/` | 메인 칸 부품: `WorldMap`(94도시 SVG), `CityInfo`, `NationInfo`(국가 요약·표), `GeneralInfo`, `Records`(기록 3종 더 보기) |
+| `apps/web/src/stage/MapStage.tsx` | 게임 화면(D-131). 성 전경과 전체 지도, 장수 목록, 예턴, 메뉴, 판과 전용 화면 창을 한 틀에 둔다. 창 색은 `stageWindow.ts`, 위 띠와 목록은 `StageHud.tsx`, 전체 메뉴는 `StageMenu.tsx`, 성 전경은 `CityScene.tsx` |
+| `apps/web/src/main/` | 판과 전용 화면이 함께 쓰는 부품: `WorldMap`과 `OperationalWorldMap`(2D 지도. 손가락 조작은 `ui/pinch.ts`), `CityInfo`, `NationInfo`(국가 요약과 표), `GeneralInfo`, `Records` |
 | `apps/web/src/game/` | 화면 공용: 응답 타입(`types.ts`, 공개 범위 상세 필드), 조회 훅, 다음 턴 카운트다운·0초 재조회(`countdown.ts`), 오류 코드, 기록 연월, 명령·직책 이름 |
-| `apps/web/src/layout/GameLayout.tsx` | 위쪽 띠(월드·연월·다음 턴·메뉴)와 본문 |
-| `apps/web/src/pages/WorldPages.tsx` | 직접 주소용 보조 화면: 지도·도시·국가·기록 |
+| `apps/web/src/layout/GameLayout.tsx`, `OuterPage.tsx` | 게임 화면의 바깥(실시간 연결, 공지, 첫 턴 안내)과 게임 밖 화면(로비, 계정, 도움말)의 위 띠와 창 |
+| `apps/web/src/pages/WorldPages.tsx` | 성 위의 창으로 뜨는 전용 화면: 지도, 도시, 국가, 기록 |
 | `apps/web/src/timelapse/` | 기록의 영토 재생 탭 (T4-36): `timelapse.frames` 페이지 잇기, 프레임별 저장 국가값 출처, 재생 상태, 누를 수 없는 재생 지도. E2E는 `e2e/timelapse.spec.ts`·`e2e/timelapseSeed.ts` |
 | `apps/web/src/timelapse/export.ts`, `exportCanvas.ts`, `SharedTimelapsePage.tsx`, `sharedSource.ts` | T4-37: 지금 달 PNG 그리기 명령(순수 함수)과 캔버스·내려받기, 종료 월드 공유 화면, 공개 조회 응답에서 재생 입력 칸만 고르는 함수. 재생 부품의 지도는 `frames.ts`의 `TimelapseMapCity`(이름·좌표·연결)만 받는다 |
-| `e2e/main.spec.ts`, `e2e/world.ts` | 실제 엔진 월드로 메인 작업 화면 E2E (턴 1분 월드 생성·시작, 시험 계정 장수 붙이기) |
+| `e2e/main.spec.ts`, `e2e/world.ts` | 실제 엔진 월드로 게임 화면 E2E (턴 1분 월드 생성·시작, 시험 계정 장수 붙이기) |
 | `packages/db/prisma/schema.prisma` | DB schema. 생성물은 `packages/db/src/generated/` (Git 제외) |
 | `packages/db/sql/resources-init.sql` | T4-77 생성물. 내장 다섯 자원 1판의 원본 JSON과 `resources/NOTICE.md` 출처를 담은 초기화 SQL이며 손으로 고치지 않는다. DB 적용 초기화 도구의 소스는 준비됐지만 실제 DB 초기화는 검증되지 않았고 공유 script에도 연결되지 않았다. 월드 생성은 지금도 `resources/` 파일을 읽는다 |
 | `tools/resources-sql/convert.ts`, `generate.ts`, `convert.test.ts` | 다섯 자원을 검증해 위 SQL을 만드는 순수 변환·생성기와 단위 시험. 구분자·NUL 거부, S0 `contentHash` 고정, 출처 고지를 본다. DB를 쓰지 않는다 |
@@ -107,6 +107,21 @@ ADMIN-RESET-D 후보의 `packages/rules/src/clock/reset.ts`는 엄격 요청·pa
 | `tools/public-map.integration.test.ts` | 실제 HTTP·PostgreSQL의 지연 경계·오염 JSON·리스·롤백·재시작·12개월 재생 검증 |
 
 `packages/db/prisma/migrations/20261023010000_public_map_snapshot/migration.sql`이 `PublicMapSnapshot`을 만듭니다. 실제 HTTP와 엔진을 함께 실행하는 시험은 패키지 사이 상대 import 경계를 지키도록 배포물 밖의 `tools/`에 둡니다. `tools/authz.integration.test.ts`와 서버의 `authz/exemptions.ts`에는 새 공개 조회를 대조 대상으로 등록합니다.
+
+## 토너먼트, 베팅, 경매 (INT-32)
+
+| 위치 | 역할 |
+| ---- | ---- |
+| `packages/shared/src/contest.ts` | 화면이 읽는 응답 형과 이름표 |
+| `packages/rules/src/contest/` | 설정, 상태 검사, 입력 처리, 정산, 재생 등록. 돈과 포인트가 나가고 들어오는 곳은 `purse.ts`와 `settle.ts` |
+| `packages/rules/src/tournament/{season,match}.ts` | 대회 단계와 대진, 경기 |
+| `packages/rules/src/betting/{payout,nation}.ts` | 배당 계산, 국가 베팅 |
+| `packages/rules/src/auction/{resource,unique}.ts` | 자원 경매, 유니크 경매의 순수 함수 |
+| `apps/engine/src/contest/` | 입력(`input.ts`), 때가 된 진행(`step.ts`), 저장(`state.ts`) |
+| `apps/server/src/contest/`, `routers/{tournament,betting,auction}.ts` | 조회와 접수, 권한과 오류 |
+| `tools/contest-api.integration.test.ts`, `tools/contest-migration.integration.test.ts` | 실제 HTTP와 PostgreSQL의 권한, 롤백, 멱등, 재생, 종료, migration |
+
+수치와 원작 줄 번호는 [T4-31의 대조표](../plans/T4-31.md#int-32-결정과-devsam-대조표-2026-12-25)에 있다.
 
 ## 새 저장 필드를 추가할 때 빠뜨리기 쉬운 것
 

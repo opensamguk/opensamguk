@@ -284,6 +284,7 @@ describe('INT-29 / AC-INT-29 지역 건물, AC-INT-28 건설 회귀', () => {
     put(state, building, slot.id);
     state.cities[1]!.trust = 50;
     state.nations[1]!.tech = 10;
+    for (const general of Object.values(state.generals)) general.injury = 20;
     state.campaign!.units = [1, 2, 3].map((id) => ({
       id,
       ownerId: id,

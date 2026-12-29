@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { courtOfficeTitle } from './nationRank';
+import { courtOfficeTitle } from './officeNames';
 import { appointOfficer, dismissOfficer } from './appointments';
 import { APPOINTABLE_OFFICER_LEVELS } from './permissions';
 import { applied, deepFreeze, personnelWorld } from './testFixture';
@@ -29,7 +29,21 @@ describe('인사 임명·해임 순수 규칙', () => {
     state.generals[4]!.officerLevel = 1;
     expect(appointOfficer(state, 1, 3, 10)).toMatchObject({ ok: false, code: 'BAD_ARGS' });
     state.nations[1]!.level = 2;
-    expect(applied(appointOfficer(state, 1, 3, 10)).result).toMatchObject({ title: '비장군' });
+    expect(applied(appointOfficer(state, 1, 3, 10)).result).toMatchObject({ title: '사마' });
+  });
+
+  it('군직은 무력, 문직은 지력을 확인하고 참모는 능력치 제한 없이 임명한다', () => {
+    const state = personnelWorld();
+    state.nations[1]!.level = 2;
+    state.generals[4]!.officerLevel = 1;
+    const candidate = state.generals[3]!;
+    candidate.strength = 69;
+    candidate.intel = 70;
+    expect(appointOfficer(state, 1, 3, 10)).toMatchObject({ ok: false, code: 'BAD_TARGET' });
+    expect(appointOfficer(state, 1, 3, 9)).toMatchObject({ ok: true });
+    candidate.intel = 69;
+    expect(appointOfficer(state, 1, 3, 9)).toMatchObject({ ok: false, code: 'BAD_TARGET' });
+    expect(appointOfficer(state, 1, 3, 11)).toMatchObject({ ok: true });
   });
 
   it.each([0, 1, 5, 6, 7, 8, 9, 10, 11])('직책 %i는 임명·해임을 할 수 없다', (level) => {
@@ -86,8 +100,16 @@ describe('인사 임명·해임 순수 규칙', () => {
   it('자리가 차 있으면 같은 사람의 재임명도 먼저 해임하도록 거부한다', () => {
     const state = personnelWorld();
     state.nations[1]!.level = 7;
-    expect(appointOfficer(state, 1, 3, 5)).toEqual({ ok: false, code: 'BAD_STATE', message: '먼저 해임하세요' });
-    expect(appointOfficer(state, 1, 4, 5)).toEqual({ ok: false, code: 'BAD_STATE', message: '먼저 해임하세요' });
+    expect(appointOfficer(state, 1, 3, 5)).toEqual({
+      ok: false,
+      code: 'BAD_STATE',
+      message: '그 직책을 맡은 장수를 먼저 해임하세요.',
+    });
+    expect(appointOfficer(state, 1, 4, 5)).toEqual({
+      ok: false,
+      code: 'BAD_STATE',
+      message: '그 직책을 맡은 장수를 먼저 해임하세요.',
+    });
   });
 
   it('다른 국가의 같은 직책은 임명을 막지 않는다', () => {

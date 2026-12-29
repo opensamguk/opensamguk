@@ -5,6 +5,7 @@ import { router } from '../trpc';
 import { notifySessionClosed } from '@opensamguk/db';
 import { createAdminSanction, createSanctionInput, liftAdminSanction, liftSanctionInput } from '../admin/sanctionStore';
 import { auditListInput, getUser, getUserInput, listAudit, searchUsers, searchUsersInput } from '../admin/read';
+import { issuePasswordResetLink, passwordResetLinkInput } from '../admin/passwordReset';
 import { listAdminWorlds } from '../admin/worlds';
 import { investigateShared, investigateSharedInput } from '../admin/investigation';
 import { requestWorldCreateInput, worldCreateStatusInput } from '@opensamguk/rules';
@@ -59,9 +60,19 @@ import {
   noticeHideInput,
 } from '../admin/notices';
 
+import { adminPortraitInput, adminPortraitListInput, listPortraits, managePortrait } from '../auth/profileStore';
+import { decideProposal, proposalDecideInput, proposalPolicyInput, setProposalPolicy } from '../admin/worldProposals';
 import { getReleaseStatus, releaseRequestInput, releaseStatusInput, requestRelease } from '../admin/releases';
 
 export const adminRouter = router({
+  worldProposal: router({
+    decide: adminProcedure.input(proposalDecideInput).mutation(({ ctx, input }) => decideProposal(ctx, input)),
+    setPolicy: adminProcedure.input(proposalPolicyInput).mutation(({ ctx, input }) => setProposalPolicy(ctx, input)),
+  }),
+  portrait: router({
+    list: adminProcedure.input(adminPortraitListInput).query(({ ctx, input }) => listPortraits(ctx, input)),
+    manage: adminProcedure.input(adminPortraitInput).mutation(({ ctx, input }) => managePortrait(ctx, input)),
+  }),
   release: router({
     status: adminProcedure
       .input(releaseStatusInput)
@@ -148,6 +159,9 @@ export const adminRouter = router({
     search: adminProcedure
       .input(searchUsersInput)
       .query(({ ctx, input }) => searchUsers(ctx.db, ctx.user.id, input, ctx.now)),
+    issuePasswordResetLink: adminProcedure
+      .input(passwordResetLinkInput)
+      .mutation(({ ctx, input }) => issuePasswordResetLink(ctx, input)),
   }),
   audit: router({
     list: adminProcedure.input(auditListInput).query(({ ctx, input }) => listAudit(ctx.db, ctx.user.id, input)),

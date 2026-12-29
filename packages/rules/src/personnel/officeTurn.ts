@@ -85,7 +85,7 @@ export function runOfficeAssign(view: OfficeView, actor: Actor, args: unknown, t
   const parsed = commandRegistry.get('nation_assign')!.args.safeParse(args);
   if (!parsed.success)
     return {
-      result: { code: 'BAD_ARGS', message: '명령 인자가 잘못되었습니다.' },
+      result: { code: 'BAD_ARGS', message: '명령에 넣은 값이 맞지 않습니다.' },
       closedOffers: [],
       logs: [],
     };
