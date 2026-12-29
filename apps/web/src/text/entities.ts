@@ -55,8 +55,9 @@ const GENERAL_AFTER =
   /^(?:의 \S+ 발령을 제안했습니다|에게 공헌 순위에|에게서? (?:등용 제안|[금쌀] [\d,]+을|부대를 떠나라)|이?라는 인재|[이가] 은퇴하고| 등용에 성공| (?:포상|몰수): |: \S+ 천도$|[이가] .+(?:발동했습니다\.|국기를 바꿨습니다\.|에서 거병|에 \S+ 건국)$)/;
 // 가계 기록(rules의 lineage/history): 출생, 사망과 은퇴, 계승, 군주 취임, 혼인.
 const LINEAGE_AFTER = /^(?:, \S+의 자녀 |의 자녀 | 출생$| (?:사망|은퇴), | 계승$| \S+ 군주 취임$|, \S+ 혼인$| 혼인$)/;
-// 역사 사건(rules의 worldEvents)에서 인물이 서는 자리: 【다리를 끊은 장비】, 【장수의 귀순】.
-const HISTORY_AFTER = /^(?:】|의 (?:귀순|죽음|최후)】|가 가후의 말을 따라|가 마음을 바꾸어|을 베(?:고|었습니다))/;
+// 역사 사건(rules의 worldEvents)에서 인물이 서는 자리: 【다리를 끊은 장비】, 【장수의 귀순】, 대사의 `장비: “…”`. 【…주고받은 두 장수】는 낱말이다.
+const HISTORY_AFTER =
+  /^(?:】|의 (?:귀순|죽음|최후)】|가 가후의 말을 따라|가 마음을 바꾸어|을 베(?:고|었습니다)|이 조조가 자리를|의 부하에게 죽|: “)/;
 const EXPELLED_BEFORE = /부대 탈퇴 지시: $/;
 // 교전 기록에서 언제나 장수 이름인 자리: `공격자 대 수비자: …`와 `공격자 도시 점령: 병력 …`. 이름 뒤에 부곡 번호가 붙기도 한다.
 const BATTLE_ATTACKER = /^(?: 부곡\d+)? (?:대 \S+(?: 부곡\d+)?: |\S+ 점령)/;
@@ -134,7 +135,7 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
       const before = text.slice(0, start);
       if (GENERAL_BEFORE.test(before) && GENERAL_AFTER.test(text.slice(end))) return true;
       if (LINEAGE_AFTER.test(text.slice(end))) return true;
-      if (HISTORY_AFTER.test(text.slice(end))) return true;
+      if (HISTORY_AFTER.test(text.slice(end)) && !before.endsWith('두 ')) return true;
       if (EXPELLED_BEFORE.test(before) && text.startsWith(', ', end)) return true;
     }
     if (person !== undefined) {

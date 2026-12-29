@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { retryUnlessClientError } from '../game/errors';
 import { formatYearMonth, personalLogDate } from '../game/gameDate';
-import { displayName, officerName, plainName } from '../game/names';
+import { displayName, distinctNames, officerName, plainName } from '../game/names';
 import { useWorldMap, useWorldSummary } from '../game/queries';
 import { QueryError } from '../game/QueryState';
 import {
@@ -76,7 +76,7 @@ export function NationSummaryGrid({
   const detailed = generals?.filter(isDetailedGeneral) ?? [];
   const heads = generals ? nationHeads(detailed) : undefined;
   const totals = member && generals ? nationTotals(detailed) : null;
-  const headValue = (name: string | null | undefined) => (name ? displayName(name) : '—');
+  const headValue = (name: string | null | undefined) => (name ? distinctNames(detailed)(name) : '—');
   // 성향은 모든 국가에 공개된다 (nation.get philosophy, INT-26). 홈 응답처럼 값이 없으면 소속국만 보인다.
   const philosophy = 'philosophy' in nation ? nation.philosophy : undefined;
   const strategy = 'strategyStatus' in nation ? nation.strategyStatus : undefined;

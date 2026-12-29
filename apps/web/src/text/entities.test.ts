@@ -93,7 +93,8 @@ describe('보통 낱말과 같은 장수 이름', () => {
     expect(found('【장수의 귀순】 장수가 가후의 말을 따라 다시 항복했습니다.')).toEqual(['장수', '장수']);
     expect(found('【이전의 최후】 이전을 베었습니다.')).toEqual(['이전', '이전']);
     expect(found('한번 항복했던 장수가 마음을 바꾸어 덮쳤습니다. 적의 장수를 베었습니다.')).toEqual(['장수']);
-    expect(found('【옛 싸움】 술과 약을 주고받은 두 장수')).toEqual([]);
+    expect(found('【술과 약을 주고받은 두 장수】 육항이 술을 보냈습니다.')).toEqual([]);
+    expect(found('장수: “옛 원수에게 가라니.”')).toEqual(['장수']);
     expect(found('정보에게 공헌 순위에 따라 금 1000을 포상했습니다.')).toEqual(['정보']);
     expect(found('정보의 허창 발령을 제안했습니다.')).toEqual(['정보']);
   });

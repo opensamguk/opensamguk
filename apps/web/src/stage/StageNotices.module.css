@@ -139,14 +139,14 @@ p.line {
   }
 }
 /* 전체 지도에는 명령 띠와 구역 패 대신 아래에 지도 배율과 거점 고르기가 있다. 가로는 날짜 띠 아래, 세로는 그 조작부 위에 둔다. */
-@media (orientation: landscape) and (max-height: 560px) {
+@media (orientation: landscape) and (min-height: 320px) and (max-height: 560px) {
   :global([data-view='overview']) .notices:not([data-brief]) {
     top: calc(var(--gap) + 56px);
     bottom: auto;
     left: calc(var(--rail) + var(--gap) * 2);
   }
 }
-@media (max-width: 899px) and (orientation: portrait) {
+@media (min-height: 560px) and (max-width: 899px) and (orientation: portrait) {
   :global([data-view='overview']) .notices:not([data-brief]) {
     bottom: calc(var(--tabbar) + var(--foot) + 46px);
   }

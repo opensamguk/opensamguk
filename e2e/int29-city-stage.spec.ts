@@ -292,6 +292,25 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     await expect(page.getByTestId('military-advice')).toBeVisible();
     await expect(recent).toBeVisible();
   }
+  // 전체 지도에서도 알림이 둥근 메뉴를 가리지 않는다. 도시 창의 '지도에서 보기'와 같은 주소로 연다.
+  for (const [width, height] of [
+    [375, 440],
+    [375, 812],
+    [530, 320],
+    [530, 280],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/w/${world}`);
+    await page.goto(`/w/${world}#overview`);
+    await page.reload();
+    await expect(page.getByTestId('map-stage')).toHaveAttribute('data-view', 'overview', { timeout: 30_000 });
+    const request = notice.getByRole('link', { name: /관직 요청 1건/ });
+    await request.click({ trial: true, timeout: 10_000 });
+    for (const medal of await page.getByTestId('stage-dock').getByRole('button').all()) {
+      await medal.click({ trial: true, timeout: 5_000 });
+      await expectApart(page, request, { '둥근 메뉴': medal });
+    }
+  }
   // 이용 제한도 카드 대신 한 줄로 보이고, 눌러 연 내 정보 창에서 사유를 읽는다.
   sanctioned = true;
   for (const [width, height] of [

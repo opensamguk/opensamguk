@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { retryUnlessClientError } from '../game/errors';
-import { displayName, distinctNames, officerName } from '../game/names';
+import { distinctNames, officerName } from '../game/names';
 import { SeasonNationChronicle } from './Records';
 import { InfoGrid } from './Panel';
 import { useWorldId } from '../game/queries';
@@ -169,7 +169,7 @@ function SeasonGenerals({ winnerNationId }: { winnerNationId: number | null }) {
             <ul>
               {winner.officers.map((officer) => (
                 <li key={officer.officerLevel + ':' + officer.name}>
-                  {officer.title ?? officerName(officer.officerLevel)}, {displayName(officer.name)}
+                  {officer.title ?? officerName(officer.officerLevel)}, {distinctNames(winner.officers)(officer.name)}
                 </li>
               ))}
             </ul>
