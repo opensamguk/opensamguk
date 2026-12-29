@@ -3,7 +3,7 @@
 // 보이는 값은 home.get과 campaign.get 그대로다. 계산해서 지어낸 값은 두지 않는다.
 import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import type { CSSProperties, ReactNode } from 'react';
-import { displayName, plainName, seatName } from '../game/names';
+import { displayName, distinctNames, plainName, seatName } from '../game/names';
 import type { Home } from '../game/types';
 import { RealtimeStatusText } from '../messages/RealtimeStatusText';
 import type { RealtimeStatus } from '../realtime/useWorldEvents';
@@ -155,8 +155,9 @@ export function GeneralRail({
   const nation = home.nation ?? null;
   const first = home.turnsPreview[0];
   const doing = first && 'commandKey' in first && first.commandKey ? (first as { name?: string }).name : null;
+  const labelOf = distinctNames([me, ...retinue]);
   const row = (general: RailGeneral, mine: boolean) => {
-    const name = displayName(general.name);
+    const name = labelOf(general.name);
     const place = cityName(general.cityKey);
     return (
       <li key={general.id} className={styles.general} data-mine={mine || undefined} data-on={selectedId === general.id}>

@@ -115,6 +115,7 @@ describe('작전 타임라인', () => {
       <table>
         <tbody>
           <MemberRow
+            name="조운"
             member={member({ cells, sortie: cells[2]! })}
             months={[date(191, 12), date(192, 1), date(192, 2)]}
             target={date(192, 3)}
@@ -145,6 +146,7 @@ describe('작전 타임라인', () => {
       <table>
         <tbody>
           <MemberRow
+            name="조운"
             member={member({ cells, isMe: false })}
             months={[date(191, 12), date(192, 1), date(192, 2)]}
             target={date(192, 1)}

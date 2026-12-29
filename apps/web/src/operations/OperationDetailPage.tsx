@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from 'react';
 import { errorCode, retryUnlessClientError } from '../game/errors';
 import { formatYearMonth } from '../game/gameDate';
 import { QueryError } from '../game/QueryState';
-import { displayName } from '../game/names';
+import { distinctNames } from '../game/names';
 import { useWorldId, useWorldMap, useWorldUnits } from '../game/queries';
 import { Portrait } from '../portrait/Portrait';
 import { useTRPC } from '../trpc';
@@ -154,6 +154,7 @@ function Detail({ worldId, op }: { worldId: string; op: OperationDetail }) {
               <MemberRow
                 key={member.generalId}
                 member={member}
+                name={distinctNames(op.timeline)(member.name)}
                 months={months}
                 target={op.targetDate}
                 min={op.min}
@@ -226,6 +227,7 @@ function CellText({ label }: { label: SlotLabel }) {
 // 참여 장수 한 줄. 일반 참여자도 다른 참여자의 명령과 인자를 본다(U62-1). 비워 둔 칸의 방침 명령은 짐작하지 않는다.
 export function MemberRow({
   member,
+  name,
   months,
   target,
   min,
@@ -235,6 +237,7 @@ export function MemberRow({
   months: OperationDetail['months'];
   target: OperationDetail['targetDate'];
   min: OperationDetail['min'];
+  name: string;
   names: ArgNames;
 }) {
   const verdict = VERDICT_VIEW[member.verdict];
@@ -246,7 +249,6 @@ export function MemberRow({
   const next = member.cells[0];
   const nextText = next ? (next.at !== null ? formatTime(new Date(next.at), new Date()) : shortDate(next.date)) : null;
   const short = (key: 'crew' | 'train' | 'atmos') => member.expected[key] < min[key];
-  const name = displayName(member.name);
   return (
     <tr
       className={member.isMe ? styles.me : undefined}

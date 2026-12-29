@@ -47,4 +47,18 @@ it('AC-INT-32-6 사람이 지은 이름은 끝 글자가 조사와 같아도 바
     { kind: 'general', name: '순욱1가', id: 2 },
   ]);
   expect(names('순욱1가 해임', undefined, human).text).toBe('순욱1가 해임');
+  // 이미 사라져 목록에 없는 장수의 지난 기록과, 목록을 아직 못 받은 때
+  const left = buildMatcher([{ kind: 'general', name: '순욱1', id: 1 }]);
+  expect(names('순욱1가 추방', undefined, left)).toEqual({ text: '순욱1가 추방', found: [] });
+  expect(names('순욱1가 추방', undefined, null).text).toBe('순욱1가 추방');
+  expect(names('순욱1 추방', undefined, null).text).toBe('순욱 추방');
+});
+
+it('AC-INT-32-6 주인공 이름에 조사가 붙은 글을 더 긴 다른 이름으로 읽지 않는다', () => {
+  const longer = buildMatcher([{ kind: 'general', name: '순욱이', color: '#555555', id: 9 }]);
+  const actor = { kind: 'general' as const, name: '순욱', color: '#444444' };
+  expect(names('순욱이 내정 목표를 채웠다.', actor, longer)).toEqual({
+    text: '순욱이 내정 목표를 채웠다.',
+    found: ['general 순욱 #444444'],
+  });
 });

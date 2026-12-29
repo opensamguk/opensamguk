@@ -130,12 +130,27 @@ export function afterName(name: string, rest: string): string {
   return shown === name ? rest : rest.replace(LEADING_PARTICLE, (particle) => refit(shown, particle));
 }
 
+/** 줄의 주인공 이름으로 시작하는 글이면 그 뒤의 글. 이름이 더 긴 다른 장수(순욱과 순욱이)로 읽지 않으려고 조사까지 본다. */
+export function afterLead(shown: string, text: string): string | null {
+  for (const name of [`${shown}1`, shown]) {
+    if (displayName(name) !== shown || !text.startsWith(name)) continue;
+    const rest = text.slice(name.length);
+    if (LEADING_PARTICLE.test(rest) || !/^[\d가-힣]/.test(rest)) return afterName(name, rest);
+  }
+  return null;
+}
+
+/** 인사 기록. 장수 이름 바로 뒤에 조사 없이 관직이나 도시와 '임명', '해임', '추방', '발령'이 온다(장비 해임, 발령: 장비 허창 발령). */
+export const APPOINTEE = /^((?:[^:]{1,12}: )?)([가-힣]\S*)(?= (?:\S+ )?(?:임명|해임|추방|발령)$)/;
+
 /** 서버가 만든 기록 글에서 이름 뒤의 한자와 생년만 뺀다. 다른 괄호와 번호는 그대로 둔다. */
 export const plainNames = (text: string): string =>
   text.replace(/([가-힣]\d?)[（(](?:[\u3400-\u9fff]+|\d+년생)[)）]/gu, '$1');
 
 /** 기록 글에서 자료의 1번 꼬리를 뺀다. 누구인지 이름으로 찾은 뒤 마지막에 쓴다. */
 export const plainNumbers = (text: string): string =>
-  text
-    .replace(NUMBERED_PARTICLE, (_, name: string, particle: string) => name + refit(name, particle))
-    .replace(NUMBERED_IN_TEXT, '$1');
+  APPOINTEE.test(text)
+    ? text.replace(APPOINTEE, (_, before: string, name: string) => before + displayName(name))
+    : text
+        .replace(NUMBERED_PARTICLE, (_, name: string, particle: string) => name + refit(name, particle))
+        .replace(NUMBERED_IN_TEXT, '$1');

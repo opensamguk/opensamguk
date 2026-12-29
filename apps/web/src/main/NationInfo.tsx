@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { retryUnlessClientError } from '../game/errors';
 import { formatYearMonth, personalLogDate } from '../game/gameDate';
-import { displayName, officerName } from '../game/names';
+import { displayName, officerName, plainName } from '../game/names';
 import { useWorldMap, useWorldSummary } from '../game/queries';
 import { QueryError } from '../game/QueryState';
 import {
@@ -713,9 +713,7 @@ export function NationInfo({
 }) {
   const detail = useNation(worldId, nation?.id ?? 1, nation !== null);
   const power = useNationPower(worldId, nation?.id ?? null);
-  const onlineNations = nations
-    .filter(({ id }) => presence?.nationIds.includes(id))
-    .map(({ name }) => displayName(name));
+  const onlineNations = nations.filter(({ id }) => presence?.nationIds.includes(id)).map(({ name }) => plainName(name));
   const presenceGrid = (
     <InfoGrid
       items={[

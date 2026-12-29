@@ -5,7 +5,7 @@
 // - 숫자: 굵게, 부호가 +면 초록·−면 빨강
 // 월드의 장수·세력·도시 목록은 지도 조회(world.map) 캐시에서 온다. 아직 없으면 글을 그대로 보인다.
 import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from 'react';
-import { afterName, displayName, plainNames, plainNumbers } from '../game/names';
+import { afterLead, afterName, displayName, plainNames, plainNumbers } from '../game/names';
 import { useWorldMap } from '../game/queries';
 import { Portrait } from '../portrait/Portrait';
 import { StageIcon, type StageIconName } from '../ui/GameIcon';
@@ -72,7 +72,11 @@ export function RichText({
 }) {
   const text = plainNames(raw);
   const pieces = useMemo((): TextPiece[] => {
-    const found: TextPiece[] = matcher ? matcher.pieces(text) : [{ type: 'text', text }];
+    const find = (value: string): TextPiece[] => (matcher ? matcher.pieces(value) : [{ type: 'text', text: value }]);
+    const rest = actor ? afterLead(actor.name, text) : null;
+    if (actor && rest !== null)
+      return [{ type: 'entity', text: actor.name, entity: actor }, ...(rest ? find(rest) : [])];
+    const found = find(text);
     const base = found.map((piece, i) => {
       const prev = found[i - 1];
       return piece.type === 'text' && prev?.type === 'entity' && prev.entity.kind === 'general'
@@ -87,10 +91,10 @@ export function RichText({
     if (first.type !== 'text') return base;
     const lead = plainNumbers(first.text);
     if (!lead.startsWith(actor.name)) return base;
-    const rest = lead.slice(actor.name.length);
+    const tail = lead.slice(actor.name.length);
     return [
       { type: 'entity', text: actor.name, entity: actor },
-      ...(rest ? [{ type: 'text' as const, text: rest }] : []),
+      ...(tail ? [{ type: 'text' as const, text: tail }] : []),
       ...base.slice(1),
     ];
   }, [matcher, text, actor]);

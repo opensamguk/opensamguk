@@ -1,3 +1,4 @@
+import { APPOINTEE } from '../game/names';
 // 글 속 이름 찾기 (INT-29, 사용자 2026-11-14: 로그나 모든 텍스트에 장수·세력 이름 등에 효과를).
 // 서버 기록은 평문이라, 월드의 장수·세력·도시 이름 목록으로 글 안에서 이름을 찾아 조각으로 나눈다.
 // - 긴 이름부터 맞춘다(하내·하내군 같은 겹침에서 긴 쪽).
@@ -47,8 +48,6 @@ const WORD_LIKE: Record<string, RegExp | null> = {
     ].map((word) => [word, null]),
   ),
 };
-// 인사 기록은 이름 바로 뒤에 관직과 '임명', '해임', '추방'이 온다(장비 해임). 글 전체가 이 꼴이면 낱말이 아니라 이름이다.
-const APPOINTMENT = /^ (?:\S+ )?(?:임명|해임|추방)$/;
 // 한 글자 이름 뒤에 올 수 있는 조사.
 const PARTICLES = [
   '에게서',
@@ -110,7 +109,7 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
     const person = entity.kind === 'general' ? WORD_LIKE[entity.name] : undefined;
     if (person !== undefined) {
       const rest = text.slice(end);
-      return (start === 0 && APPOINTMENT.test(rest)) || (person !== null && person.test(rest));
+      return person !== null && person.test(rest);
     }
     return entity.name.length > 1 || rightOk(text, end);
   };
@@ -124,7 +123,19 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
         buffer = '';
       };
       let i = 0;
+      // 인사 기록의 첫 낱말은 통째로 장수 이름이다. 낱말이나 더 짧은 이름으로 읽지 않는다.
+      const appointee = APPOINTEE.exec(text);
       while (i < text.length) {
+        if (appointee && i === appointee[1]!.length) {
+          const word = appointee[2]!;
+          const hit = seen.get(word);
+          if (hit) {
+            flush();
+            out.push({ type: 'entity', text: word, entity: hit });
+          } else buffer += word;
+          i += word.length;
+          continue;
+        }
         const ch = text[i]!;
         const leftOk = i === 0 || !HANGUL.test(text[i - 1]!);
         // 숫자: 앞이 글자 경계일 때만(이름 안 숫자 아님). 부호 +/−/- 를 함께 잡는다.

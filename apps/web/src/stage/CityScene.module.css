@@ -173,9 +173,9 @@
     scrollbar-width: none;
     touch-action: pan-x;
   }
-  /* 위 띠 밑에 둥근 메뉴가 한 줄 더 있다. 구역 패는 그 아래에서 시작한다. 낮은 창에서는 아래 탭 막대에 걸리지 않게 덜 내린다. */
+  /* 위 띠 밑에 둥근 메뉴가 한 줄 더 있다. 구역 패는 그 아래에서 시작한다. 낮은 창에서는 명령 띠에 걸리지 않게 덜 내린다. */
   .picture {
-    --tag-floor: calc(var(--pic-h) - 100cqh + var(--hud, 0px) + clamp(58px, 100cqh - 230px, 138px));
+    --tag-floor: calc(var(--pic-h) - 100cqh + var(--hud, 0px) + clamp(58px, 100cqh - 319px, 138px));
   }
 }
 @media (prefers-reduced-motion: reduce) {

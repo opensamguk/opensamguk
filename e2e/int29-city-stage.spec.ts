@@ -141,4 +141,15 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     const city = size.width >= 900 ? { '도시 띠': page.getByTestId('stage-city') } : {};
     await expectApart(page, notice, { 창: window, ...city });
   }
+  // 낮고 좁은 세로 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않는다.
+  await page.setViewportSize({ width: 375, height: 400 });
+  await page.goto(`/w/${world}`);
+  const band = (await page.getByTestId('stage-band').boundingBox({ timeout: 30_000 }))!;
+  const tags = page.getByTestId('city-district');
+  await expect(tags).toHaveCount(6);
+  for (const tag of await tags.all()) {
+    const box = (await tag.boundingBox())!;
+    expect(box.y + box.height, '구역 패 아래').toBeLessThanOrEqual(band.y + 1);
+  }
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
