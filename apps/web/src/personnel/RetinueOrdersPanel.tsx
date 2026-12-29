@@ -201,6 +201,11 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
       <LoadingState />
     );
   const data = board.data;
+  // 받을 장수 목록과 받고 보낸 지시 목록에서 같은 장수를 같은 이름으로 보인다.
+  const nameOf = distinctNames([
+    ...(data?.recipients ?? []),
+    ...(data?.orders ?? []).flatMap((item) => [{ name: item.issuerName }, { name: item.recipientName }]),
+  ]);
   const disabled = preparing || pending !== null || data.status !== 'RUNNING';
   const name = (key: string) => commands.data?.find((c) => c.key === key)?.name ?? key;
   const args = (value: Record<string, unknown>) =>
@@ -245,7 +250,7 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
             <option value={0}>장수 선택</option>
             {data.recipients.map((person) => (
               <option key={person.id} value={person.id}>
-                {distinctNames(data.recipients)(person.name)} ({person.isHuman ? '사람' : 'NPC'})
+                {nameOf(person.name)} ({person.isHuman ? '사람' : 'NPC'})
               </option>
             ))}
           </select>
@@ -325,22 +330,22 @@ function OrdersBoard({ worldId, userId, accountNotice }: { worldId: string; user
             <p>
               <Portrait
                 id={item.issuerPortraitId}
-                name={displayName(item.issuerName)}
+                name={nameOf(item.issuerName)}
                 variant="icon"
                 shape="round"
                 size={24}
                 decorative
               />{' '}
-              {displayName(item.issuerName)} →{' '}
+              {nameOf(item.issuerName)} →{' '}
               <Portrait
                 id={item.recipientPortraitId}
-                name={displayName(item.recipientName)}
+                name={nameOf(item.recipientName)}
                 variant="icon"
                 shape="round"
                 size={24}
                 decorative
               />{' '}
-              {displayName(item.recipientName)}: {name(item.command.commandKey)}{' '}
+              {nameOf(item.recipientName)}: {name(item.command.commandKey)}{' '}
               {args(item.command.args as Record<string, unknown>)}
             </p>
             <p>

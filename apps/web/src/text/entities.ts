@@ -27,8 +27,8 @@ const HANGUL = /[가-힣]/;
 // 장비(張飛)와 이전(李典)은 뒤에 사람에게 붙는 말이 오면 이름으로 본다. 나머지는 낱말로만 읽는다.
 // 장수 동향 줄의 주인공은 글 앞에서 따로 붙이므로(RichText의 actor) 여기 걸리지 않는다.
 const WORD_LIKE: Record<string, RegExp | null> = {
-  장비: /^(?:가|는|와|에게)(?![가-힣])/,
-  이전: /^(?:이|은|과|에게)(?![가-힣])/,
+  장비: /^(?:(?:가|는|와|에게서?)(?![가-힣])| 등용에 성공)/,
+  이전: /^(?:(?:이|은|과|에게서?)(?![가-힣])| 등용에 성공)/,
   ...Object.fromEntries(
     [
       '장수',
@@ -111,10 +111,11 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
 
   const isName = (entity: TextEntity, text: string, start: number, end: number) => {
     const person = entity.kind === 'general' ? WORD_LIKE[entity.name] : undefined;
-    // 순욱12와 순욱1세는 순욱1이 아니다.
+    // 순욱12, 순욱1세, 순욱1A는 순욱1이 아니다.
     if (entity.kind === 'general') {
       if (/\d/.test(text[end] ?? '')) return false;
-      if (/\d$/.test(entity.name) && !rightOk(text, end)) return false;
+      if (/\d$/.test(entity.name) && (/^[a-z\u3400-\u9fff]/i.test(text.slice(end, end + 1)) || !rightOk(text, end)))
+        return false;
     }
     if (person !== undefined) {
       const rest = text.slice(end);

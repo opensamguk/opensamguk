@@ -14,16 +14,16 @@ const LOW_SCREENS = [
     right: 50,
     edge: 31,
   },
-  { screen: '낮은 세로 창', width: 600, picture: 400, floor: 147, foot: 160, left: 0, right: 0, edge: 0 },
+  { screen: '낮은 세로 창', width: 600, picture: 400, floor: 147, foot: 160, left: 0, right: 0, edge: 20 },
   {
     screen: '좁은 가로 창',
-    width: 568,
-    picture: 1136 / 3,
-    floor: 1136 / 3 - 320 + 108,
+    width: 530,
+    picture: 1060 / 3,
+    floor: 1060 / 3 - 320 + 108,
     foot: 77,
-    left: 48,
+    left: 106,
     right: 50,
-    edge: 0,
+    edge: 20,
   },
 ];
 

@@ -351,7 +351,7 @@ export function restingScroll(
 
 /** 낮은 화면에서는 패가 위 띠 바로 밑으로 몰린다. 가까이 걸린 패는 위 패보다 한 줄(46px) 넘게 내려 서로 덮지 않게 한다.
     왼쪽 패는 장수 목록에 밀려 한자리에 모이므로 밀린 자리로 견준다. 값은 CSS top이고 --tag-floor는 위 띠 아래 끝,
-    --tag-low는 명령 띠 위 끝이다. 장수 목록이 없는 화면은 edge를 0으로 준다. 제자리가 명령 띠 안이면 아래에 걸릴 패의 줄까지 남기고 올려 건다. */
+    --tag-low는 명령 띠 위 끝이다. edge는 왼쪽 패가 밀려 서는 자리(그림 폭의 %)다. 제자리가 명령 띠 안이면 아래에 걸릴 패의 줄까지 남기고 올려 건다. */
 export function tagTops(tags: PictureSpots['tags'], edge = 31): Record<DistrictKey, string> {
   const NEAR = 16;
   const tops = {} as Record<DistrictKey, string>;

@@ -24,9 +24,6 @@
   width: var(--rail);
 }
 @media (max-height: 560px) {
-  .notices {
-    max-height: calc(100dvh - var(--hud) - 90px);
-  }
   /* 휴대폰 가로는 창이 화면을 다 덮는다. 창이 비워 준 맨 아래 한 줄(--page-foot)에 둔다. */
   .notices[data-brief] {
     right: var(--gap);
@@ -55,7 +52,10 @@
   max-width: 100%;
   box-sizing: border-box;
   pointer-events: auto;
-  user-select: text;
+}
+/* 글만 있는 알림은 아래 단추를 막지 않는다. */
+p.line {
+  pointer-events: none;
 }
 .line {
   display: inline-flex;
@@ -77,4 +77,26 @@
 }
 .card {
   width: 100%;
+}
+/* 휴대폰에서는 둥근 메뉴 아래에 바로 구역 패가 걸린다. 명령 띠 바로 위에 짧게 둔다. */
+@media (max-height: 560px), (max-width: 899px) and (orientation: portrait) {
+  .notices {
+    top: auto;
+    right: var(--gap);
+    bottom: calc(var(--tabbar) + var(--foot) + 18px);
+    left: var(--gap);
+    /* 둥글게 뜬 자주 쓰는 명령보다 아래에 깐다. */
+    z-index: 3;
+    justify-items: center;
+    width: auto;
+    max-height: calc(100dvh - var(--hud) - var(--tabbar) - var(--foot) - 34px);
+  }
+  .notices > * {
+    max-width: min(320px, 100%);
+  }
+  p.line {
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
 }

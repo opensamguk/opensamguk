@@ -181,7 +181,7 @@
     --tag-floor: calc(var(--pic-h) - 100cqh + var(--hud, 0px) + clamp(58px, 100cqh - 319px, 138px));
   }
 }
-/* 아주 좁은 가로 창에는 장수 목록이 없다(StageHud). */
+/* 아주 좁은 가로 창은 장수 목록을 얼굴만 남겨 좁힌다(StageHud). */
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 660px) {
   .tag {
     top: var(--open-top);

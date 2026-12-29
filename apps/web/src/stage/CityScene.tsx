@@ -208,7 +208,7 @@ export function CityScene({
   }, [land, pack]);
 
   const tops = tagTops(spots.tags);
-  const openTops = tagTops(spots.tags, 0);
+  const openTops = tagTops(spots.tags, 20);
   const at = ([x, y]: readonly [number, number]) => ({ left: `${x}%`, top: `${y}%` });
   return (
     <div

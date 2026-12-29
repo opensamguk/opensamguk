@@ -173,6 +173,7 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
   // 낮고 좁은 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않고, 가로 창에서는 여섯 패를 모두 누를 수 있다.
   for (const [width, height] of [
     [375, 400],
+    [844, 390],
     [568, 320],
     [530, 320],
   ] as const) {
@@ -189,6 +190,26 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
       expect(box.y + box.height, '구역 패 아래').toBeLessThanOrEqual(band.y + 1);
       if (width > height) await tag.click({ trial: true });
     }
+    // 턴 진행이 늦는다는 알림이 떠 있는 채로 본다.
+    await expect(notice.locator(':scope > *').first()).toBeVisible();
+    await expectApart(page, notice, {
+      '명령 띠': page.getByTestId('stage-band'),
+      '둥근 메뉴': page.getByTestId('stage-dock'),
+    });
+    if (width < height) continue;
+    const status = await page.getByTestId('stage-status').evaluate((el) => el.scrollWidth - el.clientWidth);
+    expect(status, '날짜 띠에서 넘친 폭').toBeLessThanOrEqual(1);
+    // 좁은 가로 창은 장수 목록이 얼굴만 남는다. 얼굴로 자주 쓰는 명령을 연다.
+    const face = page
+      .getByTestId('stage-rail')
+      .getByRole('button', { name: /에게 가기/ })
+      .first();
+    const faceBox = (await face.boundingBox())!;
+    expect(Math.min(faceBox.width, faceBox.height), '얼굴 크기').toBeGreaterThanOrEqual(44);
+    await face.click();
+    const quick = page.getByTestId('stage-quick').getByRole('button');
+    await expect(quick).toHaveCount(6);
+    for (const item of await quick.all()) await item.click({ trial: true });
   }
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
