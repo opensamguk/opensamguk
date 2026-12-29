@@ -26,7 +26,7 @@ export function StageNotices({
   children?: ReactNode;
 }) {
   const realtime = useRealtimeStatus();
-  // 발령 제안의 조회와 답은 OfferBox가 맡는다. 휴대폰 가로에서는 카드 대신 제안함 링크 한 줄로 보이므로 수만 함께 읽는다.
+  // 발령 제안의 조회와 답은 OfferBox가 맡는다. 휴대폰에서는 카드 대신 제안함 링크 한 줄로 보이므로 수만 함께 읽는다.
   const api = usePersonnelApi();
   const offers = useQuery({
     queryKey: personnelKeys.offers(worldId),
@@ -43,7 +43,16 @@ export function StageNotices({
         </p>
       ) : null}
       {!brief && children ? <div className={`kit-paper ${styles.card}`}>{children}</div> : null}
-      {brief ? null : <SanctionNotice worldId={worldId} />}
+      {brief ? null : (
+        <SanctionNotice
+          worldId={worldId}
+          link={
+            <Link to="/w/$worldId/me" params={{ worldId }} className={`${styles.line} ${styles.sanctionLine}`}>
+              이용 제한 확인
+            </Link>
+          }
+        />
+      )}
       {/* 발령 제안(T2-06, D11). 편집기와 형제라 답의 결과가 와도 예턴 초안과 지도 선택은 그대로다. */}
       {brief ? null : <OfferBox worldId={worldId} />}
       {!brief && offered > 0 ? (

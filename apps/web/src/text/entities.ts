@@ -49,10 +49,10 @@ const WORD_LIKE: Record<string, RegExp | null> = {
   ),
 };
 // 서버가 장수 이름을 넣어 만드는 문장(rules의 generalPart). 낱말과 같은 이름도 이 자리에서는 장수다:
-// 등용 제안과 수락, 인재 발견, 증여, 포상과 몰수, 은퇴, 부대 탈퇴 지시.
+// 등용 제안과 수락, 인재 발견, 증여, 포상과 몰수, 은퇴, 부대 탈퇴 지시, 천도.
 const GENERAL_BEFORE = /(?:^|: |의 )$/;
 const GENERAL_AFTER =
-  /^(?:에게서? (?:등용 제안|[금쌀] [\d,]+을|부대를 떠나라)|이?라는 인재|[이가] 은퇴하고| 등용에 성공| (?:포상|몰수): )/;
+  /^(?:에게서? (?:등용 제안|[금쌀] [\d,]+을|부대를 떠나라)|이?라는 인재|[이가] 은퇴하고| 등용에 성공| (?:포상|몰수): |: \S+ 천도$)/;
 const EXPELLED_BEFORE = /부대 탈퇴 지시: $/;
 // 교전 기록에서 언제나 장수 이름인 자리: `공격자 대 수비자: …`와 `공격자 도시 점령: 병력 …`. 이름 뒤에 부곡 번호가 붙기도 한다.
 const BATTLE_ATTACKER = /^(?: 부곡\d+)? (?:대 \S+(?: 부곡\d+)?: |\S+ 점령)/;
@@ -116,6 +116,8 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
   };
 
   const isName = (entity: TextEntity, text: string, start: number, end: number) => {
+    // 안개로 지도에 없는 장수 유표1의 앞부분은 국호 유표가 아니다.
+    if (entity.kind === 'nation' && /\d/.test(text[end] ?? '')) return false;
     const person = entity.kind === 'general' ? WORD_LIKE[entity.name] : undefined;
     if (entity.kind === 'general') {
       // 순욱12, 순욱1세, A순욱1은 순욱1이 아니다.

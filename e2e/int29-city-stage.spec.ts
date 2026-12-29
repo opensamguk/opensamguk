@@ -176,7 +176,8 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
   expect(await scrolled(), '성 그림 자리').toBe(widened);
   // 알림이 가장 많을 때를 본다. 태수의 인사부 링크와 발령 제안은 누를 수 있어서 구역 패를 가리면 안 된다.
   // 한 요청에 여러 조회가 묶여 오므로 제 칸을 찾아 바꾼다.
-  await page.route(/home\.get|offers\.mine|world\.summary/, async (route) => {
+  let sanctioned = false;
+  await page.route(/home\.get|offers\.mine|world\.summary|sanction\.mine/, async (route) => {
     const response = await route.fetch();
     const body = (await response.json()) as { result?: { data: unknown } }[] | { result?: { data: unknown } };
     const names = decodeURIComponent(new URL(route.request().url()).pathname).split('/').at(-1)!.split(',');
@@ -185,6 +186,7 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
       if (!result) continue;
       if (name === 'home.get') Object.assign(result.data as object, { pendingCityOfficeRequests: 1 });
       if (name === 'world.summary') Object.assign(result.data as object, { engineStale: true });
+      if (name === 'sanction.mine' && sanctioned) result.data = [{ worldId: world, reason: '시험', expiresAt: null }];
       if (name === 'offers.mine')
         result.data = [
           {
@@ -223,10 +225,9 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     }
     await expect(notice.getByRole('link', { name: /관직 요청 1건/ })).toBeVisible();
     const lines = notice.locator(':scope > *:visible');
-    await expect(lines).toHaveCount(height < 320 ? 1 : 3);
-    if (width > height)
-      for (const line of await lines.all())
-        for (const tag of await tags.all()) await expectApart(page, line, { '구역 패': tag });
+    await expect(lines).toHaveCount(height < 320 || width < height ? 1 : 3);
+    for (const line of await lines.all())
+      for (const tag of await tags.all()) await expectApart(page, line, { '구역 패': tag });
     await expectApart(page, notice, {
       '명령 띠': page.getByTestId('stage-band'),
       '둥근 메뉴': page.getByTestId('stage-dock'),
@@ -249,6 +250,25 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     await page.getByRole('button', { name: '자주 쓰는 명령 닫기' }).click();
     await page.getByTestId('stage-rail').getByRole('button', { name: /예턴/ }).click();
     await expect(page.getByTestId('military-advice')).toBeVisible();
+  }
+  // 이용 제한도 카드 대신 한 줄로 보이고, 눌러 연 내 정보 창에서 사유를 읽는다.
+  sanctioned = true;
+  for (const [width, height] of [
+    [375, 400],
+    [700, 320],
+    [530, 280],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/w/${world}`);
+    const link = notice.getByRole('link', { name: '이용 제한 확인' });
+    await expect(link).toBeVisible({ timeout: 30_000 });
+    await expect(notice.locator(':scope > *:visible')).toHaveCount(height < 320 || width < height ? 1 : 4);
+    const tags = page.getByTestId('city-district');
+    await expect(tags).toHaveCount(6);
+    for (const line of await notice.locator(':scope > *:visible').all())
+      for (const tag of await tags.all()) await expectApart(page, line, { '구역 패': tag });
+    await link.click();
+    await expect(page.getByTestId('stage-page').getByRole('status', { name: '이 월드의 이용 제한' })).toBeVisible();
   }
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

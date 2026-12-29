@@ -36,6 +36,15 @@ describe('D-100 명령 제안 목록', () => {
       rows.map((row) => toProposalItem(row, noNames, () => undefined, named).proposer.name);
     expect(shown(nameOf)).toEqual(['순욱1', '순욱']);
     expect(shown()).toEqual(['순욱', '순욱']);
+    const answered = rows.map((row, by) =>
+      toProposalItem(
+        { ...row, status: 'REJECTED', response: { by, byName: row.proposer.name, at: 1, reason: null } },
+        noNames,
+        () => undefined,
+        nameOf,
+      ),
+    );
+    expect(answered.map((row) => row.response?.by)).toEqual(['순욱1', '순욱']);
   });
 
   it('받은 제안은 칸을 정해 승인하거나 사유를 적어 거절한다', () => {

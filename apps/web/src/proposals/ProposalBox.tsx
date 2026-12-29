@@ -62,7 +62,10 @@ export function ProposalBox({
   const receivedItems = rows(received.data).map((row) =>
     closeIfEnded(toProposalItem(row, names, generalName, proposerName)),
   );
-  const sentItems = rows(sent.data).map((row) => closeIfEnded(toProposalItem(row, names, generalName)));
+  const answererName = distinctNames(
+    rows(sent.data).flatMap(({ response }) => (response?.byName ? [{ name: response.byName }] : [])),
+  );
+  const sentItems = rows(sent.data).map((row) => closeIfEnded(toProposalItem(row, names, generalName, answererName)));
   const nowTick = summary.data?.nowTick ?? 0;
   // 한 턴의 틱 수. gameDate.ts의 tickDate와 같은 식이다.
   const ticksPerTurn =

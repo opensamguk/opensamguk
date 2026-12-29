@@ -38,6 +38,13 @@ it('AC-INT-32-6 안개로 지도에 없는 장수도 1번 꼬리를 빼고 보�
   expect(names('순욱1 대 조운: 공격 100명', undefined, empty).text).toBe('순욱 대 조운: 공격 100명');
   expect(names('순욱1은 물러났습니다.', undefined, empty).text).toBe('순욱은 물러났습니다.');
   expect(names('순욱12 대 조운: 공격 1명', undefined, empty).text).toBe('순욱12 대 조운: 공격 1명');
+  // 국호 유표가 있어도 장수 유표1의 앞부분을 나라로 읽지 않는다.
+  const nation = buildMatcher([{ kind: 'nation', name: '유표', color: '#111111', id: 1 }]);
+  expect(names('유표1 대 조운: 공격 100명', undefined, nation)).toEqual({
+    text: '유표 대 조운: 공격 100명',
+    found: [],
+  });
+  expect(names('유표가 멸망했습니다.', undefined, nation).found).toEqual(['nation 유표 #111111']);
 });
 
 it('AC-INT-32-6 주인공을 아는 줄은 이름이 같은 세력보다 주인공을 먼저 쓴다', () => {

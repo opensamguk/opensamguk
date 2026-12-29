@@ -73,6 +73,7 @@ describe('보통 낱말과 같은 장수 이름', () => {
     expect(found('포상: 장비 포상: 금 100')).toEqual(['장비']);
     expect(found('부대 탈퇴 지시: 장비, 청룡대')).toEqual(['장비']);
     expect(found('장비에게 등용 제안을 보냈습니다.')).toEqual(['장비']);
+    expect(found('장비: 허창 천도')).toEqual(['장비']);
   });
   it('사람에게 붙는 말이 오면 이름으로 본다', () => {
     expect(found('장비가 이전과 싸웠습니다.')).toEqual(['장비', '이전']);

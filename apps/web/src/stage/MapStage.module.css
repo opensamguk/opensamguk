@@ -768,7 +768,7 @@
     --notice-low: 43px;
   }
 }
-@media (max-width: 899px) and (orientation: portrait) {
+@media (min-height: 501px) and (max-width: 899px) and (orientation: portrait) {
   .stage:has([data-testid='stage-notices']:not([data-brief]) > *) {
     --notice-low: 100px;
   }
