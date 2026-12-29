@@ -208,6 +208,7 @@ export function CityScene({
   }, [land, pack]);
 
   const tops = tagTops(spots.tags);
+  const openTops = tagTops(spots.tags, 0);
   const at = ([x, y]: readonly [number, number]) => ({ left: `${x}%`, top: `${y}%` });
   return (
     <div
@@ -255,7 +256,8 @@ export function CityScene({
               className={styles.tag}
               style={{
                 ['--x' as string]: `${spots.tags[district.key][0]}%`,
-                top: tops[district.key],
+                ['--top' as string]: tops[district.key],
+                ['--open-top' as string]: openTops[district.key],
               }}
               data-testid="city-district"
               data-district={district.key}

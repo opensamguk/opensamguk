@@ -66,8 +66,19 @@ describe('보통 낱말과 같은 장수 이름', () => {
       '장비',
     ]);
     expect(found('장비12 대 조운: 공격 100')).toEqual([]);
+    expect(found('장비 부곡1 대 이전 부곡2: 공격 100명')).toEqual(['장비', '이전']);
+    expect(found('장비 허창 점령 ')).toEqual(['장비']);
   });
   it('사람에게 붙는 말이 오면 이름으로 본다', () => {
     expect(found('장비가 이전과 싸웠습니다.')).toEqual(['장비', '이전']);
   });
+});
+
+it('번호가 붙은 이름은 뒤에 조사나 띄어쓰기가 올 때만 읽는다', () => {
+  const { pieces } = buildMatcher([{ kind: 'general', name: '순욱1', id: 1 }]);
+  const names = (text: string) => pieces(text).flatMap((piece) => (piece.type === 'entity' ? [piece.text] : []));
+  expect(names('순욱1 대 조운: 공격 100')).toEqual(['순욱1']);
+  expect(names('순욱1가 하야했습니다.')).toEqual(['순욱1']);
+  expect(names('순욱1세 대 조운: 공격 100')).toEqual([]);
+  expect(names('순욱12 대 조운: 공격 100')).toEqual([]);
 });

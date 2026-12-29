@@ -606,6 +606,16 @@
   }
 }
 
+/* 아주 좁은 가로 창에는 장수 목록이 없다(StageHud). */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 660px) {
+  .stage {
+    --notes-left: 0px;
+  }
+  .band {
+    left: var(--gap);
+  }
+}
+
 /* ---------- 좁은 세로 창(터치가 아닌 좁은 창): 아래 탭 막대와 서랍 ---------- */
 @media (max-width: 899px) and (orientation: portrait) {
   .stage {

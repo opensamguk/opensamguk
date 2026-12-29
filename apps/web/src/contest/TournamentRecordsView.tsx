@@ -1,5 +1,5 @@
-import { displayName } from '../game/names';
-import type { TournamentDetail, TournamentRankings, TournamentSummary } from '@opensamguk/shared';
+import { displayName, distinctNames } from '../game/names';
+import type { ContestPerson, TournamentDetail, TournamentRankings, TournamentSummary } from '@opensamguk/shared';
 import { CONTEST_EVENT_NAMES, CONTEST_STAT_NAMES, TOURNAMENT_REACH_NAMES } from '@opensamguk/shared';
 import { useState } from 'react';
 import { DataTable } from '../ui/DataTable';
@@ -7,6 +7,10 @@ import { EmptyState } from '../ui/States';
 import styles from './Contest.module.css';
 import { Bracket, GroupCards, Person, Section } from './ContestParts';
 import { number } from './contestView';
+
+// 결승에 오른 두 사람의 이름이 겹치면 원래 이름으로 가린다.
+const finalist = (row: { champion: ContestPerson | null; runnerUp: ContestPerson | null }) =>
+  distinctNames([row.champion, row.runnerUp].flatMap((person) => person ?? []));
 
 export function TournamentRankingsView({ rankings }: { rankings: TournamentRankings }) {
   const [event, setEvent] = useState(rankings[0]?.event);
@@ -37,7 +41,17 @@ export function TournamentRankingsView({ rankings }: { rankings: TournamentRanki
           rowLabel={(row) => row.person.name}
           mobileDetails={['stat', 'record', 'prizes']}
           columns={[
-            { key: 'person', label: '장수', render: (row) => <Person person={row.person} size={24} /> },
+            {
+              key: 'person',
+              label: '장수',
+              render: (row) => (
+                <Person
+                  person={row.person}
+                  size={24}
+                  label={distinctNames(board.rows.map((each) => each.person))(row.person.name)}
+                />
+              ),
+            },
             { key: 'rank', label: '순위', numeric: true, sortValue: (row) => -row.rank, render: (row) => row.rank },
             {
               key: 'stat',
@@ -96,8 +110,8 @@ export function TournamentHistoryList({
                 {row.closed.year}년 {row.closed.month}월
               </span>
               <strong>{CONTEST_EVENT_NAMES[row.event]}</strong>
-              <span>{row.champion ? `우승 ${displayName(row.champion.name)}` : '도중에 멈춤'}</span>
-              <span className={styles.muted}>{row.runnerUp ? `준우승 ${displayName(row.runnerUp.name)}` : ''}</span>
+              <span>{row.champion ? `우승 ${finalist(row)(row.champion.name)}` : '도중에 멈춤'}</span>
+              <span className={styles.muted}>{row.runnerUp ? `준우승 ${finalist(row)(row.runnerUp.name)}` : ''}</span>
             </button>
           </li>
         ))}
@@ -134,7 +148,17 @@ export function TournamentDetailView({ detail, myId }: { detail: TournamentDetai
             rowKey={(row) => row.person.id}
             mobileDetails={['experience', 'paidTo']}
             columns={[
-              { key: 'person', label: '장수', render: (row) => <Person person={row.person} size={24} /> },
+              {
+                key: 'person',
+                label: '장수',
+                render: (row) => (
+                  <Person
+                    person={row.person}
+                    size={24}
+                    label={distinctNames(detail.rewards.map((each) => each.person))(row.person.name)}
+                  />
+                ),
+              },
               { key: 'reach', label: '성적', render: (row) => TOURNAMENT_REACH_NAMES[row.reach] },
               {
                 key: 'gold',

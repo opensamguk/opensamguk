@@ -565,6 +565,13 @@
   }
 }
 
+/* 아주 좁은 가로 창: 장수 목록까지 두면 성 그림에 구역 패를 걸 자리가 없다. 장수와 예턴은 둥근 메뉴로 연다. */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 660px) {
+  .rail {
+    display: none;
+  }
+}
+
 /* ---------- 좁은 세로 창 ---------- */
 @media (max-width: 899px) and (orientation: portrait) {
   .status {

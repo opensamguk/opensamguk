@@ -48,9 +48,10 @@ const WORD_LIKE: Record<string, RegExp | null> = {
     ].map((word) => [word, null]),
   ),
 };
-// 교전 기록에서 언제나 장수 이름인 자리: `공격자 대 수비자: …`와 `공격자 도시 점령: 병력 …`.
-const BATTLE_ATTACKER = /^ (?:대 \S+: |\S+ 점령(?: 실패)?: 병력 )/;
-const BATTLE_BEFORE = /(?:^|\s)\S+ 대 $/;
+// 교전 기록에서 언제나 장수 이름인 자리: `공격자 대 수비자: …`와 `공격자 도시 점령: 병력 …`. 이름 뒤에 부곡 번호가 붙기도 한다.
+const BATTLE_ATTACKER = /^(?: 부곡\d+)? (?:대 \S+(?: 부곡\d+)?: |\S+ 점령)/;
+const BATTLE_BEFORE = /\S 대 $/;
+const BATTLE_AFTER = /^(?: 부곡\d+)?: /;
 // 한 글자 이름 뒤에 올 수 있는 조사.
 const PARTICLES = [
   '에게서',
@@ -110,11 +111,14 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
 
   const isName = (entity: TextEntity, text: string, start: number, end: number) => {
     const person = entity.kind === 'general' ? WORD_LIKE[entity.name] : undefined;
-    // 순욱12는 순욱1이 아니다.
-    if (entity.kind === 'general' && /\d/.test(text[end] ?? '')) return false;
+    // 순욱12와 순욱1세는 순욱1이 아니다.
+    if (entity.kind === 'general') {
+      if (/\d/.test(text[end] ?? '')) return false;
+      if (/\d$/.test(entity.name) && !rightOk(text, end)) return false;
+    }
     if (person !== undefined) {
       const rest = text.slice(end);
-      if (BATTLE_ATTACKER.test(rest) || (rest.startsWith(': ') && BATTLE_BEFORE.test(text.slice(0, start))))
+      if (BATTLE_ATTACKER.test(rest) || (BATTLE_AFTER.test(rest) && BATTLE_BEFORE.test(text.slice(0, start))))
         return true;
       return person !== null && person.test(rest);
     }

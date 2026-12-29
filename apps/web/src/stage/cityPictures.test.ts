@@ -4,15 +4,34 @@ import { DISTRICTS, PICTURE_SPOTS, restingScroll, tagTops, type PictureName } fr
 // 낮은 화면에서는 위 띠와 장수 목록에 밀려 패가 같은 높이에 모인다. 한 패가 다른 패를 덮거나 명령 띠에 가리면 그 구역을 열 수 없다.
 const TAG = { width: 66, height: 46 };
 const LOW_SCREENS = [
-  { screen: '휴대폰 가로', width: 844, picture: 1688 / 3, floor: 1688 / 3 - 390 + 108, foot: 77, left: 253, right: 50 },
-  { screen: '낮은 세로 창', width: 600, picture: 400, floor: 147, foot: 160, left: 0, right: 0 },
+  {
+    screen: '휴대폰 가로',
+    width: 844,
+    picture: 1688 / 3,
+    floor: 1688 / 3 - 390 + 108,
+    foot: 77,
+    left: 253,
+    right: 50,
+    edge: 31,
+  },
+  { screen: '낮은 세로 창', width: 600, picture: 400, floor: 147, foot: 160, left: 0, right: 0, edge: 0 },
+  {
+    screen: '좁은 가로 창',
+    width: 568,
+    picture: 1136 / 3,
+    floor: 1136 / 3 - 320 + 108,
+    foot: 77,
+    left: 48,
+    right: 50,
+    edge: 0,
+  },
 ];
 
 it.each(LOW_SCREENS.flatMap((at) => (Object.keys(PICTURE_SPOTS) as PictureName[]).map((name) => ({ ...at, name }))))(
   '$screen, $name 그림의 구역 패는 서로 덮지 않고 명령 띠에 가리지 않는다',
-  ({ name, width, picture, floor, foot, left, right }) => {
+  ({ name, width, picture, floor, foot, left, right, edge }) => {
     const { tags } = PICTURE_SPOTS[name];
-    const tops = tagTops(tags);
+    const tops = tagTops(tags, edge);
     // max(), min(), %, px만 쓰는 식이라 그대로 셈한다.
     const px = (top: string) =>
       Number(

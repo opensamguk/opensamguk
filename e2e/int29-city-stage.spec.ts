@@ -170,18 +170,25 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
   await page.reload();
   await expect(page.getByTestId('city-district')).toHaveCount(6, { timeout: 30_000 });
   expect(await scrolled(), '성 그림 자리').toBe(widened);
-  // 낮고 좁은 세로 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않는다.
-  await page.setViewportSize({ width: 375, height: 400 });
-  await page.goto(`/w/${world}`);
-  const signs = page.getByTestId('stage-band').getByRole('group', { name: '명령 분류' });
-  await expect(signs).toBeVisible({ timeout: 30_000 });
-  const band = (await page.getByTestId('stage-band').boundingBox())!;
-  expect(band.height, '명령 띠 높이').toBeGreaterThan(40);
-  const tags = page.getByTestId('city-district');
-  await expect(tags).toHaveCount(6);
-  for (const tag of await tags.all()) {
-    const box = (await tag.boundingBox())!;
-    expect(box.y + box.height, '구역 패 아래').toBeLessThanOrEqual(band.y + 1);
+  // 낮고 좁은 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않고, 가로 창에서는 여섯 패를 모두 누를 수 있다.
+  for (const [width, height] of [
+    [375, 400],
+    [568, 320],
+    [530, 320],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(`/w/${world}`);
+    const signs = page.getByTestId('stage-band').getByRole('group', { name: '명령 분류' });
+    await expect(signs).toBeVisible({ timeout: 30_000 });
+    const band = (await page.getByTestId('stage-band').boundingBox())!;
+    expect(band.height, '명령 띠 높이').toBeGreaterThan(40);
+    const tags = page.getByTestId('city-district');
+    await expect(tags).toHaveCount(6);
+    for (const tag of await tags.all()) {
+      const box = (await tag.boundingBox())!;
+      expect(box.y + box.height, '구역 패 아래').toBeLessThanOrEqual(band.y + 1);
+      if (width > height) await tag.click({ trial: true });
+    }
   }
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

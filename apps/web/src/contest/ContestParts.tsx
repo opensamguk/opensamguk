@@ -1,4 +1,4 @@
-import { displayName } from '../game/names';
+import { displayName, distinctNames } from '../game/names';
 import type {
   ContestAllowed,
   ContestBase,
@@ -133,16 +133,18 @@ export function ContestStatus({
   );
 }
 
-export function FightLog({ fight, title }: { fight: TournamentFight; title: string }) {
+type NameOf = (name: string) => string;
+
+export function FightLog({ fight, title, nameOf }: { fight: TournamentFight; title: string; nameOf: NameOf }) {
   const winner = fight.result === 'draw' ? null : fight[fight.result];
   return (
     <article className={styles.fight} aria-label={title}>
       <h3>{title}</h3>
       <p className={styles.fightHead}>
-        <Person person={fight.attacker} />
+        <Person person={fight.attacker} label={nameOf(fight.attacker.name)} />
         <span className={styles.versus}>대</span>
-        <Person person={fight.defender} />
-        <strong>{winner ? `${displayName(winner.name)} 승리` : '무승부'}</strong>
+        <Person person={fight.defender} label={nameOf(fight.defender.name)} />
+        <strong>{winner ? `${nameOf(winner.name)} 승리` : '무승부'}</strong>
       </p>
       <ol className={styles.fightLines}>
         {fight.lines.map((line, index) => (
@@ -173,6 +175,7 @@ export function GroupCards({
   const [picked, setPicked] = useState<number | null>(null);
   const [log, setLog] = useState<number | null>(null);
   const shown = picked ?? mine ?? 0;
+  const nameOf = distinctNames(groups.flatMap((group) => group.rows.map((row) => row.person)));
   const fight = groups.find((group) => group.index === log)?.lastFight ?? null;
   return (
     <Section title={title} note={mine === undefined ? undefined : `내 조는 ${mine + 1}조입니다`}>
@@ -223,7 +226,7 @@ export function GroupCards({
                         decorative
                         className={styles.face}
                       />
-                      <span className={styles.personName}>{displayName(row.person.name)}</span>
+                      <span className={styles.personName}>{nameOf(row.person.name)}</span>
                       <span className={styles.standing}>
                         <span>
                           {statName} <b className="num">{row.stat}</b>
@@ -253,7 +256,7 @@ export function GroupCards({
           );
         })}
       </div>
-      {fight && log !== null ? <FightLog fight={fight} title={`${log + 1}조 최근 경기`} /> : null}
+      {fight && log !== null ? <FightLog fight={fight} title={`${log + 1}조 최근 경기`} nameOf={nameOf} /> : null}
     </Section>
   );
 }
@@ -275,6 +278,9 @@ export function Bracket({
   const newest = lastMatch?.stage ?? 7;
   const [round, setRound] = useState<number | null>(null);
   const shownRound = round ?? newest;
+  const nameOf = distinctNames(
+    matches.flatMap((match) => [match.attacker, match.defender].filter((person) => person !== null)),
+  );
   const at = picked ?? lastMatch;
   const chosen = at ? matches.find((match) => match.stage === at.stage && match.index === at.index) : undefined;
   return (
@@ -309,7 +315,11 @@ export function Bracket({
                       data-state={seatState(match, person)}
                       data-mine={person !== null && person.id === myId}
                     >
-                      {person ? <Person person={person} size={26} /> : <span className={styles.muted}>미정</span>}
+                      {person ? (
+                        <Person person={person} size={26} label={nameOf(person.name)} />
+                      ) : (
+                        <span className={styles.muted}>미정</span>
+                      )}
                       {person ? extra?.(person, stage) : null}
                     </span>
                   ));
@@ -320,7 +330,7 @@ export function Bracket({
                           type="button"
                           className={styles.match}
                           aria-pressed={active}
-                          aria-label={`${name} ${match.index + 1}경기 ${displayName(match.attacker?.name ?? '')} 대 ${displayName(match.defender?.name ?? '')} 기록 보기`}
+                          aria-label={`${name} ${match.index + 1}경기 ${nameOf(match.attacker?.name ?? '')} 대 ${nameOf(match.defender?.name ?? '')} 기록 보기`}
                           onClick={() => setPicked({ stage, index: match.index })}
                         >
                           {seats}
@@ -338,6 +348,7 @@ export function Bracket({
       {chosen?.fight ? (
         <FightLog
           fight={chosen.fight}
+          nameOf={nameOf}
           title={`${ROUNDS.find(({ stage }) => stage === chosen.stage)?.name} ${chosen.index + 1}경기`}
         />
       ) : null}
