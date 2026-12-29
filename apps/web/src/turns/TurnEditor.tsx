@@ -1221,7 +1221,7 @@ function RecentRow({
   const shown = recent.filter((item) => commands.some((command) => command.key === item.commandKey));
   if (shown.length === 0) return null;
   return (
-    <div className={styles.recent} role="group" aria-label="최근 넣은 명령">
+    <div className={styles.recent} role="group" aria-label="최근 넣은 명령" data-recent>
       <span className={styles.recentLabel}>최근</span>
       <div className={styles.recentList}>
         {shown.map((item) => {

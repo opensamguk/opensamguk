@@ -138,6 +138,19 @@ p.line {
     line-height: 30px;
   }
 }
+/* 전체 지도에는 명령 띠와 구역 패 대신 아래에 지도 배율과 거점 고르기가 있다. 가로는 날짜 띠 아래, 세로는 그 조작부 위에 둔다. */
+@media (orientation: landscape) and (max-height: 560px) {
+  :global([data-view='overview']) .notices:not([data-brief]) {
+    top: calc(var(--gap) + 56px);
+    bottom: auto;
+    left: calc(var(--rail) + var(--gap) * 2);
+  }
+}
+@media (max-width: 899px) and (orientation: portrait) {
+  :global([data-view='overview']) .notices:not([data-brief]) {
+    bottom: calc(var(--tabbar) + var(--foot) + 46px);
+  }
+}
 /* 주소창까지 뜬 휴대폰 가로와 아주 낮은 세로 창은 구역 패 밑에 그 한 줄도 없다. 가장 급한 알림 하나만 두고, 이용 제한을 먼저 보인다.
    가로는 날짜 띠와 둥근 메뉴 사이, 세로는 날짜 띠의 빈 오른쪽이다. */
 @media (orientation: landscape) and (max-height: 319px) {

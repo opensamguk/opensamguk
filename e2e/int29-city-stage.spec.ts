@@ -210,6 +210,16 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     }
     await route.fulfill({ response, json: body });
   });
+  // 최근 명령 줄도 있는 채로 본다. 알림이 있는 동안은 접히고 예턴 창을 열면 보인다.
+  await page.addInitScript((commandKey) => {
+    const read = Storage.prototype.getItem;
+    Storage.prototype.getItem = function (key: string) {
+      return key.startsWith('opensamguk.recentCommands.')
+        ? JSON.stringify([{ commandKey, args: {} }])
+        : read.call(this, key);
+    };
+  }, 'farm');
+  const recent = page.getByTestId('stage-band').getByRole('group', { name: '최근 넣은 명령' });
   // 낮고 좁은 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않고, 가로 창에서는 여섯 패를 모두 누를 수 있다.
   for (const [width, height] of [
     [375, 400],
@@ -242,6 +252,7 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
       '명령 띠': page.getByTestId('stage-band'),
       '둥근 메뉴': page.getByTestId('stage-dock'),
     });
+    await expect(recent).toBeHidden();
     if (width < height) continue;
     const status = await page.getByTestId('stage-status').evaluate((el) => el.scrollWidth - el.clientWidth);
     expect(status, '날짜 띠에서 넘친 폭').toBeLessThanOrEqual(1);
@@ -279,6 +290,7 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     await expect(page.locator('#stage-menu')).toHaveCount(0);
     await page.getByRole('button', { name: '내 예턴 판 닫기' }).click({ trial: true });
     await expect(page.getByTestId('military-advice')).toBeVisible();
+    await expect(recent).toBeVisible();
   }
   // 이용 제한도 카드 대신 한 줄로 보이고, 눌러 연 내 정보 창에서 사유를 읽는다.
   sanctioned = true;

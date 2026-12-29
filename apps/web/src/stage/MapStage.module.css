@@ -786,3 +786,9 @@
     --notice-low: 100px;
   }
 }
+/* 휴대폰의 최근 명령 줄은 알림과 같은 자리를 쓴다. 알림이 있는 동안은 예턴 창을 열었을 때만 보인다. */
+@media (max-height: 560px), (max-width: 899px) and (orientation: portrait) {
+  .stage:not([data-turns]):has([data-testid='stage-notices']:not([data-brief]) > *) .band [data-recent] {
+    display: none;
+  }
+}

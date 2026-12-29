@@ -11,7 +11,7 @@ import { EmptyState, ErrorState, LoadingState } from '../ui/States';
 import { Tag } from '../ui/Tag';
 import { NationBadge } from '../ui/NationBadge';
 import { Portrait } from '../portrait/Portrait';
-import { displayName } from '../game/names';
+import { displayName, distinctNames } from '../game/names';
 import type { LobbyNotice, LobbyWorld, UnreadWorld } from './contract';
 import { endedText, lobbyAction, splitWorlds, metaText, myGeneralText, shortDate, STATUS_LABEL } from './lobbyView';
 import { OuterPage } from '../layout/OuterPage';
@@ -270,7 +270,8 @@ function HallOfFame({ worlds }: { worlds: LobbyWorld[] }) {
             <ol>
               {ranking.data.map((row) => (
                 <li key={`${row.worldId}:${row.generalId}`}>
-                  {displayName(row.name)}, {row.nationName ?? '재야'}, {row.value.toLocaleString('ko-KR')}
+                  {distinctNames(ranking.data)(row.name)}, {row.nationName ?? '재야'},{' '}
+                  {row.value.toLocaleString('ko-KR')}
                   {', '}
                   {row.worldName}, {row.scenarioTitle}
                   {row.winnerName ? `, 통일 ${row.winnerName}` : ''}

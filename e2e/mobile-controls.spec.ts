@@ -265,7 +265,43 @@ test('T3-10 정식191년 휴대폰 가로에서 명령, 방침, 판의 크기와
     await tapTargets((await openGameMenu(page)).locator('a,button'));
     await page.locator('button[aria-controls="stage-menu"]').click();
     await openOverview(page);
-    await tapTargets(page.getByRole('group', { name: '지도 배율', exact: true }).locator('button'));
+    const zoom = page.getByRole('group', { name: '지도 배율', exact: true }).locator('button');
+    await tapTargets(zoom);
+    // 전체 지도에서는 알림이 배율 단추와 거점 고르기를 가리지 않는다. 한 요청에 여러 조회가 묶여 오므로 제 칸을 찾아 바꾼다.
+    const requests = /home\.get/;
+    await page.route(requests, async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { result?: { data: object } }[] | { result?: { data: object } };
+      const at = decodeURIComponent(new URL(route.request().url()).pathname).split('/').at(-1)!.split(',');
+      const result = (Array.isArray(body) ? body[at.indexOf('home.get')] : body)?.result;
+      if (result) Object.assign(result.data, { pendingCityOfficeRequests: 1 });
+      await route.fulfill({ response, json: body });
+    });
+    await page.reload();
+    const request = page.getByTestId('stage-notices').getByRole('link', { name: /관직 요청 1건/ });
+    await expect(request).toBeVisible({ timeout: 30_000 });
+    await openOverview(page);
+    for (const [width, height] of [
+      [844, 390],
+      [530, 320],
+      [466, 320],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await request.click({ trial: true, timeout: 5_000 });
+      for (const button of await zoom.all()) await expect(button).toBeInViewport();
+      const free = await zoom.evaluateAll((buttons) =>
+        buttons.every((button) => {
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }),
+      );
+      expect(free, `${width}x${height} 배율 단추 가운데`).toBe(true);
+      await page.screenshot({ path: info.outputPath(`map-notice-${width}.png`) });
+    }
+    await page.setViewportSize(LANDSCAPE);
+    await page.unroute(requests);
+    await page.reload();
+    await openOverview(page);
     await page.getByTestId('stage-view').click();
     const remaining = await targetSizes(page.locator('svg [role="button"],table:not([role="grid"]) button'));
     await writeFile(
