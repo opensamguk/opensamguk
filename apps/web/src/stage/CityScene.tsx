@@ -123,7 +123,9 @@ export function CityScene({
     if (!scene) return;
     const { scrollWidth, clientWidth } = scene;
     const gate = (scrollWidth * spots.tags.gate[0]) / 100 - clientWidth / 2;
-    scene.scrollLeft = restingScroll(gate, scrollWidth, clientWidth, spots.tags);
+    // 밀 수 없는 넓은 창은 그대로 둔다. 자리를 옮기면 패가 장수 목록 밑에 들어가도 꺼낼 길이 없다.
+    const slides = /auto|scroll/.test(getComputedStyle(scene).overflowX);
+    scene.scrollLeft = slides ? restingScroll(gate, scrollWidth, clientWidth, spots.tags) : gate;
   }, [spots]);
   const counts = useMemo(() => districtCounts(land), [land]);
   const empty = land?.slots.filter((slot) => !slot.building).length;

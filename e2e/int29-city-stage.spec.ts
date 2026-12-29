@@ -144,7 +144,10 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
   // 낮고 좁은 세로 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않는다.
   await page.setViewportSize({ width: 375, height: 400 });
   await page.goto(`/w/${world}`);
-  const band = (await page.getByTestId('stage-band').boundingBox({ timeout: 30_000 }))!;
+  const signs = page.getByTestId('stage-band').getByRole('group', { name: '명령 분류' });
+  await expect(signs).toBeVisible({ timeout: 30_000 });
+  const band = (await page.getByTestId('stage-band').boundingBox())!;
+  expect(band.height, '명령 띠 높이').toBeGreaterThan(40);
   const tags = page.getByTestId('city-district');
   await expect(tags).toHaveCount(6);
   for (const tag of await tags.all()) {

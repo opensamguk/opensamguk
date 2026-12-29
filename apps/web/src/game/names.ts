@@ -87,10 +87,6 @@ export function plainName(name: string): string {
 // 장수 이름 표시 (D-085). 괄호와 그 안, 자료의 1번 꼬리를 뺀다. 조조(曹操) → 조조, 유도(145년생) → 유도, 순욱1 → 순욱.
 export const displayName = (name: string): string => plainName(name).replace(NUMBERED_NAME, '$1');
 
-/** 아직 모를 수 있는 이름. 모르면 그대로 둔다. */
-export const shownName = (name: string | undefined): string | undefined =>
-  name === undefined ? undefined : displayName(name);
-
 const distinct = new WeakMap<object, (name: string) => string>();
 /**
  * 고르거나 맡기거나 돈을 거는 목록에서 쓸 이름. 줄인 이름이 목록의 다른 장수와 겹치면 원래 이름을 그대로 보여 가릴 수 있게 한다 (INT-25).
@@ -130,12 +126,14 @@ export function afterName(name: string, rest: string): string {
   return shown === name ? rest : rest.replace(LEADING_PARTICLE, (particle) => refit(shown, particle));
 }
 
-/** 줄의 주인공 이름으로 시작하는 글이면 그 뒤의 글. 이름이 더 긴 다른 장수(순욱과 순욱이)로 읽지 않으려고 조사까지 본다. */
-export function afterLead(shown: string, text: string): string | null {
+/** 줄의 주인공 이름으로 시작하는 글이면 뒤따르는 조사와 나머지 글. 이름이 더 긴 다른 장수(순욱과 순욱이)로 읽지 않으려고 조사까지 본다. */
+export function afterLead(shown: string, text: string): readonly [particle: string, rest: string] | null {
   for (const name of [`${shown}1`, shown]) {
     if (displayName(name) !== shown || !text.startsWith(name)) continue;
     const rest = text.slice(name.length);
-    if (LEADING_PARTICLE.test(rest) || !/^[\d가-힣]/.test(rest)) return afterName(name, rest);
+    const particle = LEADING_PARTICLE.exec(rest)?.[0];
+    if (particle) return [name === shown ? particle : refit(shown, particle), rest.slice(particle.length)];
+    if (!/^[\d가-힣]/.test(rest)) return ['', rest];
   }
   return null;
 }

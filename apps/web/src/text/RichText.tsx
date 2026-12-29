@@ -72,17 +72,24 @@ export function RichText({
 }) {
   const text = plainNames(raw);
   const pieces = useMemo((): TextPiece[] => {
-    const find = (value: string): TextPiece[] => (matcher ? matcher.pieces(value) : [{ type: 'text', text: value }]);
-    const rest = actor ? afterLead(actor.name, text) : null;
-    if (actor && rest !== null)
-      return [{ type: 'entity', text: actor.name, entity: actor }, ...(rest ? find(rest) : [])];
-    const found = find(text);
-    const base = found.map((piece, i) => {
-      const prev = found[i - 1];
-      return piece.type === 'text' && prev?.type === 'entity' && prev.entity.kind === 'general'
-        ? { ...piece, text: afterName(prev.text, piece.text) }
-        : piece;
-    });
+    // 이름에서 번호를 뺄 자리는 뒤따르는 조사도 다시 맞춘다.
+    const find = (value: string): TextPiece[] =>
+      (matcher ? matcher.pieces(value) : [{ type: 'text' as const, text: value }]).map((piece, i, all) => {
+        const prev = all[i - 1];
+        return piece.type === 'text' && prev?.type === 'entity' && prev.entity.kind === 'general'
+          ? { ...piece, text: afterName(prev.text, piece.text) }
+          : piece;
+      });
+    const led = actor ? afterLead(actor.name, text) : null;
+    if (actor && led) {
+      const [particle, rest] = led;
+      return [
+        { type: 'entity', text: actor.name, entity: actor },
+        ...(particle ? [{ type: 'text' as const, text: particle }] : []),
+        ...find(rest),
+      ];
+    }
+    const base = find(text);
     const first = base[0];
     if (!actor || !first) return base;
     // 줄의 주인공을 아는 기록은 이름이 같은 세력이나 다른 장수보다 주인공을 먼저 쓴다.

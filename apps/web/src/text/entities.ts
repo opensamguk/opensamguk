@@ -48,6 +48,8 @@ const WORD_LIKE: Record<string, RegExp | null> = {
     ].map((word) => [word, null]),
   ),
 };
+const BATTLE_ATTACKER = /^ 대 \S+: /;
+const BATTLE_BEFORE = /^\S+ 대 $/;
 // 한 글자 이름 뒤에 올 수 있는 조사.
 const PARTICLES = [
   '에게서',
@@ -109,6 +111,9 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
     const person = entity.kind === 'general' ? WORD_LIKE[entity.name] : undefined;
     if (person !== undefined) {
       const rest = text.slice(end);
+      // 교전 기록(조운 대 장비: 공격 …)의 두 자리는 언제나 장수 이름이다.
+      if (start === 0 ? BATTLE_ATTACKER.test(rest) : BATTLE_BEFORE.test(text.slice(0, start)) && rest.startsWith(': '))
+        return true;
       return person !== null && person.test(rest);
     }
     return entity.name.length > 1 || rightOk(text, end);

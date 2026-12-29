@@ -1,7 +1,7 @@
 // 명령 인자 입력 칸. commands.list가 준 JSON Schema(argsSchema)에서 칸을 만든다.
 // 화면은 형식만 돕고, 인자가 맞는지는 서버가 저장·사전 검사 때 다시 본다.
 import type { UnitInfo } from '../battleSim/unitChoices';
-import { shownName } from '../game/names';
+import { displayName } from '../game/names';
 
 export type ArgField =
   | { key: string; kind: 'city'; label: string }
@@ -232,6 +232,8 @@ export interface ArgNames {
   nation: (id: number) => string | undefined;
   // 국가 칸(T2-06)만 넘긴다. 없으면 장수는 번호로 적는다. 화면에 보일 이름을 준다(고르는 목록과 같은 이름).
   general?: ((id: number) => string | undefined) | undefined;
+  /** 서버가 칸에 실어 준 장수 이름을 화면 이름으로 바꾼다. 다른 칸과 겹치면 원래 이름을 남긴다. */
+  label?: (name: string) => string;
   // 월드 병종표의 병종 이름 (T4-86). 없거나 못 읽었으면 병종은 번호로 적는다.
   unit?: ((id: number) => string | undefined) | undefined;
   armType?: ((id: number) => string | undefined) | undefined;
@@ -279,6 +281,7 @@ export function withTargets(names: ArgNames, targets: SlotTargets | undefined): 
     ...names,
     city: (key) => targets.city ?? names.city(key),
     nation: (id) => targets.nation ?? names.nation(id),
-    general: (id) => names.general?.(id) ?? shownName(targets.general ?? undefined),
+    general: (id) =>
+      names.general?.(id) ?? (targets.general ? (names.label ?? displayName)(targets.general) : undefined),
   };
 }

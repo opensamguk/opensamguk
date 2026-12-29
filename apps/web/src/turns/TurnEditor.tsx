@@ -489,8 +489,13 @@ function Editor<S extends DisplaySlot>({
   const names: ArgNames = useMemo(() => {
     // 국가 칸은 넘겨받은 장수 목록, 개인 칸은 받아 둔 등용 후보와 임관 대상에서 장수 이름을 찾는다.
     const people = generals ?? [...recruits.list, ...hosts.list];
-    const labelOf = distinctNames(people);
+    // 후보를 받기 전에도 저장한 칸끼리 이름이 겹치면 가릴 수 있게 칸의 이름을 함께 센다.
+    const saved = (server.data?.slots ?? []).flatMap((slot) =>
+      slot.targets?.general ? [{ name: slot.targets.general }] : [],
+    );
+    const labelOf = distinctNames([...people, ...saved]);
     return {
+      label: labelOf,
       city: (key: number) => cities.find((c) => c.key === key)?.name,
       nation: (id: number) => nations.find((n) => n.id === id)?.name,
       general: (id: number) => {
@@ -501,7 +506,7 @@ function Editor<S extends DisplaySlot>({
       armType: (id: number) => units.armTypes?.[id],
       equipment: equipmentName(equipment),
     };
-  }, [cities, nations, generals, units, equipment, recruits, hosts]);
+  }, [cities, nations, generals, units, equipment, recruits, hosts, server.data]);
   // 서버 칸이 실은 대상 이름. 칸을 당기거나 밀어도 같은 명령·인자면 같은 이름을 쓴다.
   const slotTargets = useMemo(() => {
     const byKey = new Map<string, SlotTargets>();

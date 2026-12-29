@@ -37,6 +37,7 @@ it('AC-INT-32-6 주인공을 아는 줄은 이름이 같은 세력보다 주인�
   const actor = { kind: 'general' as const, name: '유표', color: '#444444' };
   expect(names('유표1 하야', actor).found).toEqual(['general 유표 #444444']);
   expect(names('유표 하야', actor).found).toEqual(['general 유표 #444444']);
+  expect(names('유표1가 우금1와 싸웠습니다.', actor).text).toBe('유표가 우금과 싸웠습니다.');
   // 안개로 목록에 없는 장수
   expect(names('유표1가 하야', actor, null)).toEqual({ text: '유표가 하야', found: ['general 유표 #444444'] });
 });
@@ -55,7 +56,10 @@ it('AC-INT-32-6 사람이 지은 이름은 끝 글자가 조사와 같아도 바
 });
 
 it('AC-INT-32-6 주인공 이름에 조사가 붙은 글을 더 긴 다른 이름으로 읽지 않는다', () => {
-  const longer = buildMatcher([{ kind: 'general', name: '순욱이', color: '#555555', id: 9 }]);
+  const longer = buildMatcher([
+    { kind: 'general', name: '순욱이', color: '#555555', id: 9 },
+    { kind: 'general', name: '이', id: 10 },
+  ]);
   const actor = { kind: 'general' as const, name: '순욱', color: '#444444' };
   expect(names('순욱이 내정 목표를 채웠다.', actor, longer)).toEqual({
     text: '순욱이 내정 목표를 채웠다.',
