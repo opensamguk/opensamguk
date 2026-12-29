@@ -100,8 +100,12 @@ async function expectApart(page: Page, front: Locator, others: Record<string, Lo
   for (const [name, other] of Object.entries(others)) {
     const b = await other.first().boundingBox();
     if (!b) throw new Error(`${name}이 화면에 없다`);
+    // 테두리끼리 맞닿는 1px은 겹친 것으로 보지 않는다.
     const apart =
-      box.x + box.width <= b.x || b.x + b.width <= box.x || box.y + box.height <= b.y || b.y + b.height <= box.y;
+      box.x + box.width <= b.x + 1 ||
+      b.x + b.width <= box.x + 1 ||
+      box.y + box.height <= b.y + 1 ||
+      b.y + b.height <= box.y + 1;
     expect(apart, `${name}을 덮는다 ${JSON.stringify({ box, b })}`).toBe(true);
   }
 }
@@ -170,6 +174,14 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
   await page.reload();
   await expect(page.getByTestId('city-district')).toHaveCount(6, { timeout: 30_000 });
   expect(await scrolled(), '성 그림 자리').toBe(widened);
+  // 알림이 가장 많을 때를 본다. 태수의 인사부 링크는 누를 수 있어서 구역 패를 가리면 안 된다.
+  await page.route(/home\.get/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text())
+      .replaceAll('"heritageBenefitsEnabled":true', '"heritageBenefitsEnabled":true,"pendingCityOfficeRequests":1')
+      .replace(/"engineStale":(null|false)/g, '"engineStale":true');
+    await route.fulfill({ response, body });
+  });
   // 낮고 좁은 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않고, 가로 창에서는 여섯 패를 모두 누를 수 있다.
   for (const [width, height] of [
     [375, 400],
@@ -190,8 +202,11 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
       expect(box.y + box.height, '구역 패 아래').toBeLessThanOrEqual(band.y + 1);
       if (width > height) await tag.click({ trial: true });
     }
-    // 턴 진행이 늦는다는 알림이 떠 있는 채로 본다.
-    await expect(notice.locator(':scope > *').first()).toBeVisible();
+    await expect(notice.getByRole('link', { name: /관직 요청 1건/ })).toBeVisible();
+    await expect(notice.locator(':scope > *')).toHaveCount(2);
+    if (width > height)
+      for (const line of await notice.locator(':scope > *').all())
+        for (const tag of await tags.all()) await expectApart(page, line, { '구역 패': tag });
     await expectApart(page, notice, {
       '명령 띠': page.getByTestId('stage-band'),
       '둥근 메뉴': page.getByTestId('stage-dock'),
@@ -210,6 +225,10 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     const quick = page.getByTestId('stage-quick').getByRole('button');
     await expect(quick).toHaveCount(6);
     for (const item of await quick.all()) await item.click({ trial: true });
+    // 예턴 창과 그 안의 군사 조언은 장수 목록의 예턴 단추로 연다.
+    await page.getByRole('button', { name: '자주 쓰는 명령 닫기' }).click();
+    await page.getByTestId('stage-rail').getByRole('button', { name: /예턴/ }).click();
+    await expect(page.getByTestId('military-advice')).toBeVisible();
   }
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });

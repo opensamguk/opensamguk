@@ -39,12 +39,14 @@ export function toProposalItem(
   row: ServerProposal,
   names: ArgNames,
   generalName: (id: number) => string | undefined,
+  // 받은 제안끼리 제안자의 이름이 겹치면 원래 이름으로 가린다.
+  proposerName: (name: string) => string = displayName,
 ): ProposalItem {
   const args = row.args !== null && typeof row.args === 'object' ? (row.args as Record<string, unknown>) : {};
   return {
     id: row.id,
     // 장수 이름은 괄호 꼬리 없이 보인다(조조(曹操)는 조조).
-    proposer: { ...row.proposer, name: displayName(row.proposer.name) },
+    proposer: { ...row.proposer, name: proposerName(row.proposer.name) },
     commandKey: row.commandKey,
     commandName: row.commandName,
     argsSummary: describeArgs(args, names),

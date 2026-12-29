@@ -257,6 +257,22 @@ describe('메시지 패널', () => {
     expect(other.querySelector('[data-variant="icon"]')!.getAttribute('data-state')).toBe('fallback');
   });
 
+  // D-085: 사람이 맡은 자료 장수(순욱1)와 이름이 같은 장수에게 보낸 서신은 목록에서도 갈린다.
+  it('번호만 다른 두 장수에게 보낸 서신은 목록에서 이름이 갈린다', async () => {
+    const to = (generalId: number, name: string) => ({ portraitId: null, generalId, name, nation: null });
+    const from = to(1, '조조');
+    on('message.list', () => ({
+      items: [
+        item('a', { direction: 'sent', from, to: to(3, '순욱1') }),
+        item('b', { direction: 'sent', from, to: to(4, '순욱') }),
+      ],
+      next: null,
+    }));
+    renderWith(<MessagePanel worldId={WORLD} />);
+    expect(await screen.findByLabelText('보낸 이 조조, 받는 이 순욱1', {}, { timeout: 5_000 })).toBeTruthy();
+    expect(screen.getByLabelText('보낸 이 조조, 받는 이 순욱')).toBeTruthy();
+  });
+
   it('받는 장수 목록에서 군주와 참모와 외교권자를 구별한다', async () => {
     const nation = { id: 1, name: '촉', color: '#445566' };
     on('message.recipients', () => ({

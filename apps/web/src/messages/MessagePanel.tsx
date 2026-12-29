@@ -159,6 +159,10 @@ function MessageList({ worldId, scope }: { worldId: string; scope: MessageScope 
     return <QueryError error={list.error} notFound="볼 수 없는 범위입니다" onRetry={() => void list.refetch()} />;
   if (items.length === 0) return <EmptyState title="메시지가 없습니다" />;
 
+  // 불러온 서신에 이름이 겹치는 장수가 있으면 원래 이름으로 가린다.
+  const nameOf = distinctNames(
+    items.flatMap((item) => [item.from, item.to].flatMap((party) => (party && party.generalId !== null ? party : []))),
+  );
   return (
     <div className={styles.listWrap}>
       <ol className={styles.list} aria-label={`${SCOPE_LABELS[scope]} 메시지`}>
@@ -166,6 +170,7 @@ function MessageList({ worldId, scope }: { worldId: string; scope: MessageScope 
           <MessageRow
             key={item.id}
             item={item}
+            nameOf={nameOf}
             retracting={retracting}
             onRetract={() => retract({ worldId, id: item.id })}
           />
@@ -194,24 +199,25 @@ function MessageList({ worldId, scope }: { worldId: string; scope: MessageScope 
 }
 
 // 장수가 보낸·받은 쪽이면 원형 icon과 괄호를 뺀 이름을 보인다 (D-085). 국가 명의는 이름만 둔다.
-function partyName(party: Party): string {
-  return party.generalId !== null ? displayName(party.name) : party.name;
+type NameOf = (name: string) => string;
+function partyName(party: Party, nameOf: NameOf): string {
+  return party.generalId !== null ? nameOf(party.name) : party.name;
 }
 
-function PartyName({ party }: { party: Party }) {
+function PartyName({ party, nameOf }: { party: Party; nameOf: NameOf }) {
   return (
     <span className={styles.party}>
       {party.generalId !== null ? (
         <Portrait
           id={party.portraitId ?? null}
-          name={partyName(party)}
+          name={partyName(party, nameOf)}
           variant="icon"
           shape="round"
           size={24}
           decorative
         />
       ) : null}
-      <span>{partyName(party)}</span>
+      <span>{partyName(party, nameOf)}</span>
       {party.nation && party.generalId !== null ? (
         <NationBadge name={party.nation.name} color={party.nation.color} />
       ) : null}
@@ -221,10 +227,12 @@ function PartyName({ party }: { party: Party }) {
 
 export function MessageRow({
   item,
+  nameOf = displayName,
   onRetract,
   retracting = false,
 }: {
   item: MessageItem;
+  nameOf?: NameOf;
   onRetract?: () => void;
   retracting?: boolean;
 }) {
@@ -242,12 +250,12 @@ export function MessageRow({
     <li className={styles.row} data-message-id={item.id} data-unread={unread || undefined}>
       <div className={styles.meta}>
         <Tag tone={sent ? 'muted' : 'info'}>{sent ? '보냄' : '받음'}</Tag>
-        <span className={styles.parties} aria-label={partiesLabel(item)}>
-          <PartyName party={item.from} />
+        <span className={styles.parties} aria-label={partiesLabel(item, nameOf)}>
+          <PartyName party={item.from} nameOf={nameOf} />
           {item.to ? (
             <>
               <span aria-hidden="true">→</span>
-              <PartyName party={item.to} />
+              <PartyName party={item.to} nameOf={nameOf} />
             </>
           ) : null}
         </span>
@@ -285,8 +293,9 @@ export function MessageRow({
   );
 }
 
-function partiesLabel(item: MessageItem): string {
-  return item.to ? `보낸 이 ${partyName(item.from)}, 받는 이 ${partyName(item.to)}` : `보낸 이 ${partyName(item.from)}`;
+function partiesLabel(item: MessageItem, nameOf: NameOf): string {
+  const from = `보낸 이 ${partyName(item.from, nameOf)}`;
+  return item.to ? `${from}, 받는 이 ${partyName(item.to, nameOf)}` : from;
 }
 
 export function formatTime(iso: string): string {

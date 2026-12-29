@@ -14,7 +14,7 @@
   --pic-w: max(100cqw, 150cqh);
   --pic-h: max(66.667cqw, 100cqh);
   --tag-floor: calc(var(--pic-h) - 100cqh + var(--hud, 0px) + 58px);
-  --tag-low: calc(var(--pic-h) - var(--foot, 0px) - var(--tabbar, 0px) - 1px);
+  --tag-low: calc(var(--pic-h) - var(--foot, 0px) - var(--tabbar, 0px) - var(--notice-low, 0px) - 1px);
   width: var(--pic-w);
   aspect-ratio: 3 / 2;
   transform: translateX(-50%);

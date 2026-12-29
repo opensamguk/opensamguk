@@ -611,6 +611,17 @@
   .stage {
     --rail: 52px;
   }
+  .turnsButton {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    padding: 4px 2px 5px;
+  }
+  .turnsButton strong {
+    font-size: 13px;
+  }
+  .turnsButton > :last-child {
+    display: none;
+  }
   .band {
     left: var(--gap);
   }
@@ -748,5 +759,17 @@
   }
   .panel {
     animation: none;
+  }
+}
+
+/* 휴대폰에서 알림이 뜨는 동안 구역 패는 그 위까지만 내려온다. 가로 창은 알림 한 줄, 세로 창은 두 줄 높이다(StageNotices). */
+@media (max-height: 560px) and (orientation: landscape) {
+  .stage:has([data-testid='stage-notices']:not([data-brief]) > *) {
+    --notice-low: 43px;
+  }
+}
+@media (max-width: 899px) and (orientation: portrait) {
+  .stage:has([data-testid='stage-notices']:not([data-brief]) > *) {
+    --notice-low: 100px;
   }
 }

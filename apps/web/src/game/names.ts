@@ -75,7 +75,7 @@ const NUMBERED =
 const NUMBERED_NAME = new RegExp(`^(${NUMBERED})1$`);
 // 글에서는 이름이 끝나는 자리나 조사 앞일 때만 뺀다. 순욱12, 순욱1세, 순욱1A는 다른 이름이다.
 const NUMBERED_IN_TEXT = new RegExp(
-  `(?<![가-힣])(${NUMBERED})1(?=$|[^\\p{L}\\p{N}]|이|가|은|는|을|를|의|에|와|과|도|만|로|께|군)`,
+  `(?<![\\p{L}\\p{N}])(${NUMBERED})1(?=$|[^\\p{L}\\p{N}]|이|가|은|는|을|를|의|에|와|과|도|만|로|께|군)`,
   'gu',
 );
 
@@ -113,7 +113,7 @@ export function distinctNames(all: readonly { name: string }[]): (name: string) 
 const PAIRS = ['이/가', '은/는', '을/를', '과/와'] as const;
 const PARTICLE = '(이\\(가\\)|[이가은는을를과와])(?![가-힣])';
 const LEADING_PARTICLE = new RegExp(`^${PARTICLE}`);
-const NUMBERED_PARTICLE = new RegExp(`(?<![가-힣])(${NUMBERED})1${PARTICLE}`, 'g');
+const NUMBERED_PARTICLE = new RegExp(`(?<![\\p{L}\\p{N}])(${NUMBERED})1${PARTICLE}`, 'gu');
 const refit = (name: string, particle: string) =>
   koreanParticle(
     name,

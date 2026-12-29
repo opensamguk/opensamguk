@@ -85,8 +85,6 @@ p.line {
     right: var(--gap);
     bottom: calc(var(--tabbar) + var(--foot) + 18px);
     left: var(--gap);
-    /* 둥글게 뜬 자주 쓰는 명령보다 아래에 깐다. */
-    z-index: 3;
     justify-items: center;
     width: auto;
     max-height: calc(100dvh - var(--hud) - var(--tabbar) - var(--foot) - 34px);
@@ -98,5 +96,15 @@ p.line {
     min-height: 32px;
     padding: 0 12px;
     font-size: 13px;
+  }
+}
+/* 휴대폰 가로는 구역 패 밑에 남는 자리가 한 줄뿐이다. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .notices:not([data-brief]) {
+    bottom: var(--foot);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    justify-content: center;
   }
 }

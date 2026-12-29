@@ -473,7 +473,7 @@
   position: absolute;
   top: 46%;
   left: calc(50% + var(--rail) / 2);
-  z-index: 4;
+  z-index: 5;
   width: 0;
   height: 0;
 }
@@ -565,7 +565,7 @@
   }
 }
 
-/* 아주 좁은 가로 창: 장수 목록을 다 두면 성 그림에 구역 패를 걸 자리가 없다. 얼굴만 남긴다. 예턴은 전체 메뉴로 연다. */
+/* 아주 좁은 가로 창: 장수 목록을 다 두면 성 그림에 구역 패를 걸 자리가 없다. 얼굴과 예턴 단추만 남긴다. */
 @media (orientation: landscape) and (max-height: 560px) and (max-width: 660px) {
   .status {
     width: 196px;
@@ -573,7 +573,6 @@
   .rail {
     max-height: calc(100% - var(--gap) - 58px - var(--foot));
   }
-  .rail > :not(.generals),
   .generalBody {
     display: none;
   }

@@ -70,6 +70,7 @@ describe('보통 낱말과 같은 장수 이름', () => {
     expect(found('장비 허창 점령 ')).toEqual(['장비']);
     expect(found('장비에게서 등용 제안을 받았습니다.')).toEqual(['장비']);
     expect(found('이전 등용에 성공했습니다.')).toEqual(['이전']);
+    expect(found('포상: 장비 포상: 금 100')).toEqual(['장비']);
   });
   it('사람에게 붙는 말이 오면 이름으로 본다', () => {
     expect(found('장비가 이전과 싸웠습니다.')).toEqual(['장비', '이전']);
@@ -85,4 +86,6 @@ it('번호가 붙은 이름은 뒤에 조사나 띄어쓰기가 올 때만 읽�
   expect(names('순욱12 대 조운: 공격 100')).toEqual([]);
   expect(names('순욱1A 대 조운: 공격 100')).toEqual([]);
   expect(names('순욱1甲 대 조운: 공격 100')).toEqual([]);
+  expect(names('순욱1𠮷 대 조운: 공격 100')).toEqual([]);
+  expect(names('A순욱1 대 조운: 공격 100')).toEqual([]);
 });
