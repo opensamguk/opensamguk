@@ -191,9 +191,12 @@ scenario('T3-06 AC-M3-04 정식 두 월드 제재, 403, 30칸 초안, 해제, 6�
     expect(await page.evaluate(() => 'sanctionInjected' in window)).toBe(false);
     for (const width of [375, 390, 767, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect(notice).toBeVisible();
+      // 좁은 세로 창은 카드 대신 내 정보 창으로 가는 한 줄이다. 카드는 구역 패를 덮는다.
+      const line = page.getByTestId('stage-notices').getByRole('link', { name: '이용 제한 확인' });
+      await expect(width < 900 ? line : notice).toBeVisible();
+      await expect(width < 900 ? notice : line).toBeHidden();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-      const rect = await notice.getByRole('button').boundingBox();
+      const rect = await (width < 900 ? line : notice.getByRole('button')).boundingBox();
       expect(rect!.width).toBeGreaterThanOrEqual(44);
       expect(rect!.height).toBeGreaterThanOrEqual(44);
       await page.screenshot({ path: info.outputPath(`sanction-notice-${width}.png`), fullPage: true });

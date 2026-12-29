@@ -451,6 +451,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
     if (key === myCityKey) {
       sound.play('tap');
       leavePage();
+      setMenuOpen(false);
       return setQuick((open) => !open);
     }
     if (view === 'city') switchView('overview');
@@ -467,6 +468,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
     sound.play('tap');
     leavePage();
     if (view === 'overview') setView('city');
+    setMenuOpen(false);
     setQuick((open) => view === 'overview' || !open);
   };
   // 위 가운데 띠: 성 화면에서는 내 성, 전체 지도에서는 고른 성이다. 남의 성은 지도가 준 값만 보인다.
@@ -668,6 +670,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
             controls: 'stage-menu',
             onPress: () => {
               sound.play(menuOpen ? 'close' : 'open');
+              setQuick(false);
               setMenuOpen((open) => !open);
             },
           },

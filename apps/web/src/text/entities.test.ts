@@ -46,7 +46,9 @@ describe('buildMatcher', () => {
 });
 
 describe('보통 낱말과 같은 장수 이름', () => {
-  const words = buildMatcher(['장수', '장비', '이전'].map((name, id) => ({ kind: 'general' as const, name, id })));
+  const words = buildMatcher(
+    ['장수', '장비', '이전', '정보'].map((name, id) => ({ kind: 'general' as const, name, id })),
+  );
   const found = (text: string) => words.pieces(text).flatMap((p) => (p.type === 'entity' ? [p.text] : []));
   it('낱말로 쓴 자리에는 얼굴을 붙이지 않는다', () => {
     expect(found('이 장수를 맡았습니다.')).toEqual([]);
@@ -74,6 +76,15 @@ describe('보통 낱말과 같은 장수 이름', () => {
     expect(found('부대 탈퇴 지시: 장비, 청룡대')).toEqual(['장비']);
     expect(found('장비에게 등용 제안을 보냈습니다.')).toEqual(['장비']);
     expect(found('장비: 허창 천도')).toEqual(['장비']);
+    for (const text of [
+      '정보가 필사즉생을 발동했습니다.',
+      '조조의 정보가 아국의 허창에 수몰을 발동했습니다.',
+      '정보가 조조의 국기를 바꿨습니다.',
+      '정보가 허창에서 거병',
+      '정보가 허창에 오 건국',
+    ])
+      expect(found(text), text).toContain('정보');
+    expect(found('정보가 부족합니다.')).toEqual([]);
   });
   it('사람에게 붙는 말이 오면 이름으로 본다', () => {
     expect(found('장비가 이전과 싸웠습니다.')).toEqual(['장비', '이전']);

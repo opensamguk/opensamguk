@@ -1,7 +1,16 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { createAccount } from './account';
 import { argsScreen, bandCommand, pickerRegion } from './commandPicker';
-import { createGeneralByApi, e2eWorld, mine, mutate, newGeneralName, openFromMenu, stubPortraits } from './game';
+import {
+  createGeneralByApi,
+  e2eWorld,
+  mine,
+  mutate,
+  newGeneralName,
+  openFromMenu,
+  openGameMenu,
+  stubPortraits,
+} from './game';
 
 // INT-29 D-106: 게임 화면의 첫 화면은 내 성 화면이다. 성 화면에만 맨 아래 명령 띠가 있고,
 // 전체 지도로 가면 띠가 사라지고 예턴은 보기만 한다. 다시 성으로 돌아오면 띠가 돌아온다.
@@ -248,6 +257,13 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     for (const item of await quick.all()) await item.click({ trial: true });
     // 예턴 창과 그 안의 군사 조언은 장수 목록의 예턴 단추로 연다.
     await page.getByRole('button', { name: '자주 쓰는 명령 닫기' }).click();
+    // 자주 쓰는 명령과 전체 메뉴는 하나만 열린다.
+    await face.click();
+    await openGameMenu(page);
+    await expect(quick).toHaveCount(0);
+    await page.locator('#stage-menu').getByRole('link').first().click({ trial: true });
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#stage-menu')).toHaveCount(0);
     await page.getByTestId('stage-rail').getByRole('button', { name: /예턴/ }).click();
     await expect(page.getByTestId('military-advice')).toBeVisible();
   }
@@ -255,14 +271,19 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
   sanctioned = true;
   for (const [width, height] of [
     [375, 400],
+    [660, 700],
     [700, 320],
     [530, 280],
+    [466, 280],
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(`/w/${world}`);
     const link = notice.getByRole('link', { name: '이용 제한 확인' });
     await expect(link).toBeVisible({ timeout: 30_000 });
-    await expect(notice.locator(':scope > *:visible')).toHaveCount(height < 320 || width < height ? 1 : 4);
+    await expect(notice.locator(':scope > *:visible')).toHaveCount(
+      height < 320 || (height <= 500 && width < height) ? 1 : 4,
+    );
+    expect((await link.boundingBox())!.width, '이용 제한 링크 폭').toBeGreaterThanOrEqual(80);
     const tags = page.getByTestId('city-district');
     await expect(tags).toHaveCount(6);
     for (const line of await notice.locator(':scope > *:visible').all())

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { retryUnlessClientError } from '../game/errors';
-import { displayName } from '../game/names';
+import { distinctNames } from '../game/names';
 import { useWorldId } from '../game/queries';
 import { useTRPC } from '../trpc';
 import type { AppRouter } from '@opensamguk/server/router';
@@ -158,6 +158,7 @@ export function NationTurnsPage() {
   );
 
   const list = tabs.data?.tabs ?? [];
+  const holderName = distinctNames(list.flatMap((t) => (t.holder ? [t.holder] : [])));
   const tab = list.find((t) => t.officerLevel === chosen) ?? list.find((t) => t.edit.ok) ?? list[0];
   const generals = useMemo(() => membersOf(board.data), [board.data]);
   const holderNextTurnAt = tab?.holder ? nextTurnAt.get(tab.holder.generalId) : undefined;
@@ -196,7 +197,7 @@ export function NationTurnsPage() {
                 aria-selected={t === tab}
                 onClick={() => setChosen(t.officerLevel)}
               >
-                {t.title}, {t.holder ? displayName(t.holder.name) : '빈 자리'}
+                {t.title}, {t.holder ? holderName(t.holder.name) : '빈 자리'}
                 {/* 사람·NPC는 인사부 조회(personnel.officers)의 isHuman으로 가린다. 모르면 붙이지 않는다. */}
                 {t.holder && isHuman.get(t.holder.generalId) === false ? (
                   <>
