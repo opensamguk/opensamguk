@@ -141,6 +141,35 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     const city = size.width >= 900 ? { '도시 띠': page.getByTestId('stage-city') } : {};
     await expectApart(page, notice, { 창: window, ...city });
   }
+  // 좁은 세로 창. 연결 알림이 둥근 메뉴와 창을 가리지 않는다.
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(`/w/${world}/records`);
+  const notice = page.getByTestId('stage-notices');
+  await expect(notice.locator(':scope > *').first()).toBeVisible({ timeout: 30_000 });
+  await expectApart(page, notice, {
+    창: page.getByTestId('stage-page'),
+    '둥근 메뉴': page.getByTestId('stage-dock').getByRole('button').first(),
+  });
+  // 창을 넓히면 성 그림이 처음부터 넓은 창으로 연 자리에 선다.
+  const scrolled = () =>
+    page
+      .getByTestId('city-district')
+      .first()
+      .evaluate((tag) => {
+        for (let at = tag.parentElement; at; at = at.parentElement)
+          if (at.scrollWidth > at.clientWidth + 200) return Math.round(at.scrollLeft);
+        return null;
+      });
+  await page.setViewportSize({ width: 890, height: 960 });
+  await page.goto(`/w/${world}`);
+  await expect(page.getByTestId('city-district')).toHaveCount(6, { timeout: 30_000 });
+  await page.setViewportSize({ width: 946, height: 960 });
+  await expect(page.getByTestId('stage-rail')).toBeVisible();
+  const widened = await scrolled();
+  expect(widened, '성 그림 자리').not.toBeNull();
+  await page.reload();
+  await expect(page.getByTestId('city-district')).toHaveCount(6, { timeout: 30_000 });
+  expect(await scrolled(), '성 그림 자리').toBe(widened);
   // 낮고 좁은 세로 창. 쌓인 구역 패의 맨 아래 것이 명령 띠에 가리지 않는다.
   await page.setViewportSize({ width: 375, height: 400 });
   await page.goto(`/w/${world}`);

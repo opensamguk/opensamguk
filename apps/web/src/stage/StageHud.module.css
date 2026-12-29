@@ -578,7 +578,8 @@
     display: none;
   }
   .medals {
-    top: calc(var(--gap) + 64px);
+    /* 연결 알림이 뜨면 알림 한 줄만큼 창과 함께 내려간다. */
+    top: calc(var(--gap) + 64px + var(--page-foot, 0px));
   }
   .quick {
     left: 50%;

@@ -75,15 +75,8 @@ export function reputationSentence(item: Pick<ReputationItem, 'kind' | 'data'>):
 
 export function activityLine(item: ActivityItem): FeedLine {
   const base = { key: activityKey(item), tick: item.tick, year: item.year, month: item.month, kind: item.kind };
-  if (item.source !== 'reputation')
-    return {
-      ...base,
-      source: 'nation',
-      text: item.text,
-      ...(item.source === 'milestone'
-        ? { portrait: { id: item.portraitId, name: displayName(item.generalName) } }
-        : {}),
-    };
+  // 열전의 임관, 건국, 임명 기록은 국호나 도시, 다른 장수 이름으로 시작하므로 주인공을 붙이지 않는다.
+  if (item.source !== 'reputation') return { ...base, source: 'nation', text: item.text };
   const nation = item.data.nation;
   return {
     ...base,

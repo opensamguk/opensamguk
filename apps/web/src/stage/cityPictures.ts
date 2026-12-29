@@ -318,7 +318,7 @@ export const PICTURE_SPOTS: Record<PictureName, PictureSpots> = {
     ],
   },
   jungle: {
-    tags: { hall: [70, 18], market: [25, 36], homes: [66, 51], camp: [16, 18], gate: [23, 51], field: [46, 11] },
+    tags: { hall: [70, 18], market: [25, 36], homes: [66, 51], camp: [16, 18], gate: [23, 51], field: [47, 11] },
     folk: { hall: [72, 43], market: [23, 46], homes: [62, 73], camp: [16, 26], gate: [38, 76], field: [84, 82] },
     flags: [
       [68.2, 17.6],
@@ -350,19 +350,26 @@ export function restingScroll(
 }
 
 /** 낮은 화면에서는 패가 위 띠 바로 밑으로 몰린다. 가까이 걸린 패는 위 패보다 한 줄(46px) 넘게 내려 서로 덮지 않게 한다.
-    왼쪽 패는 장수 목록에 밀려 한자리에 모이므로 밀린 자리로 견준다. 값은 CSS top이고 --tag-floor는 위 띠 아래 끝이다. */
+    왼쪽 패는 장수 목록에 밀려 한자리에 모이므로 밀린 자리로 견준다. 값은 CSS top이고 --tag-floor는 위 띠 아래 끝,
+    --tag-low는 명령 띠 위 끝이다. 제자리가 명령 띠 안이면 아래에 걸릴 패의 줄까지 남기고 올려 건다. */
 export function tagTops(tags: PictureSpots['tags']): Record<DistrictKey, string> {
   const EDGE = 31;
   const NEAR = 16;
   const tops = {} as Record<DistrictKey, string>;
-  const placed: Array<{ x: number; top: string }> = [];
-  const sorted = (Object.entries(tags) as Array<[DistrictKey, Spot]>).sort((a, b) => a[1][1] - b[1][1]);
-  for (const [key, spot] of sorted) {
-    const x = Math.max(EDGE, spot[0]);
-    const above = placed.filter((other) => Math.abs(other.x - x) < NEAR).map((other) => `${other.top} + 46px`);
-    const top = `max(${[`${spot[1]}%`, 'var(--tag-floor)', ...above].join(', ')})`;
-    tops[key] = top;
-    placed.push({ x, top });
+  const sorted = (Object.entries(tags) as Array<[DistrictKey, Spot]>)
+    .sort((a, b) => a[1][1] - b[1][1])
+    .map(([key, [x, y]]) => ({ key, x: Math.max(EDGE, x), y, below: 0, top: '' }));
+  const near = (a: { x: number }, b: { x: number }) => Math.abs(a.x - b.x) < NEAR;
+  // 이 패 아래로 줄줄이 걸릴 패의 수.
+  for (let i = sorted.length - 1; i >= 0; i -= 1) {
+    const tag = sorted[i]!;
+    for (const other of sorted.slice(i + 1)) if (near(tag, other)) tag.below = Math.max(tag.below, other.below + 1);
+  }
+  for (const [i, tag] of sorted.entries()) {
+    const above = sorted.slice(0, i).filter((other) => near(tag, other));
+    const own = `min(${tag.y}%, var(--tag-low) - ${tag.below * 46}px)`;
+    tag.top = `max(${[own, 'var(--tag-floor)', ...above.map((other) => `${other.top} + 46px`)].join(', ')})`;
+    tops[tag.key] = tag.top;
   }
   return tops;
 }

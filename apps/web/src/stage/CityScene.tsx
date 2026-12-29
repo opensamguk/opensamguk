@@ -121,11 +121,24 @@ export function CityScene({
   useEffect(() => {
     const scene = sceneRef.current;
     if (!scene) return;
-    const { scrollWidth, clientWidth } = scene;
-    const gate = (scrollWidth * spots.tags.gate[0]) / 100 - clientWidth / 2;
-    // 밀 수 없는 넓은 창은 그대로 둔다. 자리를 옮기면 패가 장수 목록 밑에 들어가도 꺼낼 길이 없다.
-    const slides = /auto|scroll/.test(getComputedStyle(scene).overflowX);
-    scene.scrollLeft = slides ? restingScroll(gate, scrollWidth, clientWidth, spots.tags) : gate;
+    const canSlide = () => /auto|scroll/.test(getComputedStyle(scene).overflowX);
+    let slides = canSlide();
+    const place = () => {
+      const { scrollWidth, clientWidth } = scene;
+      const gate = (scrollWidth * spots.tags.gate[0]) / 100 - clientWidth / 2;
+      // 밀 수 없는 넓은 창은 그대로 둔다. 자리를 옮기면 패가 장수 목록 밑에 들어가도 꺼낼 길이 없다.
+      scene.scrollLeft = slides ? restingScroll(gate, scrollWidth, clientWidth, spots.tags) : gate;
+    };
+    place();
+    // 창 크기가 바뀌면 다시 잡는다. 밀 수 있는 창에서는 보던 자리를 지킨다.
+    const onResize = () => {
+      const now = canSlide();
+      if (now && slides) return;
+      slides = now;
+      place();
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, [spots]);
   const counts = useMemo(() => districtCounts(land), [land]);
   const empty = land?.slots.filter((slot) => !slot.building).length;

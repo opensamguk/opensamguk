@@ -59,6 +59,13 @@ describe('보통 낱말과 같은 장수 이름', () => {
     expect(found('발령: 장비 허창 발령')).toEqual(['장비']);
     expect(found('장비 대 이전: 공격 100')).toEqual(['장비', '이전']);
     expect(found('조운 대 장비: 공격 100')).toEqual(['장비']);
+    expect(found('장비 허창 점령: 병력 100명')).toEqual(['장비']);
+    expect(found('조운 대 장비: 공격 100; 조운 대 이전: 공격 90; 장비 허창 점령 실패: 병력 100명')).toEqual([
+      '장비',
+      '이전',
+      '장비',
+    ]);
+    expect(found('장비12 대 조운: 공격 100')).toEqual([]);
   });
   it('사람에게 붙는 말이 오면 이름으로 본다', () => {
     expect(found('장비가 이전과 싸웠습니다.')).toEqual(['장비', '이전']);

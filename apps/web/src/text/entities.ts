@@ -48,8 +48,9 @@ const WORD_LIKE: Record<string, RegExp | null> = {
     ].map((word) => [word, null]),
   ),
 };
-const BATTLE_ATTACKER = /^ 대 \S+: /;
-const BATTLE_BEFORE = /^\S+ 대 $/;
+// 교전 기록에서 언제나 장수 이름인 자리: `공격자 대 수비자: …`와 `공격자 도시 점령: 병력 …`.
+const BATTLE_ATTACKER = /^ (?:대 \S+: |\S+ 점령(?: 실패)?: 병력 )/;
+const BATTLE_BEFORE = /(?:^|\s)\S+ 대 $/;
 // 한 글자 이름 뒤에 올 수 있는 조사.
 const PARTICLES = [
   '에게서',
@@ -109,10 +110,11 @@ export function buildMatcher(entities: readonly TextEntity[]): EntityMatcher {
 
   const isName = (entity: TextEntity, text: string, start: number, end: number) => {
     const person = entity.kind === 'general' ? WORD_LIKE[entity.name] : undefined;
+    // 순욱12는 순욱1이 아니다.
+    if (entity.kind === 'general' && /\d/.test(text[end] ?? '')) return false;
     if (person !== undefined) {
       const rest = text.slice(end);
-      // 교전 기록(조운 대 장비: 공격 …)의 두 자리는 언제나 장수 이름이다.
-      if (start === 0 ? BATTLE_ATTACKER.test(rest) : BATTLE_BEFORE.test(text.slice(0, start)) && rest.startsWith(': '))
+      if (BATTLE_ATTACKER.test(rest) || (rest.startsWith(': ') && BATTLE_BEFORE.test(text.slice(0, start))))
         return true;
       return person !== null && person.test(rest);
     }
