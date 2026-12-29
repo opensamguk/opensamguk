@@ -197,12 +197,12 @@ p.line {
     line-height: 30px;
   }
   /* 위의 :last-child보다 뒤에 와야 이용 제한이 있을 때 마지막 알림을 숨긴다. */
-  .notices:not([data-brief]) > :not(:last-child),
-  .notices:not([data-brief]):has(.sanctionLine) > :not(.sanctionLine) {
+  .notices:not([data-brief]) > :not(:last-child, .card),
+  .notices:not([data-brief]):has(.sanctionLine) > :not(.sanctionLine, .card) {
     display: none;
   }
 }
-/* 장수가 없거나 월드를 읽지 못한 안내는 한 줄이 아닌 카드다. 둥근 메뉴 아래에 두고 화면이 낮으면 안에서 민다. */
+/* 장수가 없거나 월드를 읽지 못한 안내는 한 줄이 아닌 카드다. 둥근 메뉴와 지도 조작부(두 줄까지) 사이에 두고 화면이 낮으면 안에서 민다. */
 @media (max-height: 560px), (max-width: 899px) and (orientation: portrait) {
   .notices:not([data-brief]):has(> .card) {
     --card-top: calc(var(--hud) + 78px);
@@ -213,8 +213,9 @@ p.line {
     left: var(--gap);
     z-index: 5;
     align-items: start;
+    flex-wrap: wrap;
     justify-content: center;
-    max-height: calc(100dvh - var(--card-top) - var(--tabbar, 0px) - 6px);
+    max-height: calc(100dvh - var(--card-top) - var(--tabbar, 0px) - 130px);
   }
 }
 @media (orientation: landscape) and (max-height: 560px) {

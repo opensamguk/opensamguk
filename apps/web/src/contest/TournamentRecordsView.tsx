@@ -1,5 +1,5 @@
 import { displayName, distinctNames } from '../game/names';
-import type { ContestPerson, TournamentDetail, TournamentRankings, TournamentSummary } from '@opensamguk/shared';
+import type { TournamentDetail, TournamentRankings, TournamentSummary } from '@opensamguk/shared';
 import { CONTEST_EVENT_NAMES, CONTEST_STAT_NAMES, TOURNAMENT_REACH_NAMES } from '@opensamguk/shared';
 import { useState } from 'react';
 import { DataTable } from '../ui/DataTable';
@@ -7,10 +7,6 @@ import { EmptyState } from '../ui/States';
 import styles from './Contest.module.css';
 import { Bracket, GroupCards, Person, Section } from './ContestParts';
 import { number } from './contestView';
-
-// 결승에 오른 두 사람의 이름이 겹치면 원래 이름으로 가린다.
-const finalist = (row: { champion: ContestPerson | null; runnerUp: ContestPerson | null }) =>
-  distinctNames([row.champion, row.runnerUp].flatMap((person) => person ?? []));
 
 export function TournamentRankingsView({ rankings }: { rankings: TournamentRankings }) {
   const [event, setEvent] = useState(rankings[0]?.event);
@@ -100,6 +96,8 @@ export function TournamentHistoryList({
   onMore: (() => void) | null;
 }) {
   if (rows.length === 0) return <EmptyState title="아직 끝난 대회가 없습니다" />;
+  // 회차가 달라도 한 목록에서 견주므로 모든 회차의 이름을 함께 센다.
+  const nameOf = distinctNames(rows.flatMap((row) => [row.champion, row.runnerUp].flatMap((person) => person ?? [])));
   return (
     <Section title="지난 대회">
       <ul className={styles.bettingList}>
@@ -110,8 +108,8 @@ export function TournamentHistoryList({
                 {row.closed.year}년 {row.closed.month}월
               </span>
               <strong>{CONTEST_EVENT_NAMES[row.event]}</strong>
-              <span>{row.champion ? `우승 ${finalist(row)(row.champion.name)}` : '도중에 멈춤'}</span>
-              <span className={styles.muted}>{row.runnerUp ? `준우승 ${finalist(row)(row.runnerUp.name)}` : ''}</span>
+              <span>{row.champion ? `우승 ${nameOf(row.champion.name)}` : '도중에 멈춤'}</span>
+              <span className={styles.muted}>{row.runnerUp ? `준우승 ${nameOf(row.runnerUp.name)}` : ''}</span>
             </button>
           </li>
         ))}

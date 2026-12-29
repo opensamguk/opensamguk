@@ -98,6 +98,11 @@ describe('보통 낱말과 같은 장수 이름', () => {
     expect(found('장비 대검병 연구 완료')).toEqual(['장비']);
     expect(found('성벽을 두드렸습니다, 장비 약탈, 금 10, 쌀 5')).toEqual(['장비']);
     expect(found('장비 연구에 힘씁니다.')).toEqual([]);
+    expect(found('장비의 주인을 확인했습니다. 결과는 유산 내역에 있습니다.')).toEqual(['장비']);
+    expect(found('장비의 성능을 확인했습니다.')).toEqual([]);
+    expect(found('정보 추방')).toEqual(['정보']);
+    expect(found('이전이 우승, 정보가 준우승을 차지해 이름을 떨칩니다.')).toEqual(['이전', '정보']);
+    expect(found('교전했습니다, 정보 부상 치료')).toEqual(['정보']);
     expect(found('정보에게 공헌 순위에 따라 금 1000을 포상했습니다.')).toEqual(['정보']);
     expect(found('정보의 허창 발령을 제안했습니다.')).toEqual(['정보']);
   });

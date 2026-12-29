@@ -229,6 +229,7 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     [530, 320],
     [800, 280],
     [530, 280],
+    [500, 280],
   ] as const) {
     await page.setViewportSize({ width, height });
     await page.goto(`/w/${world}`);
@@ -278,6 +279,10 @@ test('메뉴 창과 연결 알림이 다른 단추를 덮지 않는다', async (
     const quick = page.getByTestId('stage-quick').getByRole('button');
     await expect(quick).toHaveCount(6);
     for (const item of await quick.all()) await item.click({ trial: true });
+    // 아주 낮은 창은 자주 쓰는 명령이 둥근 메뉴 위층이라 서로 떨어져 있어야 한다.
+    if (height < 320)
+      for (const medal of await page.getByTestId('stage-dock').getByRole('button').all())
+        await medal.click({ trial: true, timeout: 5_000 });
     // 예턴 창과 그 안의 군사 조언은 장수 목록의 예턴 단추로 연다.
     await page.getByRole('button', { name: '자주 쓰는 명령 닫기' }).click();
     // 자주 쓰는 명령과 전체 메뉴는 하나만 열린다.
