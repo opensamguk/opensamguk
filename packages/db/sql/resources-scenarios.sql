@@ -288,6 +288,10 @@
 --
 -- 장수 초상 3,109명(번호 10001~13111)은 2026-12-27 OpenAI 이미지 생성으로 새로 그려 [opensamguk-images](https://github.com/opensamguk/opensamguk-images) `515ba112`의 `portraits/`에 둔다. 글 설명만 입력으로 썼고 다른 게임의 그림이나 실제 인물의 사진은 쓰지 않았다. 위 '통합판 개발용 보충 초상'의 원본 8장과 받는 도구, `portraits/191-supplement.json`은 이날 지웠으며 11001~11008도 새 초상을 쓴다. `portraits/san10-expanded-map.json`에는 이름과 번호만 있다.
 --
+-- ## 새 지도·시나리오 초안
+--
+-- `resources/map-drafts/san10-v2/`의 출처와 권리는 [그 폴더의 고지](./map-drafts/san10-v2/NOTICE.md)에 따로 적었다. 게임 런타임은 이 폴더를 읽지 않는다.
+--
 
 DO $t4_46_init$
 DECLARE
