@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import type { AppRouter } from '@opensamguk/server/router';
 import type { inferRouterInputs } from '@trpc/server';
 import { useState, type FormEvent } from 'react';
+import { displayName, distinctNames } from '../game/names';
 import { retryUnlessClientError } from '../game/errors';
 import { Portrait } from '../portrait/Portrait';
 import { useTRPC } from '../trpc';
@@ -31,6 +32,8 @@ export function TroopBoard({ worldId }: { worldId: string }) {
   if (!query.data?.enabled) return null;
 
   const { actorId, canCreate, canChange, myTroop, troops, latest } = query.data;
+  // 같은 부대에 이름이 겹치는 장수가 있어도 누구를 추방하는지 갈리게 한다.
+  const nameOf = distinctNames(troops.flatMap((troop) => [troop.leader, ...troop.members]));
   const pending = update.isPending || latest?.status === 'PENDING';
   const rejected = latest?.status === 'REJECTED' ? latest.message : null;
   const submit = (change: Change) =>
@@ -61,8 +64,14 @@ export function TroopBoard({ worldId }: { worldId: string }) {
               {myTroop === troop.leaderId ? ', 내 부대' : ''}
             </h3>
             <div className={styles.controls}>
-              <Portrait id={troop.leader.portraitId} name={troop.leader.name} variant="icon" size={24} decorative />
-              <strong>{troop.leader.name}</strong>
+              <Portrait
+                id={troop.leader.portraitId}
+                name={displayName(troop.leader.name)}
+                variant="icon"
+                size={24}
+                decorative
+              />
+              <strong>{nameOf(troop.leader.name)}</strong>
               <span>{troop.leader.cityName}</span>
               <span>{troop.members.length + 1}명</span>
             </div>
@@ -78,12 +87,13 @@ export function TroopBoard({ worldId }: { worldId: string }) {
               <ul>
                 {troop.members.map((member) => (
                   <li key={member.id}>
-                    {member.name}
+                    {nameOf(member.name)}
                     {member.cityKey !== troop.leader.cityKey ? ` (${member.cityName ?? '도시 미상'})` : ''}
                     {canChange && actorId === troop.leaderId ? (
                       <button
                         type="button"
                         disabled={pending}
+                        aria-label={`${nameOf(member.name)} 추방`}
                         onClick={() => submit({ action: 'kick', memberId: member.id })}
                       >
                         추방

@@ -10,7 +10,7 @@
 .who {
   display: grid;
   flex: 1;
-  align-content: space-between;
+  align-content: start;
   gap: var(--space-1);
   min-width: 0;
 }
@@ -38,8 +38,24 @@
   text-decoration: underline;
 }
 
+/* 값과 덧붙은 값은 한 줄, 성장 막대는 그 아래 한 줄. 칸마다 높이가 같다. */
+.statValue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0 var(--space-2);
+}
+.statValue progress {
+  width: 56px;
+  vertical-align: middle;
+  outline: 1px solid color-mix(in srgb, currentColor 45%, transparent);
+}
+.growth {
+  flex-basis: 100%;
+  text-align: right;
+}
 .statNote {
-  display: block;
   font-size: var(--text-xs);
   font-weight: normal;
   color: var(--color-text-muted);
@@ -53,11 +69,6 @@
 .ageHigh {
   color: var(--color-danger);
 }
-.levelProgress {
-  width: 100%;
-  accent-color: var(--color-accent);
-}
-
 @media (max-width: 767px), (pointer: coarse) {
   .place,
   .line a,

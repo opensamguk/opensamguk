@@ -15,6 +15,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from 'react';
+import { displayName } from '../game/names';
 import { AdvicePanel } from '../advice/AdvicePanel';
 import { formatRemaining, useTurnCountdown } from '../game/countdown';
 import { errorCode } from '../game/errors';
@@ -228,6 +229,13 @@ export function MapStage({ children }: { children?: ReactNode }) {
     }
   }, [hash, page, pathname]);
 
+  // 어느 길로든 창이 열리면 전체 메뉴와 자주 쓰는 명령은 접는다. 메뉴는 창보다 위에 떠서 새 창을 가린다.
+  useEffect(() => {
+    if (page === null && panel === null && !turnsOpen && district === null) return;
+    setMenuOpen(false);
+    setQuick(false);
+  }, [district, page, panel, turnsOpen]);
+
   // 창 자리는 하나다. 정보 창과 예턴 창이 같은 자리를 쓰고 한 번에 하나만 열린다. 나머지 판은 움직이지 않는다.
   const openPanel = useCallback(
     (key: Panel | null, cityKey?: number | null) => {
@@ -391,11 +399,11 @@ export function MapStage({ children }: { children?: ReactNode }) {
     .sort((a, b) => b.n - a.n)[0]?.name;
   const cityTalkContext = {
     ruler: myNationName ?? '주공',
-    taesu: general?.name ?? '태수',
+    taesu: general ? displayName(general.name) : '태수',
     enemy: rival ?? '적',
     generals: (map.data?.generals ?? [])
       .filter((g) => g.cityKey === data?.city?.key && g.id !== general?.id)
-      .map((g) => g.name)
+      .map((g) => displayName(g.name))
       .slice(0, 8),
   };
   const ground = data ? stageArt(`band/ground/${bandRole(data.general)}.webp`) : null;
@@ -450,6 +458,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
     if (key === myCityKey) {
       sound.play('tap');
       leavePage();
+      setMenuOpen(false);
       return setQuick((open) => !open);
     }
     if (view === 'city') switchView('overview');
@@ -466,6 +475,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
     sound.play('tap');
     leavePage();
     if (view === 'overview') setView('city');
+    setMenuOpen(false);
     setQuick((open) => view === 'overview' || !open);
   };
   // 위 가운데 띠: 성 화면에서는 내 성, 전체 지도에서는 고른 성이다. 남의 성은 지도가 준 값만 보인다.
@@ -562,7 +572,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
       data-testid="map-stage"
       data-view={view}
       data-turns={turnsOpen || undefined}
-      data-window={panel !== null || turnsOpen || page !== null || district !== null || undefined}
+      data-window={menuOpen || panel !== null || turnsOpen || page !== null || district !== null || undefined}
     >
       <h1 className={styles.srOnly}>군략도</h1>
       {shownTurns ? (
@@ -667,6 +677,7 @@ export function MapStage({ children }: { children?: ReactNode }) {
             controls: 'stage-menu',
             onPress: () => {
               sound.play(menuOpen ? 'close' : 'open');
+              setQuick(false);
               setMenuOpen((open) => !open);
             },
           },
@@ -921,7 +932,12 @@ export function MapStage({ children }: { children?: ReactNode }) {
               <StageIcon name="close" size={18} />
             </button>
           </div>
-          <div className={styles.panelBody}>{panelBody(active.key)}</div>
+          <div className={styles.panelBody}>
+            <div className={styles.sheetSanction}>
+              <SanctionNotice worldId={worldId} />
+            </div>
+            {panelBody(active.key)}
+          </div>
         </aside>
       ) : null}
 
@@ -950,6 +966,11 @@ export function MapStage({ children }: { children?: ReactNode }) {
           </button>
         </div>
         <div className={styles.panelBody}>
+          {turnsOpen ? (
+            <div className={styles.sheetSanction}>
+              <SanctionNotice worldId={worldId} />
+            </div>
+          ) : null}
           <PolicyBar worldId={worldId} />
           {view === 'overview' ? (
             // 전체 지도에서는 예턴을 보기만 한다. 넣기와 고치기는 성 화면에서 한다(D-106).

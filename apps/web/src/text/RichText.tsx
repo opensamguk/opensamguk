@@ -5,7 +5,7 @@
 // - 숫자: 굵게, 부호가 +면 초록·−면 빨강
 // 월드의 장수·세력·도시 목록은 지도 조회(world.map) 캐시에서 온다. 아직 없으면 글을 그대로 보인다.
 import { createContext, useContext, useMemo, type CSSProperties, type ReactNode } from 'react';
-import { displayName, plainNames } from '../game/names';
+import { afterLead, afterName, displayName, plainNames, plainNumbers } from '../game/names';
 import { useWorldMap } from '../game/queries';
 import { Portrait } from '../portrait/Portrait';
 import { StageIcon, type StageIconName } from '../ui/GameIcon';
@@ -31,7 +31,8 @@ export function useTextEntities(worldId: string | undefined): EntityMatcher | nu
       })),
       ...(data.generals ?? []).map((general) => ({
         kind: 'general' as const,
-        name: displayName(general.name),
+        // 우금1과 우금2, 세력 유표와 장수 유표1을 가르려고 번호는 두고 찾은 뒤에 뺀다.
+        name: plainNames(general.name),
         portraitId: general.portraitId,
         color: general.nationId === null ? null : (color.get(general.nationId) ?? null),
         id: general.id,
@@ -71,20 +72,43 @@ export function RichText({
 }) {
   const text = plainNames(raw);
   const pieces = useMemo((): TextPiece[] => {
-    const base: TextPiece[] = matcher ? matcher.pieces(text) : [{ type: 'text', text }];
+    // 이름에서 번호를 뺄 자리는 뒤따르는 조사도 다시 맞춘다.
+    const find = (value: string): TextPiece[] =>
+      (matcher ? matcher.pieces(value) : [{ type: 'text' as const, text: value }]).map((piece, i, all) => {
+        const prev = all[i - 1];
+        return piece.type === 'text' && prev?.type === 'entity' && prev.entity.kind === 'general'
+          ? { ...piece, text: afterName(prev.text, piece.text) }
+          : piece;
+      });
+    const led = actor ? afterLead(actor.name, text) : null;
+    if (actor && led) {
+      const [particle, rest] = led;
+      return [
+        { type: 'entity', text: actor.name, entity: actor },
+        ...(particle ? [{ type: 'text' as const, text: particle }] : []),
+        ...find(rest),
+      ];
+    }
+    const base = find(text);
     const first = base[0];
-    if (!actor || !first || first.type !== 'text' || !first.text.startsWith(actor.name)) return base;
-    const rest = first.text.slice(actor.name.length);
+    if (!actor || !first) return base;
+    // 줄의 주인공을 아는 기록은 이름이 같은 세력이나 다른 장수보다 주인공을 먼저 쓴다.
+    if (first.type === 'entity' && displayName(first.text) === actor.name)
+      return [{ type: 'entity', text: actor.name, entity: actor }, ...base.slice(1)];
+    if (first.type !== 'text') return base;
+    const lead = plainNumbers(first.text);
+    if (!lead.startsWith(actor.name)) return base;
+    const tail = lead.slice(actor.name.length);
     return [
       { type: 'entity', text: actor.name, entity: actor },
-      ...(rest ? [{ type: 'text' as const, text: rest }] : []),
+      ...(tail ? [{ type: 'text' as const, text: tail }] : []),
       ...base.slice(1),
     ];
   }, [matcher, text, actor]);
   return (
     <>
       {pieces.map((piece, i) => {
-        if (piece.type === 'text') return piece.text;
+        if (piece.type === 'text') return plainNumbers(piece.text);
         if (piece.type === 'number')
           return (
             <b key={i} className={`${styles.num} ${piece.sign > 0 ? styles.up : piece.sign < 0 ? styles.down : ''}`}>
@@ -97,13 +121,13 @@ export function RichText({
             <span key={i} className={styles.general} style={tint(entity.color)} data-entity="general">
               <Portrait
                 id={entity.portraitId ?? null}
-                name={entity.name}
+                name={displayName(entity.name)}
                 variant="icon"
                 shape="round"
                 size={18}
                 decorative
               />
-              <b>{piece.text}</b>
+              <b>{displayName(piece.text)}</b>
             </span>
           );
         if (entity.kind === 'nation')

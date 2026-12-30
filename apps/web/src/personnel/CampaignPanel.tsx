@@ -2,7 +2,7 @@ import type { AppRouter } from '@opensamguk/server/router';
 import type { inferRouterInputs, inferRouterOutputs } from '@trpc/server';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
-import { displayName } from '../game/names';
+import { displayName, distinctNames } from '../game/names';
 import { useTRPC } from '../trpc';
 import { errorCode, serverMessage } from '../turns/apiError';
 import { Portrait } from '../portrait/Portrait';
@@ -296,8 +296,8 @@ function CampaignControls({
   act: (action: Action) => void;
 }) {
   const [relation, setRelation] = useState<keyof typeof relations>('STAFF');
-  // 장수 이름은 괄호를 뺀다 (D-085).
-  const names = new Map(board.people.map((person) => [person.id, displayName(person.name)]));
+  const labelOf = distinctNames(board.people);
+  const names = new Map(board.people.map((person) => [person.id, labelOf(person.name)]));
   const face = (id: number) => (
     <Portrait
       id={board.people.find((person) => person.id === id)?.portraitId ?? null}
@@ -424,7 +424,7 @@ function CampaignControls({
                 />
                 <div>
                   <span>
-                    {displayName(person.name)}, {person.isHuman ? '사람' : 'NPC'}, 명망{person.renownCost}
+                    {labelOf(person.name)}, {person.isHuman ? '사람' : 'NPC'}, 명망{person.renownCost}
                   </span>
                   <small>
                     통솔{person.leadership} 무력{person.strength} 지력{person.intel}
@@ -440,7 +440,7 @@ function CampaignControls({
                         ? '명망 수용량 부족'
                         : noGold
                           ? `서약 금 ${board.npcPledge.cost} 부족`
-                          : `${displayName(person.name)}에게 제안`}
+                          : `${labelOf(person.name)}에게 제안`}
                   </button>
                 </div>
               </article>
@@ -507,7 +507,8 @@ function StaffOffices({
   disabled: boolean;
   rel: (payload: Inputs['relationship']['payload']) => void;
 }) {
-  const nameOf = (id: number) => displayName(board.people.find((person) => person.id === id)?.name ?? `장수 ${id}`);
+  const labelOf = distinctNames(board.people);
+  const nameOf = (id: number) => labelOf(board.people.find((person) => person.id === id)?.name ?? `장수 ${id}`);
   const used = offices.offices.filter((office) => office.holderId !== null).length;
   return (
     <section aria-labelledby="staff-offices-title">

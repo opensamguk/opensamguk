@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { distinctNames } from '../game/names';
 import type { WorldMap as WorldMapData } from '../game/types';
 import type { WorldUnitSet } from '../battleSim/unitChoices';
 import type { CampaignUnitChoice } from './args';
@@ -579,11 +580,14 @@ export function GeneralTargetPicker({
 }) {
   const [query, setQuery] = useState('');
   const listId = useId();
-  const pool = options.filter((general) => matchesName(displayName(general.name), query));
-  const rows = sortGenerals(pool, order, (general) => displayName(general.name));
+  const nameOf = useMemo(() => distinctNames(options), [options]);
+  const pool = options.filter(
+    (general) => matchesName(nameOf(general.name), query) || matchesName(general.name, query),
+  );
+  const rows = sortGenerals(pool, order, (general) => nameOf(general.name));
   const selected = options.find((general) => String(general.id) === value) ?? null;
   const title = (general: TargetGeneral) =>
-    [displayName(general.name), general.nationName ?? general.cityName]
+    [nameOf(general.name), general.nationName ?? general.cityName]
       .filter(Boolean)
       .map((text, i) => (i === 0 ? text : `(${text})`))
       .join(' ');

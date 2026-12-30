@@ -2,6 +2,7 @@
 // 보낸 제안은 상태와 답을 보며 기다리는 것만 거둔다. 받은 목록 조회는 메뉴 배지(useInboxCount)와 같은 키다.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { distinctNames } from '../game/names';
 import { useWorldMap, useWorldSummary } from '../game/queries';
 import { serverMessage } from '../turns/apiError';
 import type { ArgNames } from '../turns/args';
@@ -57,8 +58,14 @@ export function ProposalBox({
   // 끝난 월드의 대기 제안은 서버가 만료로 센다. 종료와 겹쳐 늦게 온 PENDING 응답도 만료로 보이고 답하기, 거두기를 열지 않는다.
   const closeIfEnded = (item: ReturnType<typeof toProposalItem>) =>
     ended && item.status === 'open' ? { ...item, status: 'expired' as const } : item;
-  const receivedItems = rows(received.data).map((row) => closeIfEnded(toProposalItem(row, names, generalName)));
-  const sentItems = rows(sent.data).map((row) => closeIfEnded(toProposalItem(row, names, generalName)));
+  const proposerName = distinctNames(rows(received.data).map((row) => row.proposer));
+  const receivedItems = rows(received.data).map((row) =>
+    closeIfEnded(toProposalItem(row, names, generalName, proposerName)),
+  );
+  const answererName = distinctNames(
+    rows(sent.data).flatMap(({ response }) => (response?.byName ? [{ name: response.byName }] : [])),
+  );
+  const sentItems = rows(sent.data).map((row) => closeIfEnded(toProposalItem(row, names, generalName, answererName)));
   const nowTick = summary.data?.nowTick ?? 0;
   // 한 턴의 틱 수. gameDate.ts의 tickDate와 같은 식이다.
   const ticksPerTurn =

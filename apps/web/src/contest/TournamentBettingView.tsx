@@ -1,4 +1,4 @@
-import { displayName } from '../game/names';
+import { distinctNames } from '../game/names';
 import type { TournamentBetRow, TournamentBettingBoard } from '@opensamguk/shared';
 import { CONTEST_EVENT_NAMES, TOURNAMENT_STAGE_NAMES } from '@opensamguk/shared';
 import { useId, useState } from 'react';
@@ -20,6 +20,7 @@ export function TournamentBettingView({
   board: Extract<TournamentBettingBoard, { enabled: true }>;
   busy: string | null;
   notice: ContestNotice | null;
+  /** person.name은 화면에 보인 이름이다. */
   onBet: (seq: number, person: TournamentBetRow['person'], amount: number) => Promise<boolean>;
 }) {
   const { current, rows, rules } = board;
@@ -27,6 +28,7 @@ export function TournamentBettingView({
   const [amount, setAmount] = useState('');
   const amountId = useId();
   const chosen = rows.find((row) => row.person.id === target && row.bettable);
+  const nameOf = distinctNames(rows.map((row) => row.person));
   const limit = { min: rules.min, max: Math.max(0, board.remaining) };
   const value = readAmount(amount, limit);
   return (
@@ -73,13 +75,13 @@ export function TournamentBettingView({
                 type="button"
                 className={styles.betCard}
                 aria-pressed={row === chosen}
-                aria-label={`${displayName(row.person.name)}, ${
+                aria-label={`${nameOf(row.person.name)}, ${
                   row.bettable ? `배당 ${row.odds === null ? '없음' : `${row.odds}배`}` : NAMELESS
                 }`}
                 disabled={!row.bettable}
                 onClick={() => setTarget(row.person.id === target ? null : row.person.id)}
               >
-                <Person person={row.person} size={40} />
+                <Person person={row.person} size={40} label={nameOf(row.person.name)} />
                 <span className={styles.odds}>{row.odds === null ? '—' : `${row.odds}배`}</span>
                 <span className={styles.betLine}>
                   {row.bettable ? (
@@ -103,12 +105,12 @@ export function TournamentBettingView({
             onSubmit={(event) => {
               event.preventDefault();
               if (!current || !chosen || value === null || !board.canBet.ok) return;
-              void onBet(current.seq, chosen.person, value).then((ok) => {
+              void onBet(current.seq, { ...chosen.person, name: nameOf(chosen.person.name) }, value).then((ok) => {
                 if (ok) setAmount('');
               });
             }}
           >
-            <strong>{chosen ? `${displayName(chosen.person.name)}에게` : '위에서 장수를 고르세요'}</strong>
+            <strong>{chosen ? `${nameOf(chosen.person.name)}에게` : '위에서 장수를 고르세요'}</strong>
             <label htmlFor={amountId}>걸 금</label>
             <input
               id={amountId}

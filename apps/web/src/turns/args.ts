@@ -230,8 +230,10 @@ export function buildArgs(
 export interface ArgNames {
   city: (key: number) => string | undefined;
   nation: (id: number) => string | undefined;
-  // 국가 칸(T2-06)만 넘긴다. 없으면 장수는 번호로 적는다.
+  // 국가 칸(T2-06)만 넘긴다. 없으면 장수는 번호로 적는다. 화면에 보일 이름을 준다(고르는 목록과 같은 이름).
   general?: ((id: number) => string | undefined) | undefined;
+  /** 서버가 칸에 실어 준 장수 이름을 화면 이름으로 바꾼다. 다른 칸과 겹치면 원래 이름을 남긴다. */
+  label?: (name: string) => string;
   // 월드 병종표의 병종 이름 (T4-86). 없거나 못 읽었으면 병종은 번호로 적는다.
   unit?: ((id: number) => string | undefined) | undefined;
   armType?: ((id: number) => string | undefined) | undefined;
@@ -246,7 +248,7 @@ export function describeArgs(args: Record<string, unknown>, names: ArgNames): st
     if (key === 'cityKey' && typeof value === 'number') parts.push(names.city(value) ?? `도시 ${value}`);
     else if (key === 'nationId' && typeof value === 'number') parts.push(names.nation(value) ?? `국가 ${value}`);
     else if (key === 'generalId' && typeof value === 'number' && names.general)
-      parts.push(displayName(names.general(value) ?? `장수 ${value}`));
+      parts.push(names.general(value) ?? `장수 ${value}`);
     else if (key === 'crewType' && typeof value === 'number') parts.push(names.unit?.(value) ?? `병종 ${value}`);
     else if ((key === 'srcArmType' || key === 'destArmType') && typeof value === 'number')
       parts.push(names.armType?.(value) ?? `병종 계열 ${value}`);
@@ -279,6 +281,7 @@ export function withTargets(names: ArgNames, targets: SlotTargets | undefined): 
     ...names,
     city: (key) => targets.city ?? names.city(key),
     nation: (id) => targets.nation ?? names.nation(id),
-    general: (id) => targets.general ?? names.general?.(id),
+    general: (id) =>
+      names.general?.(id) ?? (targets.general ? (names.label ?? displayName)(targets.general) : undefined),
   };
 }

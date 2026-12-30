@@ -13,6 +13,7 @@ import {
   type DistrictKey,
   type PictureName,
   type Season,
+  restingScroll,
   tagTops,
 } from './cityPictures';
 import { drawScenery, moodFilter } from './cityWeather';
@@ -119,7 +120,25 @@ export function CityScene({
   // 세로로 긴 화면에서는 성문과 시장부터 보이고, 옆으로 밀면 나머지 구역이 나온다.
   useEffect(() => {
     const scene = sceneRef.current;
-    if (scene) scene.scrollLeft = (scene.scrollWidth * spots.tags.gate[0]) / 100 - scene.clientWidth / 2;
+    if (!scene) return;
+    const canSlide = () => /auto|scroll/.test(getComputedStyle(scene).overflowX);
+    let slides = canSlide();
+    const place = () => {
+      const { scrollWidth, clientWidth } = scene;
+      const gate = (scrollWidth * spots.tags.gate[0]) / 100 - clientWidth / 2;
+      // 밀 수 없는 넓은 창은 그대로 둔다. 자리를 옮기면 패가 장수 목록 밑에 들어가도 꺼낼 길이 없다.
+      scene.scrollLeft = slides ? restingScroll(gate, scrollWidth, clientWidth, spots.tags) : gate;
+    };
+    place();
+    // 창 크기가 바뀌면 다시 잡는다. 밀 수 있는 창에서는 보던 자리를 지킨다.
+    const onResize = () => {
+      const now = canSlide();
+      if (now && slides) return;
+      slides = now;
+      place();
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
   }, [spots]);
   const counts = useMemo(() => districtCounts(land), [land]);
   const empty = land?.slots.filter((slot) => !slot.building).length;
@@ -189,6 +208,7 @@ export function CityScene({
   }, [land, pack]);
 
   const tops = tagTops(spots.tags);
+  const openTops = tagTops(spots.tags, 20);
   const at = ([x, y]: readonly [number, number]) => ({ left: `${x}%`, top: `${y}%` });
   return (
     <div
@@ -236,7 +256,8 @@ export function CityScene({
               className={styles.tag}
               style={{
                 ['--x' as string]: `${spots.tags[district.key][0]}%`,
-                top: tops[district.key],
+                ['--top' as string]: tops[district.key],
+                ['--open-top' as string]: openTops[district.key],
               }}
               data-testid="city-district"
               data-district={district.key}

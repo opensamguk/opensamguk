@@ -191,7 +191,13 @@ scenario('T3-06 AC-M3-04 정식 두 월드 제재, 403, 30칸 초안, 해제, 6�
     expect(await page.evaluate(() => 'sanctionInjected' in window)).toBe(false);
     for (const width of [375, 390, 767, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      // 좁은 세로 창은 예턴 서랍이 알림 자리를 덮는다. 서랍 안의 카드로 읽고 누른다.
       await expect(notice).toBeVisible();
+      // 긴 사유의 카드는 서랍 아래에 붙은 막대 밑까지 이어진다. 사람이 밀어 올리듯 가운데로 옮겨 누른다.
+      if (width < 900) {
+        await notice.getByRole('button').evaluate((button) => button.scrollIntoView({ block: 'center' }));
+        await notice.getByRole('button').click({ trial: true, timeout: 10_000 });
+      }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const rect = await notice.getByRole('button').boundingBox();
       expect(rect!.width).toBeGreaterThanOrEqual(44);

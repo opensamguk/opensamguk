@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { retryUnlessClientError } from '../game/errors';
 import { formatYearMonth, personalLogDate } from '../game/gameDate';
-import { displayName, officerName } from '../game/names';
+import { displayName, distinctNames, officerName, plainName } from '../game/names';
 import { useWorldMap, useWorldSummary } from '../game/queries';
 import { QueryError } from '../game/QueryState';
 import {
@@ -76,7 +76,7 @@ export function NationSummaryGrid({
   const detailed = generals?.filter(isDetailedGeneral) ?? [];
   const heads = generals ? nationHeads(detailed) : undefined;
   const totals = member && generals ? nationTotals(detailed) : null;
-  const headValue = (name: string | null | undefined) => (name ? displayName(name) : '—');
+  const headValue = (name: string | null | undefined) => (name ? distinctNames(detailed)(name) : '—');
   // 성향은 모든 국가에 공개된다 (nation.get philosophy, INT-26). 홈 응답처럼 값이 없으면 소속국만 보인다.
   const philosophy = 'philosophy' in nation ? nation.philosophy : undefined;
   const strategy = 'strategyStatus' in nation ? nation.strategyStatus : undefined;
@@ -464,7 +464,7 @@ export function NationRestrictions({ worldId, nation }: { worldId: string; natio
             {restrictions.warBlocked ? '출병 허용' : '출병 금지'}
           </button>{' '}
           <small>출병 제한 변경 {editor.warChanges}회 남음</small>
-          <div>
+          <div className={styles.setting}>
             <label>
               기밀실 최소 소속 연차
               <input
@@ -713,9 +713,7 @@ export function NationInfo({
 }) {
   const detail = useNation(worldId, nation?.id ?? 1, nation !== null);
   const power = useNationPower(worldId, nation?.id ?? null);
-  const onlineNations = nations
-    .filter(({ id }) => presence?.nationIds.includes(id))
-    .map(({ name }) => displayName(name));
+  const onlineNations = nations.filter(({ id }) => presence?.nationIds.includes(id)).map(({ name }) => plainName(name));
   const presenceGrid = (
     <InfoGrid
       items={[
@@ -782,6 +780,15 @@ export function NationInfo({
       {presenceGrid}
       <NationNoticeBox worldId={worldId} />
     </div>
+  );
+}
+
+/** 표 칸의 지금 값과 최대값. 표 자리가 좁으면 두 줄로 쌓는다. */
+function Amount({ now, max }: { now: number; max: number }) {
+  return (
+    <span className={styles.amount}>
+      <span className={styles.part}>{n(now)}</span> <span className={styles.part}>/ {n(max)}</span>
+    </span>
   );
 }
 
@@ -904,7 +911,7 @@ export function NationTables({
             label: '주민',
             numeric: true,
             sortValue: (c: City) => (isDetailedCity(c) ? c.population : null),
-            render: (c: City) => (isDetailedCity(c) ? `${n(c.population)} / ${n(c.populationMax)}` : '—'),
+            render: (c: City) => (isDetailedCity(c) ? <Amount now={c.population} max={c.populationMax} /> : '—'),
           },
         ]
       : []),
@@ -930,7 +937,7 @@ export function NationTables({
             label,
             numeric: true,
             sortValue: (c: City) => (isDetailedCity(c) ? c[key] : null),
-            render: (c: City) => (isDetailedCity(c) ? `${n(c[key])} / ${n(c[max])}` : '—'),
+            render: (c: City) => (isDetailedCity(c) ? <Amount now={c[key]} max={c[max]} /> : '—'),
           })),
         ]
       : []),

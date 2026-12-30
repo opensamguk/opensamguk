@@ -1,6 +1,6 @@
 import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from '@tanstack/react-router';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
 import { publicFailure } from '../auth/credentials';
 import { useTRPC, useTRPCClient } from '../trpc';
 import styles from './SanctionNotice.module.css';
@@ -9,7 +9,8 @@ const date = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyl
 const viewerKey = ['sanction-viewer'] as const;
 
 // 계정 확인 중에는 이전 계정의 사유를 표시하지 않는다.
-export function SanctionNotice({ worldId }: { worldId: string }) {
+// link는 카드를 놓을 자리가 없는 낮은 화면에서 카드 대신 보일 한 줄이다. 카드와 함께만 나온다.
+export function SanctionNotice({ worldId, link }: { worldId: string; link?: (failed: boolean) => ReactNode }) {
   const trpc = useTRPC(),
     client = useTRPCClient(),
     queryClient = useQueryClient(),
@@ -67,18 +68,29 @@ export function SanctionNotice({ worldId }: { worldId: string }) {
   if (identity.isFetching || guarded?.fetchStatus === 'fetching') return null;
   if (identity.isError)
     return (
-      <section className={styles.notice} aria-label="제재 상태 확인">
-        <p role="alert">계정 정보를 불러오지 못했습니다.</p>
-        <button type="button" onClick={() => void identity.refetch()}>
-          다시 확인
-        </button>
-      </section>
+      <>
+        <section className={styles.notice} data-sanction aria-label="제재 상태 확인">
+          <p role="alert">계정 정보를 불러오지 못했습니다.</p>
+          <button type="button" onClick={() => void identity.refetch()}>
+            다시 확인
+          </button>
+        </section>
+        {link?.(true)}
+      </>
     );
   if (guarded?.status !== 'success' || guardedViewerId !== viewerId) return null;
-  return viewerId ? <ViewerNotice key={viewerId} viewerId={viewerId} worldId={worldId} /> : null;
+  return viewerId ? <ViewerNotice key={viewerId} viewerId={viewerId} worldId={worldId} link={link} /> : null;
 }
 
-function ViewerNotice({ viewerId, worldId }: { viewerId: string; worldId: string }) {
+function ViewerNotice({
+  viewerId,
+  worldId,
+  link,
+}: {
+  viewerId: string;
+  worldId: string;
+  link?: ((failed: boolean) => ReactNode) | undefined;
+}) {
   const client = useTRPCClient(),
     trpc = useTRPC(),
     queryClient = useQueryClient(),
@@ -129,37 +141,49 @@ function ViewerNotice({ viewerId, worldId }: { viewerId: string; worldId: string
   if (mine.isFetching || mine.isPending) return null;
   if (mine.isError)
     return (
-      <section className={styles.notice} aria-label="제재 상태 확인">
-        <p role="alert">제재 상태를 불러오지 못했습니다.</p>
-        <button type="button" disabled={mine.isFetching} onClick={() => void mine.refetch()}>
-          다시 확인
-        </button>
-      </section>
+      <>
+        <section className={styles.notice} data-sanction aria-label="제재 상태 확인">
+          <p role="alert">제재 상태를 불러오지 못했습니다.</p>
+          <button type="button" disabled={mine.isFetching} onClick={() => void mine.refetch()}>
+            다시 확인
+          </button>
+        </section>
+        {link?.(true)}
+      </>
     );
   if (!sanctions.length) return null;
   return (
-    <section className={styles.notice} aria-label="이 월드의 이용 제한" role="status" aria-live="polite">
-      <h2>이 월드의 이용이 제한됐습니다</h2>
-      {sanctions.map((item, index) => (
-        <dl key={index}>
-          <dt>사유</dt>
-          <dd>{item.reason}</dd>
-          <dt>기한</dt>
-          <dd>
-            {item.expiresAt ? (
-              <time dateTime={item.expiresAt} title={item.expiresAt}>
-                {date.format(new Date(item.expiresAt))} (한국 시각)
-              </time>
-            ) : (
-              '기한 없음'
-            )}
-          </dd>
-        </dl>
-      ))}
-      <p>이 월드에서는 변경 요청을 보낼 수 없습니다. 보는 것과 다른 월드는 계속 이용할 수 있습니다.</p>
-      <button type="button" disabled={mine.isFetching} onClick={() => void mine.refetch()}>
-        제재 상태 다시 확인
-      </button>
-    </section>
+    <>
+      <section
+        className={styles.notice}
+        data-sanction
+        aria-label="이 월드의 이용 제한"
+        role="status"
+        aria-live="polite"
+      >
+        <h2>이 월드의 이용이 제한됐습니다</h2>
+        {sanctions.map((item, index) => (
+          <dl key={index}>
+            <dt>사유</dt>
+            <dd>{item.reason}</dd>
+            <dt>기한</dt>
+            <dd>
+              {item.expiresAt ? (
+                <time dateTime={item.expiresAt} title={item.expiresAt}>
+                  {date.format(new Date(item.expiresAt))} (한국 시각)
+                </time>
+              ) : (
+                '기한 없음'
+              )}
+            </dd>
+          </dl>
+        ))}
+        <p>이 월드에서는 변경 요청을 보낼 수 없습니다. 보는 것과 다른 월드는 계속 이용할 수 있습니다.</p>
+        <button type="button" disabled={mine.isFetching} onClick={() => void mine.refetch()}>
+          제재 상태 다시 확인
+        </button>
+      </section>
+      {link?.(false)}
+    </>
   );
 }

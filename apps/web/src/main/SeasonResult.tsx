@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { retryUnlessClientError } from '../game/errors';
-import { displayName, officerName } from '../game/names';
+import { distinctNames, officerName } from '../game/names';
 import { SeasonNationChronicle } from './Records';
 import { InfoGrid } from './Panel';
 import { useWorldId } from '../game/queries';
@@ -69,11 +69,12 @@ type SeasonRow = { name: string; nation: { id: number } | null; wins: number };
 // 오호장군 (원작 왕조 상세). 승자 국가 장수 가운데 승리가 많은 다섯 명이다. 승리가 없는 장수는 넣지 않는다.
 export function fiveTigers(rows: readonly SeasonRow[], winnerNationId: number | null): string[] {
   if (winnerNationId === null) return [];
+  const nameOf = distinctNames(rows);
   return rows
     .filter((row) => row.nation?.id === winnerNationId && row.wins > 0)
     .sort((a, b) => b.wins - a.wins)
     .slice(0, 5)
-    .map((row) => `${displayName(row.name)}(${row.wins})`);
+    .map((row) => `${nameOf(row.name)}(${row.wins})`);
 }
 
 // 끝난 기수의 장수 최종 순위 (원작 명예의 전당·왕조 상세). records.season이 기준별 전원 순위를 준다. 위 10명만 보인다.
@@ -143,7 +144,7 @@ function SeasonGenerals({ winnerNationId }: { winnerNationId: number | null }) {
                 {nation.final?.roster.length ? (
                   <details>
                     <summary>최종 장수 명단</summary>
-                    <p>{nation.final.roster.map(({ name }) => displayName(name)).join(', ')}</p>
+                    <p>{nation.final.roster.map(({ name }) => distinctNames(nation.final!.roster)(name)).join(', ')}</p>
                   </details>
                 ) : null}
               </li>
@@ -168,7 +169,7 @@ function SeasonGenerals({ winnerNationId }: { winnerNationId: number | null }) {
             <ul>
               {winner.officers.map((officer) => (
                 <li key={officer.officerLevel + ':' + officer.name}>
-                  {officer.title ?? officerName(officer.officerLevel)}, {displayName(officer.name)}
+                  {officer.title ?? officerName(officer.officerLevel)}, {distinctNames(winner.officers)(officer.name)}
                 </li>
               ))}
             </ul>
@@ -182,7 +183,10 @@ function SeasonGenerals({ winnerNationId }: { winnerNationId: number | null }) {
       ) : null}
       {topStratagem.length > 0 ? (
         <p className={styles.lead} data-testid="season-stratagem-leaders">
-          건안칠자, {topStratagem.map(({ name, successes }) => `${displayName(name)}(${n(successes)})`).join(', ')}
+          건안칠자,{' '}
+          {topStratagem
+            .map(({ name, successes }) => `${distinctNames(topStratagem)(name)}(${n(successes)})`)
+            .join(', ')}
         </p>
       ) : null}
       <div className={styles.byRow} role="group" aria-label="최종 순위 기준">
@@ -233,7 +237,7 @@ function SeasonGenerals({ winnerNationId }: { winnerNationId: number | null }) {
               {query.data.generals.slice(0, 10).map((row) => (
                 <tr key={row.generalId}>
                   <td className="num">{row.rank}</td>
-                  <td>{displayName(row.name)}</td>
+                  <td>{distinctNames(query.data.generals)(row.name)}</td>
                   <td>
                     {row.nation ? (
                       <NationBadge name={row.nation.name} color={row.nation.color} />

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { errorCode, retryUnlessClientError } from '../game/errors';
 import { NoGeneral, QueryError } from '../game/QueryState';
-import { displayName } from '../game/names';
+import { distinctNames } from '../game/names';
 import { useHome, useWorldId, useWorldMap, useWorldUnits } from '../game/queries';
 import { Portrait } from '../portrait/Portrait';
 import { useTRPC } from '../trpc';
@@ -132,6 +132,7 @@ export function InspectionTable({
 }) {
   const [opened, setOpened] = useState<number | null>(null);
   const [sort, setSort] = useState<'office' | 'lastTick' | 'engagements'>('office');
+  const labelOf = distinctNames(rows);
   const sorted =
     sort === 'office' ? rows : [...rows].sort((a, b) => (b.battle?.[sort] ?? -1) - (a.battle?.[sort] ?? -1));
   return (
@@ -183,13 +184,13 @@ export function InspectionTable({
             <th scope="row">
               <Portrait
                 id={row.portraitId ?? null}
-                name={displayName(row.name)}
+                name={labelOf(row.name)}
                 variant="thumb"
                 size={20}
                 decorative
                 className={styles.face}
               />
-              {displayName(row.name)}
+              {labelOf(row.name)}
               {row.isHuman ? null : (
                 <>
                   {' '}

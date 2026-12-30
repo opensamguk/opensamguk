@@ -1,4 +1,4 @@
-import { displayName } from '../game/names';
+import { displayName, distinctNames } from '../game/names';
 import type { TournamentDetail, TournamentRankings, TournamentSummary } from '@opensamguk/shared';
 import { CONTEST_EVENT_NAMES, CONTEST_STAT_NAMES, TOURNAMENT_REACH_NAMES } from '@opensamguk/shared';
 import { useState } from 'react';
@@ -37,7 +37,17 @@ export function TournamentRankingsView({ rankings }: { rankings: TournamentRanki
           rowLabel={(row) => row.person.name}
           mobileDetails={['stat', 'record', 'prizes']}
           columns={[
-            { key: 'person', label: '장수', render: (row) => <Person person={row.person} size={24} /> },
+            {
+              key: 'person',
+              label: '장수',
+              render: (row) => (
+                <Person
+                  person={row.person}
+                  size={24}
+                  label={distinctNames(board.rows.map((each) => each.person))(row.person.name)}
+                />
+              ),
+            },
             { key: 'rank', label: '순위', numeric: true, sortValue: (row) => -row.rank, render: (row) => row.rank },
             {
               key: 'stat',
@@ -86,6 +96,8 @@ export function TournamentHistoryList({
   onMore: (() => void) | null;
 }) {
   if (rows.length === 0) return <EmptyState title="아직 끝난 대회가 없습니다" />;
+  // 회차가 달라도 한 목록에서 견주므로 모든 회차의 이름을 함께 센다.
+  const nameOf = distinctNames(rows.flatMap((row) => [row.champion, row.runnerUp].flatMap((person) => person ?? [])));
   return (
     <Section title="지난 대회">
       <ul className={styles.bettingList}>
@@ -96,8 +108,8 @@ export function TournamentHistoryList({
                 {row.closed.year}년 {row.closed.month}월
               </span>
               <strong>{CONTEST_EVENT_NAMES[row.event]}</strong>
-              <span>{row.champion ? `우승 ${displayName(row.champion.name)}` : '도중에 멈춤'}</span>
-              <span className={styles.muted}>{row.runnerUp ? `준우승 ${displayName(row.runnerUp.name)}` : ''}</span>
+              <span>{row.champion ? `우승 ${nameOf(row.champion.name)}` : '도중에 멈춤'}</span>
+              <span className={styles.muted}>{row.runnerUp ? `준우승 ${nameOf(row.runnerUp.name)}` : ''}</span>
             </button>
           </li>
         ))}
@@ -134,7 +146,17 @@ export function TournamentDetailView({ detail, myId }: { detail: TournamentDetai
             rowKey={(row) => row.person.id}
             mobileDetails={['experience', 'paidTo']}
             columns={[
-              { key: 'person', label: '장수', render: (row) => <Person person={row.person} size={24} /> },
+              {
+                key: 'person',
+                label: '장수',
+                render: (row) => (
+                  <Person
+                    person={row.person}
+                    size={24}
+                    label={distinctNames(detail.rewards.map((each) => each.person))(row.person.name)}
+                  />
+                ),
+              },
               { key: 'reach', label: '성적', render: (row) => TOURNAMENT_REACH_NAMES[row.reach] },
               {
                 key: 'gold',

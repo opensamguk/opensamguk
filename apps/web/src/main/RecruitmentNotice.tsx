@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { NationView } from '../game/types';
 import { useTRPC } from '../trpc';
 import { serverMessage } from '../turns/apiError';
+import styles from './NationInfo.module.css';
 
 export function RecruitmentNotice({ worldId, nation }: { worldId: string; nation: NationView }) {
   const trpc = useTRPC();
@@ -11,7 +12,7 @@ export function RecruitmentNotice({ worldId, nation }: { worldId: string; nation
   const [draft, setDraft] = useState<string | null>(null);
   const editing = nation.canEditRecruitmentNotice && draft !== null;
   return (
-    <section aria-label="임관 권유문">
+    <section aria-label="임관 권유문" className={styles.recruitment}>
       <h3>임관 권유문</h3>
       {editing ? (
         <form

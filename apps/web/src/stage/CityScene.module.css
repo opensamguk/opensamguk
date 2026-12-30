@@ -14,6 +14,7 @@
   --pic-w: max(100cqw, 150cqh);
   --pic-h: max(66.667cqw, 100cqh);
   --tag-floor: calc(var(--pic-h) - 100cqh + var(--hud, 0px) + 58px);
+  --tag-low: calc(var(--pic-h) - var(--foot, 0px) - var(--tabbar, 0px) - var(--notice-low, 0px) - 1px);
   width: var(--pic-w);
   aspect-ratio: 3 / 2;
   transform: translateX(-50%);
@@ -39,6 +40,7 @@
 /* 이름패는 그림 속 제자리에 걸되, 위 띠와 왼쪽 장수 목록에 가리면 안쪽으로 비켜 건다. */
 .tag {
   position: absolute;
+  top: var(--top);
   left: clamp(
     calc((var(--pic-w) - 100cqw) / 2 + 48px + var(--notes-left, 0px)),
     var(--x),
@@ -164,6 +166,7 @@
     transform: none;
   }
   .tag {
+    top: var(--open-top);
     left: var(--x);
   }
 }
@@ -172,6 +175,16 @@
     overflow: auto hidden;
     scrollbar-width: none;
     touch-action: pan-x;
+  }
+  /* 위 띠 밑에 둥근 메뉴가 한 줄 더 있다. 구역 패는 그 아래에서 시작한다. 낮은 창에서는 명령 띠에 걸리지 않게 덜 내린다. */
+  .picture {
+    --tag-floor: calc(var(--pic-h) - 100cqh + var(--hud, 0px) + clamp(58px, 100cqh - 319px, 138px));
+  }
+}
+/* 아주 좁은 가로 창은 장수 목록을 얼굴만 남겨 좁힌다(StageHud). */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 660px) {
+  .tag {
+    top: var(--open-top);
   }
 }
 @media (prefers-reduced-motion: reduce) {

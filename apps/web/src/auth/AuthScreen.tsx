@@ -39,7 +39,7 @@ export function AuthScreen({
           </h1>
           {children}
         </section>
-        {aside ? <div className={`kit-card ${styles.aside}`}>{aside}</div> : null}
+        {aside ? <div className={`kit-window ${styles.aside}`}>{aside}</div> : null}
       </div>
       {footer ? <div className={styles.footer}>{footer}</div> : null}
     </main>

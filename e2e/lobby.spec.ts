@@ -97,14 +97,20 @@ test('로그인 → 로비 → 장수 만들기 → 메인 → 로비로 돌아�
     const local = new Date(date);
     return `${local.getMonth() + 1}/${local.getDate()}`;
   }, listed.startedAt!);
-  const metadata = [
-    `${listed.scenarioTitle}(${listed.startYear})`,
-    `${listed.gameDate.year}년 ${listed.gameDate.month}월`,
-    `턴 ${listed.turnTermMinutes}분`,
-    `장수 ${listed.humanGenerals}`,
-    `시작 ${startDate}`,
-  ].join(', ');
-  await expect(target.getByText(metadata, { exact: true })).toBeVisible();
+  // 2분 턴이라 목록을 읽은 뒤 달이 넘어갈 수 있다. 읽은 달과 그다음 달을 모두 받는다.
+  const { year, month } = listed.gameDate;
+  const metadata = (y: number, m: number) =>
+    [
+      `${listed.scenarioTitle}(${listed.startYear})`,
+      `${y}년 ${m}월`,
+      `턴 ${listed.turnTermMinutes}분`,
+      `장수 ${listed.humanGenerals}`,
+      `시작 ${startDate}`,
+    ].join(', ');
+  const next = month === 12 ? metadata(year + 1, 1) : metadata(year, month + 1);
+  await expect(
+    target.getByText(metadata(year, month), { exact: true }).or(target.getByText(next, { exact: true })),
+  ).toBeVisible();
   await expect(badge(target, '진행 중')).toBeVisible();
   await expect(badge(target, '진행 중')).toHaveAttribute('data-tone', 'accent');
   await expect(target.getByText('내 장수 없음')).toBeVisible();

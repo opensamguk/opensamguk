@@ -2,6 +2,20 @@
   display: grid;
   gap: var(--space-2);
 }
+/* 넓은 창에서는 수치 표와 설명을 나란히 둔다. 표만 가로로 늘어나 값이 흩어지지 않게 한다. */
+.overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: var(--space-2) var(--space-6);
+  align-items: start;
+}
+.side {
+  display: grid;
+  gap: var(--space-2);
+}
+.side p {
+  margin: 0;
+}
 .title {
   display: flex;
   flex-wrap: wrap;

@@ -6,7 +6,7 @@ const operationsIcon = publicImageUrl('apps/web/src/art/ui/han/icon-operations.w
 import { errorCode, retryUnlessClientError } from '../game/errors';
 import { formatYearMonth } from '../game/gameDate';
 import { NoGeneral, QueryError } from '../game/QueryState';
-import { displayName } from '../game/names';
+import { displayName, distinctNames } from '../game/names';
 import { useHome, useWorldId, useWorldMap, useWorldSummary } from '../game/queries';
 import { Portrait } from '../portrait/Portrait';
 import { portraitIdOf } from '../portrait/portraitUrl';
@@ -261,7 +261,7 @@ function CreateForm({ worldId, nationId }: { worldId: string; nationId: number }
               size={24}
               decorative
             />
-            {displayName(g.name)}
+            {distinctNames(generals)(g.name)}
           </label>
         ))}
       </fieldset>

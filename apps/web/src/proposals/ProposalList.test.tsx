@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { distinctNames } from '../game/names';
+import { toProposalItem, type ServerProposal } from './contract';
 import { ProposalList, type ProposalItem } from './ProposalList';
 
 afterEach(cleanup);
@@ -23,6 +25,28 @@ const item = (over: Partial<ProposalItem> = {}): ProposalItem => ({
 });
 
 describe('D-100 명령 제안 목록', () => {
+  it('번호만 다른 두 제안자는 이름이 갈린다', () => {
+    const rows = ['순욱1', '순욱'].map((name): ServerProposal => {
+      const { proposer, ...rest } = item();
+      return { ...rest, proposer: { ...proposer, name }, args: {}, status: 'PENDING', precheck: null, response: null };
+    });
+    const noNames = { city: () => undefined, nation: () => undefined };
+    const nameOf = distinctNames(rows.map((row) => row.proposer));
+    const shown = (named?: (name: string) => string) =>
+      rows.map((row) => toProposalItem(row, noNames, () => undefined, named).proposer.name);
+    expect(shown(nameOf)).toEqual(['순욱1', '순욱']);
+    expect(shown()).toEqual(['순욱', '순욱']);
+    const answered = rows.map((row, by) =>
+      toProposalItem(
+        { ...row, status: 'REJECTED', response: { by, byName: row.proposer.name, at: 1, reason: null } },
+        noNames,
+        () => undefined,
+        nameOf,
+      ),
+    );
+    expect(answered.map((row) => row.response?.by)).toEqual(['순욱1', '순욱']);
+  });
+
   it('받은 제안은 칸을 정해 승인하거나 사유를 적어 거절한다', () => {
     const onApprove = vi.fn();
     const onReject = vi.fn();

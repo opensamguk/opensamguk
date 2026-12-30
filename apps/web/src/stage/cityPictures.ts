@@ -332,20 +332,44 @@ export const PICTURE_SPOTS: Record<PictureName, PictureSpots> = {
   },
 };
 
+/** 옆으로 밀어 보는 좁은 화면에서 처음 설 자리(px). 바라는 자리에서 가장 가까우면서 구역 패가 가장자리에 걸려 잘리지 않는 자리다. */
+export function restingScroll(
+  want: number,
+  total: number,
+  view: number,
+  tags: PictureSpots['tags'],
+  half = 46,
+): number {
+  const end = Math.max(0, total - view);
+  const start = Math.min(end, Math.max(0, want));
+  const spots = Object.values(tags).map(([x]) => (x * total) / 100);
+  const cut = (left: number) => spots.some((x) => Math.abs(x - left) < half || Math.abs(x - left - view) < half);
+  for (let step = 0; step <= view / 2; step += 4)
+    for (const left of [start + step, start - step]) if (left >= 0 && left <= end && !cut(left)) return left;
+  return start;
+}
+
 /** 낮은 화면에서는 패가 위 띠 바로 밑으로 몰린다. 가까이 걸린 패는 위 패보다 한 줄(46px) 넘게 내려 서로 덮지 않게 한다.
-    왼쪽 패는 장수 목록에 밀려 한자리에 모이므로 밀린 자리로 견준다. 값은 CSS top이고 --tag-floor는 위 띠 아래 끝이다. */
-export function tagTops(tags: PictureSpots['tags']): Record<DistrictKey, string> {
-  const EDGE = 31;
-  const NEAR = 16;
+    왼쪽 패는 장수 목록에 밀려 한자리에 모이므로 밀린 자리로 견준다. 값은 CSS top이고 --tag-floor는 위 띠 아래 끝,
+    --tag-low는 명령 띠 위 끝이다. edge는 왼쪽 패가 밀려 서는 자리(그림 폭의 %)다. 제자리가 명령 띠 안이면 아래에 걸릴 패의 줄까지 남기고 올려 건다. */
+export function tagTops(tags: PictureSpots['tags'], edge = 31): Record<DistrictKey, string> {
+  // 패 폭 78px. 가장 좁은 가로 창(530px)에서 15%는 79px다.
+  const NEAR = 15;
   const tops = {} as Record<DistrictKey, string>;
-  const placed: Array<{ x: number; top: string }> = [];
-  const sorted = (Object.entries(tags) as Array<[DistrictKey, Spot]>).sort((a, b) => a[1][1] - b[1][1]);
-  for (const [key, spot] of sorted) {
-    const x = Math.max(EDGE, spot[0]);
-    const above = placed.filter((other) => Math.abs(other.x - x) < NEAR).map((other) => `${other.top} + 46px`);
-    const top = `max(${[`${spot[1]}%`, 'var(--tag-floor)', ...above].join(', ')})`;
-    tops[key] = top;
-    placed.push({ x, top });
+  const sorted = (Object.entries(tags) as Array<[DistrictKey, Spot]>)
+    .sort((a, b) => a[1][1] - b[1][1])
+    .map(([key, [x, y]]) => ({ key, x: Math.max(edge, x), y, below: 0, top: '' }));
+  const near = (a: { x: number }, b: { x: number }) => Math.abs(a.x - b.x) < NEAR;
+  // 이 패 아래로 줄줄이 걸릴 패의 수.
+  for (let i = sorted.length - 1; i >= 0; i -= 1) {
+    const tag = sorted[i]!;
+    for (const other of sorted.slice(i + 1)) if (near(tag, other)) tag.below = Math.max(tag.below, other.below + 1);
+  }
+  for (const [i, tag] of sorted.entries()) {
+    const above = sorted.slice(0, i).filter((other) => near(tag, other));
+    const own = `min(${tag.y}%, var(--tag-low) - ${tag.below * 46}px)`;
+    tag.top = `max(${[own, 'var(--tag-floor)', ...above.map((other) => `${other.top} + 46px`)].join(', ')})`;
+    tops[tag.key] = tag.top;
   }
   return tops;
 }

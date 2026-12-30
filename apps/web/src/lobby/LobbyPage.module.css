@@ -317,7 +317,7 @@
 /* 공개 지도 카드: 카드 틀 안에서는 지도 첩의 제 테두리를 지운다. */
 .mapCard {
   min-width: 0;
-  padding: var(--space-1);
+  padding: var(--space-2);
 }
 .mapCard [data-testid='public-map'] {
   padding: 0;
@@ -330,7 +330,7 @@
 .chosen {
   display: flex;
   flex-direction: column;
-  padding: var(--space-1);
+  padding: var(--space-2);
 }
 .chosenBody {
   display: flex;
@@ -361,7 +361,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  padding: var(--space-1);
+  padding: var(--space-2);
 }
 .pastList {
   margin: 0;

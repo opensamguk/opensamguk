@@ -1,4 +1,3 @@
-import { displayName } from '../game/names';
 import type { ContestDisabled } from '@opensamguk/shared';
 import { publicImageUrl } from '@opensamguk/shared/public-images';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -139,7 +138,7 @@ function BettingTab({ worldId }: { worldId: string }) {
                   targetId: person.id,
                   amount,
                 }),
-              `${displayName(person.name)}에게 금 ${amount.toLocaleString('ko-KR')}을 걸었습니다.`,
+              `${person.name}에게 금 ${amount.toLocaleString('ko-KR')}을 걸었습니다.`,
             )
           }
         />

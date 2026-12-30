@@ -169,26 +169,30 @@ export function CityInfo({
           {HIDDEN_CITY}. 최대치와 공개된 수치만 보입니다.
         </p>
       )}
-      <CityStats rows={rows} />
-      {data.incomeEstimate ? (
-        <p className={styles.meta}>
-          예상 세입: 금 {n(data.incomeEstimate.gold.amount)} ({data.incomeEstimate.gold.year}년{' '}
-          {data.incomeEstimate.gold.month}월), 쌀 {n(data.incomeEstimate.rice.amount)} ({data.incomeEstimate.rice.year}
-          년 {data.incomeEstimate.rice.month}월), 단기 금 {n(data.incomeEstimate.warIncome)}, 둔전 포함{' '}
-          {n(data.incomeEstimate.rice.wallIncome)}
-        </p>
-      ) : null}
-      {data.riceMarket && (
-        <p className={styles.facts}>
-          쌀 시세 {data.riceMarket.rate === null ? '상인 없음' : `${data.riceMarket.rate}%`}
-        </p>
-      )}
-      {/* 도시 관직은 서버가 officers로 준다(안개 월드의 타국 도시는 빠진다). */}
-      {data.nationId !== null && data.kind !== 'PASS' && data.officers ? (
-        <CityOffices officers={data.officers} titles={data.officeTitles} />
-      ) : null}
-      {isDetailedCity(data) ? <CityFacts city={data} /> : null}
-      {garrisonHidden ? null : <GarrisonLine generals={data.generals} defense={data.defense} />}
+      <div className={styles.overview}>
+        <CityStats rows={rows} />
+        <div className={styles.side}>
+          {data.incomeEstimate ? (
+            <p className={styles.meta}>
+              예상 세입: 금 {n(data.incomeEstimate.gold.amount)} ({data.incomeEstimate.gold.year}년{' '}
+              {data.incomeEstimate.gold.month}월), 쌀 {n(data.incomeEstimate.rice.amount)} (
+              {data.incomeEstimate.rice.year}년 {data.incomeEstimate.rice.month}월), 단기 금{' '}
+              {n(data.incomeEstimate.warIncome)}, 둔전 포함 {n(data.incomeEstimate.rice.wallIncome)}
+            </p>
+          ) : null}
+          {data.riceMarket && (
+            <p className={styles.facts}>
+              쌀 시세 {data.riceMarket.rate === null ? '상인 없음' : `${data.riceMarket.rate}%`}
+            </p>
+          )}
+          {/* 도시 관직은 서버가 officers로 준다(안개 월드의 타국 도시는 빠진다). */}
+          {data.nationId !== null && data.kind !== 'PASS' && data.officers ? (
+            <CityOffices officers={data.officers} titles={data.officeTitles} />
+          ) : null}
+          {isDetailedCity(data) ? <CityFacts city={data} /> : null}
+          {garrisonHidden ? null : <GarrisonLine generals={data.generals} defense={data.defense} />}
+        </div>
+      </div>
       {/* 도시 금·쌀·수비병(INT-18)은 모병·배속 명령과 함께 쓰므로 요약 판에도 둔다. */}
       <CityResourcesPanel worldId={worldId} cityKey={cityKey} />
       {summary ? (

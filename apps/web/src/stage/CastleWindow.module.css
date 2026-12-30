@@ -9,6 +9,7 @@
   width: min(1000px, calc(100vw - var(--rail) - 60px));
   max-height: calc(100dvh - 82px - var(--tabbar) - 12px);
   padding: 14px 18px 16px;
+  word-break: keep-all;
 }
 /* 휴대폰 가로: 다른 창과 같은 높이에서 시작하고 아래 틀까지 화면에 들어온다. */
 @media (orientation: landscape) and (max-height: 560px) {
@@ -16,6 +17,36 @@
     top: 58px;
     max-height: calc(100dvh - 58px - 8px);
     padding: 8px 14px 10px;
+  }
+  /* 도면이 길어 밀어 봐야 하므로 구역 단추를 도면 위에 한 줄로 붙여 둔다. */
+  .side .tabs {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    order: -1;
+    width: 100%;
+    background: #4a1512;
+  }
+  .side .tabs button {
+    min-width: 44px;
+    padding: 0 3px;
+  }
+}
+/* 구역 단추 여섯이 44px씩 한 줄에 서는 폭. 더 좁으면 아래 규칙대로 한 줄로 쌓는다. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 761px) {
+  .window .body {
+    grid-template-columns: 276px minmax(0, 1fr);
+  }
+}
+/* 좁은 세로 창: 장수 목록이 없으므로 화면 폭을 다 쓰고, 아래 띠 위에서 끝난다. */
+@media (max-width: 899px) and (orientation: portrait) {
+  .window {
+    top: calc(var(--hud) + 6px);
+    left: var(--gap);
+    width: calc(100vw - var(--gap) * 2);
+    max-height: calc(100dvh - var(--hud) - var(--tabbar) - var(--foot) - 14px);
   }
 }
 .head {
@@ -41,9 +72,9 @@
   margin-top: var(--space-2);
 }
 .side {
-  display: grid;
-  align-content: start;
-  justify-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   gap: var(--space-2);
   min-height: 0;
   overflow: auto;
@@ -58,6 +89,7 @@
 }
 .plan {
   display: block;
+  flex: none;
   width: 100%;
 }
 .moat {

@@ -46,9 +46,12 @@
 .flush {
   padding: var(--space-2);
 }
+/* 넓은 창(900px 이상)에서는 네 칸으로 늘려 이름과 값이 멀리 떨어지지 않게 한다. 좁으면 두 칸이다.
+   두 칸을 쓰는 항목 앞에 빈 칸이 남으면 뒤의 항목으로 메운다. */
 .grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(clamp(25%, calc((900px - 100%) * 999), 50%), 1fr));
+  grid-auto-flow: dense;
   margin: 0;
   font-size: var(--text-sm);
 }
@@ -71,9 +74,9 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* 한 줄을 다 쓰는 칸 (INT-26 총 주민·정산 예상). 값이 길면 잘라 내지 않고 줄을 바꾼다. */
+/* 두 칸을 쓰는 항목 (INT-26 총 주민, 정산 예상). 값이 길면 잘라 내지 않고 줄을 바꾼다. */
 .wide {
-  grid-column: 1 / -1;
+  grid-column: span 2;
 }
 .wide dd {
   white-space: normal;

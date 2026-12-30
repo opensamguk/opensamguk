@@ -41,10 +41,10 @@
   cursor: pointer;
 }
 .toggleText {
-  padding: 1px 6px;
-  font-size: var(--text-xs);
-  color: #1a120a;
-  background: #a98b5d;
+  font-size: var(--text-sm);
+  color: #f0dca2;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .track {
   flex: 1;

@@ -472,6 +472,35 @@ describe('인사부', () => {
     expect(onDismiss).toHaveBeenCalledExactlyOnceWith(4, 4, 1);
   });
 
+  it('AC-INT-25 자격이 갈려 다른 자리의 후보가 되어도 이름이 겹치는 두 장수를 가린다', () => {
+    const free = officeBoard.members.find((member) => member.name === '조운')!;
+    const members = [
+      ...officeBoard.members,
+      { ...free, generalId: 21, name: '순욱1', eligibleLocalOffices: [3, 2] },
+      { ...free, generalId: 22, name: '순욱', eligibleLocalOffices: [4, 2] },
+    ];
+    render(
+      <PersonnelBoardView
+        board={{ ...officeBoard, members }}
+        busyTarget={null}
+        onAppoint={vi.fn()}
+        onDismiss={vi.fn()}
+      />,
+    );
+    const panel = within(screen.getByRole('region', { name: '지방 관직' }));
+    fireEvent.change(panel.getByLabelText('담당 도시'), { target: { value: '1' } });
+    const names = (office: string) =>
+      [
+        ...within(panel.getByRole('group', { name: office }))
+          .getByLabelText('임명할 장수')
+          .querySelectorAll('option'),
+      ]
+        .map((option) => option.textContent)
+        .filter((name) => name?.startsWith('순욱'));
+    expect(names('태수')).toEqual(['순욱']);
+    expect(names('군승')).toEqual(['순욱1']);
+  });
+
   it('AC-INT-32-6 NPC는 한 번, 사람 장수는 두 번 확인한 뒤 추방한다', () => {
     const onExpel = vi.fn();
     const members = officeBoard.members.map((member) => ({

@@ -1,4 +1,4 @@
-import { displayName } from '../game/names';
+import { plainName } from '../game/names';
 import type { CSSProperties } from 'react';
 import { pigmentHex, readableTextColor } from './color';
 import styles from './NationBadge.module.css';
@@ -18,7 +18,7 @@ export function NationBadge({ name, color }: { name: string; color: string | nul
       data-none={color === null ? 'true' : undefined}
       style={{ '--nation': tint, color: readableTextColor(tint) } as CSSProperties}
     >
-      {displayName(name)}
+      {plainName(name)}
     </span>
   );
 }

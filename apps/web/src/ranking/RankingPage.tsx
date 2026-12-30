@@ -177,7 +177,13 @@ function RareEquipmentOwners({ worldId }: { worldId: string }) {
             {', '}
             {item.owner ? (
               <>
-                <Portrait id={item.owner.portraitId} name={item.owner.name} variant="icon" shape="round" decorative />
+                <Portrait
+                  id={item.owner.portraitId}
+                  name={displayName(item.owner.name)}
+                  variant="icon"
+                  shape="round"
+                  decorative
+                />
                 {displayName(item.owner.name)}, {item.owner.nation?.name ?? '재야'}
               </>
             ) : item.auction ? (

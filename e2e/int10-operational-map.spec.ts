@@ -88,6 +88,30 @@ test('AC-INT-10 정식191년 실제 API·80표식·375px·키보드·지연 공�
   const anonymous = await browser.newContext({ baseURL: world.stack.webOrigin });
   try {
     await controlClock(db, worldId, 'start');
+    // 장수가 없는 계정의 안내 카드는 둥근 메뉴와 지도 조작부 사이에 놓여 어느 단추도 가리지 않는다.
+    const visitor = user.page;
+    const size = visitor.viewportSize()!;
+    await visitor.goto(`/w/${worldId}`);
+    const create = visitor.getByTestId('stage-notices').getByRole('link', { name: '장수 만들기', exact: true });
+    await expect(create).toBeVisible({ timeout: 30_000 });
+    const tools = visitor.getByRole('group', { name: '지도 배율', exact: true });
+    await expect(tools).toBeVisible({ timeout: 30_000 });
+    for (const [width, height] of [
+      [375, 440],
+      [375, 812],
+      [844, 390],
+      [530, 280],
+    ] as const) {
+      await visitor.setViewportSize({ width, height });
+      await create.click({ trial: true, timeout: 10_000 });
+      const card = (await visitor.getByTestId('stage-notices').boundingBox())!;
+      const zoom = (await tools.boundingBox())!;
+      expect(card.y + card.height, `${width}x${height} 카드와 지도 배율`).toBeLessThanOrEqual(zoom.y + 1);
+      for (const medal of await visitor.getByTestId('stage-dock').getByRole('button').all())
+        await medal.click({ trial: true, timeout: 5_000 });
+      await visitor.screenshot({ path: test.info().outputPath(`no-general-${width}x${height}.png`) });
+    }
+    await visitor.setViewportSize(size);
     const creating = apiMutate<{ status: string }>(world, user, 'general.create', {
       worldId,
       name: '지도검수장수',

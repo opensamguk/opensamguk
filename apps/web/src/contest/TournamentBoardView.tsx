@@ -1,3 +1,4 @@
+import { distinctNames } from '../game/names';
 import type { TournamentBoard, TournamentReward } from '@opensamguk/shared';
 import {
   CONTEST_EVENT_NAMES,
@@ -35,6 +36,7 @@ export function TournamentBoardView({
   const { current, last } = board;
   const myId = board.me?.generalId ?? null;
   const show = current ? sections(current.stage) : null;
+  const finalist = distinctNames([last?.champion, last?.runnerUp].flatMap((person) => person ?? []));
   return (
     <>
       <div className={styles.summary}>
@@ -118,11 +120,11 @@ export function TournamentBoardView({
             {CONTEST_EVENT_NAMES[last.event]}{' '}
             {last.champion ? (
               <>
-                우승 <Person person={last.champion} size={40} />
+                우승 <Person person={last.champion} size={40} label={finalist(last.champion.name)} />
                 {last.runnerUp ? (
                   <>
                     {' '}
-                    준우승 <Person person={last.runnerUp} />
+                    준우승 <Person person={last.runnerUp} label={finalist(last.runnerUp.name)} />
                   </>
                 ) : null}
               </>

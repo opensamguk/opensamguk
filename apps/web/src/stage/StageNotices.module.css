@@ -13,17 +13,36 @@
   pointer-events: none;
   scrollbar-width: thin;
 }
-/* 큰 창이 떠 있으면 연결 상태만 창 위쪽 가운데에 얹는다. */
+/* 큰 창이 떠 있으면 연결 상태만 왼쪽 장수 목록 아래 빈 자리에 둔다. 도시 띠와 창 제목은 가리지 않는다. */
 .notices[data-brief] {
-  top: 4px;
-  right: 50%;
+  top: auto;
+  right: auto;
+  bottom: calc(var(--gap) + var(--log) + 6px);
+  left: var(--gap);
   z-index: 8;
-  justify-items: center;
-  translate: 50% 0;
+  justify-items: start;
+  width: var(--rail);
 }
 @media (max-height: 560px) {
-  .notices {
-    max-height: calc(100dvh - var(--hud) - 90px);
+  /* 휴대폰 가로는 창이 화면을 다 덮는다. 창이 비워 준 맨 아래 한 줄(--page-foot)에 둔다. */
+  .notices[data-brief] {
+    right: var(--gap);
+    bottom: 3px;
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    width: auto;
+  }
+}
+@media (max-width: 899px) and (orientation: portrait) {
+  .notices[data-brief] {
+    top: calc(var(--hud) + 3px);
+    right: var(--gap);
+    bottom: auto;
+    display: flex;
+    gap: 6px;
+    justify-content: center;
+    width: auto;
   }
 }
 .notices:empty {
@@ -33,7 +52,10 @@
   max-width: 100%;
   box-sizing: border-box;
   pointer-events: auto;
-  user-select: text;
+}
+/* 글만 있는 알림은 아래 단추를 막지 않는다. */
+p.line {
+  pointer-events: none;
 }
 .line {
   display: inline-flex;
@@ -48,6 +70,156 @@
   border: 1px solid #a8752f;
   box-shadow: 0 3px 8px rgb(0 0 0 / 45%);
 }
+.notices[data-brief] .line {
+  min-height: 32px;
+  padding: 0 12px;
+  font-size: 13px;
+}
 .card {
   width: 100%;
+}
+/* 카드가 뜨는 화면에서는 같은 말을 두 번 하지 않는다. */
+.offerLine,
+.sanctionLine {
+  display: none;
+}
+/* 휴대폰에서는 둥근 메뉴 아래에 바로 구역 패가 걸린다. 명령 띠 바로 위에 짧게 둔다. 카드를 놓을 자리가 없어 발령 제안은 제안함, 이용 제한은 내 정보 창의 카드로 가는
+   한 줄 링크로 보인다. */
+@media (max-height: 560px), (max-width: 899px) and (orientation: portrait) {
+  .notices {
+    top: auto;
+    right: var(--gap);
+    bottom: calc(var(--tabbar) + var(--foot) + 6px);
+    left: var(--gap);
+    /* 명령 띠(4)와 같은 층이고 문서에서 앞이라 위로 펼친 세부 명령과 최근 명령이 알림보다 위에 온다. */
+    z-index: 4;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    width: auto;
+    max-height: calc(100dvh - var(--hud) - var(--tabbar) - var(--foot) - 34px);
+  }
+  .notices > * {
+    max-width: min(320px, 100%);
+  }
+  .notices > [data-testid='offer-box'],
+  .notices > [data-sanction] {
+    display: none;
+  }
+  .notices > .offerLine,
+  .notices > .sanctionLine {
+    display: inline-flex;
+  }
+  p.line {
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+}
+/* 휴대폰 가로는 구역 패 밑에 남는 자리가 한 줄뿐이다. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .notices:not([data-brief]) {
+    bottom: var(--foot);
+    flex-wrap: nowrap;
+    align-items: end;
+  }
+  .notices:not([data-brief]) > .line {
+    display: block;
+    flex: none;
+    min-width: 0;
+    line-height: 42px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .notices:not([data-brief]) > p.line {
+    flex: 0 1 auto;
+    line-height: 30px;
+  }
+}
+/* 전체 지도에는 명령 띠와 구역 패 대신 아래에 지도 배율과 거점 고르기가 있다. 가로는 날짜 띠 아래, 세로는 그 조작부 위에 둔다. */
+@media (orientation: landscape) and (min-height: 320px) and (max-height: 560px) {
+  :global([data-view='overview']) .notices:not([data-brief]) {
+    top: calc(var(--gap) + 56px);
+    bottom: auto;
+    left: calc(var(--rail) + var(--gap) * 2);
+  }
+}
+@media (min-height: 560px) and (max-width: 899px) and (orientation: portrait) {
+  :global([data-view='overview']) .notices:not([data-brief]) {
+    bottom: calc(var(--tabbar) + var(--foot) + 46px);
+  }
+}
+/* 주소창까지 뜬 휴대폰 가로와 아주 낮은 세로 창은 구역 패 밑에 그 한 줄도 없다. 가장 급한 알림 하나만 두고, 이용 제한을 먼저 보인다.
+   가로는 날짜 띠와 둥근 메뉴 사이, 세로는 날짜 띠의 빈 오른쪽이다. */
+@media (orientation: landscape) and (max-height: 319px) {
+  .notices:not([data-brief]) {
+    top: var(--gap);
+    right: 258px;
+    bottom: auto;
+    left: calc(var(--gap) * 2 + max(var(--rail), 196px));
+  }
+}
+/* 폭까지 좁으면 그 사이도 없다. 날짜는 남기고 금과 쌀 위에 잠시 겹친다. */
+@media (orientation: landscape) and (max-height: 319px) and (max-width: 640px) {
+  .notices:not([data-brief]) {
+    left: min(100px, calc(100vw - 366px));
+    z-index: 7;
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 899px) and (orientation: portrait) and (max-height: 559px) {
+  .notices:not([data-brief]) {
+    top: calc(var(--gap) + 6px);
+    right: 36px;
+    bottom: auto;
+    left: 160px;
+    z-index: 7;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+  }
+}
+@media (orientation: landscape) and (max-height: 319px),
+  (max-width: 899px) and (orientation: portrait) and (max-height: 559px) {
+  .notices:not([data-brief]) > .line:last-child,
+  .notices:not([data-brief]) > .line.sanctionLine.sanctionLine {
+    display: block;
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0 8px;
+    overflow: hidden;
+    line-height: 42px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .notices:not([data-brief]) > p.line:last-child {
+    line-height: 30px;
+  }
+  /* 위의 :last-child보다 뒤에 와야 이용 제한이 있을 때 마지막 알림을 숨긴다. */
+  .notices:not([data-brief]) > :not(:last-child, .card),
+  .notices:not([data-brief]):has(.sanctionLine) > :not(.sanctionLine, .card) {
+    display: none;
+  }
+}
+/* 장수가 없거나 월드를 읽지 못한 안내는 한 줄이 아닌 카드다. 둥근 메뉴와 지도 조작부(두 줄까지) 사이에 두고 화면이 낮으면 안에서 민다. */
+@media (max-height: 560px), (max-width: 899px) and (orientation: portrait) {
+  .notices:not([data-brief]):has(> .card) {
+    --card-top: calc(var(--hud) + 78px);
+
+    top: var(--card-top);
+    right: var(--gap);
+    bottom: auto;
+    left: var(--gap);
+    z-index: 5;
+    align-items: start;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-height: calc(100dvh - var(--card-top) - var(--tabbar, 0px) - 130px);
+  }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .notices:not([data-brief]):has(> .card) {
+    --card-top: calc(var(--gap) + 56px);
+  }
 }

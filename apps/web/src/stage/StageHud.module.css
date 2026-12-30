@@ -117,7 +117,7 @@
   flex-direction: column;
   gap: 6px;
   width: var(--rail);
-  max-height: calc(100% - var(--gap) - 64px - var(--log) - 24px);
+  max-height: calc(100% - var(--gap) - 64px - var(--log) - 24px - var(--rail-foot, 0px));
 }
 .generals {
   min-height: 0;
@@ -473,7 +473,7 @@
   position: absolute;
   top: 46%;
   left: calc(50% + var(--rail) / 2);
-  z-index: 4;
+  z-index: 5;
   width: 0;
   height: 0;
 }
@@ -565,6 +565,30 @@
   }
 }
 
+/* 아주 좁은 가로 창: 장수 목록을 다 두면 성 그림에 구역 패를 걸 자리가 없다. 얼굴과 예턴 단추만 남긴다. */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 660px) {
+  .status {
+    width: 196px;
+  }
+  .rail {
+    max-height: calc(100% - var(--gap) - 58px - var(--foot));
+  }
+  .generalBody {
+    display: none;
+  }
+  .faceButton,
+  .general[data-mine] .faceButton {
+    width: 100%;
+    border-right: 0;
+  }
+  .faceButton :global(span[data-variant]) {
+    zoom: 0.88;
+  }
+  .general[data-mine] .faceButton :global(span[data-variant]) {
+    zoom: 0.54;
+  }
+}
+
 /* ---------- 좁은 세로 창 ---------- */
 @media (max-width: 899px) and (orientation: portrait) {
   .status {
@@ -578,10 +602,19 @@
     display: none;
   }
   .medals {
-    top: calc(var(--gap) + 64px);
+    /* 연결 알림이 뜨면 알림 한 줄만큼 창과 함께 내려간다. */
+    top: calc(var(--gap) + 64px + var(--page-foot, 0px));
   }
   .quick {
     left: 50%;
+  }
+}
+/* 주소창까지 뜬 휴대폰 가로는 둥근 메뉴와 명령 띠 사이가 좁다. 불러낸 명령이 그 위에 뜬다. 창이 열려 있으면 창이 위다. */
+@media (orientation: landscape) and (max-height: 319px) {
+  :global([data-testid='map-stage']:not([data-window])) .quick {
+    /* 배율 0.72를 되돌려 장수 목록에서 120px 옆에 둔다. 가운데에 두면 오른쪽 위 둥근 메뉴를 덮는다. */
+    left: calc((var(--rail) + 120px) / 0.72);
+    z-index: 9;
   }
 }
 

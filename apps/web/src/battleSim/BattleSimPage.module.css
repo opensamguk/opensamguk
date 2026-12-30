@@ -87,11 +87,6 @@
   line-height: 1.2;
 }
 
-.side + .side legend {
-  color: var(--color-accent-text);
-  background: var(--color-info);
-}
-
 .kind {
   display: flex;
   flex-wrap: wrap;
