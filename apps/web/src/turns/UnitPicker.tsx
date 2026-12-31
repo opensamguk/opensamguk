@@ -1,11 +1,13 @@
 // 병종 고르기(D-122). 왼쪽에 고른 병종의 군세와 능력, 오른쪽에 병종 카드를 병과별로 둔다.
 // 병종표의 수치와 서버가 계산한 모집 조건 사유를 그대로 보인다. 못 뽑는 병종은 그림을 어둡게 하고 까닭을 카드에 적는다.
+import { armMatchups } from '@opensamguk/shared/matchup';
 import { hasPublicImage, publicImageUrl } from '@opensamguk/shared/public-images';
 import { useId, type CSSProperties } from 'react';
 import type { ArgContext } from './CommandArgsScreen';
 import styles from './UnitPicker.module.css';
 
 const n = (value: number) => value.toLocaleString('ko-KR');
+const rate = (value: number) => value.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
 
 /** 병종 그림 한 장은 2x2 칸이다: 위는 앞모습, 아래는 뒷모습, 오른쪽은 무기를 휘두르는 자세. */
 function Soldier({ id, act = false, size }: { id: number; act?: boolean; size: number }) {
@@ -70,14 +72,20 @@ export function UnitPicker({
   const picked = rows.find((unit) => String(unit.id) === value);
   const now = me && me.crew > 0 ? unitSet?.crewTypes.find((unit) => unit.id === me.crewType) : undefined;
   const top = (key: 'attack' | 'defence' | 'speed' | 'avoid') => Math.max(1, ...rows.map((unit) => unit[key]));
-  // 상성은 병종표의 공격 계수에서 읽는다. 성벽(0)은 병종이 아니라 뺀다.
-  const facing = (match: (coef: number) => boolean) =>
-    Object.entries(picked?.attackCoef ?? {})
-      .filter(([arm, coef]) => arm !== '0' && armName(arm) !== '' && match(Number(coef)))
-      .map(([arm]) => armName(arm))
-      .join(', ');
-  const strong = facing((coef) => coef > 1);
-  const weak = facing((coef) => coef < 1);
+  // 상성은 전투와 같은 계산으로 구한 피해 배율이다. 1배인 병과는 적지 않는다.
+  const matchups = picked && unitSet ? armMatchups(unitSet, picked.id) : [];
+  const facing = (side: 'dealt' | 'taken') =>
+    matchups
+      .filter(({ armType, [side]: [min, max] }) => armName(armType) !== '' && (rate(min) !== '1' || rate(max) !== '1'))
+      .map(({ armType, [side]: [min, max] }) => ({
+        name: armName(armType),
+        text: rate(min) === rate(max) ? `${rate(min)}배` : `${rate(min)}~${rate(max)}배`,
+        good: min >= 1 ? side === 'dealt' : max <= 1 ? side === 'taken' : null,
+      }));
+  const matches = [
+    ['주는 피해', facing('dealt')],
+    ['받는 피해', facing('taken')],
+  ] as const;
   const status: Array<[string, string]> = me
     ? [
         ['통솔', n(me.leadership)],
@@ -130,19 +138,21 @@ export function UnitPicker({
               );
             })}
           </dl>
-          {strong || weak ? (
-            <p className={styles.match}>
-              {strong ? (
-                <span>
-                  강함 <b>{strong}</b>
-                </span>
-              ) : null}
-              {weak ? (
-                <span data-weak="true">
-                  약함 <b>{weak}</b>
-                </span>
-              ) : null}
-            </p>
+          {matches.some(([, rows]) => rows.length > 0) ? (
+            <dl className={styles.match}>
+              {matches.map(([title, rows]) =>
+                rows.length ? (
+                  <div key={title}>
+                    <dt>{title}</dt>
+                    {rows.map((row) => (
+                      <dd key={row.name} data-good={row.good ?? undefined}>
+                        {row.name} <b>{row.text}</b>
+                      </dd>
+                    ))}
+                  </div>
+                ) : null,
+              )}
+            </dl>
           ) : null}
           <p className={styles.price}>
             100명에 금 <b>{n(picked.cost)}</b> 쌀 <b>{n(picked.rice)}</b>

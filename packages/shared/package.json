@@ -8,6 +8,7 @@
     "./resource-root": "./src/node/resourceRoot.ts",
     "./request-policy": "./src/http/requestPolicy.ts",
     "./notifications": "./src/notifications.ts",
+    "./matchup": "./src/matchup.ts",
     "./lore": "./src/lore.ts",
     "./public-images": "./src/publicImages.ts",
     "./tool-images": "./src/toolImageCatalog.json",

@@ -9,6 +9,7 @@ import type { DeepReadonly } from '../model/world';
 import type { UnitSetResource } from '../world/resources';
 import { applyModifiers, type BattleModifiers } from '../modifiers';
 import type { EquipmentBattleEffects } from '../equipment/battle';
+import { coefficient } from '@opensamguk/shared/matchup';
 
 export type BattleForce = { crew: number; crewType: number; train: number; atmos: number };
 export type BattleInput = {
@@ -49,12 +50,6 @@ function unit(unitSet: BattleInput['unitSet'], id: number): Unit {
   const result = unitSet.crewTypes.find((u) => u.id === id);
   if (!result) throw new Error('전투 병종이 없습니다.');
   return result;
-}
-function coefficient(table: Unit['attackCoef'], target: Unit, idFirst: boolean) {
-  if (Array.isArray(table)) return 1;
-  const values = table as Readonly<Record<string, number>>;
-  // 기존 월드는 사용자 병종의 ID 계수도 당시처럼 건너뛴다.
-  return (idFirst ? values[String(target.id)] : undefined) ?? values[String(target.armType)] ?? 1;
 }
 function regionalUnit(unit: Unit) {
   return unit.requirements?.some(

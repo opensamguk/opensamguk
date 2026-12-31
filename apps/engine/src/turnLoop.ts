@@ -562,6 +562,7 @@ export class TurnLoop {
           actor,
           tick: due.nextTurnTick,
           before: state,
+          next,
           result,
           ...(turn.nation ? { national: turn.nation.result } : {}),
           modern,

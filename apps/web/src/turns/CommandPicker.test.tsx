@@ -582,7 +582,16 @@ it('INT-25 AC-INT-25 모병은 현황 줄과 통솔 한도까지의 절반·채�
     argContext: {
       here: null,
       ownNationId: 1,
-      unitSet: TEST_UNIT_SET as never,
+      unitSet: {
+        ...TEST_UNIT_SET,
+        crewTypes: TEST_UNIT_SET.crewTypes.map((unit) =>
+          unit.id === 1100
+            ? { ...unit, attackCoef: { 2: 1.2, 3: 0.8 }, defenceCoef: { 2: 0.8 } }
+            : unit.id === 1200
+              ? { ...unit, attackCoef: { 1: 0.8 }, defenceCoef: { 1: 1.2 } }
+              : unit,
+        ),
+      } as never,
       recruitment: { byCrewType: { '1300': { message: '기술 3,000이 필요합니다.' } } },
       me: { id: 9, leadership: 75, crew: 3000, crewType: 1100, gold: 4200 },
       tech: 1200,
@@ -604,6 +613,10 @@ it('INT-25 AC-INT-25 모병은 현황 줄과 통솔 한도까지의 절반·채�
   const blocked = screen.getByRole('radio', { name: '시험 기병' }).closest('label')!;
   expect(blocked.getAttribute('data-blocked')).toBe('true');
   expect(blocked.textContent).toContain('기술 3,000이 필요합니다.');
+  // 상성은 배율로 보인다. 때리는 쪽의 공격 계수에 맞는 쪽의 방어 계수를 곱한 값이고 1배인 병과는 적지 않는다.
+  const matchup = (title: string) => screen.getByText(title).parentElement!.textContent;
+  expect(matchup('주는 피해')).toBe('주는 피해궁 1.44배기 0.8배');
+  expect(matchup('받는 피해')).toBe('받는 피해궁 0.64배');
   fireEvent.click(screen.getByRole('button', { name: '절반 2,200명' }));
   expect((screen.getByRole('spinbutton', { name: '수량' }) as HTMLInputElement).value).toBe('2200');
   fireEvent.click(screen.getByRole('button', { name: '채우기 4,500명' }));

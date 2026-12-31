@@ -4,6 +4,7 @@ import { z } from 'zod';
 export const notificationEventNames = {
   'turn.failed': '예턴 실패',
   attacked: '공격받음',
+  'war.declared': '선전포고와 급습',
   'diplomacy.offer': '외교 제안',
   'turns.low': '예턴 3칸 이하',
   'turns.ended': '예턴 끝남',

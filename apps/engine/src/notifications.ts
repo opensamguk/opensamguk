@@ -1,5 +1,11 @@
 import { enqueueNotifications, notificationSubscribers, type NotificationEntry, type Prisma } from '@opensamguk/db';
-import { canExecuteNationCommand, toGameDate, type WorldState, type runGeneralTurn } from '@opensamguk/rules';
+import {
+  canExecuteNationCommand,
+  TICKS_PER_MONTH,
+  toGameDate,
+  type WorldState,
+  type runGeneralTurn,
+} from '@opensamguk/rules';
 
 type Tx = Prisma.TransactionClient;
 type World = Pick<Prisma.WorldGetPayload<Record<string, never>>, 'id' | 'name' | 'startYear'>;
@@ -45,13 +51,14 @@ export function commandNotifications(
     actor: Actor;
     tick: number;
     before: WorldState;
+    next: WorldState;
     result: Outcome;
     national?: Outcome;
     modern: boolean;
     slots: readonly { slot: number; explicit: boolean }[];
   },
 ): NotificationEntry[] {
-  const { actor, tick, result, national, before, slots, modern } = context;
+  const { actor, tick, result, national, before, next, slots, modern } = context;
   const entries: NotificationEntry[] = [];
   if (actor.userId) {
     if ('code' in result || (national && 'code' in national))
@@ -112,7 +119,47 @@ export function commandNotifications(
           );
     }
   }
-  return entries;
+  return [...entries, ...warNotifications(world, actor.id, before, next, tick)];
+}
+
+/**
+ * 선전포고를 받았거나 급습으로 전쟁이 앞당겨진 나라의 사용자 장수에게 알린다. 명령 이름이 아니라 외교 상태의 변화를 본다.
+ * 이호경식은 전쟁을 선포로 되돌리거나 늦추므로 알리지 않는다.
+ */
+export function warNotifications(
+  world: World,
+  actorId: number,
+  before: WorldState,
+  next: WorldState,
+  tick: number,
+): NotificationEntry[] {
+  const nationId = before.generals[actorId]?.nationId ?? null;
+  if (nationId === null) return [];
+  return next.diplomacies.flatMap((row) => {
+    if (row.state !== 'DECLARED' || (row.nationA !== nationId && row.nationB !== nationId)) return [];
+    const targetId = row.nationA === nationId ? row.nationB : row.nationA;
+    const old = before.diplomacies.find((prev) => prev.nationA === row.nationA && prev.nationB === row.nationB);
+    const raided = old?.state === 'DECLARED' && row.untilTick < old.untilTick;
+    if (old && !raided) return [];
+    const name = displayText(before.nations[nationId]!.name, 200);
+    // 전쟁은 선포 기간이 끝난 뒤 첫 월간 정산에서 시작한다. 정산과 턴의 시각이 같으면 정산이 먼저 끝나 있다.
+    const month = Math.max(Math.ceil(row.untilTick / TICKS_PER_MONTH), Math.floor(tick / TICKS_PER_MONTH) + 1);
+    const start = toGameDate(world.startYear, month * TICKS_PER_MONTH);
+    const text = `${name}의 ${raided ? '급습으로 전쟁이 앞당겨졌습니다.' : '선전포고를 받았습니다.'} ${start.year}년 ${start.month}월에 전쟁이 시작됩니다.`;
+    return Object.values(before.generals)
+      .filter((member) => member.nationId === targetId && member.userId !== null)
+      .sort((a, b) => a.id - b.id)
+      .map((member) =>
+        entry(
+          world,
+          member.userId!,
+          'war.declared',
+          tick,
+          `war-declared:${world.id}:${member.userId}:${tick}:${actorId}:${targetId}`,
+          text,
+        ),
+      );
+  });
 }
 
 export async function enqueueTreatyOffer(tx: Tx, world: World, toNationId: number, treatyId: number, tick: number) {

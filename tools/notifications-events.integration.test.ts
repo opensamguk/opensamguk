@@ -9,6 +9,7 @@ import { createDb, type Prisma } from '../packages/db/src/index';
 import { commandInitial, commandWorld } from '../packages/rules/test/commandFixture';
 import { operationalInput } from '../packages/rules/test/operationalMapFixture';
 import { buildInitialWorld } from '../packages/rules/src/world/bootstrap';
+import { toGameDate } from '../packages/rules/src/clock/clock';
 import { hashState } from '../packages/shared/src/node/hashState';
 import { saveFixtureWorld as saveInitialWorld } from '../apps/engine/test/worldFixture';
 import { acquireLease, releaseLease, type Lease } from '../apps/engine/src/lease';
@@ -294,6 +295,36 @@ it('실제 외교 제안은 받는 나라 군주·참모만 정상 발송 작업
       [f.users[2], 'diplomacy.offer'],
     ].sort(),
   );
+});
+
+it('AC-INT-32-6 실제 선전포고는 상대 나라의 사용자에게 전쟁이 시작되는 달과 함께 도착한다', async () => {
+  const f = await fixture((initial) => {
+    initial.diplomacies = [];
+    initial.nationTurns = {
+      1: Array.from({ length: 12 }, (_, slot) =>
+        slot === 0 ? { commandKey: 'nation_declare', args: { nationId: 2 } } : { commandKey: 'nation_rest', args: {} },
+      ),
+    };
+  });
+  await db.notificationTarget.updateMany({
+    where: { userId: { in: f.users } },
+    data: { events: ['war.declared'] },
+  });
+  await receiveNormally(() => f.loop.advanceTo(100), 2);
+  const sent = await rows(f.worldId);
+  expect(sent.map((row) => [row.userId, row.event]).sort()).toEqual(
+    [
+      [f.users[1], 'war.declared'],
+      [f.users[2], 'war.declared'],
+    ].sort(),
+  );
+  const { untilTick } = await db.diplomacy.findFirstOrThrow({ where: { worldId: f.worldId } });
+  const { startYear } = await db.world.findUniqueOrThrow({ where: { id: f.worldId } });
+  const start = toGameDate(startYear, Math.ceil(untilTick / 10_000) * 10_000);
+  expect(JSON.stringify(sent[0]!.payload)).toContain(`${start.year}년 ${start.month}월에 전쟁이 시작됩니다.`);
+  await f.loop.advanceTo(100);
+  await pump();
+  expect(received).toHaveLength(2);
 });
 
 it('같은 도시·tick의 두 번째 공격은 전투 중 거절하고 실제 공격만 한 번 알린다', async () => {
