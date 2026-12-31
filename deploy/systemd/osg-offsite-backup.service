@@ -1,0 +1,9 @@
+[Unit]
+Description=opensamguk offsite backup copy
+Wants=network-online.target
+After=network-online.target osg-backup.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=1h
+ExecStart=/usr/bin/bash /srv/opensamguk/current/context/tools/offsite-backup.sh --backup-dir /srv/opensamguk/backups --certificate /srv/opensamguk/offsite/cert.pem --config /srv/opensamguk/offsite/r2.env

@@ -110,8 +110,9 @@ dump와 성공 manifest가 한 쌍이어야 백업 성공입니다. manifest에�
 bash tools/offsite-backup.sh --backup-dir /srv/opensamguk/backups --certificate /srv/opensamguk/offsite/cert.pem --config /srv/opensamguk/offsite/r2.env
 ```
 
-`r2.env`에는 `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` 네 줄만 두고 권한을 600으로 한다. 값은 저장소, 채팅, 명령 인자에 적지 않는다.
+`r2.env`에는 `ENDPOINT`, `BUCKET`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY` 네 줄을 두고 권한을 600으로 한다. `ALERT_WEBHOOK`에 디스코드 웹훅 주소를 더하면 실패할 때 이름만 담아 알린다. 값은 저장소, 채팅, 명령 인자에 적지 않는다.
 
+- **실행과 알림:** `deploy/systemd/`의 타이머가 04:10 백업 뒤인 04:40(KST)에 돌린다. 올리기가 실패하거나 20시간 안에 만든 백업이 없으면 0이 아닌 값으로 끝나고 알린다. 서버가 꺼지면 이 알림도 나가지 않는다.
 - **보관 기간:** 개인정보처리방침은 백업을 최대 7일 보관한다고 약속한다. 도구는 만든 지 이틀 안의 백업만 올린다. 보관소에는 나흘 뒤 지우는 수명 규칙을 건다. 삭제가 하루 늦어도 7일을 넘지 않는다. 이 규칙이 없으면 켜지 않는다.
 - **열쇠:** 푸는 개인 열쇠는 소유자의 PC에서 만들고 서버와 R2에는 두지 않는다. 개인 열쇠를 잃으면 사본을 풀 수 없으므로 다른 곳에 한 벌 더 둔다.
 - **접속 권한:** R2 접속 키는 이 보관소 하나의 객체 읽기와 쓰기로 좁힌다. 이 권한으로는 사본을 지울 수도 있다. 서버가 뚫려도 사본을 지키려면 보관소에 사흘 동안 지우지 못하는 잠금 규칙을 건다.
@@ -123,14 +124,20 @@ bash tools/offsite-backup.sh --backup-dir /srv/opensamguk/backups --certificate 
 openssl req -x509 -newkey rsa:4096 -subj /CN=opensamguk-backup -days 3650 -keyout opensamguk-backup-key.pem -out cert.pem
 ```
 
-되찾을 때는 R2에서 받은 파일을 개인 열쇠로 푼 다음 나온 dump와 manifest를 아래 복구 절차에 그대로 넣는다.
+서버를 잃었을 때는 새 서버의 빈 DB에 되살린다. `tools/restore.sh`는 원본과 같은 DB 서버 안에서만 복원하므로 이때는 쓰지 않는다. R2 화면에서 가장 새 파일을 받아 아래 순서로 한다. 해시가 다르면 멈춘다.
 
 ```sh
 openssl cms -decrypt -binary -inform DER -in backup.tar.cms -inkey opensamguk-backup-key.pem -out backup.tar
 tar -xf backup.tar
+sed -n 's/^"sha256":"\(.*\)",$/\1/p' backup-*.manifest.json
+sha256sum backup-*.dump
+createdb -U opensamguk -T template0 opensamguk
+pg_restore --exit-on-error --single-transaction -U opensamguk -d opensamguk backup-*.dump
 ```
 
-2026-12-31 가짜 S3 보관소로 올리기, 되찾기, 7일 제한, 실패 처리를 시험했다. 실제 R2, 서버의 매일 실행, 운영 백업의 복원은 아직 확인하지 않았다.
+푼 파일에는 이용자의 개인정보가 있으므로 복원을 확인한 뒤 지운다.
+
+타이머를 설치한 뒤에는 `systemctl start osg-offsite-backup`으로 한 번 돌리고 `systemctl status`로 결과를 본다. 운영 서버에는 아직 설치하지 않았다.
 
 ### 새 DB로 복구
 
