@@ -145,7 +145,7 @@ export function warNotifications(
     // 전쟁은 선포 기간이 끝난 뒤 첫 월간 정산에서 시작한다. 정산과 턴의 시각이 같으면 정산이 먼저 끝나 있다.
     const month = Math.max(Math.ceil(row.untilTick / TICKS_PER_MONTH), Math.floor(tick / TICKS_PER_MONTH) + 1);
     const start = toGameDate(world.startYear, month * TICKS_PER_MONTH);
-    const text = `${name}의 ${raided ? '급습으로 전쟁이 앞당겨졌습니다.' : '선전포고를 받았습니다.'} ${start.year}년 ${start.month}월에 전쟁이 시작됩니다.`;
+    const text = `${name}의 ${raided ? '급습을 받았습니다.' : '선전포고를 받았습니다.'} ${start.year}년 ${start.month}월에 전쟁이 시작됩니다.`;
     return Object.values(before.generals)
       .filter((member) => member.nationId === targetId && member.userId !== null)
       .sort((a, b) => a.id - b.id)

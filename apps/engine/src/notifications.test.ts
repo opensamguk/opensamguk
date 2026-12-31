@@ -47,7 +47,7 @@ it('AC-INT-32-6 선전포고와 급습은 당한 나라의 사람 장수에게 �
     ['user-target', 'war.declared', '위의 선전포고를 받았습니다. 192년 3월에 전쟁이 시작됩니다.'],
   ]);
   const raided = (month: string) => [
-    ['user-target', 'war.declared', `위의 급습으로 전쟁이 앞당겨졌습니다. ${month}에 전쟁이 시작됩니다.`],
+    ['user-target', 'war.declared', `위의 급습을 받았습니다. ${month}에 전쟁이 시작됩니다.`],
   ];
   expect(send([row('DECLARED', 250_100)], [row('DECLARED', 10_100)])).toEqual(raided('190년 3월'));
   // 정산과 같은 시각에 급습하면 그 달 정산은 이미 끝났다.

@@ -212,7 +212,8 @@ async function send(
         title: `${worldName} ${notificationEventNames[row.event as NotificationEvent]}`,
         body: `${year}년 ${month}월, ${text}`,
         url: `${origin}/w/${worldId}`,
-        tag: `${worldId}:${row.event}`,
+        // 태그가 같으면 앞 알림을 덮는다. 선전포고는 상대마다 다른 소식이라 따로 남긴다.
+        tag: `${worldId}:${row.event}${row.event === 'war.declared' ? `:${row.id}` : ''}`,
       }),
       target,
     );

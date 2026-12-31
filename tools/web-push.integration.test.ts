@@ -83,6 +83,19 @@ it('AC-INT-32-6 받기로 한 브라우저마다 암호화한 알림이 한 번�
   }
   expect(await dispatch()).toEqual({ claimed: 0, more: false });
 
+  // 선전포고는 나라마다 따로 남아 서로 덮지 않는다.
+  const wars = [1, 2].map(() => ({
+    ...event(worldId, user.id),
+    event: 'war.declared' as const,
+  }));
+  await db.$transaction((tx) => enqueueNotifications(tx, wars));
+  await dispatch();
+  const tags = receiver.received
+    .filter((row) => first.endpoint.endsWith(row.path))
+    .map((row) => (JSON.parse(first.open(row.body)) as { tag: string }).tag);
+  expect(tags).toHaveLength(3);
+  expect(new Set(tags).size).toBe(3);
+
   // 종류를 끄면 넣지 않는다.
   await mutate('notification.push.setEvents', { events: ['turn.failed'] }, user);
   expect(await db.$transaction((tx) => enqueueNotifications(tx, [event(worldId, user.id)]))).toBe(0);
