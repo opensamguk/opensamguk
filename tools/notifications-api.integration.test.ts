@@ -281,6 +281,7 @@ it('등록·해제·새 대상 재등록에도 세대가 유지되고 비밀은 
   expect(first.data?.eventOptions.map((option) => option.name)).toEqual([
     '예턴 실패',
     '공격받음',
+    '선전포고와 급습',
     '외교 제안',
     '예턴 3칸 이하',
     '예턴 끝남',

@@ -94,18 +94,29 @@
   color: #a5d796;
 }
 .match {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 16px;
+  display: grid;
+  gap: 4px;
   margin: 12px 14px 0;
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.match > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.match dt {
+  color: #cbb88f;
+}
+.match dd {
+  margin: 0;
+  color: #f7efdb;
+}
+.match [data-good='true'] b {
   color: #a5d796;
 }
-.match [data-weak] {
+.match [data-good='false'] b {
   color: #ff9c7c;
-}
-.match b {
-  color: #f7efdb;
 }
 .price {
   margin: 10px 14px 14px;

@@ -157,11 +157,13 @@
 - 설문에 답하면 개발비의 5배만큼 금을 받고 유니크를 추첨한다. 끝난 월드의 투표에는 보상이 없다.
 - 게시판 그림은 글이나 댓글마다 PNG 한 장, 700KB, 긴 쪽 1,024칸까지다. 10분에 열 번 붙일 수 있다.
 - 브라우저 알림은 계정마다 브라우저 10개까지 등록한다. 실패하면 여덟 번까지 다시 보낸다. 푸시 회사가 구독이 없다고 답하면 지운다.
+- 선전포고나 급습을 받은 나라의 사람 장수는 전쟁이 시작되는 달을 알림으로 받는다. 디스코드와 브라우저 모두 이 종류를 켠 사람만 받는다. 이호경식처럼 전쟁을 늦추는 일과 이민족 침입은 알리지 않는다.
+- 병종을 고르는 화면은 병과마다 주는 피해와 받는 피해의 배율을 적는다. 전투처럼 때리는 쪽의 공격 계수에 맞는 쪽의 방어 계수를 곱한 값이다. 소수 둘째 자리까지 반올림해 1배면 적지 않는다.
 - 월드 신청은 한 사람이 하나, 모두 100개까지 7일 동안 기다린다. 관리자가 기다리는 날수와 저절로 받아들일 추천 수를 정한다.
 
 ### 저장과 열쇠
 
-- migration은 `20270210000000_world_events_v1`, `20270211000000_general_affairs_v1`, `20270212000000_account_portrait_block_v1`, `20270213000000_nation_board_image_v1`, `20270214000000_web_push_v1`, `20270215000000_world_proposal_v1` 여섯이다.
+- migration은 `20270210000000_world_events_v1`, `20270211000000_general_affairs_v1`, `20270212000000_account_portrait_block_v1`, `20270213000000_nation_board_image_v1`, `20270214000000_web_push_v1`, `20270215000000_world_proposal_v1` 여섯이다. 선전포고 알림은 `20270218000000_war_declared_notification`이 알림 종류를 더한다.
 - 브라우저 알림은 `WEB_PUSH_SUBJECT`, `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY_FILE`을 모두 정해야 켜진다. 없으면 화면에 준비 중으로 보인다. 일부만 정하면 서버가 시작하지 않는다. 개인 열쇠는 파일로만 읽는다. 운영 열쇠와 배포 설정은 아직 만들지 않았다.
 - 푸시 주소는 https 이름 주소만 받는다. 사설 주소로 풀리면 등록할 때와 보낼 때 모두 거절한다.
 
@@ -183,4 +185,4 @@
 
 ### 확인
 
-규칙은 `packages/rules/src/worldEvents/events.test.ts`와 `packages/rules/src/affairs/affairs.test.ts`, 암호화는 `tools/web-push.test.ts`에 있다. 저장, 권한, 재생은 `tools/affair-api.integration.test.ts`, `tools/account-profile.integration.test.ts`, `tools/board-image-past-play.integration.test.ts`, `tools/web-push.integration.test.ts`, `tools/world-proposal.integration.test.ts`에서 본다. 화면은 `apps/web/src`의 `affairs`, `account`, `messages`, `notifications`, `proposal` 시험이 맡는다.
+규칙은 `packages/rules/src/worldEvents/events.test.ts`와 `packages/rules/src/affairs/affairs.test.ts`, 암호화는 `tools/web-push.test.ts`에 있다. 저장, 권한, 재생은 `tools/affair-api.integration.test.ts`, `tools/account-profile.integration.test.ts`, `tools/board-image-past-play.integration.test.ts`, `tools/web-push.integration.test.ts`, `tools/world-proposal.integration.test.ts`에서 본다. 화면은 `apps/web/src`의 `affairs`, `account`, `messages`, `notifications`, `proposal` 시험이 맡는다. 선전포고 알림은 `apps/engine/src/notifications.test.ts`와 `tools/notifications-events.integration.test.ts`, 상성 배율은 `tools/battle-matchup.test.ts`와 `apps/web/src/turns/CommandPicker.test.tsx`에 있다.
